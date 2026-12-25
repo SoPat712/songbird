@@ -65,13 +65,14 @@ struct ListeningTasteContent: View {
     @State private var layer = ListeningTasteLayer.lately
     @State private var showsAllTags = false
     @State private var showsAllArtists = false
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                 if isUnavailable {
                     ListeningMessage(
                         title: String(localized: "Your taste isn't available"),
@@ -117,7 +118,7 @@ struct ListeningTasteContent: View {
         if let taste {
             if taste.isPaused || taste.usesImportedHistory != nil {
                 notes(taste)
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                     .padding(.top, 14)
                     .revealSlot(0)
             }
@@ -138,7 +139,7 @@ struct ListeningTasteContent: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                     .padding(.top, 6)
                     .revealSlot(1)
                 if shown.isEmpty {
@@ -149,7 +150,7 @@ struct ListeningTasteContent: View {
                     )
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                     .padding(.top, 20)
                 }
                 if !shown.tags.isEmpty {
@@ -173,7 +174,7 @@ struct ListeningTasteContent: View {
                     title: String(localized: "Couldn't update your taste"),
                     detail: String(localized: "Check your connection and try again."), retry: refresh
                 )
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 20)
             }
         } else if tasteFailed {
@@ -181,7 +182,7 @@ struct ListeningTasteContent: View {
                 title: String(localized: "Couldn't load your taste"),
                 detail: String(localized: "Check your connection and try again."), retry: refresh
             )
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             .padding(.top, 18)
             .revealSlot(0)
         }
@@ -248,7 +249,7 @@ struct ListeningTasteContent: View {
             .padding(14)
             .listeningCard()
         }
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
     }
 
     private func artists(_ artists: [ListeningTaste.Strength], other: [ListeningTaste.Strength]) -> some View {
@@ -284,7 +285,7 @@ struct ListeningTasteContent: View {
             .padding(14)
             .listeningCard()
         }
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
     }
 
     /// Lately marks what's new next to the long run.
@@ -324,7 +325,7 @@ struct ListeningTasteContent: View {
             .padding(.horizontal, 14)
             .listeningCard()
         }
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
     }
 
     private func nudgeText(_ nudge: ListeningTaste.Nudge) -> String {
@@ -367,7 +368,7 @@ struct ListeningTasteContent: View {
                     keepListening(sound)
                 }
             }
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             .padding(.top, 32)
             .revealSlot(5)
         } else if soundFailed {
@@ -375,7 +376,7 @@ struct ListeningTasteContent: View {
                 title: String(localized: "Couldn't load your sound"),
                 detail: String(localized: "Check your connection and try again."), retry: refresh
             )
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             .padding(.top, 28)
             .revealSlot(5)
         }
@@ -488,7 +489,7 @@ struct ListeningTasteContent: View {
                 .frame(height: 220)
                 .revealSlot(2)
         }
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
         .padding(.top, 16)
         .shimmering()
         .allowsHitTesting(false)

@@ -19,6 +19,9 @@ struct AlbumTrackRow: View {
     @State private var downloads = DownloadManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.wideSongRow) private var wideSongRow
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
     /// The track number's column, which the title starts 12 points after: the title 52 points in, Apple Music's
     /// spacing (from 44, which left the number more space to its right than it needs).
@@ -29,23 +32,26 @@ struct AlbumTrackRow: View {
             button
             // The "…" comes from the row's menu (`songContextMenu(moreInset:)`).
             SongRowMoreSpace()
-                .padding(.trailing, 16)
+                .padding(.trailing, pageMargin)
         }
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))
                 .frame(height: 0.5)
                 .padding(.leading, numberWidth + 12)
-                .padding(.trailing, 16)
+                .padding(.trailing, pageMargin)
         }
         // The star first, so it slides with the row.
         // Left of the number, clear of a two-digit one: 2 points right of the margin's middle.
-        .modifier(LovedSongMark(song: track, gutterWidth: 16, contentInset: 2))
-        .songContextMenu(track, swipeGutter: 16, moreInset: 16)
+        .modifier(LovedSongMark(song: track, gutterWidth: pageMargin, contentInset: 2))
+        .songContextMenu(track, swipeGutter: pageMargin, moreInset: pageMargin)
         // The margin outside the row, so a selecting row's check circle starts at the margin and not at the
         // screen's edge.
-        .padding(.leading, 16)
+        .padding(.leading, pageMargin)
     }
+
+    /// A wide page has the length in a column at the right, as its other song rows (`SongRowLabel`).
+    private var hasLengthColumn: Bool { wideSongRow != nil && !dynamicTypeSize.isAccessibilitySize }
 
     private var button: some View {
         let isPlaying = isCurrent && (self.isPlaying ?? player?.isPlaying ?? false)
@@ -85,7 +91,7 @@ struct AlbumTrackRow: View {
                                 AlbumFormatting.trackSubtitle(
                                     featuring: track.featuring,
                                     playCount: shownPlayCount),
-                                duration: track.track.duration
+                                duration: hasLengthColumn ? nil : track.track.duration
                             ))
                         if isDownloaded {
                             Image(systemName: "arrow.down.circle.fill")
@@ -100,6 +106,9 @@ struct AlbumTrackRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+                if hasLengthColumn {
+                    SongRowLength(duration: track.track.duration)
+                }
                 SongRowAccessories(itemId: track.id, song: track, marksOwnSongs: marksOwnSongs)
             }
             .padding(.vertical, 8)

@@ -18,14 +18,7 @@ extension QueueContext {
 extension View {
     /// Keeps the navigation title for accessibility and back menus while the content shows it.
     func hiddenNavigationTitle() -> some View {
-        navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
-                }
-            }
+        modifier(HiddenNavigationTitle())
     }
 
     /// Every page a browsing stack can push. Each tab's NavigationStack root applies this once,
@@ -34,6 +27,7 @@ extension View {
         // The root and every page pushed onto it, each on its own: a pushed page doesn't inherit what is set on the
         // root.
         keepsLayoutUnderPlayer()
+            .measuresWidePage()
             // BrowseRouter's path is [AnyHashable], so SwiftUI looks pages up as AnyHashable,
             // not by their own types; one destination unwraps them.
             .navigationDestination(for: AnyHashable.self) {
@@ -41,6 +35,28 @@ extension View {
                     .toolbarBackground(.hidden, for: .navigationBar)
                     .scrollEdgeEffectStyle(.soft, for: .top)
                     .keepsLayoutUnderPlayer()
+                    .measuresWidePage()
+            }
+    }
+}
+
+private struct HiddenNavigationTitle: ViewModifier {
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            // The tablet's tab bar stands where the title would, so anything in the title's place, seen or not, got a
+            // second row of its own under the tabs: an empty band above every page.
+            .toolbar(removing: usesTabletLayout ? .title : nil)
+            .toolbar {
+                if !usesTabletLayout {
+                    ToolbarItem(placement: .principal) {
+                        Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                    }
+                }
             }
     }
 }
@@ -66,6 +82,7 @@ struct RootTabTitle: ViewModifier {
     var staysInBar = false
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.pageMargin) private var pageMargin
     @State private var scroll = RootTabTitleScroll()
 
     private var hasOwnRow: Bool { dynamicTypeSize.isAccessibilitySize && !staysInBar }
@@ -76,7 +93,7 @@ struct RootTabTitle: ViewModifier {
                 if hasOwnRow {
                     RootTabTitleText(title: title, isPhoneLandscape: isPhoneLandscape, scroll: scroll)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                         .padding(.bottom, 8)
                 }
             }

@@ -200,6 +200,8 @@ struct ForYouContent: View {
     /// Offline, the sections nothing was saved for: each keeps its place, drawn empty and still.
     var unsavedSections: Set<ForYouSavedSection> = []
     @Environment(\.onPhoneIndex) private var onPhone
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
@@ -219,7 +221,7 @@ struct ForYouContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
 
                 if showsMixes {
                     if !empty.contains(.daily) {
@@ -332,7 +334,7 @@ struct ForYouContent: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
         .accessibilityElement(children: .combine)
     }
 
@@ -350,7 +352,7 @@ struct ForYouContent: View {
                 String(localized: "Your daily mixes"),
                 opens: daily.isEmpty ? nil : { title in seeAllMixes(title, daily) }
             )
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             if daily.isEmpty, unsavedSections.contains(.mixes) {
                 ForYouCarouselSkeleton(cover: .featured, cornerRadius: SongbirdRadius.cover, isStill: true)
             } else if !daily.isEmpty || (isLoadingMixes ?? isLoading) || !mixesFailed {
@@ -365,7 +367,7 @@ struct ForYouContent: View {
                                         .transition(.opacity)
                                 }
                             }
-                            .padding(.horizontal, SongbirdSpacing.page)
+                            .padding(.horizontal, pageMargin)
                         }
                         .scrollIndicators(.hidden)
                         .transition(.opacity)
@@ -374,7 +376,7 @@ struct ForYouContent: View {
                             title: String(localized: "A daily mix starts with you"),
                             detail: String(localized: "Keep listening and your daily mixes will appear here.")
                         )
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                         .revealSlot(0)
                     }
                 } placeholder: {
@@ -386,24 +388,26 @@ struct ForYouContent: View {
                     title: String(localized: "Couldn't load mixes"),
                     detail: String(localized: "Check your connection and try again."), retry: refresh
                 )
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             }
         }
     }
 
     private func madeForYou(_ personal: [ForYouStoredMix]) -> some View {
-        let shape = ForYouMixPages.shape(isPhoneLandscape: isPhoneLandscape)
+        let shape =
+            widePage.map { WidePage.stackShape(count: personal.count, columns: ForYouMixPages.columns(on: $0)) }
+            ?? ForYouMixPages.shape(isPhoneLandscape: isPhoneLandscape)
         return VStack(alignment: .leading, spacing: 12) {
             sectionTitle(
                 String(localized: "Made for you"),
                 opens: personal.isEmpty ? nil : { title in seeAllMixes(title, personal) }
             )
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             if personal.isEmpty, unsavedSections.contains(.mixes) {
                 ForYouMixGridSkeleton(
                     columns: dynamicTypeSize.isAccessibilitySize ? 1 : shape.columns, rows: shape.rows, isStill: true
                 )
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             } else if !personal.isEmpty || (isLoadingMixes ?? isLoading) || !mixesFailed {
                 PlaceholderReveal(isPlaceholder: personal.isEmpty && (isLoadingMixes ?? isLoading), alignment: .leading)
                 {
@@ -417,28 +421,34 @@ struct ForYouContent: View {
                             title: String(localized: "More music, made for you"),
                             detail: String(localized: "Your personal mixes will appear as you listen.")
                         )
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                         .revealSlot(0)
                     }
                 } placeholder: {
                     ForYouMixGridSkeleton(
                         columns: dynamicTypeSize.isAccessibilitySize ? 1 : shape.columns, rows: shape.rows
                     )
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                 }
             }
         }
     }
 
     private func fromYourServices(_ feeds: [ForYouStoredMix]) -> some View {
+        // Two feeds share a wide page's row; more get the width a mix has.
+        let wideColumns = widePage.map { page in
+            let most = ForYouMixPages.columns(on: page)
+            return feeds.isEmpty ? most : min(most, max(2, feeds.count))
+        }
         let columns =
-            dynamicTypeSize.isAccessibilitySize ? 1 : ForYouMixPages.shape(isPhoneLandscape: isPhoneLandscape).columns
+            dynamicTypeSize.isAccessibilitySize
+            ? 1 : wideColumns ?? ForYouMixPages.shape(isPhoneLandscape: isPhoneLandscape).columns
         return VStack(alignment: .leading, spacing: 12) {
             sectionTitle(
                 String(localized: "From your services"),
                 opens: feeds.isEmpty ? nil : { title in seeAllMixes(title, feeds) }
             )
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             if !feeds.isEmpty || (isLoadingMixes ?? isLoading) {
                 PlaceholderReveal(isPlaceholder: feeds.isEmpty && (isLoadingMixes ?? isLoading), alignment: .leading) {
                     if !feeds.isEmpty {
@@ -448,14 +458,14 @@ struct ForYouContent: View {
                                     ForYouMixTile(mix: mix, isLoading: openingMixID == mix.id) { openMix(mix) }
                                         .offlineDimmed(isUnavailable(mix)) { openMix(mix) }
                                         .containerRelativeFrame(.horizontal) { length, _ in
-                                            (length - 2 * SongbirdSpacing.page - 12 * CGFloat(columns - 1))
+                                            (length - 2 * pageMargin - 12 * CGFloat(columns - 1))
                                                 / CGFloat(columns)
                                         }
                                         .revealSlot(index)
                                         .transition(.opacity)
                                 }
                             }
-                            .padding(.horizontal, SongbirdSpacing.page)
+                            .padding(.horizontal, pageMargin)
                         }
                         .scrollIndicators(.hidden)
                         .transition(.opacity)
@@ -463,16 +473,16 @@ struct ForYouContent: View {
                 } placeholder: {
                     ScrollView(.horizontal) {
                         LazyHStack(alignment: .top, spacing: 12) {
-                            ForEach(0..<3, id: \.self) { index in
+                            ForEach(0..<max(3, columns), id: \.self) { index in
                                 ForYouMixGridSkeleton(columns: 1, rows: 1)
                                     .containerRelativeFrame(.horizontal) { length, _ in
-                                        (length - 2 * SongbirdSpacing.page - 12 * CGFloat(columns - 1))
+                                        (length - 2 * pageMargin - 12 * CGFloat(columns - 1))
                                             / CGFloat(columns)
                                     }
                                     .revealSlot(index)
                             }
                         }
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                     }
                     .scrollIndicators(.hidden)
                 }
@@ -483,7 +493,7 @@ struct ForYouContent: View {
     private var newReleases: some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionTitle(String(localized: "New releases"), opens: releases.isEmpty ? nil : { _ in seeAllReleases() })
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             if releases.isEmpty, unsavedSections.contains(.releases) {
                 ForYouCarouselSkeleton(cover: .regular, cornerRadius: SongbirdRadius.cover, isStill: true)
             } else if !releases.isEmpty || (isLoadingReleases ?? isLoading) || !releasesFailed {
@@ -507,7 +517,7 @@ struct ForYouContent: View {
                                     .transition(.opacity)
                                 }
                             }
-                            .padding(.horizontal, SongbirdSpacing.page)
+                            .padding(.horizontal, pageMargin)
                         }
                         .scrollIndicators(.hidden)
                         .transition(.opacity)
@@ -516,7 +526,7 @@ struct ForYouContent: View {
                             title: String(localized: "You're all caught up"),
                             detail: String(localized: "New music from artists you follow will appear here.")
                         )
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                         .revealSlot(0)
                     }
                 } placeholder: {
@@ -528,7 +538,7 @@ struct ForYouContent: View {
                     title: String(localized: "Couldn't load new releases"),
                     detail: String(localized: "Check your connection and try again."), retry: refresh
                 )
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             }
         }
     }

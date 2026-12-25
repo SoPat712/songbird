@@ -67,6 +67,7 @@ struct ListeningRecapContent: View {
     var isUnavailable = false
     var now = Date.now
     let refresh: @MainActor () async -> Void
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 64
@@ -77,7 +78,7 @@ struct ListeningRecapContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                 if years.count > 1 {
                     ListeningChips(options: years, selection: $year, title: { String($0) })
                         .padding(.top, 14)
@@ -108,14 +109,14 @@ struct ListeningRecapContent: View {
                                     title: String(localized: "Couldn't update your Recap"),
                                     detail: String(localized: "Check your connection and try again."), retry: refresh
                                 )
-                                .padding(.horizontal, SongbirdSpacing.page)
+                                .padding(.horizontal, pageMargin)
                             }
                         } else if hasError {
                             ForYouSectionMessage(
                                 title: String(localized: "Couldn't load your Recap"),
                                 detail: String(localized: "Check your connection and try again."), retry: refresh
                             )
-                            .padding(.horizontal, SongbirdSpacing.page)
+                            .padding(.horizontal, pageMargin)
                             .revealSlot(0)
                         }
                     } placeholder: {
@@ -239,7 +240,7 @@ struct ListeningRecapContent: View {
             ),
             in: .rect(cornerRadius: SongbirdRadius.cardLarge)
         )
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
         .accessibilityElement(children: .combine)
     }
 
@@ -419,7 +420,7 @@ struct ListeningRecapContent: View {
                 ListeningTileGrid(tiles: tiles)
             }
         }
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
     }
 
     /// The days the Recap's year has had: all of them for a past year, up to today for this one.
@@ -528,7 +529,7 @@ struct ListeningRecapContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .listeningCard(cornerRadius: SongbirdRadius.cardLarge)
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
         .modifier(ListeningStoryTransition())
     }
 
@@ -580,7 +581,7 @@ struct ListeningRecapContent: View {
                     .revealSlot(index)
             }
         }
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
         .shimmering()
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)

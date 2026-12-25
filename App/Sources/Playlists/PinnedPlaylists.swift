@@ -5,6 +5,7 @@ import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
+import UIKit
 
 /// The listener's pinned playlists, in their order. Synced through
 /// Jellyfin's per-user display preferences and cached on the device.
@@ -40,6 +41,8 @@ final class PinnedPlaylists {
         accounts?.musicFeatures.showsPlaylistPins == false ? [] : store.playlists
     }
     var errorMessage: String? { store.errorMessage }
+    /// The pinned playlists' covers for the iPad's sidebar, which takes only a finished picture for a row's icon.
+    private(set) var sidebarCovers: [String: UIImage] = [:]
     /// The list where pins are reordered and removed is on screen. Shown from the root of the app, so any pin's
     /// menu can open it.
     var showsEditor = false
@@ -104,6 +107,38 @@ final class PinnedPlaylists {
     }
 
     func flush() async { await store.flush() }
+
+    /// All in one step, so the sidebar draws its rows once.
+    func loadSidebarCovers(scale: CGFloat) async {
+        var covers: [String: UIImage] = [:]
+        for playlist in playlists {
+            guard let url = playlist.artworkURL,
+                let cover = try? await ArtworkPipeline.shared.decodedImage(
+                    for: url, pixelSize: Int(Self.sidebarCoverSide * scale))
+            else { continue }
+            covers[playlist.id] = Self.sidebarCover(cover, scale: scale)
+        }
+        if !Task.isCancelled { sidebarCovers = covers }
+    }
+
+    private static let sidebarCoverSide: CGFloat = 28
+
+    /// Square and with a cover's rounded corners: the sidebar can't clip an icon itself.
+    private static func sidebarCover(_ cover: CGImage, scale: CGFloat) -> UIImage {
+        let square = CGRect(x: 0, y: 0, width: sidebarCoverSide, height: sidebarCoverSide)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        return UIGraphicsImageRenderer(bounds: square, format: format).image { _ in
+            UIBezierPath(roundedRect: square, cornerRadius: SongbirdRadius.chip).addClip()
+            let width = CGFloat(cover.width)
+            let height = CGFloat(cover.height)
+            let fill = max(square.width / max(1, width), square.height / max(1, height))
+            UIImage(cgImage: cover).draw(
+                in: CGRect(
+                    x: square.midX - width * fill / 2, y: square.midY - height * fill / 2,
+                    width: width * fill, height: height * fill))
+        }.withRenderingMode(.alwaysOriginal)
+    }
 }
 
 /// The pins at the top of Library and of the Playlists page: covers three across with their names under them, no
@@ -122,8 +157,17 @@ struct PinnedGridContent: View {
     let pins: [PlaylistPin]
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesWideContent) private var usesWideContent
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
 
     private var columns: [GridItem] {
+        if let widePage, !dynamicTypeSize.isAccessibilitySize {
+            // All six in one row where each stays large enough to tell, ending where the list under them does.
+            let count = WidePage.cardCount(in: widePage.contentWidth, narrowest: 100, spacing: 14)
+            return Array(
+                repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
+                count: min(PlaylistPinStore.limit, count))
+        }
         if usesWideContent {
             return [
                 GridItem(
@@ -146,7 +190,7 @@ struct PinnedGridContent: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, pageMargin)
     }
 }
 
@@ -202,7 +246,8 @@ private struct PinnedFavoritesTile: View {
 
     var body: some View {
         NavigationLink {
-            SavedItemsView(songsOnly: true)
+            // Pushed as a view and not by value, so it doesn't pass through `browseDestinations`.
+            SavedItemsView(songsOnly: true).measuresWidePage()
         } label: {
             PinnedTileLabel(name: String(localized: "Favorites")) {
                 RoundedRectangle(cornerRadius: SongbirdRadius.cover)
@@ -299,6 +344,8 @@ struct PinnedPlaylistsEditor: View {
 /// reordered and removed, and the note that six is the limit.
 struct PinPrompts: ViewModifier {
     @Bindable var pins: PinnedPlaylists
+    @Environment(\.isPadDevice) private var isPadDevice
+    @Environment(\.displayScale) private var displayScale
 
     func body(content: Content) -> some View {
         content
@@ -310,6 +357,9 @@ struct PinPrompts: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Unpin one first.")
+            }
+            .task(id: isPadDevice ? pins.playlists.map(\.artworkURL) : []) {
+                if isPadDevice { await pins.loadSidebarCovers(scale: displayScale) }
             }
     }
 }

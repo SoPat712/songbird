@@ -10,6 +10,7 @@ struct OnDeviceView: View {
     var showsNavigationTitle = true
     var offlineRetry: (@MainActor () -> Void)? = nil
     var offlineIsRetrying = false
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
     @Environment(\.isPadDevice) private var isPadDevice
@@ -51,9 +52,10 @@ struct OnDeviceView: View {
             rowContent: { row in
                 // The star first and its margin named, so it slides with the row inside the swiped card.
                 row
-                    .modifier(LovedSongMark(song: LibraryTrack(track: row.track), gutterWidth: 16))
+                    .modifier(LovedSongMark(song: LibraryTrack(track: row.track), gutterWidth: pageMargin))
                     .songContextMenu(
-                        LibraryTrack(track: row.track), showsDownloadStatus: false, loadsFavorite: true, swipeGutter: 16
+                        LibraryTrack(track: row.track), showsDownloadStatus: false, loadsFavorite: true,
+                        swipeGutter: pageMargin
                     )
             },
             offlineRetry: offlineRetry,
@@ -101,7 +103,8 @@ private struct OnDeviceContent<Row: View>: View {
     @State private var indexInset = LetterIndexInset()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
 
@@ -117,7 +120,9 @@ private struct OnDeviceContent<Row: View>: View {
         let showsIndex =
             sort == .title && presentedSort == .title && tracks.count >= Self.indexMinimum
             && !dynamicTypeSize.isAccessibilitySize
-        let rowInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: showsIndex ? 32 : 16)
+        // The letters at the edge need 32 points.
+        let rowInsets = EdgeInsets(
+            top: 0, leading: pageMargin, bottom: 0, trailing: showsIndex ? max(32, pageMargin) : pageMargin)
 
         GeometryReader { geometry in
             ScrollViewReader { proxy in
@@ -151,7 +156,7 @@ private struct OnDeviceContent<Row: View>: View {
                         )
                         // In the middle of the page, as on Songs, Artists and Albums.
                         .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60))
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                     }
@@ -184,7 +189,8 @@ private struct OnDeviceContent<Row: View>: View {
                                     .textCase(nil)
                                     .accessibilityAddTraits(.isHeader)
                                     // As close to its songs as a letter is on the Songs page, not a list's roomy header.
-                                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 2, trailing: 16))
+                                    .listRowInsets(
+                                        EdgeInsets(top: 6, leading: pageMargin, bottom: 2, trailing: pageMargin))
                             } else if album.showsHeader {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(album.title)
@@ -198,6 +204,12 @@ private struct OnDeviceContent<Row: View>: View {
                                 }
                                 .fixedSize(horizontal: false, vertical: true)
                                 .textCase(nil)
+                                // The list's own inset for a header isn't a wide page's margin.
+                                .listRowInsets(
+                                    widePage.map {
+                                        EdgeInsets(top: 12, leading: $0.margin, bottom: 6, trailing: $0.margin)
+                                    }
+                                )
                                 .accessibilityElement(children: .combine)
                                 .accessibilityAddTraits(.isHeader)
                             }
@@ -205,7 +217,6 @@ private struct OnDeviceContent<Row: View>: View {
                     }
                 }
                 .listStyle(.plain)
-                .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
                 .phoneLandscapeReadingWidth()
                 .frame(maxWidth: .infinity)
                 .listRowSpacing(0)
@@ -258,8 +269,7 @@ private struct OnDeviceContent<Row: View>: View {
                                 }
                             )
                         }
-                        .frame(maxWidth: usesTabletLayout ? 900 : .infinity, alignment: .trailing)
-                        .phoneLandscapeReadingWidth()
+                        .phoneLandscapeReadingWidth(alignment: .trailing)
                         .frame(maxWidth: .infinity)
                     }
                 }
@@ -486,7 +496,9 @@ private struct OnDeviceSongRow: View {
 
     private var button: some View {
         Button(action: play) {
-            SongRowLabel(song: LibraryTrack(track: track), subtitle: byline, isCurrent: isCurrent, marksOwnSongs: false)
+            SongRowLabel(
+                song: LibraryTrack(track: track), subtitle: byline, isCurrent: isCurrent, marksOwnSongs: false,
+                besideAlbum: namesAlbum ? MediaTitleFormatting.artist(track.artist) : nil)
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)

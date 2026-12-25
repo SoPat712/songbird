@@ -127,6 +127,8 @@ struct ForYouReleasesContent: View {
     @Environment(\.timeZone) private var timeZone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @State private var filter = ForYouReleaseFilter.all
 
     var body: some View {
@@ -136,7 +138,7 @@ struct ForYouReleasesContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                 if isAvailable {
                     filters
                     PlaceholderReveal(isPlaceholder: filtered.isEmpty && isLoading, alignment: .leading, spacing: 14) {
@@ -161,7 +163,7 @@ struct ForYouReleasesContent: View {
                                     .padding(.top, thisWeek.isEmpty ? 0 : 20)
                                 }
                             }
-                            .padding(.horizontal, SongbirdSpacing.page)
+                            .padding(.horizontal, pageMargin)
                             .transition(.opacity)
                         } else if !isLoading, !hasError {
                             ContentUnavailableView(
@@ -179,7 +181,7 @@ struct ForYouReleasesContent: View {
                                     : String(localized: "Couldn't update new releases"),
                                 detail: String(localized: "Check your connection and try again."), retry: refresh
                             )
-                            .padding(.horizontal, SongbirdSpacing.page)
+                            .padding(.horizontal, pageMargin)
                             .padding(.top, 12)
                             .revealSlot(0)
                             .transition(.opacity)
@@ -258,7 +260,7 @@ struct ForYouReleasesContent: View {
                     .accessibilityAddTraits(.isHeader)
                     .revealSlot(firstSlot)
             }
-            ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
+            let rows = ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
                 ForYouReleaseRow(
                     release: release, isNew: isNew, isLoading: resolvingReleaseID == release.id,
                     open: { open(release) }, play: { play(release) }
@@ -269,6 +271,7 @@ struct ForYouReleasesContent: View {
                 .revealSlot(firstSlot + 1 + index)
                 .transition(.opacity)
             }
+            if widePage == nil { rows } else { OpeningRows { rows } }
         }
     }
 
@@ -296,7 +299,7 @@ struct ForYouReleasesContent: View {
                 .revealSlot(index + 1)
             }
         }
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
         .shimmering()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading new releases")

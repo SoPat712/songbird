@@ -28,6 +28,8 @@ struct ArtistContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.readingContentWidth) private var readingContentWidth
     @Environment(\.locale) private var locale
@@ -72,9 +74,9 @@ struct ArtistContent: View {
                 } else {
                     header
                     actions
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                         .padding(.top, 14)
-                        .frame(maxWidth: usesTabletLayout ? 640 : .infinity)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 DetailServicesRow(
@@ -84,7 +86,7 @@ struct ArtistContent: View {
                     linksRevision: linksRevision
                 )
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .frame(maxWidth: readingContentWidth, alignment: .leading)
 
                 ArtistCouldBeSection(
@@ -93,14 +95,14 @@ struct ArtistContent: View {
                     tied: { [page = artist.id] id in tiedLibraryArtist = id.map { (page, $0) } },
                     answered: { linksRevision += 1 }
                 )
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .frame(maxWidth: readingContentWidth, alignment: .leading)
 
                 PlaceholderReveal(isPlaceholder: detail == nil && isLoading) {
                     if let detail {
                         if let release = detail.latestRelease {
                             latestRelease(release)
-                                .padding(.horizontal, SongbirdSpacing.page)
+                                .padding(.horizontal, pageMargin)
                                 .padding(.top, 16)
                                 .frame(maxWidth: readingContentWidth)
                                 .revealSlot(0)
@@ -146,7 +148,7 @@ struct ArtistContent: View {
                         }
                     } else if hasError, isOffline {
                         SavedPagePlaceholder(count: 5, artworkSize: 40, artworkCornerRadius: 5)
-                            .padding(.horizontal, SongbirdSpacing.page)
+                            .padding(.horizontal, pageMargin)
                             .padding(.top, 16)
                             .frame(maxWidth: readingContentWidth)
                             .revealSlot(0)
@@ -230,57 +232,80 @@ struct ArtistContent: View {
         .fixedSize(horizontal: false, vertical: true)
         // The name settles upward as the artist's counts arrive beneath it.
         .animation(reduceMotion ? nil : SongbirdMotion.large, value: detail == nil)
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
         .padding(.bottom, 16)
         // The photo keeps its height below the status bar band.
         .frame(maxWidth: .infinity, minHeight: 300 + topInset, alignment: .bottomLeading)
         .background {
             GeometryReader { geometry in
-                // The sharp portrait runs to the very top. A flat band of its color above it read as a broken strip,
-                // worst in the player's sheet. Top alignment protects the head when a tall source
-                // photo needs cropping; a short shade keeps the status bar and the buttons over it legible.
-                let slide = photoSlide(in: geometry.size)
-                ZStack(alignment: .top) {
-                    headerPalette?.background ?? Color(.systemBackground)
-                    if slide > 0 {
-                        // What the slide opens above the photo is the photo's own top, blurred, so the picture
-                        // seems to go on: a flat band of its color there read as a broken strip.
-                        ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .scaleEffect(1.15, anchor: .top)
-                            .blur(radius: 26, opaque: true)
-                    }
-                    ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .mask {
-                            VStack(spacing: 0) {
-                                LinearGradient(
-                                    colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
-                                )
-                                .frame(height: 40)
-                                Color.black
-                            }
-                        }
-                        .offset(y: slide)
-                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: topInset + 28)
-                }
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
-                .clipped()
-                .animation(reduceMotion ? nil : SongbirdMotion.large, value: slide)
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0.45),
-                            .init(color: headerPalette?.background ?? Color(.systemBackground), location: 1),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                Group {
+                    if widePage == nil { photo(in: geometry.size) } else { widePhoto(in: geometry.size) }
                 }
                 .accessibilityHidden(true)
             }
         }
+    }
+
+    private func photo(in size: CGSize) -> some View {
+        // The sharp portrait runs to the very top. A flat band of its color above it read as a broken strip,
+        // worst in the player's sheet. Top alignment protects the head when a tall source
+        // photo needs cropping; a short shade keeps the status bar and the buttons over it legible.
+        let slide = photoSlide(in: size)
+        return ZStack(alignment: .top) {
+            headerPalette?.background ?? Color(.systemBackground)
+            if slide > 0 {
+                // What the slide opens above the photo is the photo's own top, blurred, so the picture
+                // seems to go on: a flat band of its color there read as a broken strip.
+                ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(1.15, anchor: .top)
+                    .blur(radius: 26, opaque: true)
+            }
+            ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
+                .frame(width: size.width, height: size.height)
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(
+                            colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 40)
+                        Color.black
+                    }
+                }
+                .offset(y: slide)
+            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: topInset + 28)
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .clipped()
+        .animation(reduceMotion ? nil : SongbirdMotion.large, value: slide)
+        .overlay {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.45),
+                    .init(color: headerPalette?.background ?? Color(.systemBackground), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+    }
+
+    /// A wide page has the photo whole at its right end, fading into its own color toward the name. Stretched across
+    /// the page a portrait showed little more than a forehead.
+    private func widePhoto(in size: CGSize) -> some View {
+        ZStack(alignment: .topTrailing) {
+            headerPalette?.background ?? Color(.systemBackground)
+            ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
+                .frame(width: min(size.width * 0.62, size.height * 1.2), height: size.height)
+                .mask {
+                    LinearGradient(
+                        stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5)],
+                        startPoint: .leading, endPoint: .trailing)
+                }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
     }
 
     /// How far the header's photo starts below the screen's top edge: as far as the head needs to clear the
@@ -316,17 +341,27 @@ struct ArtistContent: View {
         let canPlay =
             !((detail?.topSongs.isEmpty ?? true) && (detail?.albums.isEmpty ?? true))
             && !(onPhone.map { !$0.holds(artist: artist) } ?? false)
-        return VStack(spacing: 10) {
+        let rows =
+            actionsShareARow
+            ? AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(VStackLayout(spacing: 10))
+        return rows {
             // The pair every page about one thing has.
             PlaylistPlaybackButtons(
                 title: MediaTitleFormatting.artist(artist.name), canPlay: canPlay, isPreparing: isPreparingPlayback,
                 play: { _, shuffled in play(shuffled) }
             )
+            .frame(maxWidth: actionsShareARow ? 340 : nil)
             if supportsRadio || followAction != nil {
                 layout { secondaryActions }
             }
         }
     }
+
+    /// A wide page has the room for all four buttons beside each other.
+    private var actionsShareARow: Bool { widePage != nil && !dynamicTypeSize.isAccessibilitySize }
+    /// As high as Play and Shuffle where they stand beside them.
+    private var secondaryActionHeight: CGFloat { actionsShareARow ? 48 : 44 }
 
     @ViewBuilder
     private var secondaryActions: some View {
@@ -337,7 +372,7 @@ struct ArtistContent: View {
                     .foregroundStyle(SongbirdColor.accent)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: actionsShareARow ? nil : .infinity, minHeight: secondaryActionHeight)
                     .background(Color(.secondarySystemBackground), in: .capsule)
                     .contentShape(.capsule)
             }
@@ -346,7 +381,7 @@ struct ArtistContent: View {
         }
 
         if let followAction {
-            ArtistFollowButton(action: followAction)
+            ArtistFollowButton(action: followAction, minHeight: secondaryActionHeight)
         }
     }
 
@@ -395,20 +430,19 @@ struct ArtistContent: View {
     private var loadingPlaceholder: some View {
         VStack(alignment: .leading, spacing: 0) {
             ShimmerSkeletonRow(artworkSize: 64, verticalPadding: 0)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 16)
                 .revealSlot(0)
             Text("Top songs")
                 .font(.title3.bold())
                 .hidden()
                 .overlay(alignment: .leading) { ShimmerSkeletonBar(width: 110, height: 18) }
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 16)
                 .padding(.bottom, 2)
                 .revealSlot(1)
-            ForEach(0..<5, id: \.self) { index in
+            SongColumns(items: Array(0..<topSongLimit), id: \.self, isLazy: false) { index, _ in
                 ShimmerSkeletonRow(index: index, minHeight: 60)
-                    .padding(.leading, SongbirdSpacing.page)
                     .revealSlot(index + 2)
             }
         }
@@ -422,30 +456,30 @@ struct ArtistContent: View {
     private func topSongs(_ detail: ArtistDetail) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             SectionHeading(title: String(localized: "Top songs"), size: .detail)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .revealSlot(1)
-            VStack(spacing: 0) {
-                ForEach(Array(detail.topSongs.prefix(5).enumerated()), id: \.element.id) { index, song in
-                    ArtistSongRow(
-                        song: song,
-                        number: index + 1,
-                        albumLine: ArtistFormatting.albumLine(for: song, detail: detail)
-                    ) {
-                        playTopSong(index)
-                    }
-                    .modifier(LovedSongMark(song: song, gutterWidth: SongbirdSpacing.page))
-                    .songContextMenu(song, swipeGutter: SongbirdSpacing.page)
-                    // The margin outside the row, so a selecting row's check circle starts at the margin and not
-                    // at the screen's edge.
-                    .padding(.leading, SongbirdSpacing.page)
-                    // The height its words need. The page offered each row about 60 points, and a title or album
-                    // line that wrapped ran over the divider below it, further still beside a check circle.
-                    .fixedSize(horizontal: false, vertical: true)
-                    .revealSlot(index + 2)
+            // The list has the margin and not the row, so a selecting row's check circle starts at the margin and not
+            // at the screen's edge.
+            SongColumns(items: Array(detail.topSongs.prefix(topSongLimit)), isLazy: false) { index, song in
+                ArtistSongRow(
+                    song: song,
+                    number: index + 1,
+                    albumLine: ArtistFormatting.albumLine(for: song, detail: detail)
+                ) {
+                    playTopSong(index)
                 }
+                .modifier(LovedSongMark(song: song, gutterWidth: pageMargin))
+                .songContextMenu(song, swipeGutter: pageMargin)
+                // The height its words need. The page offered each row about 60 points, and a title or album
+                // line that wrapped ran over the divider below it, further still beside a check circle.
+                .fixedSize(horizontal: false, vertical: true)
+                .revealSlot(index + 2)
             }
         }
     }
+
+    /// Two columns of three on a wide page.
+    private var topSongLimit: Int { widePage == nil ? 5 : 6 }
 
     /// With allstarr's page, Albums holds only albums (the page's own list, services' included); singles, EPs and
     /// releases led by others move to their own shelves. Without it, the media server's list as it is.
@@ -460,17 +494,13 @@ struct ArtistContent: View {
         VStack(alignment: .leading, spacing: 10) {
             // The name opens every album and carries the arrow, as a section does on Home and For You.
             SectionHeading(title: String(localized: "Albums"), size: .detail, opens: showAlbums)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
 
-            if usesTabletLayout {
+            if let widePage {
                 LazyVGrid(
-                    columns: [
-                        GridItem(
-                            .adaptive(
-                                minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168,
-                                maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200),
-                            spacing: AlbumGrid.columnSpacing, alignment: .top)
-                    ],
+                    // The columns of the page the heading opens.
+                    columns: CoverLayout.large.columns(
+                        width: widePage.contentWidth, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize),
                     alignment: .leading,
                     spacing: AlbumGrid.rowSpacing
                 ) {
@@ -486,7 +516,7 @@ struct ArtistContent: View {
                                 onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
                     }
                 }
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             } else {
                 ScrollView(.horizontal) {
                     ShelfStack(spacing: 12) {
@@ -512,7 +542,7 @@ struct ArtistContent: View {
                                 onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
                         }
                     }
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                 }
                 .scrollIndicators(.hidden)
                 .shelfHeight()
@@ -533,14 +563,14 @@ private struct ArtistSongRow: View {
         HStack(spacing: 0) {
             button
             SongRowMoreButton(song: song)
-                .padding(.trailing, 16)
+                .songRowEnd(16)
         }
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))
                 .frame(height: 0.5)
                 .padding(.leading, 56)
-                .padding(.trailing, 16)
+                .songRowEnd(16)
         }
     }
 

@@ -100,13 +100,13 @@ private struct RecentPlaysContent: View {
     var retry: @MainActor () async -> Void = {}
     var loadMore: @MainActor () async -> Void = {}
     @Environment(\.locale) private var locale
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 BrowseContentTitle(title: String(localized: "Recently played"))
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                 PlaceholderReveal(isPlaceholder: days == nil && !hasError, alignment: .leading) {
                     if let days {
                         if days.isEmpty {
@@ -131,8 +131,7 @@ private struct RecentPlaysContent: View {
                         .accessibilityLabel("Loading Recently played")
                 }
             }
-            .frame(maxWidth: usesTabletLayout ? 900 : .infinity, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .phoneLandscapeReadingWidth()
         .background(Color(.systemBackground))
@@ -171,7 +170,7 @@ private struct RecentPlaysContent: View {
             }
             if hasMore { more }
         }
-        .padding(.leading, SongbirdSpacing.page)
+        .songListMargins()
         .padding(.bottom, 20)
     }
 
@@ -187,7 +186,7 @@ private struct RecentPlaysContent: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 60)
-        .padding(.trailing, SongbirdSpacing.page)
+        .songRowEnd(SongbirdSpacing.page)
     }
 
     private static let placeholderDays = [

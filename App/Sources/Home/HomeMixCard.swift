@@ -5,6 +5,8 @@ import SwiftUI
 struct HomeMixCard: View {
     let mix: Mix
     let width: CGFloat
+    /// Lower than it is wide in a tablet's row of few mixes; otherwise the card is a square.
+    var height: CGFloat?
     var isGridTile = false
     let play: @MainActor () -> Void
     @Environment(\.locale) private var locale
@@ -28,7 +30,7 @@ struct HomeMixCard: View {
         if dynamicTypeSize.isAccessibilitySize {
             infoPanel.padding(10)
                 .frame(width: width)
-                .frame(minHeight: width, alignment: .bottom)
+                .frame(minHeight: height ?? width, alignment: .bottom)
                 .background {
                     NavigationLink(value: AnyHashable(mix)) {
                         HomeMixCardArtwork(urls: coverURLs)
@@ -40,13 +42,13 @@ struct HomeMixCard: View {
             ZStack(alignment: .bottom) {
                 NavigationLink(value: AnyHashable(mix)) {
                     HomeMixCardArtwork(urls: coverURLs)
-                        .frame(width: width, height: width)
+                        .frame(width: width, height: height ?? width)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
                 infoPanel.padding(10)
             }
-            .frame(width: width, height: width)
+            .frame(width: width, height: height ?? width)
         }
     }
 
@@ -79,6 +81,8 @@ struct HomeMixCard: View {
 struct HomeStoredMixCard: View {
     let mix: HomeStoredMix
     let width: CGFloat
+    /// Lower than it is wide in a tablet's row of few mixes; otherwise the card is a square.
+    var height: CGFloat?
     var isGridTile = false
     var isLoading = false
     let open: @MainActor () -> Void
@@ -107,13 +111,13 @@ struct HomeStoredMixCard: View {
             if dynamicTypeSize.isAccessibilitySize {
                 infoPanel.padding(10)
                     .frame(width: width)
-                    .frame(minHeight: width, alignment: .bottom)
+                    .frame(minHeight: height ?? width, alignment: .bottom)
                     .background { MixArtwork(summary: mix.summary) }
                     .clipShape(.rect(cornerRadius: SongbirdRadius.cardLarge, style: .continuous))
                     .contentShape(.rect(cornerRadius: SongbirdRadius.cardLarge, style: .continuous))
             } else {
                 MixArtwork(summary: mix.summary)
-                    .frame(width: width, height: width)
+                    .frame(width: width, height: height ?? width)
                     .overlay(alignment: .bottom) {
                         infoPanel.padding(10)
                     }

@@ -302,6 +302,7 @@ extension EnvironmentValues {
 
 struct ArtistFollowButton: View {
     let action: ArtistFollowAction
+    var minHeight: CGFloat = 44
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -323,7 +324,7 @@ struct ArtistFollowButton: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, minHeight: 44)
+            .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, minHeight: minHeight)
             .background(Color(.secondarySystemBackground), in: .capsule)
             .contentShape(.capsule)
         }

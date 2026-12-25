@@ -107,3 +107,65 @@ struct CoverView: View {
         .accessibilityHidden(true)
     }
 }
+
+/// The playing cover's own colors behind Now Playing and the lyrics, dark enough for white words. The cover is drawn
+/// once at a few points' size and stretched, which costs nothing per frame; a blur would run on every one.
+struct WatchCoverColors: View {
+    let url: String?
+    @Environment(WatchModel.self) private var model
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+    @State private var colors: CGImage?
+
+    /// The accent color is hard to read on an orange or a red cover.
+    static var symbols: Color { isShown ? .white : .songbirdAccent }
+
+    static var isShown: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-SongbirdDebugCoverColors")
+        #else
+        false
+        #endif
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if let colors, !isLuminanceReduced {
+                Image(decorative: colors, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .saturation(1.25)
+                    .overlay(
+                        LinearGradient(
+                            colors: [.black.opacity(0.35), .black.opacity(0.62)], startPoint: .top, endPoint: .bottom)
+                    )
+                    .id(url)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.5), value: colors == nil ? nil : url)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .task(id: url) {
+            guard let url else {
+                colors = nil
+                return
+            }
+            let cover = await model.artwork.load(WatchArtwork.Key(url: url, pixels: WatchLink.largeArtworkPixels))
+            guard !Task.isCancelled else { return }
+            colors = cover.flatMap(Self.small)
+        }
+    }
+
+    private static func small(_ cover: CGImage) -> CGImage? {
+        let side = 5
+        guard
+            let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .high
+        context.draw(cover, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return context.makeImage()
+    }
+}

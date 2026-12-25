@@ -222,6 +222,7 @@ private struct DecadeContent: View {
     @AppStorage(CoverLayout.albumsKey) private var chosenLayout = CoverLayout.large
     @State private var place = CoverPlace()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -232,7 +233,7 @@ private struct DecadeContent: View {
     var body: some View {
         GeometryReader { geometry in
             ScrollViewReader { scroll in
-                page(width: geometry.size.width - 2 * SongbirdSpacing.page)
+                page(width: geometry.size.width - 2 * pageMargin)
                     .keepsCoverPlace(place, layout: layout, ids: { albums.map(\.id) }, scroll: scroll)
             }
         }
@@ -262,6 +263,7 @@ private struct DecadeContent: View {
                     canPlay: !(isLoading || hasError || albums.isEmpty),
                     isPreparing: isShuffling, play: { _, shuffled in play(shuffled) }
                 )
+                .wideButtons()
 
                 count
 
@@ -293,7 +295,7 @@ private struct DecadeContent: View {
                     .accessibilityLabel("Loading albums")
                 }
             }
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             .padding(.bottom, 20)
         }
         .refreshesItself(automatically: albums.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
@@ -469,6 +471,7 @@ private struct DecadePreview: View {
 
 #Preview("Decade · iPad") {
     DecadePreview()
+        .measuresWidePage()
         .environment(\.usesTabletLayout, true)
         .frame(width: 870, height: 834)
 }

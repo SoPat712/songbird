@@ -112,6 +112,8 @@ struct ListeningStatsContent: View {
     var play: @MainActor (PlayableTrack) -> Void = { _ in }
     var recapYear = ListeningFormatting.defaultRecapYear()
     let refresh: @MainActor () async -> Void
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.calendar) private var calendar
     @State private var showsAllSongs = false
@@ -128,7 +130,7 @@ struct ListeningStatsContent: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                     if isUnavailable {
                         ListeningMessage(
                             title: String(localized: "Listening stats aren't available"),
@@ -156,7 +158,7 @@ struct ListeningStatsContent: View {
                                         detail: String(localized: "Check your connection and try again."),
                                         retry: refresh
                                     )
-                                    .padding(.horizontal, SongbirdSpacing.page)
+                                    .padding(.horizontal, pageMargin)
                                     .padding(.top, 20)
                                 }
                             } else if hasError {
@@ -164,13 +166,13 @@ struct ListeningStatsContent: View {
                                     title: String(localized: "Couldn't load your listening"),
                                     detail: String(localized: "Check your connection and try again."), retry: refresh
                                 )
-                                .padding(.horizontal, SongbirdSpacing.page)
+                                .padding(.horizontal, pageMargin)
                                 .padding(.top, 18)
                                 .revealSlot(0)
                             }
                         } placeholder: {
                             ListeningSkeleton()
-                                .padding(.horizontal, SongbirdSpacing.page)
+                                .padding(.horizontal, pageMargin)
                                 .padding(.top, 18)
                         }
                         .opacity(isStale ? 0.45 : 1)
@@ -240,7 +242,7 @@ struct ListeningStatsContent: View {
     @ViewBuilder
     private func sections(_ stats: ListeningStats) -> some View {
         ListeningTileGrid(tiles: Self.tiles(stats))
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             .padding(.top, 18)
             .revealSlot(0)
         if let note = Self.countingNote(stats) {
@@ -248,7 +250,7 @@ struct ListeningStatsContent: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 10)
                 .revealSlot(1)
         }
@@ -262,7 +264,7 @@ struct ListeningStatsContent: View {
         let highlights = Self.highlightTiles(stats)
         if !highlights.isEmpty {
             ListeningTileGrid(tiles: highlights)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 12)
                 .revealSlot(3)
         }
@@ -282,7 +284,7 @@ struct ListeningStatsContent: View {
             if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugListeningIDs") {
                 Text(verbatim: stats.topArtists.map { "\($0.name): \($0.id ?? "none")" }.joined(separator: "\n"))
                     .font(.caption2.monospaced())
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
             }
             #endif
         }
@@ -309,7 +311,7 @@ struct ListeningStatsContent: View {
         }
         if !stats.topGenres.isEmpty {
             ListeningGenreList(genres: stats.topGenres)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 28)
                 .revealSlot(8)
         }
@@ -326,7 +328,7 @@ struct ListeningStatsContent: View {
             .revealSlot(9)
         }
         moreLinks
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             .padding(.top, 32)
             .revealSlot(10)
     }
@@ -351,59 +353,74 @@ struct ListeningStatsContent: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .listeningCard()
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
     }
 
     private func topSongs(_ songs: [ListeningStats.Song]) -> some View {
-        let shown = showsAllSongs ? songs : Array(songs.prefix(5))
+        // Two columns of three on a wide page.
+        let few = widePage == nil ? 5 : 6
+        let shown = showsAllSongs ? songs : Array(songs.prefix(few))
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 ListeningSectionTitle(title: String(localized: "Top songs"))
-                if songs.count > 5 {
+                if songs.count > few {
                     ListeningShowAllButton(total: songs.count, showsAll: $showsAllSongs)
                         .padding(.vertical, -8)
                 }
             }
-            VStack(spacing: 0) {
-                ForEach(Array(shown.enumerated()), id: \.offset) { index, song in
-                    ListeningItemLink(value: ListeningLinks.song(song)) {
-                        ListeningSongRow(
-                            rank: index + 1,
-                            track: PlayableTrack(
-                                id: song.id ?? "", title: song.title, artist: song.artist ?? "",
-                                artistId: song.artistId,
-                                album: song.album, albumId: song.albumId, artworkURL: song.artworkURL
-                            ),
-                            trailing: ListeningFormatting.plays(song.playCount)
-                        )
-                    }
-                    .transition(.opacity)
+            .padding(.horizontal, pageMargin)
+            rows(shown) { index, song in
+                ListeningItemLink(value: ListeningLinks.song(song)) {
+                    ListeningSongRow(
+                        rank: index + 1,
+                        track: PlayableTrack(
+                            id: song.id ?? "", title: song.title, artist: song.artist ?? "",
+                            artistId: song.artistId,
+                            album: song.album, albumId: song.albumId, artworkURL: song.artworkURL
+                        ),
+                        trailing: ListeningFormatting.plays(song.playCount)
+                    )
                 }
+                .transition(.opacity)
             }
         }
-        .padding(.horizontal, SongbirdSpacing.page)
+    }
+
+    /// The page's songs: under each other on a phone, in two columns on a wide page. The same song can be in a list
+    /// more than once, so a row is known by its place.
+    @ViewBuilder
+    private func rows<Item, Row: View>(
+        _ items: [Item], @ViewBuilder row: @escaping (Int, Item) -> Row
+    ) -> some View {
+        if widePage == nil {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.offset) { row($0.offset, $0.element) }
+            }
+            .padding(.horizontal, pageMargin)
+        } else {
+            SongColumns(items: Array(items.enumerated()), id: \.offset) { row($0, $1.element) }
+        }
     }
 
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             ListeningSectionTitle(title: String(localized: "Recent plays"))
+                .padding(.horizontal, pageMargin)
             if let recentPlays {
                 TimelineView(.periodic(from: .now, by: 60)) { timeline in
-                    VStack(spacing: 0) {
-                        ForEach(Array(recentPlays.prefix(20).enumerated()), id: \.offset) { _, listen in
-                            if let track = listen.playableTrack {
-                                Button {
-                                    play(track)
-                                } label: {
-                                    recentRow(listen, now: timeline.date)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(
-                                    String(localized: "Play \(MediaTitleFormatting.song(listen.title))"))
-                            } else {
+                    rows(Array(recentPlays.prefix(20))) { _, listen in
+                        if let track = listen.playableTrack {
+                            Button {
+                                play(track)
+                            } label: {
                                 recentRow(listen, now: timeline.date)
-                                    .opacity(0.6)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(
+                                String(localized: "Play \(MediaTitleFormatting.song(listen.title))"))
+                        } else {
+                            recentRow(listen, now: timeline.date)
+                                .opacity(0.6)
                         }
                     }
                 }
@@ -411,6 +428,7 @@ struct ListeningStatsContent: View {
                     Text("Nothing played yet")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .padding(.horizontal, pageMargin)
                 }
             } else if !historyFailed {
                 LoadingDots()
@@ -422,9 +440,9 @@ struct ListeningStatsContent: View {
                     title: String(localized: "Couldn't load recent plays"),
                     detail: String(localized: "Check your connection and try again."), retry: refresh
                 )
+                .padding(.horizontal, pageMargin)
             }
         }
-        .padding(.horizontal, SongbirdSpacing.page)
     }
 
     private func recentRow(_ listen: AllstarrPlay, now: Date) -> some View {
@@ -445,7 +463,7 @@ struct ListeningStatsContent: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ListeningSectionTitle(title: title, detail: detail)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             ListeningCarousel(items: artists) { index, artist in
                 ListeningItemLink(value: ListeningLinks.artist(artist)) {
                     if ranked {
@@ -468,7 +486,7 @@ struct ListeningStatsContent: View {
     private func topAlbums(_ albums: [ListeningStats.Album]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ListeningSectionTitle(title: String(localized: "Top albums"))
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             ListeningCarousel(items: albums) { index, album in
                 ListeningItemLink(value: ListeningLinks.album(album)) {
                     ListeningCoverCard(

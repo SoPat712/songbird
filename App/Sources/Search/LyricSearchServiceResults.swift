@@ -23,11 +23,12 @@ struct ServiceLyricGroup {
 /// A group's title on the Lyrics tab, shown once there are two groups.
 struct LyricSearchGroupHeader: View {
     let title: String
+    @Environment(\.pageMargin) private var pageMargin
 
     var body: some View {
         SectionHeading(title: title, size: .detail)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             .padding(.top, 18)
             .padding(.bottom, 6)
     }
@@ -43,6 +44,7 @@ struct LyricSearchServiceSection: View {
     /// Plays a hit, from its line when the flag is set.
     var play: @MainActor (ServiceLyricHit, Bool) -> Void = { _, _ in }
     var preparingID: String?
+    @Environment(\.pageMargin) private var pageMargin
 
     var body: some View {
         VStack(spacing: 0) {
@@ -59,12 +61,12 @@ struct LyricSearchServiceSection: View {
                     .task(id: hit) { await resolve(hit) }
                 }
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 4)
+            .songRowEnd(4)
+            .songListMargins()
             if group.isSearching {
                 // Rows of the group's own shape stand in while the services answer, so nothing jumps when they do.
                 ShimmerSkeleton(count: group.hits.isEmpty ? 2 : 1, showsTitle: false)
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                     .accessibilityLabel("Searching your services")
                     .transition(.opacity)
             } else if let note = Self.note(unavailable: group.unavailable) {
@@ -73,7 +75,7 @@ struct LyricSearchServiceSection: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, pageMargin)
                     .padding(.top, 10)
                     .transition(.opacity)
             }

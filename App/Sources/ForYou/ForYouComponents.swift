@@ -139,8 +139,15 @@ struct ForYouMixPages: View {
     let open: @MainActor (ForYouStoredMix) -> Void
     /// Offline, whether a mix has nothing on the phone: its tile is greyed and still opens.
     var isUnavailable: (ForYouStoredMix) -> Bool = { _ in false }
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+
+    /// As many mixes across a wide page as there is room for the names in.
+    static func columns(on page: WidePage) -> Int {
+        WidePage.cardCount(in: page.contentWidth, narrowest: 240, spacing: 12)
+    }
 
     /// Landscape trades a row for a column, keeping six on screen in the shorter screen.
     static func shape(isPhoneLandscape: Bool) -> (rows: Int, columns: Int) {
@@ -148,7 +155,9 @@ struct ForYouMixPages: View {
     }
 
     var body: some View {
-        let shape = Self.shape(isPhoneLandscape: isPhoneLandscape)
+        let shape =
+            widePage.map { WidePage.stackShape(count: mixes.count, columns: Self.columns(on: $0)) }
+            ?? Self.shape(isPhoneLandscape: isPhoneLandscape)
         let stacks = ForYouFormatting.pages(mixes, size: shape.rows, isReady: \.isReady)
         let peeks = stacks.count > shape.columns
         if dynamicTypeSize.isAccessibilitySize {
@@ -159,7 +168,7 @@ struct ForYouMixPages: View {
                         .revealSlot(index)
                 }
             }
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
         } else {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 12) {
@@ -178,7 +187,7 @@ struct ForYouMixPages: View {
                 }
                 .scrollTargetLayout()
             }
-            .contentMargins(.horizontal, SongbirdSpacing.page, for: .scrollContent)
+            .contentMargins(.horizontal, pageMargin, for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
             .scrollIndicators(.hidden)
         }
@@ -361,6 +370,7 @@ struct ForYouCarouselSkeleton: View {
     let cornerRadius: CGFloat
     /// Offline, where nothing was saved: the same shapes, standing still, as nothing is on its way.
     var isStill = false
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -383,7 +393,7 @@ struct ForYouCarouselSkeleton: View {
                     .revealSlot(index)
                 }
             }
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
             if isStill { shapes } else { shapes.shimmering() }
         }
         .scrollIndicators(.hidden)

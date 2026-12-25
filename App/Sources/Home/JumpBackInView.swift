@@ -106,6 +106,7 @@ private struct JumpBackInContent: View {
     @State private var shownKind: JumpBackInKind?
     @State private var place = CoverPlace()
     @Environment(\.onPhoneIndex) private var onPhone
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -123,7 +124,7 @@ private struct JumpBackInContent: View {
     var body: some View {
         GeometryReader { geometry in
             ScrollViewReader { scroll in
-                page(width: geometry.size.width - 2 * SongbirdSpacing.page)
+                page(width: geometry.size.width - 2 * pageMargin)
                     .keepsCoverPlace(place, layout: layout, ids: { (shownItems ?? []).map(\.id) }, scroll: scroll)
             }
         }
@@ -157,7 +158,7 @@ private struct JumpBackInContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 BrowseContentTitle(title: String(localized: "Jump back in"))
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                 PlaceholderReveal(isPlaceholder: items == nil && !hasError, alignment: .leading) {
                     if let shownItems {
                         if shownItems.isEmpty {
@@ -205,7 +206,7 @@ private struct JumpBackInContent: View {
         .scrollTargetLayout()
         .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
         .animation(reduceMotion ? nil : SongbirdMotion.list, value: kind)
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
         .padding(.vertical, 20)
     }
 
@@ -305,6 +306,7 @@ struct DebugJumpBackInScreen: View {
     NavigationStack {
         JumpBackInContent(items: JumpBackInPreviewData.items, now: JumpBackInPreviewData.now)
     }
+    .measuresWidePage()
     .environment(\.usesTabletLayout, true)
     .frame(width: 870, height: 834)
 }

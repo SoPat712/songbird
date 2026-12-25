@@ -177,6 +177,9 @@ private struct SearchAccountView: View {
                         remember(.init(query: words))
                     }
                 )
+                // The row over the field folds away while something is typed. Words brought from another page leave it
+                // standing, and without the title it was an empty band.
+                .modifier(RootTabTitle(title: "Search", staysInBar: true))
             }
         }
         .background(Color(.systemBackground))

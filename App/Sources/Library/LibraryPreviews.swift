@@ -182,6 +182,7 @@ struct DebugAlbumsScreen: View {
         .navigationTitle("Albums")
         .hiddenNavigationTitle()
     }
+    .measuresWidePage()
     .environment(\.usesTabletLayout, true)
     .frame(width: 870, height: 834)
 }
