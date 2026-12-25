@@ -543,8 +543,6 @@ struct NowPlayingStageCover: View, Equatable {
         .shadow(color: .black.opacity(0.35), radius: 24, y: 16)
         .contentShape(.rect(cornerRadius: look.coverRadius))
         .onTapGesture { onTap() }
-        // Small, it goes with the name beside it. The big one turns over.
-        .modifier(NowPlayingSongSwipeGesture(travel: NowPlayingSongSwipe.titleTravel, isEnabled: isSmall))
         .accessibilityElement(children: showsNotes ? .contain : .ignore)
         .accessibilityLabel(
             isSmall
@@ -609,7 +607,6 @@ struct NowPlayingStageName: View, Equatable {
         }
         .foregroundStyle(color)
         .contentShape(.rect)
-        .modifier(NowPlayingSongSwipeGesture(travel: NowPlayingSongSwipe.titleTravel))
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
