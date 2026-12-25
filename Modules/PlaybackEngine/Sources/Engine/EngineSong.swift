@@ -19,8 +19,9 @@ final class EngineSong {
     var deck = 0
     var startFrame: AVAudioFramePosition?
     var scheduledThrough: AVAudioFramePosition = 0
-    /// The song's levels, measured as its audio is queued when the player measures ahead.
+    /// The song's levels, measured from its queued audio when the player measures ahead, and how far they reach.
     let levelsAhead = AudioLevelsAhead()
+    var measuredThrough: AVAudioFramePosition = 0
     /// The song's copy on this iPhone failed, so this play gives it up and streams the song.
     var discardsLocalCopy = false
     /// The damaged stretch the decoded audio ends at, which the song is about to skip.

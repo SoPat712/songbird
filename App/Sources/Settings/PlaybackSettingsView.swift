@@ -444,10 +444,10 @@ private struct QueueSnapTuning: View {
     }
 }
 
-/// Test builds only: lets the Now Playing colors follow the beat from audio measured before it plays, to compare by
-/// ear with the standard way (measured after it has played), and sets how early a hit shows.
+/// Test builds only: lets the Now Playing colors go back to following the beat after it has played, to compare by ear
+/// with the standard way (measured before it plays), and sets how early a hit shows.
 private struct BeatTimingTuning: View {
-    @AppStorage(NowPlayingBeatLevels.aheadKey) private var measuresAhead = false
+    @AppStorage(NowPlayingBeatLevels.aheadKey) private var measuresAhead = true
     @AppStorage(NowPlayingBeatLevels.leadKey) private var lead = NowPlayingBeatLevels.standardLead
     @AppStorage(NowPlayingBeatLevels.colorsKey) private var colors = AmbientBeatColors.standard.rawValue
 
