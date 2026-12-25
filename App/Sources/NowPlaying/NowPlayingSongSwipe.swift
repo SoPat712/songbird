@@ -284,7 +284,8 @@ struct NowPlayingSongSwipeGesture: ViewModifier {
                             travel: travel, player: player, reduceMotion: reduceMotion
                         )
                     },
-                including: isEnabled && swipe != nil ? .all : .subviews
+                // Masked out instead, it still took a quick drag away from the page's own pull.
+                isEnabled: isEnabled && swipe != nil
             )
             .onChange(of: isTouching) { _, isTouching in
                 if !isTouching { swipe?.touchEnded() }
