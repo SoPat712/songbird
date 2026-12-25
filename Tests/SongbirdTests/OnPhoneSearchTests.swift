@@ -27,6 +27,18 @@ struct OnPhoneSearchTests {
         #expect(results.merged.map(\.id) == ["artist-flo", "album-fl", "song-1", "song-2", "song-4"])
     }
 
+    @Test func aCompilationIsntNamedAfterItsFirstSong() {
+        let songs = [("Tides", "Low Hum"), ("Kindling", "The Lantern Choir")].map { title, artist in
+            PlayableTrack(
+                id: title, title: title, artist: artist, artistId: artist, album: "Harbor Songs", albumId: "h")
+        }
+        guard case .album(let album) = OnPhoneSearch.results(for: "harbor", in: songs).top else {
+            Issue.record("The album isn't first")
+            return
+        }
+        #expect(album.artist == "Various Artists")
+    }
+
     @Test func accentsAndWordOrderDontMatter() {
         #expect(OnPhoneSearch.results(for: "beyonce", in: tracks).merged.map(\.id) == ["artist-b", "song-4"])
         #expect(
