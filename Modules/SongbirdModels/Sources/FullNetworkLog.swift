@@ -195,7 +195,8 @@ public enum FullNetworkLog {
         let path = components.percentEncodedPath.isEmpty ? "/" : components.percentEncodedPath
         guard let query = components.percentEncodedQuery else { return path }
         // Decode names only: rebuilding query items would change spaces, escapes, order and bare values.
-        let secrets: Set<String> = ["api_key", "apikey", "token", "x-emby-token"]
+        // `code` and `secret` are Quick Connect's: either one lets a device into an account while it lasts.
+        let secrets: Set<String> = ["api_key", "apikey", "token", "x-emby-token", "code", "secret"]
         let redacted = query.split(separator: "&", omittingEmptySubsequences: false).map { item in
             let parts = item.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             let name = parts.first.map(String.init) ?? ""
