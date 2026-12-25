@@ -151,7 +151,8 @@ private struct SongSelectionBar: View {
         }
         .task(id: confirmation) {
             guard confirmation != nil else { return }
-            try? await Task.sleep(for: .seconds(2))
+            // The next confirmation cancels this one's time, and must not go with it.
+            guard (try? await Task.sleep(for: .seconds(2))) != nil, !Task.isCancelled else { return }
             confirmation = nil
         }
     }

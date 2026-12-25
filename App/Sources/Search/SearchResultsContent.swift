@@ -212,7 +212,7 @@ struct SearchResultsContent: View {
                     isSlow = false
                     return
                 }
-                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                guard (try? await Task.sleep(for: .milliseconds(600))) != nil, !Task.isCancelled else { return }
                 isSlow = true
             }
         }

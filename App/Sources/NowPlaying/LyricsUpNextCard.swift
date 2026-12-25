@@ -99,7 +99,7 @@ struct LyricsUpNextCard: View {
         .onChange(of: player.currentTrack?.id) { songChanged() }
         .task(id: afterSwitchUntil) {
             guard let until = afterSwitchUntil else { return }
-            do { try await Task.sleep(until: until, clock: .continuous) } catch { return }
+            guard (try? await Task.sleep(until: until, clock: .continuous)) != nil, !Task.isCancelled else { return }
             afterSwitchUntil = nil
             Self.swipesInARow = 0
         }

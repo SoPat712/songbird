@@ -397,7 +397,9 @@ private struct NowPlayingTranslateButton: View {
         .task(id: isTranslating) {
             showsProgress = false
             // Translations that were kept come at once; only a longer wait needs a spinner.
-            guard isTranslating, (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
+            guard isTranslating, (try? await Task.sleep(for: .milliseconds(150))) != nil, !Task.isCancelled else {
+                return
+            }
             showsProgress = true
         }
     }
