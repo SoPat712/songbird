@@ -15,6 +15,20 @@ enum NowPlayingDebugSkip {
     #endif
 }
 
+extension View {
+    /// `transform`, unless a test build leaves `part` out (`-SongbirdDebugSkip`) to measure what it costs.
+    @ViewBuilder
+    func unlessSkipped<Changed: View>(
+        _ part: String, @ViewBuilder transform: (Self) -> Changed
+    ) -> some View {
+        #if DEBUG
+        if NowPlayingDebugSkip.skips(part) { self } else { transform(self) }
+        #else
+        transform(self)
+        #endif
+    }
+}
+
 /// `-SongbirdDebugBodyCounts`: counts how often chosen views rebuild, printed with each hitch step, so a change that
 /// stops needless rebuilds can be checked exactly in the simulator, where CPU pauses make timings unreliable.
 enum DebugBodyCount {

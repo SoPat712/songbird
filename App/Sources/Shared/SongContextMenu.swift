@@ -273,25 +273,31 @@ private struct SongContextMenuModifier: ViewModifier {
                                     isUnavailable: isUnavailable)
                             )
                             .modifier(SongRowFactsAccessibility(song: song))
-                            .contextMenu {
-                                menuItems()
-                            } preview: {
-                                SongMenuPreview(song: currentSong, darkensMenu: heldMenusAreDark)
-                                    .onAppear { loadFavorite() }
+                            .unlessSkipped("rowHold") {
+                                $0.contextMenu {
+                                    menuItems()
+                                } preview: {
+                                    SongMenuPreview(song: currentSong, darkensMenu: heldMenusAreDark)
+                                        .onAppear { loadFavorite() }
+                                }
                             }
-                            .accessibilityActions {
-                                menuItems(accessibilityOnly: true)
+                            .unlessSkipped("rowActions") {
+                                $0.accessibilityActions {
+                                    menuItems(accessibilityOnly: true)
+                                }
                             }
-                        wholeRowMore
+                        SongRowMoreLabel().hidden().unlessSkipped("rowMore") { _ in wholeRowMore }
                     }
                 }
             }
             // The star first, so it slides with the row, inside the swiped row's card.
-            .modifier(LovedSongMark(song: song, gutterWidth: swipeGutter))
-            .songRowSwipe(
-                leading: swipeButtons(.leading), trailing: swipeButtons(.trailing),
-                isEnabled: selection?.isSelecting != true, leadingReach: swipeGutter
-            ) { loadFavorite() }
+            .unlessSkipped("rowStar") { $0.modifier(LovedSongMark(song: song, gutterWidth: swipeGutter)) }
+            .unlessSkipped("rowSwipe") {
+                $0.songRowSwipe(
+                    leading: swipeButtons(.leading), trailing: swipeButtons(.trailing),
+                    isEnabled: selection?.isSelecting != true, leadingReach: swipeGutter
+                ) { loadFavorite() }
+            }
         } else if let selection, selection.isSelecting {
             SelectableSongRow(content: withMore(content), song: currentSong, selection: selection)
         } else {

@@ -57,9 +57,11 @@ struct SongRowLabel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            cover
-                .songCoverDownloadBadge(itemId: song.id)
-                .accessibilityHidden(true)
+            Color.gray.frame(width: 44, height: 44).unlessSkipped("rowCover") { _ in
+                cover
+                    .songCoverDownloadBadge(itemId: song.id)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(MediaTitleFormatting.song(song.track.title))
@@ -85,8 +87,10 @@ struct SongRowLabel: View {
             if rowWidth != nil {
                 SongRowLength(duration: song.track.duration)
                 // The mark's room is kept in rows without one, so the lengths stand under each other.
-                SongRowAccessories(itemId: song.id, song: song, marksOwnSongs: marksOwnSongs)
-                    .frame(minWidth: marksOwnSongs && factsStore?.isEnabled == true ? 26 : nil, alignment: .trailing)
+                Color.clear.frame(height: 1).unlessSkipped("rowMarks") { _ in
+                    SongRowAccessories(itemId: song.id, song: song, marksOwnSongs: marksOwnSongs)
+                }
+                .frame(minWidth: marksOwnSongs && factsStore?.isEnabled == true ? 26 : nil, alignment: .trailing)
             } else if let accessoryWidth {
                 SongRowAccessories(itemId: song.id, song: song, marksOwnSongs: marksOwnSongs)
                     .frame(width: accessoryWidth, height: 44, alignment: .trailing)
@@ -182,7 +186,7 @@ struct LibrarySongRow: View {
                 besideAlbum: besideAlbum ?? MediaTitleFormatting.artist(song.track.artist))
         }
         .buttonStyle(.plain)
-        .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+        .unlessSkipped("rowHover") { $0.hoverEffect(.highlight, isEnabled: usesTabletLayout) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             [
