@@ -1027,9 +1027,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             return .pull(isUpright: true)
         }
         guard NowPlayingStageDrag.begins(velocity: velocity, startX: page.convert(point, to: nil).x) else { return nil }
-        // A swipe on the name changes songs.
+        // A swipe on the name, or on the small cover beside it, changes songs.
         if placement.name.insetBy(dx: 0, dy: -6).contains(point) { return nil }
-        if placement.cover.contains(point) { return state.size == .full ? .pull(isUpright: false) : .turn }
+        if placement.cover.contains(point) { return state.size == .full ? nil : .turn }
         guard placement.pane.insetBy(dx: -20, dy: 0).contains(point) else { return nil }
         // Up next's rows have swipes of their own. Where a row has none that way the drag is a pull: left to the
         // row, letting go of it counted as a tap and played the song.

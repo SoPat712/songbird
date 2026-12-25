@@ -1117,10 +1117,8 @@ struct NowPlayingView: View {
         showControls()
     }
 
-    /// Down from the big cover closes the player. With the page full of lyrics it brings the big cover back instead.
-    private var stageDismiss: some Gesture {
-        headerDismiss(in: .global) { [stageSize] _ in stageSize == .half }
-    }
+    /// Down from the cover or the name closes the player, whatever else the page shows.
+    private var stageDismiss: some Gesture { headerDismiss(in: .global) { _ in true } }
 
     private func headerDismiss(
         in space: some CoordinateSpaceProtocol, startingWhere mayStart: @escaping @MainActor (CGPoint) -> Bool
