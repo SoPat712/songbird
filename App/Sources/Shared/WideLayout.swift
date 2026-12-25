@@ -68,6 +68,13 @@ private struct WidePageMeasuring: ViewModifier {
         let isPadDevice = isPadDevice
         content
             .environment(\.measuredWidePage, isPadDevice ? page ?? .standard : nil)
+            // The room the page is given, whatever its content takes. A page that scrolls is as wide as what is in it,
+            // and that is laid out by this very number: a row a little too wide changed the number, which changed the
+            // row, and so on without end.
+            .frame(
+                minWidth: isPadDevice ? 0 : nil, maxWidth: isPadDevice ? .infinity : nil,
+                minHeight: isPadDevice ? 0 : nil, maxHeight: isPadDevice ? .infinity : nil, alignment: .topLeading
+            )
             .onGeometryChange(for: WidePage?.self) { geometry in
                 guard isPadDevice, geometry.size.width > 0 else { return nil }
                 let insets = geometry.safeAreaInsets
