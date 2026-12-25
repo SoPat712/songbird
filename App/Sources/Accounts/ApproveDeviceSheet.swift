@@ -17,6 +17,7 @@ struct ApproveDeviceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var typed: String
     @State private var failure: String?
@@ -112,7 +113,9 @@ struct ApproveDeviceSheet: View {
                 .foregroundStyle(.secondaryText)
                 .accessibilityHidden(true)
             TextField("", text: $typed)
-                .keyboardType(.numberPad)
+                // An iPad's number pad floats over the sheet: it hid the title and what to do, and its white digits
+                // were hard to read. The keyboard with the digits in its top row stays below.
+                .keyboardType(isPadDevice ? .numbersAndPunctuation : .numberPad)
                 .textContentType(.oneTimeCode)
                 .focused($isFocused)
                 .multilineTextAlignment(.center)

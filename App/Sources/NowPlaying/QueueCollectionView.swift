@@ -1217,23 +1217,11 @@ final class QueueNativeCollectionView: UICollectionView {
                     typealias Open = @convention(c) (NSObject, Selector, CGPoint) -> Void
                     unsafeBitCast(method_getImplementation(method), to: Open.self)(
                         menu, open, CGPoint(x: view.bounds.width / 3, y: view.bounds.midY))
-                    try? await Task.sleep(for: .milliseconds(900))
-                    debugPrintMenuPlace()
                     return
                 }
                 views += view.subviews
             }
         }
-    }
-
-    private func debugPrintMenuPlace() {
-        func describe(_ view: UIView, depth: Int) {
-            let style = view.traitCollection.userInterfaceStyle == .dark ? "dark" : "light"
-            let name = String(describing: type(of: view)).prefix(60)
-            print("held menu", String(repeating: "  ", count: depth), name, style)
-            if depth < 4 { view.subviews.forEach { describe($0, depth: depth + 1) } }
-        }
-        window?.windowScene?.windows.forEach { describe($0, depth: 0) }
     }
     #endif
 

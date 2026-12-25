@@ -223,6 +223,10 @@ enum UITestSupport {
                 if usesTabletLayout { showLibrary(.playlists) } else { selectTab(.library) }
                 libraryRouter.path = []
                 libraryRouter.show(DebugFavoritesPage())
+            case "genres":
+                if usesTabletLayout { showLibrary(.playlists) } else { selectTab(.library) }
+                libraryRouter.path = []
+                libraryRouter.show(LibraryListPage.genres)
             case "search", "search-results", "search-lyrics":
                 selectTab(.search)
                 if route.name != "search", route.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
