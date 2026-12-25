@@ -176,3 +176,49 @@ public struct AmbientWindow: View {
         }
     }
 }
+
+/// A cover's whole field, standing still and as large as the view it lies behind: the background of a small card
+/// that stands for one song. Clear until the cover has been read.
+@MainActor
+public struct AmbientCard: View {
+    let artworkURL: URL?
+    let palette: ArtworkPalette
+
+    @Environment(\.self) private var environment
+    @State private var texture: AmbientTexture?
+
+    public init(artworkURL: URL?, palette: ArtworkPalette) {
+        self.artworkURL = artworkURL
+        self.palette = palette
+    }
+
+    public var body: some View {
+        let source = AmbientArtworkSource(
+            url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL)
+        )
+        let appearance = AmbientBackground.appearance(
+            for: palette, in: environment, dimming: 0.10, legibilityRegion: CGRect(x: 0, y: 0, width: 1, height: 1)
+        )
+        let ready = texture ?? AmbientMemo.texture(for: source)
+        let scene = AmbientScene(texture: ready, appearance: appearance)
+        Canvas(opaque: false, colorMode: .extendedLinear) { @Sendable context, size in
+            guard size.width > 0, size.height > 0 else { return }
+            AmbientDrawing.draw(scene, in: &context, size: size, phase: 6)
+            AmbientDrawing.drawLegibility(
+                appearance, contributions: [AmbientContribution(scene: scene, weight: 1)], brightness: 1,
+                in: &context, size: size
+            )
+        }
+        .opacity(ready == nil ? 0 : 1)
+        .animation(.easeOut(duration: 0.2), value: ready == nil)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task {
+            guard ready == nil, let artworkURL,
+                let image = try? await ArtworkPipeline.shared.decodedImage(for: artworkURL, pixelSize: 128)
+            else { return }
+            // Kept here only: the shared memory holds the few covers the player is about to show.
+            texture = try? await AmbientTextureProcessor.shared.prepare(image)
+        }
+    }
+}

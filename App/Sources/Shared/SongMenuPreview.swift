@@ -1,3 +1,4 @@
+import Ambience
 import DesignSystem
 import ServerKit
 import SongbirdModels
@@ -14,20 +15,18 @@ struct SongMenuPreview: View {
     let song: LibraryTrack
     var facts: ItemFacts? = nil
     var playback: PlaybackFacts? = nil
+    /// Makes the menu under the card dark as well.
+    var darkensMenu = false
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.heldMenusAreDark) private var heldMenusAreDark
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
     @State private var palette: ArtworkPalette?
 
     private var currentFacts: ItemFacts? { facts ?? factsStore?.facts(for: song.id) }
     private var currentPlayback: PlaybackFacts? { playback ?? factsStore?.playback(for: song.id) }
     private var isExplicit: Bool { currentFacts?.explicit ?? song.isExplicit ?? false }
-    private var background: LinearGradient {
-        let cover = (palette ?? ArtworkPalette.cached(for: song.track.artworkURL))?.nowPlaying ?? .nowPlayingFallback
-        return LinearGradient(
-            colors: [cover.background.mix(with: .white, by: 0.12), cover.background.mix(with: .black, by: 0.4)],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
+    private var colors: ArtworkPalette {
+        (palette ?? ArtworkPalette.cached(for: song.track.artworkURL))?.nowPlaying ?? .nowPlayingFallback
     }
     private var metadata: String {
         SongFormatting.previewMetadata(
@@ -80,8 +79,13 @@ struct SongMenuPreview: View {
         .frame(idealWidth: 300, maxWidth: 300, alignment: .leading)
         .foregroundStyle(.white)
         // The system rounds the card, more than any shape drawn here would.
-        .background { background }
-        .background { if heldMenusAreDark { DarkHeldMenu() } }
+        .background {
+            ZStack {
+                colors.background
+                AmbientCard(artworkURL: song.track.artworkURL, palette: colors)
+            }
+        }
+        .background { if darkensMenu { DarkHeldMenu() } }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
@@ -104,7 +108,7 @@ struct SongMenuPreview: View {
 
 /// Placed in a held row's card, makes the menu under that card dark. The menu of a `Menu` button follows the button's
 /// color scheme, but a held row's follows only its window, and turning the whole window dark would draw every page
-/// behind the player again. The menu stands in the window by the time its card does. Should a later system arrange
+/// behind the player again. The menu comes into the window a moment after its card. Should a later system arrange
 /// this differently, the menu keeps the window's look.
 private struct DarkHeldMenu: UIViewRepresentable {
     func makeUIView(context: Context) -> Finder { Finder() }
@@ -116,19 +120,24 @@ private struct DarkHeldMenu: UIViewRepresentable {
             super.didMoveToWindow()
             guard window != nil, !darkens() else { return }
             Task { @MainActor [weak self] in
-                for _ in 0..<12 {
-                    guard let self, !self.darkens() else { return }
+                for _ in 0..<120 {
+                    guard let self, self.window != nil, !self.darkens() else { return }
                     try? await Task.sleep(for: .milliseconds(16))
                 }
             }
         }
 
         private func darkens() -> Bool {
-            guard
-                let menu = window?.subviews.last(where: { String(describing: type(of: $0)).contains("ContextMenu") })
-            else { return false }
+            let windows = window?.windowScene?.windows ?? []
+            // The container stands directly in a window or in one of the views that hold a presented page.
+            let tops = windows.flatMap(\.subviews)
+            guard let menu = (tops + tops.flatMap(\.subviews)).last(where: Self.holdsMenu) else { return false }
             menu.overrideUserInterfaceStyle = .dark
             return true
+        }
+
+        private static func holdsMenu(_ view: UIView) -> Bool {
+            String(describing: type(of: view)).contains("ContextMenu")
         }
     }
 }
