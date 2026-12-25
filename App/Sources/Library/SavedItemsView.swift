@@ -21,6 +21,8 @@ struct SavedItemsView: View {
     @State private var total = 0
     @State private var seen: Set<String> = []
     @State private var hasSnapshot = false
+    /// The rows whose star was taken off since the list loaded (`UnfavoritedWatch`).
+    @State private var unfavorited: Set<String> = []
     @State private var isRefreshing = false
     @State private var shuffleTask: Task<Void, Never>?
     @State private var isPreparingShuffle = false
@@ -50,13 +52,6 @@ struct SavedItemsView: View {
         return sort.resolved(among: FavoritesSort.choices(for: hits, song: Self.song)).ordered(hits, song: Self.song)
     }
     private var hasError: Bool { failedOperation != nil }
-    private var unfavoritedHitIDs: Set<String> {
-        Set(
-            items.compactMap { hit in
-                guard case .song(let song) = hit, factsStore?.isFavorite(for: song.id) == false else { return nil }
-                return hit.id
-            })
-    }
 
     var body: some View {
         GeometryReader { page(height: $0.size.height) }
@@ -67,7 +62,6 @@ struct SavedItemsView: View {
         let connection = accounts.currentMusicConnection
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         let isCurrent = loadedSource != nil && loadedSource?.accountID == source.accountID
-        let unfavorited = unfavoritedHitIDs
         let visibleItems = items.filter { !unfavorited.contains($0.id) }
         let showsPlaceholder = !isCurrent || (isLoading && !hasSnapshot)
         let slots = PlaceholderRevealTiming.standard.slots(for: visibleItems.prefix(12).map(\.id))
@@ -136,6 +130,13 @@ struct SavedItemsView: View {
             .pageReadingWidth()
         }
         .background(Color(.systemBackground))
+        .background {
+            UnfavoritedWatch(items: items, unfavorited: $unfavorited) {
+                guard loadedSource == source else { return }
+                Task { await load(connection: connection, source: source) }
+            }
+            .id(source)
+        }
         .navigationTitle(title)
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
@@ -214,12 +215,14 @@ struct SavedItemsView: View {
             if case .song(let song) = hit {
                 // The artist and the album, as the Songs page says them: sorted by album, the artist alone left
                 // nothing on the page to say why the order was what it was.
-                LibrarySongRow(
+                SavedSongRow(
                     song: song,
                     subtitle: [
                         MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.album(song.track.album),
                     ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
-                    play: { play(song, among: visibleItems, source: source) }, isLibraryList: true)
+                    play: { play(song) }
+                )
+                .equatable()
             } else {
                 savedCollectionRow(hit)
             }
@@ -355,6 +358,14 @@ struct SavedItemsView: View {
 
     /// The tapped song, and the favorites after it follow, as on the other pages of songs; offline those of them that
     /// are on this iPhone.
+    /// Reads the page's state when tapped: a row keeps the action it was first given (`SavedSongRow`).
+    private func play(_ song: LibraryTrack) {
+        play(
+            song, among: items.filter { !unfavorited.contains($0.id) },
+            source: LibrarySourceID(
+                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection))
+    }
+
     private func play(_ song: LibraryTrack, among shown: [SearchHit], source: LibrarySourceID) {
         cancelShuffle()
         let songs = shown.compactMap(Self.song)
@@ -528,5 +539,60 @@ extension SearchHit {
         case .artist: String(localized: "Artist")
         case .playlist(let playlist): String(localized: "Playlist · \(HomeFormatting.songCount(playlist.songCount))")
         }
+    }
+}
+
+/// Knows which of the page's songs lost their star, and tells the page only when that changes. Read by the page itself,
+/// every song's star was part of it: each time the details of a few songs arrived, the whole page and all rows on
+/// screen were built again, in the middle of a scroll.
+private struct UnfavoritedWatch: View {
+    let items: [SearchHit]
+    @Binding var unfavorited: Set<String>
+    /// A song that had left has its star again: the page asks for the list once more, which no longer held the song.
+    let onReturn: @MainActor () -> Void
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    /// The songs that lost their star while the page was open, by their hit's id. The list drops them soon after.
+    @State private var left: [String: String] = [:]
+
+    private var current: [String: String] {
+        var songs: [String: String] = [:]
+        for case .song(let song) in items where factsStore?.isFavorite(for: song.id) == false {
+            songs[SearchHit.song(song).id] = song.id
+        }
+        return songs
+    }
+
+    private var returned: Set<String> {
+        Set(left.filter { factsStore?.isFavorite(for: $0.value) == true }.keys)
+    }
+
+    var body: some View {
+        Color.clear
+            .onChange(of: current, initial: true) { _, songs in
+                left.merge(songs) { $1 }
+                let ids = Set(songs.keys)
+                if unfavorited != ids { unfavorited = ids }
+            }
+            .onChange(of: returned) { _, ids in
+                guard !ids.isEmpty else { return }
+                for id in ids { left[id] = nil }
+                onReturn()
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A song's row that redraws only when what it shows changes, as on the Songs page.
+private struct SavedSongRow: View, Equatable {
+    let song: LibraryTrack
+    let subtitle: String
+    let play: @MainActor () -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.song == rhs.song && lhs.subtitle == rhs.subtitle
+    }
+
+    var body: some View {
+        LibrarySongRow(song: song, subtitle: subtitle, play: play, isLibraryList: true)
     }
 }
