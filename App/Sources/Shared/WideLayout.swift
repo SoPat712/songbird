@@ -1,0 +1,125 @@
+import DesignSystem
+import SwiftUI
+
+extension EnvironmentValues {
+    /// What `measuresWidePage` found, whichever layout the page is in.
+    @Entry fileprivate var measuredWidePage: WidePage?
+
+    /// The room of a page in the tablet's wide layout. Nil on phones and in an iPad's narrow windows, which keep the
+    /// phone's pages.
+    var widePage: WidePage? {
+        usesTabletLayout ? measuredWidePage ?? .standard : nil
+    }
+
+    /// The space at both sides of a page's content.
+    var pageMargin: CGFloat { widePage?.margin ?? SongbirdSpacing.page }
+
+    /// The width of a song's row where it isn't the page's whole width: in one of two columns, or beside a cover.
+    @Entry fileprivate var narrowedSongRow: CGFloat?
+
+    /// The width a song's row has on a wide page, which decides what goes in columns of its own; nil on a phone's
+    /// page, where everything stands in two lines.
+    var wideSongRow: CGFloat? {
+        widePage.map { narrowedSongRow ?? $0.contentWidth }
+    }
+}
+
+extension View {
+    /// Tells a page and everything in it how much room it has (`EnvironmentValues.widePage`). Measured here once for
+    /// every page: a list that measured itself would lay out again with each point of a window being resized.
+    func measuresWidePage() -> some View {
+        modifier(WidePageMeasuring())
+    }
+
+    /// The width of the song rows inside, for a list that doesn't have the whole page.
+    func songRowWidth(_ width: CGFloat?) -> some View {
+        environment(\.narrowedSongRow, width)
+    }
+
+    /// A list's side margins. On a phone the end is left to the rows, whose … button reaches toward the screen's edge
+    /// (`songRowEnd`); on a wide page the rows end at the same line as the headings.
+    func songListMargins() -> some View {
+        modifier(SongListMargins())
+    }
+
+    /// The phone's own space after a row's … button; none on a wide page, where the list has a margin.
+    func songRowEnd(_ phone: CGFloat) -> some View {
+        modifier(SongRowEnd(phone: phone))
+    }
+}
+
+private struct WidePageMeasuring: ViewModifier {
+    /// The last page measured, which the next one starts from: its first frame is then already the right one.
+    @MainActor private static var last: WidePage?
+    @Environment(\.isPadDevice) private var isPadDevice
+    @State private var page: WidePage? = Self.last
+
+    func body(content: Content) -> some View {
+        let isPadDevice = isPadDevice
+        content
+            .environment(\.measuredWidePage, page)
+            .onGeometryChange(for: WidePage?.self) { geometry in
+                guard isPadDevice, geometry.size.width > 0 else { return nil }
+                let insets = geometry.safeAreaInsets
+                return WidePage(width: geometry.size.width, height: geometry.size.height + insets.top + insets.bottom)
+            } action: { measured in
+                guard let measured else { return }
+                page = measured
+                Self.last = measured
+            }
+    }
+}
+
+private struct SongListMargins: ViewModifier {
+    @Environment(\.widePage) private var widePage
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, widePage?.margin ?? SongbirdSpacing.page)
+            .padding(.trailing, widePage?.margin ?? 0)
+    }
+}
+
+private struct SongRowEnd: ViewModifier {
+    let phone: CGFloat
+    @Environment(\.wideSongRow) private var wideSongRow
+
+    func body(content: Content) -> some View {
+        content.padding(.trailing, wideSongRow == nil ? phone : 0)
+    }
+}
+
+/// A short list of songs on a page of other things: one column on a phone, two side by side where a wide page has the
+/// room, read down the first and then the second. It brings its own margins (`songListMargins`).
+struct SongColumns<Item: Identifiable, Row: View>: View {
+    let items: [Item]
+    /// The list's width, where it isn't the whole page.
+    var width: CGFloat?
+    @ViewBuilder let row: (_ index: Int, _ item: Item) -> Row
+    @Environment(\.widePage) private var widePage
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let available = width ?? widePage?.contentWidth ?? 0
+        let columns = WidePage.songColumns(in: available, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        let items = Array(items.enumerated())
+        if let widePage, columns > 1 {
+            HStack(alignment: .top, spacing: widePage.margin) {
+                ForEach(WidePage.columnRanges(count: items.count, columns: columns), id: \.lowerBound) { range in
+                    VStack(spacing: 0) {
+                        ForEach(items[range], id: \.element.id) { row($0.offset, $0.element) }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .songRowWidth(WidePage.columnWidth(in: available, columns: columns, spacing: widePage.margin))
+            .songListMargins()
+        } else {
+            LazyVStack(spacing: 0) {
+                ForEach(items, id: \.element.id) { row($0.offset, $0.element) }
+            }
+            .songRowWidth(widePage == nil ? nil : available)
+            .songListMargins()
+        }
+    }
+}

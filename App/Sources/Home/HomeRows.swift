@@ -27,6 +27,8 @@ struct HomeJumpBackInTile: View {
     let now: Date
     /// How Jump back in's own page is laid out; nil is Home's small rows.
     var layout: CoverLayout?
+    /// Lower rows, where they stand beside a list of songs and end with it.
+    var isShort = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.locale) private var locale
@@ -103,7 +105,7 @@ struct HomeJumpBackInTile: View {
         .contentShape(.rect(cornerRadius: SongbirdRadius.control))
     }
 
-    private var artworkSize: CGFloat { usesTabletLayout ? 60 : 56 }
+    private var artworkSize: CGFloat { isShort ? 52 : usesTabletLayout ? 60 : 56 }
 
     private var title: String {
         switch item {
@@ -172,6 +174,7 @@ struct HomeRecentSongRow: View {
     /// The time of day, under a heading that says the day; nil says how long ago it was.
     var timeOfDay: String?
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
@@ -182,17 +185,17 @@ struct HomeRecentSongRow: View {
                 playButton.songContextMenu(recent.song, swipes: [])
                     // The row's margin is the page's: centered in it, as on Search and artist pages. The default
                     // 20-point gutter put the star against the screen's edge.
-                    .modifier(LovedSongMark(song: recent.song, gutterWidth: SongbirdSpacing.page))
+                    .modifier(LovedSongMark(song: recent.song, gutterWidth: pageMargin))
                 SongRowMoreButton(song: recent.song)
                     .accessibilityLabel("More actions for \(MediaTitleFormatting.song(recent.song.track.title))")
             } else {
                 playButton
-                    .modifier(LovedSongMark(song: recent.song, gutterWidth: SongbirdSpacing.page))
+                    .modifier(LovedSongMark(song: recent.song, gutterWidth: pageMargin))
                 moreActionsLabel.accessibilityHidden(true)
             }
         }
-        .padding(.trailing, 3)
-        .songSwipes(recent.song, isEnabled: showsSongContextMenus, gutter: SongbirdSpacing.page)
+        .songRowEnd(3)
+        .songSwipes(recent.song, isEnabled: showsSongContextMenus, gutter: pageMargin)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))
@@ -203,12 +206,12 @@ struct HomeRecentSongRow: View {
     }
 
     private var playButton: some View {
-        Button(action: play) {
+        let subtitle =
+            "\(MediaTitleFormatting.artist(recent.song.track.artist)) · \(timeOfDay ?? relativeTime(compact: true))"
+        return Button(action: play) {
             SongRowLabel(
-                song: recent.song,
-                subtitle:
-                    "\(MediaTitleFormatting.artist(recent.song.track.artist)) · \(timeOfDay ?? relativeTime(compact: true))",
-                showsLength: false, dimsWhenUnavailable: true
+                song: recent.song, subtitle: subtitle, showsLength: false, dimsWhenUnavailable: true,
+                besideAlbum: subtitle
             )
         }
         .buttonStyle(.plain)
