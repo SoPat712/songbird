@@ -811,7 +811,7 @@ private struct AccountStatusLine: View {
 private struct ListeningSettingsRow: View {
     var body: some View {
         NavigationLink {
-            ListeningPageView(page: .stats, context: .settings)
+            ListeningPageView(page: .stats, context: .settings).keepsPhoneLayout()
         } label: {
             SettingsValueRow(
                 title: String(localized: "Your listening"), value: "", showsDisclosure: true,

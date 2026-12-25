@@ -17,6 +17,7 @@ struct ForYouListeningCard: Equatable {
 struct ForYouListeningSection: View {
     let card: ForYouListeningCard
     var now = Date.now
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.calendar) private var calendar
     #if DEBUG
@@ -43,7 +44,7 @@ struct ForYouListeningSection: View {
     private var section: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeading(title: String(localized: "Your listening"))
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             VStack(spacing: 12) {
                 if card.showsStats {
                     ListeningPageLink(page: .stats) { summary }
@@ -75,7 +76,7 @@ struct ForYouListeningSection: View {
                 // Both tiles take the taller one's height.
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
         }
         .environment(\.listeningSource, card.source)
         .environment(\.listeningContext, .browse)

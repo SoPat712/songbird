@@ -37,6 +37,8 @@ struct LyricSearchResults: View {
     /// The services have been asked for more than 0.6 s; a quicker answer shows no progress line at all.
     @State private var servicesAreSlow = false
 
+    @Environment(\.pageMargin) private var pageMargin
+
     private var source: ItemFactsConnectionID {
         ItemFactsConnectionID(
             accountId: accounts?.currentAccountId, connection: accounts?.currentConnection,
@@ -55,7 +57,7 @@ struct LyricSearchResults: View {
                 .animation(reduceMotion ? nil : SongbirdMotion.quick.delay(isStale ? 0.35 : 0), value: isStale)
         } placeholder: {
             ShimmerSkeleton(count: 4)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .accessibilityLabel("Searching lyrics")
         }
         // New matches settle in place of the old ones instead of replacing them at once.
@@ -118,14 +120,14 @@ struct LyricSearchResults: View {
                     .transition(.opacity.combined(with: .offset(y: 8)))
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 4)
+        .songRowEnd(4)
+        .songListMargins()
 
         if !hasError, !(isLoading && hits.isEmpty) {
             if services.isSearching {
                 if listing.card == nil && listing.rows.isEmpty {
                     ShimmerSkeleton(count: 2, showsTitle: false)
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                         .accessibilityLabel("Searching your services")
                         .transition(.opacity)
                 } else if servicesAreSlow {
@@ -135,7 +137,7 @@ struct LyricSearchResults: View {
                             .font(.footnote).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, pageMargin)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
@@ -153,7 +155,7 @@ struct LyricSearchResults: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, pageMargin)
                     .transition(.opacity)
                 }
                 if let note = LyricSearchServiceSection.note(unavailable: services.unavailable) {
@@ -162,7 +164,7 @@ struct LyricSearchResults: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, pageMargin)
                         .padding(.top, 10)
                         .transition(.opacity)
                 }
@@ -208,7 +210,7 @@ struct LyricSearchResults: View {
                     play: { playServiceHit(hit, fromLine: $0) }
                 )
                 .songSwipes(lookup.libraryTrack(artworkURL: hit.track?.artworkURL ?? hit.artworkURL))
-                .padding(.horizontal, 16)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 6)
                 .padding(.bottom, 4)
                 .revealSlot(0)
@@ -226,7 +228,7 @@ struct LyricSearchResults: View {
             play: { playHit(best, fromLine: $0) }
         )
         .songSwipes(best.libraryTrack(artworkURL: artworkURLs[best.id]))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, pageMargin)
         .padding(.top, 6)
         .padding(.bottom, 4)
         .revealSlot(0)
@@ -549,6 +551,7 @@ struct LyricSearchRow: View {
     /// Where the song plays from, before the artist, as a service's match has it: the rows share one list.
     var mark: AllstarrProvider? = nil
     let play: @MainActor (Bool) -> Void
+    @Environment(\.pageMargin) private var pageMargin
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
 
     /// A tap plays from the matched line when the server says where it is sung, and from the start when it doesn't.
@@ -590,9 +593,9 @@ struct LyricSearchRow: View {
             }
             Button("From the Start") { play(false) }
         }
-        .modifier(LovedSongMark(song: hit.libraryTrack(artworkURL: artworkURL), gutterWidth: SongbirdSpacing.page))
+        .modifier(LovedSongMark(song: hit.libraryTrack(artworkURL: artworkURL), gutterWidth: pageMargin))
         // A song found by its lyrics swipes like every song row: Add to Queue and the rest.
-        .songSwipes(hit.libraryTrack(artworkURL: artworkURL), gutter: SongbirdSpacing.page)
+        .songSwipes(hit.libraryTrack(artworkURL: artworkURL), gutter: pageMargin)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))

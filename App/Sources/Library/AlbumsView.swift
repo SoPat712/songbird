@@ -72,6 +72,7 @@ struct AlbumsContent: View {
     let loadMore: @MainActor @Sendable (String) async -> Void
     @AppStorage(CoverLayout.albumsKey) private var chosenLayout = CoverLayout.large
     @State private var place = CoverPlace()
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
@@ -90,7 +91,7 @@ struct AlbumsContent: View {
     }
 
     private func page(size: CGSize) -> some View {
-        let width = size.width - 2 * SongbirdSpacing.page
+        let width = size.width - 2 * pageMargin
         return ScrollView {
             VStack(spacing: 0) {
                 LibraryPageHeader(
@@ -131,7 +132,7 @@ struct AlbumsContent: View {
                         }
                         .scrollTargetLayout()
                         .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
 
                         if isLoading {
                             MoreRowsLoading(spokenLabel: String(localized: "Loading more albums"))
@@ -145,7 +146,7 @@ struct AlbumsContent: View {
                     ShimmerSkeleton(
                         covers: layout, width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
                     )
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                     .accessibilityLabel("Loading albums")
                 }
             }
@@ -162,7 +163,7 @@ struct AlbumsContent: View {
             SavedPagePlaceholder(
                 covers: layout, width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
             )
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
         } else if hasError {
             PageLoadError(
                 title: String(localized: "Couldn't load albums"),

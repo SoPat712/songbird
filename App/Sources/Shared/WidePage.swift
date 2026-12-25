@@ -75,6 +75,21 @@ struct WidePage: Equatable, Sendable {
         isAccessibilitySize ? 1 : min(3, cardCount(in: width, narrowest: 340, spacing: spacing))
     }
 
+    /// Small cards in stacks that scroll sideways: as few rows, three at most, as bring every stack on screen, and no
+    /// more columns than there are stacks, so they end at the margin.
+    static func stackShape(count: Int, columns: Int) -> (rows: Int, columns: Int) {
+        let columns = max(1, columns)
+        guard count > 0 else { return (2, columns) }
+        let rows = min(3, (count + columns - 1) / columns)
+        return (rows, min(columns, (count + rows - 1) / rows))
+    }
+
+    /// A handful of numbers in equal tiles: one row for up to four, then rows that come out even.
+    static func tileColumns(count: Int) -> Int {
+        if count <= 4 { return max(1, count) }
+        return count.isMultiple(of: 4) ? 4 : count.isMultiple(of: 3) ? 3 : 2
+    }
+
     /// As wide as Play and Shuffle get, with whatever stands beside them. Stretched over a whole page, two buttons
     /// were most of what it showed.
     static let widestButtons: CGFloat = 420

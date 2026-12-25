@@ -7,6 +7,7 @@ struct SearchSongRow: View {
     let song: LibraryTrack
     let origin: SearchResultOrigin?
     let open: @MainActor () -> Void
+    @Environment(\.pageMargin) private var pageMargin
 
     private var subtitle: String {
         SongRowFormatting.subtitle(MediaTitleFormatting.artist(song.track.artist), duration: song.track.duration)
@@ -14,7 +15,8 @@ struct SearchSongRow: View {
 
     var body: some View {
         Button(action: open) {
-            SongRowLabel(song: song, subtitle: MediaTitleFormatting.artist(song.track.artist))
+            let artist = MediaTitleFormatting.artist(song.track.artist)
+            SongRowLabel(song: song, subtitle: artist, besideAlbum: artist)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -26,7 +28,7 @@ struct SearchSongRow: View {
         )
         .accessibilityHint("Play song")
         // One menu for the long press, the …, the star and the swipes (`songRowMenus`).
-        .songRowMenus(song, gutter: SongbirdSpacing.page)
+        .songRowMenus(song, gutter: pageMargin)
         .foregroundStyle(.primary)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color(.separator)).frame(height: 0.5)

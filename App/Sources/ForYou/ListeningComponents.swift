@@ -156,10 +156,12 @@ struct ListeningStatTile: View {
 /// Headline numbers two to a row (one at accessibility sizes); an odd last tile spans the row.
 struct ListeningTileGrid: View {
     let tiles: [ListeningTile]
+    @Environment(\.widePage) private var widePage
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let columns = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        let columns =
+            dynamicTypeSize.isAccessibilitySize ? 1 : widePage == nil ? 2 : WidePage.tileColumns(count: tiles.count)
         let rows = stride(from: 0, to: tiles.count, by: columns).map {
             Array(tiles[$0..<min($0 + columns, tiles.count)])
         }
@@ -436,7 +438,7 @@ struct ListeningPageLink<Label: View>: View {
             .buttonStyle(.plain)
         case .settings:
             NavigationLink {
-                ListeningPageView(page: page, context: .settings)
+                ListeningPageView(page: page, context: .settings).keepsPhoneLayout()
             } label: {
                 label
             }
@@ -586,8 +588,9 @@ struct ListeningShowAllButton: View {
 struct ListeningCarousel<Item, Card: View>: View {
     let items: [Item]
     /// The room before the first card, matching the page's edge.
-    var inset: CGFloat = SongbirdSpacing.page
+    var inset: CGFloat?
     @ViewBuilder let card: (Int, Item) -> Card
+    @Environment(\.pageMargin) private var pageMargin
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -598,7 +601,7 @@ struct ListeningCarousel<Item, Card: View>: View {
                     card(index, item)
                 }
             }
-            .padding(.horizontal, inset)
+            .padding(.horizontal, inset ?? pageMargin)
         }
         .scrollIndicators(.hidden)
     }
@@ -607,18 +610,20 @@ struct ListeningCarousel<Item, Card: View>: View {
 /// The stats page's shape while nothing is saved yet: four tiles, a chart and a few rows.
 struct ListeningSkeleton: View {
     var label = String(localized: "Loading your listening")
+    @Environment(\.widePage) private var widePage
     @ScaledMetric(relativeTo: .title) private var tileHeight: CGFloat = 92
 
     var body: some View {
+        let columns = widePage == nil ? 2 : 4
         VStack(alignment: .leading, spacing: 12) {
             Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                ForEach(0..<2, id: \.self) { row in
+                ForEach(0..<(4 / columns), id: \.self) { row in
                     GridRow {
-                        ForEach(0..<2, id: \.self) { column in
+                        ForEach(0..<columns, id: \.self) { column in
                             RoundedRectangle(cornerRadius: SongbirdRadius.card)
                                 .fill(Color(.tertiarySystemFill))
                                 .frame(height: tileHeight)
-                                .revealSlot(row * 2 + column)
+                                .revealSlot(row * columns + column)
                         }
                     }
                 }

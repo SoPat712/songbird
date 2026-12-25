@@ -8,11 +8,13 @@ import SwiftUI
 struct FilterChips<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
+    /// The page's margin on a phone.
     var margin: CGFloat = 16
     var unselectedFill = Color(.secondarySystemBackground)
     /// False where a choice replaces the whole list under the chips at once.
     var animates = true
     let title: (Value) -> String
+    @Environment(\.widePage) private var widePage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var fontSize: CGFloat = 14
@@ -43,7 +45,7 @@ struct FilterChips<Value: Hashable>: View {
                         .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -4)
                     }
                 }
-                .padding(.horizontal, margin)
+                .padding(.horizontal, widePage?.margin ?? margin)
             }
             .scrollIndicators(.hidden)
             // Chosen where the row's end cuts it off, or by something else than a tap, it comes into full view.
