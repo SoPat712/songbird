@@ -20,6 +20,8 @@ final class NowPlayingSongSwipe {
 
     /// The finger's travel that brings a neighbour's title all the way in: about the width of a title.
     static let titleTravel: CGFloat = 280
+    /// The same for the small cover, which a finger leaves for the screen's edge after a few points.
+    static let coverTravel: CGFloat = 110
 
     /// How far the drag has gone toward the neighbour, from -1 (the next song is in) to 1 (the previous one is).
     private(set) var progress: CGFloat = 0
@@ -64,10 +66,11 @@ final class NowPlayingSongSwipe {
         return queue.repeatMode == .all ? queue.peekNext() : nil
     }
 
-    func drag(translation: CGSize, travel: CGFloat, player: PlayerController) {
+    /// `wasTaken`: who reports the drag has already found that it goes sideways, maybe before it has gone anywhere.
+    func drag(translation: CGSize, travel: CGFloat, player: PlayerController, wasTaken: Bool = false) {
         guard travel > 0 else { return }
         if isSideways == nil {
-            isSideways = abs(translation.width) > 1.5 * abs(translation.height)
+            isSideways = wasTaken || abs(translation.width) > 1.5 * abs(translation.height)
             trace(
                 "touch moved \(Int(translation.width)), \(Int(translation.height)): \(isSideways == true ? "sideways" : "not a song swipe")"
             )
@@ -76,7 +79,9 @@ final class NowPlayingSongSwipe {
         guard isSideways == true else { return }
         let way = translation.width + start
         let step = way < 0 ? 1 : -1
-        let shown = Self.neighbour(step: step, in: player.queue).map { Neighbour(step: step, track: $0) }
+        // Not gone either way yet, it asks for neither song.
+        let shown =
+            way == 0 ? neighbour : Self.neighbour(step: step, in: player.queue).map { Neighbour(step: step, track: $0) }
         motion += 1
         flight = nil
         var transaction = Transaction()
@@ -128,6 +133,21 @@ final class NowPlayingSongSwipe {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         fly(to: CGFloat(-neighbour.step), Spring(duration: 0.3, bounce: 0)) {
             self.arrive(neighbour, player: player)
+        }
+    }
+
+    /// A drag that the player's page reports.
+    func follow(_ drag: NowPlayingSongDrag, player: PlayerController, reduceMotion: Bool) {
+        switch drag.phase {
+        case .moved:
+            guard !reduceMotion else { return }
+            self.drag(translation: drag.translation, travel: drag.travel, player: player, wasTaken: true)
+        case .ended:
+            release(
+                translation: drag.translation, predicted: drag.predicted, travel: drag.travel, player: player,
+                reduceMotion: reduceMotion)
+        case .cancelled:
+            touchEnded()
         }
     }
 
@@ -258,6 +278,20 @@ final class NowPlayingSongSwipe {
     #endif
 }
 
+/// Where a drag for another song is.
+struct NowPlayingSongDrag {
+    enum Phase {
+        case moved, ended, cancelled
+    }
+
+    let phase: Phase
+    let translation: CGSize
+    /// Where it would coast to.
+    let predicted: CGSize
+    /// The way that brings the neighbour all the way in.
+    let travel: CGFloat
+}
+
 /// Puts the song swipe on a title or a cover.
 struct NowPlayingSongSwipeGesture: ViewModifier {
     /// How far the finger travels, on screen, to bring the neighbour all the way in.
@@ -284,7 +318,8 @@ struct NowPlayingSongSwipeGesture: ViewModifier {
                             travel: travel, player: player, reduceMotion: reduceMotion
                         )
                     },
-                including: isEnabled && swipe != nil ? .all : .subviews
+                // Masked out instead, it still took a quick drag away from the page's own pull.
+                isEnabled: isEnabled && swipe != nil
             )
             .onChange(of: isTouching) { _, isTouching in
                 if !isTouching { swipe?.touchEnded() }

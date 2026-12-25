@@ -607,7 +607,6 @@ struct NowPlayingStageName: View, Equatable {
         }
         .foregroundStyle(color)
         .contentShape(.rect)
-        .modifier(NowPlayingSongSwipeGesture(travel: NowPlayingSongSwipe.titleTravel))
         .frame(maxHeight: .infinity, alignment: .top)
     }
 

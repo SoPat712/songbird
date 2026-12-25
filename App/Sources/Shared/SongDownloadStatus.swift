@@ -34,9 +34,11 @@ struct SongDownloadStatus: ViewModifier {
     }
 }
 
+/// Downloads an album or removes what the current account keeps of it.
 struct AlbumDownloadMenuItems: View {
     let album: AlbumSummary
     let detail: AlbumDetail?
+    var accessibilityOnly = false
     @Environment(AccountManager.self) private var accounts
     @State private var downloads = DownloadManager.shared
 
@@ -55,38 +57,26 @@ struct AlbumDownloadMenuItems: View {
     }
 
     /// From a list the album's songs have to be asked for, which can't happen offline: the tap did nothing.
-    private var canDownload: Bool { detail != nil || !OfflinePages.isOffline(accounts: accounts) }
+    private var canDownload: Bool {
+        accounts.currentAccountId != nil && (detail != nil || !OfflinePages.isOffline(accounts: accounts))
+    }
 
     var body: some View {
-        if !isKept {
-            Button("Download Album", systemImage: "arrow.down.circle") {
-                act {
-                    if let detail {
-                        await downloads.download(album: detail)
-                    } else {
-                        await downloads.download(album: album)
-                    }
+        CollectionDownloadMenuItems(
+            // Remove Download shows also while a song is missing, such as one whose own download was removed: the rest
+            // could only be removed in Settings.
+            isKept: isKept, hasDownload: collection != nil, canDownload: canDownload,
+            tracks: detail?.tracks.map(\.track), accessibilityOnly: accessibilityOnly
+        ) { quality in
+            act {
+                if let detail {
+                    await downloads.download(album: detail, quality: quality)
+                } else {
+                    await downloads.download(album: album, quality: quality)
                 }
             }
-            .disabled(accounts.currentAccountId == nil || !canDownload)
-        }
-        if !isKept, canDownload {
-            DownloadQualityMenu(tracks: detail?.tracks.map(\.track)) { quality in
-                act {
-                    if let detail {
-                        await downloads.download(album: detail, quality: quality)
-                    } else {
-                        await downloads.download(album: album, quality: quality)
-                    }
-                }
-            }
-        }
-        // Also while a song is missing, such as one whose own download was removed: the rest could only be removed in
-        // Settings.
-        if collection != nil {
-            Button("Remove Download", systemImage: "trash") {
-                act { await downloads.remove(albumId: album.id) }
-            }
+        } remove: {
+            act { await downloads.remove(albumId: album.id) }
         }
     }
 

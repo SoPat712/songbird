@@ -156,7 +156,7 @@ func searchBaseTitle(_ title: String) -> String {
 
 /// The words of a name or of what was typed, without case, accents, apostrophes or punctuation. A sign that stands
 /// for a letter inside a word reads as the letter: "P!nk" is "pink" and "A$AP" is "asap".
-private func searchWords(_ text: String) -> [String] {
+func searchWords(_ text: String) -> [String] {
     var spelled = ""
     var previous: Character?
     let characters = Array(text)

@@ -56,14 +56,35 @@ struct LibraryAdditionMenuButton: View {
 /// The album menu's Add to Library or Request for Library, for an album that streams through allstarr.
 /// Nothing shows for a library album, or on a server without the feature.
 struct AlbumLibraryMenuItems: View {
+    /// Where in the menu this stands. The menu asks at both of its places, and the item shows at the one that fits it.
+    enum Place {
+        /// Among the icons at the top, as in a song's menu: an add or request not tried yet.
+        case icons
+        /// A row of its own: how far one has got, or that the last try failed. Why is on a second line, which is cut
+        /// off among the icons.
+        case row
+        /// VoiceOver's actions, which list only what can be done; the state is in the menu.
+        case actions
+
+        func holds(_ item: LibraryAdditionPresentation.MenuItem) -> Bool {
+            switch (self, item) {
+            case (.icons, .action(_, _, let retry)): !retry
+            case (.row, .action(_, _, let retry)): retry
+            case (.actions, .action), (.row, .status): true
+            case (.actions, .status), (.icons, .status): false
+            }
+        }
+    }
+
     let album: AlbumSummary
+    let place: Place
     /// Shows a failure on the album page; false when it couldn't, so it's a notice instead.
     var report: @MainActor (LibraryAdditionFailure) -> Bool = { _ in false }
     @Environment(AccountManager.self) private var accounts
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
 
     var body: some View {
-        if let factsStore, let item = menuItem(factsStore) {
+        if let factsStore, let item = menuItem(factsStore), place.holds(item) {
             LibraryAdditionMenuButton(item: item) { action, unit in
                 LibraryAdditionSender.send(
                     itemId: album.id, title: MediaTitleFormatting.album(album.title), unit: unit, action: action,

@@ -3,7 +3,7 @@ import WatchLink
 
 @main
 struct SongbirdWatchApp: App {
-    @State private var model = WatchModel(source: PhoneLink())
+    @State private var model = WatchModel(source: Self.source)
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -11,13 +11,25 @@ struct SongbirdWatchApp: App {
             WatchRootView()
                 .environment(model)
                 .tint(.songbirdAccent)
-                .task { model.start() }
+                .task {
+                    model.start()
+                    #if DEBUG
+                    WatchDebugScreen.launched?.open(model)
+                    #endif
+                }
                 .onChange(of: scenePhase) { _, phase in
                     // A Watch app wakes with whatever context arrived while it slept; ask for the latest too.
                     if phase == .active { model.becameActive() }
                 }
         }
         .backgroundTask(.watchConnectivity) { [model] in await model.receiveInBackground() }
+    }
+
+    private static var source: any WatchMusicSource {
+        #if DEBUG
+        if let screen = WatchDebugScreen.launched { return screen.source }
+        #endif
+        return PhoneLink()
     }
 }
 
@@ -45,8 +57,9 @@ struct WatchRootView: View {
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button("Library", systemImage: "music.note.list") { model.path.append(.library) }
+                                .tint(nil)
                         }
-                        if model.page == .nowPlaying, let now = model.nowPlaying {
+                        if model.page == .nowPlaying, !model.isStarting, let now = model.nowPlaying {
                             NowPlayingToolbar(now: now, isFocused: model.path.isEmpty, model: model)
                         }
                     }
@@ -93,6 +106,7 @@ struct UnavailableView: View {
                     .padding(.top, 4)
             }
             .multilineTextAlignment(.center)
+            .scenePadding(.horizontal)
         }
     }
 }

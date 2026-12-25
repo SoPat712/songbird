@@ -18,32 +18,40 @@ struct FilterChips<Value: Hashable>: View {
     @ScaledMetric(relativeTo: .subheadline) private var fontSize: CGFloat = 14
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(options, id: \.self) { option in
-                    let isSelected = option == selection
-                    Button {
-                        withAnimation(animates && !reduceMotion ? SongbirdMotion.small : nil) { selection = option }
-                    } label: {
-                        Text(title(option))
-                            .font(.system(size: fontSize, weight: isSelected ? .bold : .semibold))
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 36)
-                            .foregroundStyle(isSelected ? SongbirdColor.onAccent : Color.primary)
-                            .background(isSelected ? SongbirdColor.accent : unselectedFill, in: .capsule)
-                            .frame(minHeight: 44)
-                            .contentShape(.capsule)
+        ScrollViewReader { row in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(options, id: \.self) { option in
+                        let isSelected = option == selection
+                        Button {
+                            withAnimation(animates && !reduceMotion ? SongbirdMotion.small : nil) { selection = option }
+                        } label: {
+                            Text(title(option))
+                                .font(.system(size: fontSize, weight: isSelected ? .bold : .semibold))
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 36)
+                                .foregroundStyle(isSelected ? SongbirdColor.onAccent : Color.primary)
+                                .background(isSelected ? SongbirdColor.accent : unselectedFill, in: .capsule)
+                                .frame(minHeight: 44)
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(title(option))
+                        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                        // The 44-point target overlaps the rows above and below instead of pushing them away.
+                        // Large text fills that height, and the row would cut its edges off.
+                        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -4)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(title(option))
-                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-                    // The 44-point target overlaps the rows above and below instead of pushing them away.
-                    // Large text fills that height, and the row would cut its edges off.
-                    .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -4)
+                }
+                .padding(.horizontal, margin)
+            }
+            .scrollIndicators(.hidden)
+            // Chosen where the row's end cuts it off, or by something else than a tap, it comes into full view.
+            .onChange(of: selection, initial: true) { old, new in
+                withAnimation(old == new || reduceMotion ? nil : SongbirdMotion.small) {
+                    row.scrollTo(new, anchor: .center)
                 }
             }
-            .padding(.horizontal, margin)
         }
-        .scrollIndicators(.hidden)
     }
 }

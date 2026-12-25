@@ -778,8 +778,12 @@ struct NowPlayingView: View {
             onTurn: { showsNotes.toggle() }, onFullScreen: onFullScreen
         )
         let name = NowPlayingStageName(
-            track: headerTrack, entryID: queuePresentation.queue?.current?.id, presentation: queuePresentation,
-            detail: detail, color: foreground, artistMenu: stageArtistMenu(headerTrack),
+            // The list's own copy of the queue follows a moment later, and only matters while the list shows: read here
+            // always, a skip built the title twice, first under the last song's id.
+            track: headerTrack,
+            entryID: queueIsOnScreen ? queuePresentation.queue?.current?.id : player.queue.current?.id,
+            presentation: queuePresentation, detail: detail, color: foreground,
+            artistMenu: stageArtistMenu(headerTrack),
             onFullScreen: onFullScreen, onHeightChange: { stageNameHeight = $0 }
         )
         let controls = stageControls
@@ -789,11 +793,13 @@ struct NowPlayingView: View {
                 reduceMotion: reduceMotion, isArranging: isArranging, barIsAway: barIsAway,
                 frameColor: palette.primaryText
             ),
+            playbackID: player.playbackID,
             look: stageLook,
             actions: NowPlayingStageActions(
                 onSize: resizeStage, onTurn: { showsNotes = $0 },
                 onCoverShare: { sideways.layout.coverShare = $0 }, onLyricsSize: { sideways.layout.lyricsSize = $0 },
                 onHold: { arrange(true) }, onBarAway: putBarAway,
+                onSong: { songSwipe.follow($0, player: player, reduceMotion: reduceMotion) },
                 onControlsFrame: { touch.controlsBounds = $0 }
             ),
             cover: NowPlayingStagePiece(key: StagePieceKey(piece: cover, size: stageSize)) {
@@ -1010,18 +1016,23 @@ struct NowPlayingView: View {
             textScale: NowPlayingStageGeometry.lyricsTextScale,
             fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
             centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
+        // Read out here: read inside the piece, the player and the loader redrew it by themselves, in the middle of a
+        // skip, however long the page held the new lyrics back.
+        let words = lyricsWords(overlayHeight: overlayHeight, topInset: topInset)
+        let (playbackID, canAdjustTiming) = (player.playbackID, canAdjustTiming)
         return NowPlayingStagePiece(
             key: StageLyricsKey(
-                isMounted: isMounted, words: lyricsWords(overlayHeight: overlayHeight, topInset: topInset),
-                playbackID: player.playbackID, style: style, mode: mode, areShown: showsLyrics,
-                liesSideways: isPhoneLandscape, showsTimingPill: showsTimingPill, timingBarHeight: timingBarHeight,
-                canAdjustTiming: canAdjustTiming)
+                isMounted: isMounted, words: words, playbackID: playbackID, style: style, mode: mode,
+                areShown: showsLyrics, liesSideways: isPhoneLandscape, showsTimingPill: showsTimingPill,
+                timingBarHeight: timingBarHeight, canAdjustTiming: canAdjustTiming)
         ) {
             if isMounted {
-                lyricsContent(overlayHeight: overlayHeight, topInset: topInset)
-                    .environment(\.lyricsAreOnStage, showsLyrics)
-                    .environment(\.lyricsPaneStyle, style)
-                    .environment(\.lyricsPaneButtons, stagePaneButtons)
+                lyricsContent(
+                    words, playbackID: playbackID, overlayHeight: overlayHeight, canAdjustTiming: canAdjustTiming
+                )
+                .environment(\.lyricsAreOnStage, showsLyrics)
+                .environment(\.lyricsPaneStyle, style)
+                .environment(\.lyricsPaneButtons, stagePaneButtons)
             }
         }
     }
@@ -1117,10 +1128,8 @@ struct NowPlayingView: View {
         showControls()
     }
 
-    /// Down from the big cover closes the player. With the page full of lyrics it brings the big cover back instead.
-    private var stageDismiss: some Gesture {
-        headerDismiss(in: .global) { [stageSize] _ in stageSize == .half }
-    }
+    /// Down from the cover or the name closes the player, whatever else the page shows.
+    private var stageDismiss: some Gesture { headerDismiss(in: .global) { _ in true } }
 
     private func headerDismiss(
         in space: some CoordinateSpaceProtocol, startingWhere mayStart: @escaping @MainActor (CGPoint) -> Bool
@@ -1182,11 +1191,15 @@ struct NowPlayingView: View {
     }
 
     private var lyricsPaneContent: some View {
-        lyricsContent(overlayHeight: 0, topInset: isPhoneLandscape || wideLayoutIsActive ? 0 : upNextLyricsInset)
-            .environment(\.lyricsAreOnStage, presentedPane == .lyrics || wideLayoutIsActive)
-            .modifier(
-                NowPlayingPaneEffect(
-                    presentation: lyricsReveal.animates ? .visible : lyricsPane, reduceMotion: reduceMotion))
+        let topInset = isPhoneLandscape || wideLayoutIsActive ? 0 : upNextLyricsInset
+        return lyricsContent(
+            lyricsWords(overlayHeight: 0, topInset: topInset), playbackID: player.playbackID, overlayHeight: 0,
+            canAdjustTiming: canAdjustTiming
+        )
+        .environment(\.lyricsAreOnStage, presentedPane == .lyrics || wideLayoutIsActive)
+        .modifier(
+            NowPlayingPaneEffect(
+                presentation: lyricsReveal.animates ? .visible : lyricsPane, reduceMotion: reduceMotion))
     }
 
     private var queuePaneContent: some View {
@@ -1228,10 +1241,12 @@ struct NowPlayingView: View {
         )
     }
 
-    private func lyricsContent(overlayHeight: CGFloat, topInset: CGFloat) -> some View {
-        lyricsWords(overlayHeight: overlayHeight, topInset: topInset)
+    private func lyricsContent(
+        _ words: NowPlayingLyricsContent, playbackID: UUID?, overlayHeight: CGFloat, canAdjustTiming: Bool
+    ) -> some View {
+        words
             .equatable()
-            .id(player.playbackID)
+            .id(playbackID)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) {
                 if showsTimingPill, showsLyrics || wideLayoutIsActive {

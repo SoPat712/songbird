@@ -412,10 +412,10 @@ struct NowPlayingStageGeometryTests {
         #expect(!NowPlayingStageDrag.begins(velocity: CGPoint(x: 100, y: 300), startX: 120))
     }
 
-    @Test func downFromTheBigCoverIsLeftToTheSwipeThatClosesThePlayer() {
+    @Test func downIsLeftToTheSwipeThatClosesThePlayerFromEveryPage() {
         #expect(NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: -300), size: .half))
         #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: 300), size: .half))
-        #expect(NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: 300), size: .full))
+        #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: 300), size: .full))
         #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: -300), size: .full))
         #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 300, y: 10), size: .full))
     }

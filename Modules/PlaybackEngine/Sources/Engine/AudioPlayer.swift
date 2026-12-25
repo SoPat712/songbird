@@ -374,11 +374,11 @@ public final class AudioPlayer {
         updateTimingAnchor(force: true)
     }
 
-    /// Measures each song's levels from its audio as it is queued, for `levelsAhead(at:lead:)`.
+    /// Measures each song's levels from its queued audio, for `levelsAhead(at:lead:)`.
     @ObservationIgnored public var measuresLevelsAhead = false
 
-    /// The levels heard at a host time, from audio measured as it was queued, or nil when that moment wasn't
-    /// measured (measuring is off, or the audio was queued before it was turned on), so the caller can use the tap.
+    /// The levels heard at a host time, from audio measured while it was queued, or nil when that moment wasn't
+    /// measured (measuring is off, or was turned on a moment ago), so the caller can use the tap.
     /// The position is the lyrics' own: the song's rendered position less the route's output latency.
     /// - Parameter lead: Shows each moment this much early, so a swell that takes time to rise peaks on the beat.
     public func levelsAhead(at hostTime: TimeInterval, lead: TimeInterval = 0) -> AudioLevels? {
@@ -884,12 +884,28 @@ public final class AudioPlayer {
                 count: AVAudioFrameCount(chunk.end - offset)
             )
             graph.schedule(buffer, on: song.deck, at: start + offset, feeder: feeder)
-            if measuresLevelsAhead {
-                song.levelsAhead.receive(buffer, at: song.basePosition + Double(offset) / graph.format.sampleRate)
-            }
             song.scheduledThrough = chunk.end
         }
+        if measuresLevelsAhead { try measureAhead(song, from: played, rate: rate) }
         karaokePlayback.schedule(song, graph: graph, at: frame)
+    }
+
+    /// Measures what is queued and wasn't measured yet. Turned on in the middle of a song it finds up to twenty
+    /// seconds of that, so each turn takes a few of them.
+    private func measureAhead(_ song: EngineSong, from played: AVAudioFramePosition, rate: Double) throws {
+        var left = AVAudioFramePosition(rate * 4)
+        for chunk in song.chunks where chunk.offset < song.scheduledThrough {
+            let offset = max(chunk.offset, max(song.measuredThrough, played))
+            guard offset < chunk.end else { continue }
+            guard left > 0 else { return }
+            let buffer = try engineBufferSlice(
+                chunk.buffer, offset: AVAudioFrameCount(offset - chunk.offset),
+                count: AVAudioFrameCount(chunk.end - offset)
+            )
+            song.levelsAhead.receive(buffer, at: song.basePosition + Double(offset) / rate)
+            song.measuredThrough = chunk.end
+            left -= chunk.end - offset
+        }
     }
 
     private func planTransition(at frame: AVAudioFramePosition) {

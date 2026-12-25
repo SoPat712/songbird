@@ -35,6 +35,7 @@ private struct SearchAccountView: View {
     @AppStorage private var recentJSON: String
     @State private var query = ""
     @State private var filter = SearchFilter.all
+    @State private var narrowing = SearchNarrowing()
     @State private var isSearchPresented = false
     @State private var retryID = 0
     @State private var model = SearchModel()
@@ -59,6 +60,16 @@ private struct SearchAccountView: View {
             let requested = UserDefaults.standard.string(forKey: "SongbirdDebugSearchFilter").flatMap(
                 SearchFilter.init(rawValue:))
             _filter = State(initialValue: route.name == "search-lyrics" ? .lyrics : requested ?? .all)
+            // `-SongbirdDebugSearchWords "<words>"` opens the filter with these words in it (none with ""), and
+            // `-SongbirdDebugSearchSource "<name>"` with this service chosen, or the library with `library`.
+            let words = UserDefaults.standard.string(forKey: "SongbirdDebugSearchWords")
+            let source = UserDefaults.standard.string(forKey: "SongbirdDebugSearchSource")
+            if words != nil || source != nil {
+                _narrowing = State(
+                    initialValue: SearchNarrowing(
+                        isOpen: true, words: words ?? "",
+                        place: source.map { $0 == "library" ? .library() : .service(named: $0) }))
+            }
         }
         #endif
     }
@@ -129,6 +140,7 @@ private struct SearchAccountView: View {
                     hasError: model.source == source && model.query == term && model.hasError,
                     supportsLyricsSearch: supportsLyricsSearch,
                     filter: $filter,
+                    narrowing: $narrowing,
                     playingID: pendingAction?.identity,
                     open: open,
                     play: { beginPlayback(.init(hit: $0)) },
@@ -158,6 +170,11 @@ private struct SearchAccountView: View {
                     complete: { completion in
                         query = completion
                         remember(.init(query: completion))
+                    },
+                    searchEverywhere: { words in
+                        dismissKeyboard()
+                        query = words
+                        remember(.init(query: words))
                     }
                 )
             }
@@ -182,6 +199,11 @@ private struct SearchAccountView: View {
         }
         .onChange(of: term.isEmpty) { _, isEmpty in
             if isEmpty { shownCompletions = [] }
+        }
+        // The filter is about the results it was typed for: another search empties it, and without a search there is
+        // nothing left to filter.
+        .onChange(of: term) { _, term in
+            if term.isEmpty { narrowing = SearchNarrowing() } else { narrowing.clear() }
         }
         .onSubmit(of: .search) {
             guard !term.isEmpty else { return }
@@ -234,6 +256,7 @@ private struct SearchAccountView: View {
             lyricSeek.cancel()
             failedLyricAction = nil
             showsActionError = false
+            narrowing.clear()
         }
         .onDisappear {
             lyricAction = nil
@@ -241,12 +264,17 @@ private struct SearchAccountView: View {
         .onChange(of: supportsLyricsSearch) {
             if !supportsLyricsSearch && filter == .lyrics { filter = .all }
         }
-        // Words handed over by another page: back to the tab's first page, with them typed in.
+        // Words handed over by another page: back to the tab's first page, with them typed in. Like typed words, they
+        // join the recent searches only when they are submitted.
         .onChange(of: SearchHandoff.shared.asks, initial: true) {
-            guard let words = SearchHandoff.shared.take() else { return }
+            guard let ask = SearchHandoff.shared.take() else { return }
             router.path = []
-            filter = .all
-            query = words
+            // The chips finish what was typed before, and would stay until there are some for these words.
+            if query != ask.query { shownCompletions = [] }
+            // Also when the words are the ones searched before, which change nothing by themselves.
+            narrowing = SearchNarrowing()
+            filter = ask.filter
+            query = ask.query
         }
         .alert("Couldn't open this result", isPresented: $showsActionError) {
             Button("Try Again") {

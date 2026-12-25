@@ -145,8 +145,8 @@ private struct PlaylistContextMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contextMenu { actions }
-            .accessibilityActions { actions }
+            .contextMenu { menu }
+            .accessibilityActions { accessibilityButtons }
             .alert("Couldn't load playlist", isPresented: $showsError) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -164,16 +164,46 @@ private struct PlaylistContextMenu: ViewModifier {
             }
     }
 
+    /// In the order of an album's menu.
     @ViewBuilder
-    private var actions: some View {
+    private var menu: some View {
+        ControlGroup { queueButtons }
+        Section { playButtons }
+        Section {
+            pinButtons
+            PlaylistHideMenuItem(playlist: playlist)
+            PlaylistDownloadMenuItems(playlist: playlist, detail: nil)
+        }
+    }
+
+    /// What the menu does, one action each.
+    @ViewBuilder
+    private var accessibilityButtons: some View {
+        playButtons
+        queueButtons
+        pinButtons
+        PlaylistHideMenuItem(playlist: playlist)
+        PlaylistDownloadMenuItems(playlist: playlist, detail: nil, accessibilityOnly: true)
+    }
+
+    @ViewBuilder
+    private var playButtons: some View {
         Button("Play", systemImage: "play.fill") { perform(.play) }
             .disabled(isLoading)
         Button("Shuffle", systemImage: "shuffle") { perform(.shuffle) }
             .disabled(isLoading)
+    }
+
+    @ViewBuilder
+    private var queueButtons: some View {
         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { perform(.next) }
             .disabled(isLoading)
         Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
             .disabled(isLoading)
+    }
+
+    @ViewBuilder
+    private var pinButtons: some View {
         if accounts.musicFeatures.showsPlaylistPins {
             Button(
                 pins.isPinned(playlist.id) ? String(localized: "Unpin") : String(localized: "Pin to Top"),
@@ -185,8 +215,6 @@ private struct PlaylistContextMenu: ViewModifier {
                 Button("Edit Pins", systemImage: "arrow.up.arrow.down") { pins.showsEditor = true }
             }
         }
-        PlaylistHideMenuItem(playlist: playlist)
-        PlaylistDownloadMenuItems(playlist: playlist, detail: nil)
     }
 
     private func perform(_ action: PlaylistPlaybackAction) {

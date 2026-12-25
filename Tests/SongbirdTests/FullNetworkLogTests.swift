@@ -47,6 +47,17 @@ struct FullNetworkLogTests {
             ])
     }
 
+    @Test func quickConnectCodesAndSecretsStayOutOfTheLog() throws {
+        for (target, logged) in [
+            ("/QuickConnect/Authorize?code=123456", "/QuickConnect/Authorize?code=REDACTED"),
+            ("/QuickConnect/Connect?secret=abc123", "/QuickConnect/Connect?secret=REDACTED"),
+        ] {
+            let url = try #require(URL(string: "https://music.example" + target))
+            let object = try jsonObject(sample(url))
+            #expect(object["path"] as? String == logged)
+        }
+    }
+
     @Test func classifiesTheServerOriginAndAllstarrOverrides() throws {
         let cases: [(String, String)] = [
             ("https://music.example/Items", "jellyfin"),
