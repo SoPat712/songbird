@@ -94,7 +94,9 @@ struct QuickConnectView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Step(
                         number: 1,
-                        text: String(localized: "Open Jellyfin, or Songbird on another iPhone, where you're signed in.")
+                        text: ThisDevice.isPad
+                            ? String(localized: "Open Jellyfin, or Songbird on another device, where you're signed in.")
+                            : String(localized: "Open Jellyfin, or Songbird on another iPhone, where you're signed in.")
                     )
                     Step(
                         number: 2,
@@ -105,7 +107,7 @@ struct QuickConnectView: View {
                     Step(number: 3, text: String(localized: "Enter this code. Songbird signs in by itself."))
                 }
 
-                if dynamicTypeSize.isAccessibilitySize || isPhoneLandscape {
+                if buttonsFollowContent {
                     buttons
                 }
             }
@@ -115,8 +117,9 @@ struct QuickConnectView: View {
             .padding(.bottom, SongbirdSpacing.l)
             .onboardingWidth()
         }
+        .onboardingCentersOnPad()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape {
+            if !buttonsFollowContent {
                 OnboardingBottomArea {
                     buttons
                         .padding(.horizontal, SongbirdSpacing.xxl)
@@ -133,6 +136,10 @@ struct QuickConnectView: View {
         #if DEBUG
         .debugRouteLoaded("onboarding-quickconnect")
         #endif
+    }
+
+    private var buttonsFollowContent: Bool {
+        OnboardingButtons.followContent(dynamicTypeSize, isPhoneLandscape: isPhoneLandscape)
     }
 
     private var buttons: some View {

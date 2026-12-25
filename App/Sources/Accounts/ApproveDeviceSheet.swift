@@ -75,11 +75,14 @@ struct ApproveDeviceSheet: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if keepsButtonInReach {
                     button
+                        .padButtonWidth()
                         .padding(.horizontal, SongbirdSpacing.page)
-                        .padding(.vertical, SongbirdSpacing.s)
+                        .padding(.top, SongbirdSpacing.s)
+                        .padding(.bottom, ThisDevice.isPad ? SongbirdSpacing.xl : SongbirdSpacing.s)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .reportsSheetHeight()
             .phoneLandscapeReadingWidth()
             .settingsTheme()
             .navigationTitle("Quick Connect")
@@ -96,6 +99,7 @@ struct ApproveDeviceSheet: View {
         }
         // A sheet of its own: the account sheet's background, which its pages show through to, isn't behind it.
         .settingsSheetTheme()
+        .padSheetShape(.fitted(about: 440))
         .interactiveDismissDisabled(sentCode != nil)
         .sensoryFeedback(.success, trigger: isApproved)
         .onAppear { isFocused = !isApproved }
