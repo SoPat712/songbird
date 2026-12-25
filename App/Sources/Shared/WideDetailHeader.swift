@@ -10,6 +10,12 @@ extension EnvironmentValues {
     }
 }
 
+extension WidePage {
+    /// The cover at the left of a header above the songs. A page beside the open sidebar is about as wide as it is
+    /// tall, and a cover sized by its width alone left the songs little more than half of it.
+    var detailCoverSize: CGFloat { min(headerCoverSize, max(200, height * 0.26)).rounded() }
+}
+
 /// A wide page's header: the cover's color, washed out so that it stays quiet beside the songs (`CoverWash`), and what
 /// is written on it, black in light mode and white in dark mode.
 struct CoverTint {
@@ -116,7 +122,7 @@ struct WideDetailHeader<Artwork: View, Details: View, Actions: View>: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
                     : AnyLayout(HStackLayout(alignment: .bottom, spacing: page.margin))
                 layout {
-                    cover(page.headerCoverSize)
+                    cover(page.detailCoverSize)
                     VStack(alignment: .leading, spacing: 20) {
                         details
                         actions.wideButtons()

@@ -458,7 +458,7 @@ private struct PlaylistContent: View {
         GeometryReader { geometry in
             // How far the page scrolls until its songs reach the bar.
             let headerEnd =
-                widePage.map(\.headerCoverSize)
+                widePage.map(\.detailCoverSize)
                 ?? PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width) - geometry.safeAreaInsets.top
             WideDetailColumns(tint: CoverTint(shownPalette).background) {
                 header(width: geometry.size.width, topInset: 0)
@@ -468,8 +468,10 @@ private struct PlaylistContent: View {
                     // No system haze over the cover: the bar follows the art instead, and the haze returns
                     // once the page has scrolled past the cover.
                     .scrollEdgeEffectHidden(coverIsUnderBar, for: .top)
-                    .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
-                        !isPhoneLandscape
+                    .onScrollGeometryChange(for: Bool.self) { [isWide = widePage != nil] scrollGeometry in
+                        // Only the phone's cover changes the bar, so a wide page needn't be drawn again for it.
+                        guard !isWide else { return true }
+                        return !isPhoneLandscape
                             && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
                     } action: { _, isUnderStatusBar in
                         // The buttons over the cover change from its colors to the page's: eased, they turned black
@@ -578,7 +580,7 @@ private struct PlaylistContent: View {
                     .transition(.opacity)
                 }
             } else if isLoading {
-                ShimmerSkeleton(showsTitle: false)
+                ShimmerSkeleton(showsTitle: false, wideCount: 12)
                     .padding(.top, 6)
                     .accessibilityLabel("Loading playlist")
                     .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))

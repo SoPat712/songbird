@@ -435,7 +435,7 @@ struct AlbumContent: View {
                                 .padding(.bottom, SongbirdSpacing.s)
                                 .transition(.opacity)
                         }
-                        ShimmerSkeleton(layout: .albumTracks, showsTitle: false)
+                        ShimmerSkeleton(layout: .albumTracks, showsTitle: false, wideCount: 12)
                             .padding(.horizontal, pageMargin)
                             .frame(maxWidth: readingContentWidth)
                             .accessibilityLabel("Loading songs")
@@ -448,8 +448,9 @@ struct AlbumContent: View {
             .padding(.bottom, 20)
         }
         .scrollClipDisabled(isPhoneLandscape)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
+        .onScrollGeometryChange(for: Bool.self) { [isWide = widePage != nil] geometry in
+            // Only the phone's header changes the bar, so a wide page needn't be drawn again for it.
+            isWide || geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
         } action: { _, isVisible in
             headerIsVisible = isVisible
         }
