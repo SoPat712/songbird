@@ -67,9 +67,6 @@ struct DetailServicesRow: View {
         guard accounts?.currentMusicConnection?.isAllstarr == true else { return [] }
         let request = request
         let library = request.capabilities?.library?.provider
-        let origin = searchOrigin.flatMap { value in
-            value.source == request.source && value.hit.id == "\(kind.rawValue)-\(itemID)" ? value.origin : nil
-        }
         var sources: [SearchResultSource] = []
         if kind == .artist, let resolvedLinks,
             resolvedLinks.request.itemID == request.itemID, resolvedLinks.request.source == request.source
@@ -77,29 +74,56 @@ struct DetailServicesRow: View {
             // The fresh links response supersedes search's older links, including any rejected identities.
             if let library { sources.append(SearchResultSource(id: library.id, name: library.name)) }
             sources += resolvedLinks.links.links.map { SearchResultSource(id: $0.source, name: $0.sourceName) }
-        } else if let origin {
-            sources = [origin] + (kind == .artist ? origin.alsoOn : [])
-        } else if let providerID = externalProviderID {
-            sources = [SearchResultSource(id: providerID)]
-        } else if !itemID.hasPrefix("ext-"), !itemID.hasPrefix("art_"), !itemID.hasPrefix("alb_"), let library {
-            sources = [SearchResultSource(id: library.id, name: library.name)]
+        } else if let own = Self.ownSource(
+            of: itemID, kind: kind, account: request.source, library: library, searchOrigin: searchOrigin)
+        {
+            sources = [own] + (kind == .artist ? own.alsoOn : [])
         }
         var seen: Set<String> = []
         var seenNames: Set<String> = []
         return sources.compactMap { source in
-            // Allstarr is the aggregator label on a canonical artist, not another contributing catalog.
-            guard !source.id.isEmpty, source.id != "allstarr", seen.insert(source.id).inserted else { return nil }
-            let provider: AllstarrProvider
-            if let library, library.id == source.id {
-                provider = library
-            } else {
-                provider = Self.serviceProvider(id: source.id, name: source.name)
+            guard let provider = Self.provider(for: source, library: library), seen.insert(source.id).inserted else {
+                return nil
             }
             // One service reached two ways (its own account and a relay) is still one service to the listener:
             // an artist page listed Apple Music twice and Deezer twice.
             guard seenNames.insert(provider.name.lowercased()).inserted else { return nil }
             return provider
         }
+    }
+
+    /// Where an item is, as far as it says itself: where the search that opened it found it, else the service its id
+    /// names, else the listener's library.
+    private static func ownSource(
+        of itemID: String, kind: Kind, account: LibrarySourceID, library: AllstarrProvider?,
+        searchOrigin: SearchDetailDestination?
+    ) -> SearchResultSource? {
+        if let searchOrigin, searchOrigin.source == account, searchOrigin.hit.id == "\(kind.rawValue)-\(itemID)" {
+            return searchOrigin.origin
+        }
+        if let providerID = externalProviderID(of: itemID, kind: kind) { return SearchResultSource(id: providerID) }
+        guard !["ext-", "art_", "alb_"].contains(where: itemID.hasPrefix), let library else { return nil }
+        return SearchResultSource(id: library.id, name: library.name)
+    }
+
+    private static func provider(for source: SearchResultSource, library: AllstarrProvider?) -> AllstarrProvider? {
+        // Allstarr is the aggregator label on a canonical artist, not another contributing catalog.
+        guard !source.id.isEmpty, source.id != "allstarr" else { return nil }
+        if let library, library.id == source.id { return library }
+        return serviceProvider(id: source.id, name: source.name)
+    }
+
+    /// The source this line names on an album's page, nil where it draws nothing.
+    static func albumProvider(
+        itemID: String, accounts: AccountManager?, searchOrigin: SearchDetailDestination?
+    ) -> AllstarrProvider? {
+        guard let accounts, accounts.currentMusicConnection?.isAllstarr == true else { return nil }
+        let library = accounts.currentCapabilities?.library?.provider
+        let account = LibrarySourceID(
+            accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        return ownSource(
+            of: itemID, kind: .album, account: account, library: library, searchOrigin: searchOrigin
+        ).flatMap { provider(for: $0, library: library) }
     }
 
     /// A service's mark and name as the services line shows them, from its id and the name the server gave.
@@ -112,8 +136,6 @@ struct DetailServicesRow: View {
     }
 
     /// Older service IDs explicitly name their provider. allstarr's own opaque IDs are never decoded or guessed here.
-    private var externalProviderID: String? { Self.externalProviderID(of: itemID, kind: kind) }
-
     static func externalProviderID(of itemID: String, kind: Kind) -> String? {
         guard itemID.hasPrefix("ext-"), let marker = itemID.range(of: "-\(kind.rawValue)-") else { return nil }
         let start = itemID.index(itemID.startIndex, offsetBy: 4)
