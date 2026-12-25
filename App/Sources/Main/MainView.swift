@@ -1040,7 +1040,7 @@ private struct SidebarSearchRow: View {
         Button(action: action) {
             HStack(spacing: SidebarEdge.iconSpacing) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(isSelected ? AnyShapeStyle(SongbirdColor.accent) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(SongbirdColor.accent)
                     .frame(minWidth: SidebarEdge.iconWidth)
                 Text("Search")
                     .fontWeight(isSelected ? .semibold : .regular)
@@ -1048,7 +1048,8 @@ private struct SidebarSearchRow: View {
             .font(.body)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, SidebarEdge.capsule)
-            .background(isSelected ? Color(.secondarySystemFill) : Color(.tertiarySystemFill), in: .capsule)
+            // Only when chosen, like the rows below it: with a fill of its own it looked chosen beside the page's row.
+            .background(isSelected ? Color(.secondarySystemFill) : .clear, in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
