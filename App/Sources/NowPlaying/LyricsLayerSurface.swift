@@ -135,9 +135,8 @@ final class LyricsLayerSurfaceView: UIView {
     private var mountedRows: [Int] = []
     /// The hosted rows were let go when the surface left its window.
     private var rowsWereLetGo = false
-    /// Another song's rows, hidden at once and let go a few a frame a moment later (`LyricsFirstRows`).
-    private var retiring: [LyricsLayerPartView] = []
-    private var retireTask: Task<Void, Never>?
+    /// Another song's rows in this same surface.
+    private let retired = LyricsRetiredRows()
     /// Rows still laid out for the last width, nearest first: a turn of the phone lays out what is on screen at
     /// once and these a few a frame.
     private var late: [Key] = []
@@ -150,6 +149,7 @@ final class LyricsLayerSurfaceView: UIView {
         isUserInteractionEnabled = false
         accessibilityElementsHidden = true
         rowsView.isUserInteractionEnabled = false
+        addSubview(retired)
         addSubview(rowsView)
         rowsView.layer.mask = fade
     }
@@ -165,9 +165,7 @@ final class LyricsLayerSurfaceView: UIView {
         self.mayBeSmall = mayBeSmall
         isStopped = false
         if self.scene !== scene {
-            if LyricsFirstRows.areSpread, self.scene != nil {
-                retire(Array(parts.values))
-            } else {
+            if !LyricsFirstRows.areSpread || self.scene == nil || !retired.take(Array(parts.values)) {
                 parts.values.forEach {
                     $0.discard()
                     $0.removeFromSuperview()
@@ -291,49 +289,23 @@ final class LyricsLayerSurfaceView: UIView {
         setRunning(false)
     }
 
-    /// The last song's rows leave the screen now and the view later: thrown away in the skip's own turn they were
-    /// about a twentieth of its stall on the phone, and with them went the lyric font, which Core Text then set up
-    /// again for the new song's first row (another twentieth; in-app stall stacks). Kept a moment,
-    /// they hold the font for the new rows, and they go a few a frame once the new song's first screen is in.
-    private func retire(_ views: [LyricsLayerPartView]) {
-        guard !views.isEmpty else { return }
-        for view in views { view.isHidden = true }
-        retiring.append(contentsOf: views)
-        guard retireTask == nil else { return }
-        retireTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: LyricsFirstRows.retiredRowsWait)
-            while !Task.isCancelled, let self, !self.retiring.isEmpty {
-                let count = min(LyricsFirstRows.retiredRowsPerFrame, self.retiring.count)
-                self.retiring.suffix(count).forEach {
-                    $0.discard()
-                    $0.removeFromSuperview()
-                }
-                self.retiring.removeLast(count)
-                guard await LyricsReveal.waitForLayout(frames: 1) else { break }
-            }
-            self?.retireTask = nil
-        }
-    }
-
-    private func dropRetiredRows() {
-        retireTask?.cancel()
-        retireTask = nil
-        retiring.forEach {
-            $0.discard()
-            $0.removeFromSuperview()
-        }
-        retiring = []
-    }
-
     /// A hosted row that leaves its window is drawn once more by SwiftUI, and when Now Playing closes that was every
     /// row, each then thrown away: most of a 300–400 ms stall just after each close (device trace). The
-    /// rows are let go before that; a surface that returns to a window builds them again. Letting them go is cheap
-    /// itself: removing up to 98 rows took under 5 ms and releasing them less (simulator), so a skip's
-    /// stall is in building the next song's rows, not in dropping the last one's.
+    /// rows are let go before that; a surface that returns to a window builds them again. When only the song changes,
+    /// and Now Playing stays, they go to the page instead, which lets go of them later.
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
-        if newWindow == nil { dropRetiredRows() }
         guard newWindow == nil, window != nil, !parts.isEmpty else { return }
+        if LyricsFirstRows.areSpread, scene?.stillness?.retiredRows?.take(Array(parts.values)) == true {
+            #if DEBUG
+            if LyricsCostTrace.isOn { print("ROWS handed over \(parts.count)") }
+            #endif
+            parts = [:]
+            late = []
+            rowsWereLetGo = true
+            setRunning(false)
+            return
+        }
         #if DEBUG
         if LyricsCostTrace.isOn { print("ROWS let go \(parts.count)") }
         let removalStarted = CACurrentMediaTime()
@@ -542,6 +514,67 @@ private struct LyricsLayerFallbackBlur: View {
         content.blur(radius: state.radius)
             // The hosting view can be larger than the row (`LyricsLayerPartView.hasSpareRoom`).
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Rows of a song that has gone. They leave the screen now and memory later: thrown away in the skip's own turn they
+/// were a tenth of its stall on the phone, and with them went the lyric font, which Core Text then set up again for the
+/// new song's first row (in-app stall stacks). Kept a moment, they hold the font for the new rows, and they go a few a
+/// frame once the new song's first screen is in.
+@MainActor
+final class LyricsRetiredRows: UIView {
+    private var rows: [LyricsLayerPartView] = []
+    private var task: Task<Void, Never>?
+    /// Now Playing is on its way out, so nothing may be left here to be drawn once more.
+    private var isLeaving = false
+
+    init() {
+        super.init(frame: .zero)
+        isHidden = true
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// False when the rows have to go at once.
+    fileprivate func take(_ views: [LyricsLayerPartView]) -> Bool {
+        guard window != nil, !isLeaving, !NowPlayingDebugSkip.skips("retiredRows") else { return false }
+        for view in views {
+            view.isHidden = true
+            addSubview(view)
+        }
+        rows.append(contentsOf: views)
+        guard task == nil else { return true }
+        task = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: LyricsFirstRows.retiredRowsWait)
+            while !Task.isCancelled, let self, !rows.isEmpty {
+                let count = min(LyricsFirstRows.retiredRowsPerFrame, rows.count)
+                Self.letGo(rows.suffix(count))
+                rows.removeLast(count)
+                guard await LyricsReveal.waitForLayout(frames: 1) else { break }
+            }
+            // A cancelled one belongs to a page that closed, which has cleared it already.
+            if !Task.isCancelled { self?.task = nil }
+        }
+        return true
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        isLeaving = newWindow == nil
+        guard isLeaving else { return }
+        task?.cancel()
+        task = nil
+        Self.letGo(rows[...])
+        rows = []
+    }
+
+    private static func letGo(_ views: ArraySlice<LyricsLayerPartView>) {
+        views.forEach {
+            $0.discard()
+            $0.removeFromSuperview()
+        }
     }
 }
 

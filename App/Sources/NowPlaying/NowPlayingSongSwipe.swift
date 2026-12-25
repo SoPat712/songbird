@@ -20,6 +20,8 @@ final class NowPlayingSongSwipe {
 
     /// The finger's travel that brings a neighbour's title all the way in: about the width of a title.
     static let titleTravel: CGFloat = 280
+    /// The same for the small cover, which a finger leaves for the screen's edge after a few points.
+    static let coverTravel: CGFloat = 110
 
     /// How far the drag has gone toward the neighbour, from -1 (the next song is in) to 1 (the previous one is).
     private(set) var progress: CGFloat = 0
@@ -128,6 +130,20 @@ final class NowPlayingSongSwipe {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         fly(to: CGFloat(-neighbour.step), Spring(duration: 0.3, bounce: 0)) {
             self.arrive(neighbour, player: player)
+        }
+    }
+
+    /// A drag that the player's page reports.
+    func follow(_ drag: NowPlayingSongDrag, player: PlayerController, reduceMotion: Bool) {
+        switch drag.phase {
+        case .moved:
+            if !reduceMotion { self.drag(translation: drag.translation, travel: drag.travel, player: player) }
+        case .ended:
+            release(
+                translation: drag.translation, predicted: drag.predicted, travel: drag.travel, player: player,
+                reduceMotion: reduceMotion)
+        case .cancelled:
+            touchEnded()
         }
     }
 
@@ -256,6 +272,20 @@ final class NowPlayingSongSwipe {
         }
     }
     #endif
+}
+
+/// Where a drag for another song is.
+struct NowPlayingSongDrag {
+    enum Phase {
+        case moved, ended, cancelled
+    }
+
+    let phase: Phase
+    let translation: CGSize
+    /// Where it would coast to.
+    let predicted: CGSize
+    /// The way that brings the neighbour all the way in.
+    let travel: CGFloat
 }
 
 /// Puts the song swipe on a title or a cover.

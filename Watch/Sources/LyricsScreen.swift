@@ -32,6 +32,7 @@ struct LyricsScreen: View {
                 }
             }
             .multilineTextAlignment(.center)
+            .scenePadding(.horizontal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -76,6 +77,7 @@ private struct LyricsList: View {
                     }
                 }
                 .padding(.vertical, 3)
+                .scenePadding(.horizontal)
             }
             .onScrollPhaseChange { _, phase in
                 // Following's own animation isn't the listener browsing: it held the next lines back for seconds.
