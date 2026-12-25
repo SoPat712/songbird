@@ -100,55 +100,60 @@ private struct StorageSettingsContent: View {
                     ],
                     freeBytes: storage.freeBytes, capacityBytes: storage.capacityBytes
                 )
-                SettingsSection(title: ThisDevice.onThis) {
-                    NavigationLink {
-                        DownloadsSettingsView()
-                    } label: {
-                        SettingsValueRow(
-                            title: String(localized: "Downloads"), value: bytes(storage.totalBytes),
-                            showsDisclosure: true
+                SettingsColumns {
+                    SettingsSection(title: ThisDevice.onThis) {
+                        NavigationLink {
+                            DownloadsSettingsView()
+                        } label: {
+                            SettingsValueRow(
+                                title: String(localized: "Downloads"), value: bytes(storage.totalBytes),
+                                showsDisclosure: true
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Downloads")
+                        .accessibilityValue(bytes(storage.totalBytes))
+                        SettingsDivider()
+                        SettingsValueRow(title: String(localized: "Song cache"), value: bytes(usage.songBytes))
+                            .accessibilityElement(children: .combine)
+                        SettingsDivider()
+                        SettingsValueRow(title: String(localized: "Covers"), value: bytes(usage.allCoverBytes))
+                            .accessibilityElement(children: .combine)
+                        SettingsDivider()
+                        SettingsValueRow(title: String(localized: "Library"), value: bytes(usage.allLibraryBytes))
+                            .accessibilityElement(children: .combine)
+                    }
+                } second: {
+                    SettingsSection(
+                        title: String(localized: "Limits"),
+                        footer: String(
+                            localized:
+                                "Songs you've played stay here so they start faster. The oldest go first."
+                        )
+                    ) {
+                        limitMenu(
+                            String(localized: "Song cache"), accessibilityTitle: String(localized: "Song cache limit"),
+                            selection: $songLimit, choices: SongCacheLimit.allCases,
+                            name: StorageSettingsFormatting.limit
+                        )
+                        SettingsDivider()
+                        limitMenu(
+                            String(localized: "Covers"), accessibilityTitle: String(localized: "Covers limit"),
+                            selection: $coverLimit, choices: CoverCacheLimit.allCases,
+                            name: StorageSettingsFormatting.limit
                         )
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Downloads")
-                    .accessibilityValue(bytes(storage.totalBytes))
-                    SettingsDivider()
-                    SettingsValueRow(title: String(localized: "Song cache"), value: bytes(usage.songBytes))
-                        .accessibilityElement(children: .combine)
-                    SettingsDivider()
-                    SettingsValueRow(title: String(localized: "Covers"), value: bytes(usage.allCoverBytes))
-                        .accessibilityElement(children: .combine)
-                    SettingsDivider()
-                    SettingsValueRow(title: String(localized: "Library"), value: bytes(usage.allLibraryBytes))
-                        .accessibilityElement(children: .combine)
-                }
-                SettingsSection(
-                    title: String(localized: "Limits"),
-                    footer: String(
-                        localized:
-                            "Songs you've played stay here so they start faster. The oldest go first."
-                    )
-                ) {
-                    limitMenu(
-                        String(localized: "Song cache"), accessibilityTitle: String(localized: "Song cache limit"),
-                        selection: $songLimit, choices: SongCacheLimit.allCases, name: StorageSettingsFormatting.limit
-                    )
-                    SettingsDivider()
-                    limitMenu(
-                        String(localized: "Covers"), accessibilityTitle: String(localized: "Covers limit"),
-                        selection: $coverLimit, choices: CoverCacheLimit.allCases, name: StorageSettingsFormatting.limit
-                    )
-                }
-                SettingsCard {
-                    SettingsDestructiveRow(
-                        title: String(localized: "Clear Cache"),
-                        question: StorageSettingsFormatting.clearTitle(usage.cacheBytes),
-                        // Offline, the songs kept from listening are the only ones besides downloads that play.
-                        message: isOffline
-                            ? String(localized: "Downloads stay. Other songs won't play until you're back online.")
-                            : String(localized: "Your downloads stay."),
-                        isDisabled: usage.cacheBytes == 0, action: clearCache
-                    )
+                    SettingsCard {
+                        SettingsDestructiveRow(
+                            title: String(localized: "Clear Cache"),
+                            question: StorageSettingsFormatting.clearTitle(usage.cacheBytes),
+                            // Offline, the songs kept from listening are the only ones besides downloads that play.
+                            message: isOffline
+                                ? String(localized: "Downloads stay. Other songs won't play until you're back online.")
+                                : String(localized: "Your downloads stay."),
+                            isDisabled: usage.cacheBytes == 0, action: clearCache
+                        )
+                    }
                 }
             }
             .padding(.horizontal, 16)

@@ -150,6 +150,7 @@ struct TipJarView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
             .animation(reduceMotion ? nil : SongbirdMotion.large, value: jar.phase)
+            .padReadingWidth()
         }
         .phoneLandscapeReadingWidth()
         .settingsTheme()

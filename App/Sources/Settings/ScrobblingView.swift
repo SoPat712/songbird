@@ -98,6 +98,7 @@ private struct ScrobblingContent: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
+            .padReadingWidth()
         }
         .phoneLandscapeReadingWidth()
         .settingsTheme()
@@ -200,35 +201,25 @@ private struct ListenBrainzConnectionView: View {
                             .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Button {
-                        isConnecting = true
-                        errorMessage = nil
-                        Task {
-                            defer { isConnecting = false }
-                            do {
-                                try await ScrobblingManager.shared.connectListenBrainz(
-                                    token: token, accountID: accountID)
-                                token = ""
-                                dismiss()
-                            } catch {
-                                errorMessage = error.localizedDescription
+                    // An iPad has it in the bar, across from Cancel.
+                    if !ThisDevice.isPad {
+                        Button(action: connect) {
+                            HStack {
+                                Text(isConnecting ? String(localized: "Connecting…") : String(localized: "Connect"))
+                                if isConnecting { LoadingDots(size: .small).accessibilityHidden(true) }
                             }
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .settingsSurface()
                         }
-                    } label: {
-                        HStack {
-                            Text(isConnecting ? String(localized: "Connecting…") : String(localized: "Connect"))
-                            if isConnecting { LoadingDots(size: .small).accessibilityHidden(true) }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .settingsSurface()
+                        .buttonStyle(.plain)
+                        .disabled(!canConnect)
+                        .accessibilityLabel("Connect to ListenBrainz")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isConnecting || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityLabel("Connect to ListenBrainz")
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 20)
             }
+            .reportsSheetHeight()
             .settingsTheme()
             .disabled(isConnecting)
             .phoneLandscapeReadingWidth()
@@ -242,12 +233,39 @@ private struct ListenBrainzConnectionView: View {
                     }
                     .accessibilityLabel("Cancel ListenBrainz connection")
                 }
+                if ThisDevice.isPad {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(isConnecting ? "Connecting…" : "Connect", action: connect)
+                            .disabled(!canConnect)
+                            .accessibilityLabel("Connect to ListenBrainz")
+                    }
+                }
             }
             .tint(SongbirdColor.accent)
         }
         // A sheet of its own: the account sheet's background, which its pages show through to, isn't behind it.
         .settingsSheetTheme()
+        .padSheetShape(.fitted(about: 260))
         .interactiveDismissDisabled(isConnecting)
+    }
+
+    private var canConnect: Bool {
+        !isConnecting && !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func connect() {
+        isConnecting = true
+        errorMessage = nil
+        Task {
+            defer { isConnecting = false }
+            do {
+                try await ScrobblingManager.shared.connectListenBrainz(token: token, accountID: accountID)
+                token = ""
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 }
 

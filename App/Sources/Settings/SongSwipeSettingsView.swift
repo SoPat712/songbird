@@ -18,8 +18,11 @@ struct SongSwipeSettingsView: View {
             VStack(spacing: 18) {
                 BrowseContentTitle(title: Self.title)
                 sample(settings)
-                section(.leading, settings: settings)
-                section(.trailing, settings: settings)
+                SettingsColumns {
+                    section(.leading, settings: settings)
+                } second: {
+                    section(.trailing, settings: settings)
+                }
                 if settings != .standard { resetButton }
             }
             .padding(.horizontal, 16)

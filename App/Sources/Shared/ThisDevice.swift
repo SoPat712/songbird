@@ -12,4 +12,10 @@ enum ThisDevice {
 
     /// The name of the page of what is kept here, and of everything that points to it.
     static var onThis: String { isPad ? String(localized: "On this iPad") : String(localized: "On this iPhone") }
+
+    /// The switch for downloads away from Wi-Fi. Most iPads have no cellular of their own and meet its limits on a
+    /// phone's hotspot, which the switch covers on every device.
+    static var downloadsOverCellular: String {
+        isPad ? String(localized: "Use cellular or hotspot") : String(localized: "Download over cellular")
+    }
 }

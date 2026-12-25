@@ -152,14 +152,14 @@ private struct KaraokeModelSettingsContent: View {
                 Toggle(isOn: $allowsCellular) {
                     HStack(spacing: 12) {
                         SettingsSymbol(name: "antenna.radiowaves.left.and.right")
-                        SettingsRowText(text: String(localized: "Download over cellular"))
+                        SettingsRowText(text: ThisDevice.downloadsOverCellular)
                     }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .frame(minHeight: 46)
                 .disabled(isChanging)
-                .accessibilityLabel("Download over cellular")
+                .accessibilityLabel(ThisDevice.downloadsOverCellular)
             }
         }
         .tint(SongbirdColor.accent)
