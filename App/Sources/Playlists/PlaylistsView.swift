@@ -355,9 +355,11 @@ private struct PlaylistsContent: View {
                             .transition(.opacity)
                     }
                 } placeholder: {
-                    ShimmerSkeleton(showsTitle: false, artworkSize: 48, rowVerticalPadding: 8)
-                        .padding(.horizontal, pageMargin)
-                        .accessibilityLabel("Loading playlists")
+                    ShimmerSkeleton(
+                        showsTitle: false, artworkSize: 48, rowVerticalPadding: 8, wideCount: 24, opensPages: true
+                    )
+                    .padding(.horizontal, pageMargin)
+                    .accessibilityLabel("Loading playlists")
                 }
             }
             // Pinning or unpinning from a playlist's menu moves the shelf and the list along smoothly.
