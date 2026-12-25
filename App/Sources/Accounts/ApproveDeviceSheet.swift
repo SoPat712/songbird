@@ -117,6 +117,7 @@ struct ApproveDeviceSheet: View {
                 // were hard to read. The keyboard with the digits in its top row stays below.
                 .keyboardType(isPadDevice ? .numbersAndPunctuation : .numberPad)
                 .textContentType(.oneTimeCode)
+                .autocorrectionDisabled()
                 .focused($isFocused)
                 .multilineTextAlignment(.center)
                 .font(.system(size: fittedCodeSize, weight: .bold, design: .monospaced))
