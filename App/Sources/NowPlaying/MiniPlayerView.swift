@@ -1,3 +1,4 @@
+import Ambience
 import DesignSystem
 import LyricsKit
 import PlaybackEngine
@@ -67,17 +68,36 @@ struct MiniPlayerView: View {
     }
 }
 
-/// Holds the small player in a wide window's lower right corner, on its own glass.
+/// Holds the small player in a wide window's lower right corner, on a card in its cover's colors. On glass it had
+/// nothing to set it apart: white on a white page, black on a black one.
 struct MiniPlayerCorner: ViewModifier {
+    @Environment(PlayerController.self) private var player
+    @State private var palette: ArtworkPalette?
     /// The window's own room at its lower edge: none on an iPad with a Home button.
     @State private var bottomInset: CGFloat = 20
 
     func body(content: Content) -> some View {
+        let artworkURL = player.currentTrack?.artworkURL
+        let colors = (ArtworkPalette.cached(for: artworkURL) ?? palette)?.nowPlaying ?? .nowPlayingFallback
         content
-            // Clear glass let the covers of a grid under it show through the song's name.
-            .glassEffect(
-                .regular.tint(Color(uiColor: .systemBackground).opacity(0.5)).interactive(), in: .capsule
-            )
+            .environment(\.colorScheme, .dark)
+            .background {
+                ZStack {
+                    colors.background
+                    AmbientCard(artworkURL: artworkURL, palette: colors)
+                        .id(artworkURL)
+                        .transition(.opacity)
+                    // A black cover's card stays lighter than a black page.
+                    Color.white.opacity(0.07)
+                }
+                .animation(SongbirdMotion.quick, value: artworkURL)
+                .clipShape(.capsule)
+                .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+                // Under a plain shape of its own: the picture's shadow would be worked out again as the page scrolls.
+                .background { Capsule().fill(.black).shadow(color: .black.opacity(0.28), radius: 14, y: 5) }
+                .accessibilityHidden(true)
+            }
+            .task(id: artworkURL) { palette = await ArtworkPalette.load(from: artworkURL) }
             .padding(.trailing, 24)
             .padding(.bottom, max(4, 16 - bottomInset))
             .background {
