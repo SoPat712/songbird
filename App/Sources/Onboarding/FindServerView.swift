@@ -174,7 +174,7 @@ struct FindServerView: View {
         .task(id: isChecking) {
             isTakingLong = false
             guard isChecking else { return }
-            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            guard (try? await Task.sleep(for: .seconds(5))) != nil, !Task.isCancelled else { return }
             isTakingLong = true
         }
         .onAppear {

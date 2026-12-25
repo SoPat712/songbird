@@ -256,7 +256,7 @@ private struct KaraokeOfferFlash: View {
                     isLit = false
                     return
                 }
-                for _ in 0..<4 {
+                for _ in 0..<4 where !Task.isCancelled {
                     withAnimation(.easeInOut(duration: reduceMotion ? 0.01 : 0.35)) { isLit = true }
                     do { try await Task.sleep(for: .milliseconds(380)) } catch { break }
                     withAnimation(.easeInOut(duration: reduceMotion ? 0.01 : 0.35)) { isLit = false }
