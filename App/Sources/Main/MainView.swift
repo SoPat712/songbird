@@ -20,7 +20,8 @@ struct MainView: View {
     @Environment(\.isWideTabletWindow) private var usesTabletLayout
     @Namespace private var nowPlayingNamespace
     @State private var showsNowPlaying = false
-    @State private var opensNowPlayingInLyrics = false
+    /// The page the player opens on when a button asked for one.
+    @State private var nowPlayingMode: NowPlayingMode?
     @State private var showsYou = false
     @State private var homeRouter = BrowseRouter()
     @State private var libraryRouter = BrowseRouter()
@@ -209,7 +210,7 @@ struct MainView: View {
                     if presented {
                         playbackError = nil
                     } else {
-                        opensNowPlayingInLyrics = false
+                        nowPlayingMode = nil
                         pagesUnderPlayer.reveal()
                     }
                 }
@@ -417,7 +418,7 @@ struct MainView: View {
             {
                 player.seek(to: start)
             }
-            opensNowPlayingInLyrics = true
+            nowPlayingMode = .lyrics
             showsNowPlaying = true
             DebugHitchProbe.mark("lyrics")
             // `-SongbirdDebugKaraokeOn`: karaoke (vocals removed) once its model is ready, for phone traces with
@@ -515,8 +516,8 @@ struct MainView: View {
     private var miniPlayer: some View {
         // Behind Now Playing its lyrics needn't animate; a device trace showed them drawing every frame there.
         MiniPlayerCoverState(isCovered: $showsNowPlaying) {
-            MiniPlayerView(transitionNamespace: nowPlayingNamespace) {
-                opensNowPlayingInLyrics = false
+            MiniPlayerView(transitionNamespace: nowPlayingNamespace) { mode in
+                nowPlayingMode = mode
                 showsNowPlaying = true
             }
         }
@@ -553,7 +554,7 @@ struct MainView: View {
     private var nowPlaying: some View {
         // Equatable: this body runs several times per song change, and each run made a new, equal player value that
         // SwiftUI redrew in full (three of the twelve passes per skip, `-SongbirdDebugPlayerChanges`).
-        NowPlayingView(initiallyShowsLyrics: opensNowPlayingInLyrics ? true : nil) {
+        NowPlayingView(initialMode: nowPlayingMode) {
             selectedDestination = .tab(.search)
         }
         .equatable()
@@ -674,7 +675,7 @@ struct MainView: View {
                 Button("Search") { selectedDestination = .tab(.search) }
                     .keyboardShortcut("f", modifiers: .command)
                 Button("Show Lyrics") {
-                    opensNowPlayingInLyrics = true
+                    nowPlayingMode = .lyrics
                     showsYou = false
                     showsNowPlaying = true
                 }
@@ -1040,7 +1041,7 @@ private struct SidebarSearchRow: View {
         Button(action: action) {
             HStack(spacing: SidebarEdge.iconSpacing) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(isSelected ? AnyShapeStyle(SongbirdColor.accent) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(SongbirdColor.accent)
                     .frame(minWidth: SidebarEdge.iconWidth)
                 Text("Search")
                     .fontWeight(isSelected ? .semibold : .regular)
@@ -1048,7 +1049,8 @@ private struct SidebarSearchRow: View {
             .font(.body)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, SidebarEdge.capsule)
-            .background(isSelected ? Color(.secondarySystemFill) : Color(.tertiarySystemFill), in: .capsule)
+            // Only when chosen, like the rows below it: with a fill of its own it looked chosen beside the page's row.
+            .background(isSelected ? Color(.secondarySystemFill) : .clear, in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)

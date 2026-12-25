@@ -147,6 +147,21 @@ struct WatchCoverColors: View {
         }
     }
 
+    /// Brings bright points down to one brightness, their color kept: a white cover left a gray the white words were
+    /// hard to read on.
+    private static func dim(_ context: CGContext, to limit: Double = 0.45) {
+        guard let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return }
+        for row in 0..<context.height {
+            for column in 0..<context.width {
+                let point = bytes + row * context.bytesPerRow + column * 4
+                let brightness =
+                    (0.2126 * Double(point[0]) + 0.7152 * Double(point[1]) + 0.0722 * Double(point[2])) / 255
+                guard brightness > limit else { continue }
+                for part in 0..<3 { point[part] = UInt8(Double(point[part]) * limit / brightness) }
+            }
+        }
+    }
+
     private static func small(_ cover: CGImage) -> CGImage? {
         let side = 5
         guard
@@ -156,6 +171,7 @@ struct WatchCoverColors: View {
         else { return nil }
         context.interpolationQuality = .high
         context.draw(cover, in: CGRect(x: 0, y: 0, width: side, height: side))
+        dim(context)
         return context.makeImage()
     }
 }

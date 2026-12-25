@@ -8,7 +8,7 @@ import WatchLink
 /// `-SongbirdDebugScreen <name>`: the app on one screen with a stand-in iPhone, to look at each without a phone.
 enum WatchDebugScreen: String {
     case nowPlaying, longNames, noLyrics, paused, waiting, casting, starting, nothing, outOfReach, lyrics, lyricsNone
-    case library, playlists, artists, album, playlist, empty, failed, upNext, signedOut, noPhone
+    case whiteCover, library, playlists, artists, album, playlist, empty, failed, upNext, signedOut, noPhone
 
     static var launched: Self? {
         let arguments = ProcessInfo.processInfo.arguments
@@ -37,6 +37,7 @@ enum WatchDebugScreen: String {
         case .signedOut: return WatchPhoneState(account: .signedOut)
         case .nothing: return WatchPhoneState(account: .ready)
         case .longNames: state.nowPlaying?.song = PreviewData.longSong
+        case .whiteCover: state.nowPlaying?.song = PreviewData.whiteSong
         case .noLyrics, .lyricsNone: state.nowPlaying?.lyrics = .none
         case .paused:
             state.nowPlaying?.isPlaying = false
@@ -132,6 +133,9 @@ private enum PreviewData {
         id: "s1", title: "The Longest Evening of the Year (Live at the River House)",
         artist: "Juno Reyes, Ada Mirren & The Northern Lights Orchestra", album: "Paper Moons", artwork: "0.55",
         duration: 214)
+    static let whiteSong = WatchSong(
+        id: "s1", title: "Two Moons Over Ohio", artist: "Juno Reyes", album: "Paper Moons", artwork: "white",
+        duration: 214)
     static let songs = [
         song,
         WatchSong(
@@ -157,17 +161,20 @@ private enum PreviewData {
             subtitle: "212 songs"),
     ]
 
-    /// A plain cover in the hue the address names.
+    /// A plain cover in the hue the address names, or in white.
     static func cover(_ url: String, pixels: Int) -> Data? {
-        guard let hue = Double(url),
+        guard let hue = url == "white" ? 0 : Double(url),
             let context = CGContext(
                 data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
         else { return nil }
         let side = CGFloat(pixels)
-        context.setFillColor(UIColor(hue: hue, saturation: 0.7, brightness: 0.75, alpha: 1).cgColor)
+        context.setFillColor(
+            UIColor(hue: hue, saturation: url == "white" ? 0 : 0.7, brightness: url == "white" ? 1 : 0.75, alpha: 1)
+                .cgColor)
         context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-        context.setFillColor(UIColor(hue: hue + 0.08, saturation: 0.45, brightness: 0.98, alpha: 1).cgColor)
+        context.setFillColor(
+            UIColor(hue: hue + 0.08, saturation: url == "white" ? 0.04 : 0.45, brightness: 0.98, alpha: 1).cgColor)
         context.fillEllipse(in: CGRect(x: side * 0.2, y: side * 0.25, width: side * 0.6, height: side * 0.6))
         let data = NSMutableData()
         guard let image = context.makeImage(),

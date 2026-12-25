@@ -98,6 +98,10 @@ FIXTURE_ROUTES = (
     "fixture-swipes",
     "fixture-beat-colors",
     "fixture-lyrics-activity",
+    "fixture-stage",
+    "fixture-stage:full",
+    "fixture-stage:queue",
+    "fixture-stage:none",
 )
 SIGNED_OUT_ROUTES = ONBOARDING_ROUTES + FIXTURE_ROUTES
 ROUTES = SIGNED_OUT_ROUTES + (

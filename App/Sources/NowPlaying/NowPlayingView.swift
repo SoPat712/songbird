@@ -11,7 +11,8 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// Full-screen lyrics, artwork, liner notes and the playback queue.
 struct NowPlayingView: View {
-    let initiallyShowsLyrics: Bool?
+    /// The page to open on; nil leaves it to the listener's setting.
+    let initialMode: NowPlayingMode?
     let onSearch: @MainActor () -> Void
     @Environment(PlayerController.self) private var player
     @Environment(AccountManager.self) private var accounts
@@ -300,8 +301,8 @@ struct NowPlayingView: View {
         return value
     }
 
-    init(initiallyShowsLyrics: Bool? = nil, onSearch: @escaping @MainActor () -> Void = {}) {
-        self.initiallyShowsLyrics = initiallyShowsLyrics
+    init(initialMode: NowPlayingMode? = nil, onSearch: @escaping @MainActor () -> Void = {}) {
+        self.initialMode = initialMode
         self.onSearch = onSearch
     }
 
@@ -517,7 +518,7 @@ struct NowPlayingView: View {
             switchControlIsRunning = UIAccessibility.isSwitchControlRunning
             lyricsWaitForOpening = true
             hiddenPanesWaitForOpening = true
-            setInitialMode((initiallyShowsLyrics ?? opensInLyrics) ? .lyrics : .cover)
+            setInitialMode(initialMode ?? (opensInLyrics ? .lyrics : .cover))
             // Opening in lyrics, Up next waits until the rows' entrance has played.
             mountHiddenPanesAfterOpening(delay: .milliseconds(presentedPane == .lyrics ? 1600 : 450))
             revealLyricsAfterOpening()
@@ -3330,7 +3331,7 @@ enum NowPlayingTransition {
     static let fade = Animation.easeOut(duration: 0.2)
 }
 
-private enum NowPlayingMode: Equatable, Sendable {
+enum NowPlayingMode: Equatable, Sendable {
     case cover, lyrics, queue, details
 
     var isCompact: Bool { self == .lyrics || self == .queue }
@@ -3598,7 +3599,7 @@ extension NowPlayingView {
 /// Only the opening mode can differ between two values of the player; its search action always does the same thing.
 extension NowPlayingView: Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.initiallyShowsLyrics == rhs.initiallyShowsLyrics
+        lhs.initialMode == rhs.initialMode
     }
 }
 
