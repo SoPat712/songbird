@@ -576,7 +576,8 @@ struct NowPlayingStageGeometryTests {
             let placement = stage.placement(stageSize)
             #expect(column * placement.lyricsScale <= placement.pane.width + 1, "\(stageSize)")
             #expect(column * placement.lyricsScale > placement.pane.width * 0.7, "\(stageSize)")
-            #expect(placement.lyricsScale > 1, "\(stageSize)")
+            // At least 32 points.
+            #expect(placement.lyricsScale > 0.9, "\(stageSize)")
         }
         #expect(stage.placement(.full).lyricsScale >= stage.placement(.half).lyricsScale)
     }

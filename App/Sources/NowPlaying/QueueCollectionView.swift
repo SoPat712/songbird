@@ -407,6 +407,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     .foregroundStyle(parent.color)
                     .dynamicTypeSize(parent.dynamicTypeSize)
                     .environment(\.usesTabletLayout, parent.usesTabletLayout)
+                    .environment(\.heldMenusAreDark, true)
                     .environment(parent.accounts)
                     .environment(parent.factsStore)
                     .environment(parent.player)
@@ -1201,8 +1202,34 @@ final class QueueNativeCollectionView: UICollectionView {
         }
     }
 
+    #if DEBUG
+    /// `-SongbirdDebugHoldSong` (test builds): opens a song's menu as touch and hold does, for a picture of it.
+    private func debugHoldSong() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let self, let cell = visibleCells.sorted(by: { $0.frame.minY < $1.frame.minY }).dropFirst(3).first
+            else { return }
+            var views: [UIView] = [cell.contentView]
+            while let view = views.popLast() {
+                if let menu = view.interactions.lazy.compactMap({ $0 as? UIContextMenuInteraction }).first {
+                    let open = NSSelectorFromString("_presentMenuAtLocation:")
+                    guard let method = class_getInstanceMethod(type(of: menu), open) else { return }
+                    typealias Open = @convention(c) (NSObject, Selector, CGPoint) -> Void
+                    unsafeBitCast(method_getImplementation(method), to: Open.self)(
+                        menu, open, CGPoint(x: view.bounds.width / 3, y: view.bounds.midY))
+                    return
+                }
+                views += view.subviews
+            }
+        }
+    }
+    #endif
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        #if DEBUG
+        if window != nil, ProcessInfo.processInfo.arguments.contains("-SongbirdDebugHoldSong") { debugHoldSong() }
+        #endif
         if window != nil { onAppear?() }
     }
 

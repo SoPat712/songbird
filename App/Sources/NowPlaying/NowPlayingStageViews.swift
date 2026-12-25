@@ -741,6 +741,8 @@ struct NowPlayingStageButtons<MenuItems: View>: View {
             .menuStyle(.button)
             .buttonStyle(NowPlayingGlyphButtonStyle())
             .accessibilityLabel("More actions for \(MediaTitleFormatting.song(title))")
+            // On the player's dark page the menu is dark as well, in light mode too.
+            .environment(\.colorScheme, .dark)
         }
         .foregroundStyle(palette.primaryText)
     }

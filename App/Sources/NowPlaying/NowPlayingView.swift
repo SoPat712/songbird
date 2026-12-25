@@ -2595,6 +2595,8 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
                 .menuStyle(.button)
                 .buttonStyle(NowPlayingGlyphButtonStyle())
                 .accessibilityLabel("More actions for \(MediaTitleFormatting.song(track.title))")
+                // On the player's dark page the menu is dark as well, in light mode too.
+                .environment(\.colorScheme, .dark)
             }
             .frame(height: buttonsStandBesideCover ? NowPlayingHeaderCover.side : nil)
         }

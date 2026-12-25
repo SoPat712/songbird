@@ -144,8 +144,10 @@ struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
 
     static let lyricsSizes: ClosedRange<CGFloat> = 0.6...1.6
 
-    mutating func resizeLyrics(by step: CGFloat) {
-        let size = min(Self.lyricsSizes.upperBound, max(Self.lyricsSizes.lowerBound, layout.lyricsSize + step))
+    mutating func resizeLyrics(by step: CGFloat) { resizeLyrics(to: layout.lyricsSize + step) }
+
+    mutating func resizeLyrics(to size: CGFloat) {
+        let size = min(Self.lyricsSizes.upperBound, max(Self.lyricsSizes.lowerBound, size))
         layout.lyricsSize = (size * 100).rounded() / 100
     }
 
@@ -417,12 +419,17 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     private static let uprightLyricsScale: CGFloat = 0.8
     /// Sideways, words set in longer lines than this are hard to follow across the screen. In the lyrics' own layout,
     /// which keeps one text size both ways round, so turning the phone only changes where the lines break.
-    /// An iPad's has room for most lines in two rows, both beside the cover and, twice as large, on the whole page.
-    private var widestSidewaysColumn: CGFloat { isTablet ? (isLargeTablet ? 440 : 400) : 484 }
+    /// An iPad's has room for most lines in two rows, both beside the cover and, much larger, on the whole page. The
+    /// longer side of the screen decides, so that turning it breaks no line anew.
+    private var widestSidewaysColumn: CGFloat {
+        guard isTablet else { return 484 }
+        return isLargeTablet ? 530 : max(size.width, size.height) >= 1120 ? 500 : 470
+    }
     private static let sidewaysLyricsScale: CGFloat = 1.36
-    /// An iPad is read from farther away. With the page to themselves the words grow once more.
-    private var tabletLyricsScale: CGFloat { isLargeTablet ? 1.75 : 1.6 }
-    private var tabletPageLyricsScale: CGFloat { isLargeTablet ? 2.2 : 2 }
+    /// An iPad is read from farther away. With the page to themselves the words grow once more, but not so far that
+    /// only three or four lines have room.
+    private var tabletLyricsScale: CGFloat { isLargeTablet ? 1.48 : 1.36 }
+    private var tabletPageLyricsScale: CGFloat { isLargeTablet ? 1.75 : 1.6 }
     /// The 13-inch screen, whichever way it is held.
     private var isLargeTablet: Bool { isTablet && min(size.width, size.height) >= 900 }
     /// Controls spread wider than this fall apart: the lyrics' column gets wider than them when the cover is small.

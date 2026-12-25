@@ -2661,6 +2661,9 @@ public final class PlayerController {
             similarTracks = nil
             autoplayTracks = nil
         }
+        #if DEBUG
+        if UnreportedPlays.isOn, reporter != nil { reporter = UnreportedPlays() }
+        #endif
         updateSystemControls()
     }
 

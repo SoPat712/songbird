@@ -689,6 +689,8 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
                 .menuStyle(.button)
                 .buttonStyle(NowPlayingGlyphButtonStyle())
                 .accessibilityLabel("More actions for \(MediaTitleFormatting.song(track.title))")
+                // On the player's dark page the menu is dark as well, in light mode too.
+                .environment(\.colorScheme, .dark)
             }
         }
         .foregroundStyle(color)
@@ -809,6 +811,8 @@ struct NowPlayingArtistMenu: View {
             .buttonStyle(NowPlayingLinkButtonStyle())
             .accessibilityLabel(artist)
             .accessibilityHint("Shows where to go from this song")
+            // On the player's dark page the menu is dark as well, in light mode too.
+            .environment(\.colorScheme, .dark)
         }
     }
 

@@ -62,12 +62,26 @@ struct RecentPlaysModelTests {
         #expect(RecentPlaysFormatting.time(now, locale: locale, calendar: west).hasPrefix("12:00"))
     }
 
-    @Test func aSongPlayedTwiceIsListedTwiceAndTheSamePlayOnce() async {
+    @Test func aSongPlayedAgainLaterIsListedTwiceAndTheSamePlayOnce() async {
         let model = RecentPlaysModel()
         await model.load { [self] _ in
-            .init(plays: [play("a", hoursAgo: 1), play("a", hoursAgo: 2), play("a", hoursAgo: 2)], next: nil)
+            let again = play("a", hoursAgo: 3)
+            return .init(plays: [play("a", hoursAgo: 1), play("b", hoursAgo: 2), again, again], next: nil)
         }
-        #expect(ids(model) == [["a", "a"]])
+        #expect(ids(model) == [["a", "b", "a"]])
+    }
+
+    @Test func aSongPlayedOverAndOverIsOneRowThatSaysHowOften() throws {
+        // The last of them was the evening before.
+        let days = RecentPlaysModel.days(
+            [play("a", hoursAgo: 0), play("a", hoursAgo: 1), play("a", hoursAgo: 2), play("b", hoursAgo: 3)]
+                + [play("a", hoursAgo: 20)], calendar: calendar)
+        #expect(days.map { $0.plays.map(\.count) } == [[3, 1], [1]])
+        let entry = try #require(days.first?.plays.first)
+        #expect(entry.play.playedAt == now)
+        #expect(RecentPlaysFormatting.time(entry, locale: locale, calendar: calendar).hasSuffix("· 3 times"))
+        let once = try #require(days.last?.plays.first)
+        #expect(!RecentPlaysFormatting.time(once, locale: locale, calendar: calendar).contains("·"))
     }
 
     @Test func aPlayOutOfOrderGoesToItsOwnDay() {

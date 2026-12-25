@@ -25,7 +25,8 @@ struct MixArtwork: View {
             .placeholderReveal(isPlaceholder: summary.state == .ready && covers == nil)
             .accessibilityHidden(true)
             .task(id: request) {
-                palette?.wrappedValue = nil
+                // A color found before is there at once.
+                palette?.wrappedValue = MixArtworkCache.knownPalette(for: covers ?? [])
                 guard let accounts, let connection = accounts.currentConnection,
                     request.source.supportsMixes
                 else {
@@ -129,6 +130,13 @@ final class MixArtworkCache {
         }
         pending[request] = task
         return await task.value
+    }
+
+    static func knownPalette(for covers: [URL]) -> ArtworkPalette? {
+        for url in MixPresentation.mosaicCovers(covers) {
+            if let palette = ArtworkPalette.cached(for: url) { return palette }
+        }
+        return nil
     }
 
     static func palette(for covers: [URL]) async -> ArtworkPalette? {

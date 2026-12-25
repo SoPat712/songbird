@@ -9,6 +9,9 @@ extension PlayerController {
     /// Observes playback for connected services on non-allstarr accounts.
     /// Call once after creating the controller; repeated calls are harmless.
     public func observeScrobbling(accounts: AccountManager) {
+        #if DEBUG
+        if UnreportedPlays.isOn { return }
+        #endif
         guard objc_getAssociatedObject(self, &PlayerScrobblingAssociation.key) == nil else { return }
         let observer = PlayerScrobblingObserver(player: self, accounts: accounts)
         objc_setAssociatedObject(self, &PlayerScrobblingAssociation.key, observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
