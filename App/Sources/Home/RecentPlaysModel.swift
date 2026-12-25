@@ -9,16 +9,28 @@ struct RecentPlaysDay: Identifiable, Equatable {
     let date: Date
     var plays: [RecentPlaysEntry]
     var id: Date { date }
+
+    /// After the ones that are there; the same song again counts with the last one.
+    fileprivate mutating func add(_ entry: RecentPlaysEntry) {
+        if let last = plays.indices.last, plays[last].play.song.id == entry.play.song.id {
+            plays[last].count += entry.count
+        } else {
+            plays.append(entry)
+        }
+    }
 }
 
-/// One play. A song played twice is two of them.
+/// A song that was played, and how often in a row. Started again and again it filled the page with one name; played
+/// once more after another song it is listed again.
 struct RecentPlaysEntry: Identifiable, Equatable {
     struct ID: Hashable {
         let song: String
         let playedAt: Date
     }
 
+    /// The newest of them.
     let play: RecentPlay
+    var count = 1
     var id: ID { ID(song: play.song.id, playedAt: play.playedAt) }
 }
 
@@ -134,21 +146,21 @@ final class RecentPlaysModel {
     /// Plays by the day they were on, newest first.
     static func days(_ plays: [RecentPlay], calendar: Calendar) -> [RecentPlaysDay] {
         var days: [RecentPlaysDay] = []
-        for entry in plays.map(RecentPlaysEntry.init) {
+        for entry in plays.map({ RecentPlaysEntry(play: $0) }) {
             // Most plays are on the day of the one before. Asking the calendar about each took 7 ms for 2,000.
             if let day = days.indices.last, let before = days[day].plays.last?.play.playedAt,
                 (days[day].date...before).contains(entry.play.playedAt)
             {
-                days[day].plays.append(entry)
+                days[day].add(entry)
                 continue
             }
             let date = calendar.startOfDay(for: entry.play.playedAt)
             if days.last?.date == date {
-                days[days.count - 1].plays.append(entry)
+                days[days.count - 1].add(entry)
             } else if let index = days.firstIndex(where: { $0.date <= date }) {
                 // The server's order is by time; one out of place still goes to its own day.
                 if days[index].date == date {
-                    days[index].plays.append(entry)
+                    days[index].add(entry)
                 } else {
                     days.insert(RecentPlaysDay(date: date, plays: [entry]), at: index)
                 }
@@ -174,6 +186,12 @@ enum RecentPlaysFormatting {
         return CachedFormatting.string(
             from: day, template: isThisYear ? "EEEEMMMMd" : "EEEEMMMMdyyyy", locale: locale, calendar: calendar,
             timeZone: calendar.timeZone)
+    }
+
+    /// "12:41 PM", and for a song played over and over "12:41 PM · 3 times".
+    static func time(_ entry: RecentPlaysEntry, locale: Locale, calendar: Calendar) -> String {
+        let time = time(entry.play.playedAt, locale: locale, calendar: calendar)
+        return entry.count > 1 ? String(localized: "\(time) · \(entry.count) times") : time
     }
 
     /// "12:41 PM", or as the listener's region writes it.

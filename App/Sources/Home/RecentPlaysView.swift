@@ -152,8 +152,7 @@ private struct RecentPlaysContent: View {
                         HomeRecentSongRow(
                             recent: entry.play, now: now, play: { play(entry.play.song) },
                             showsSongContextMenus: showsSongContextMenus,
-                            timeOfDay: RecentPlaysFormatting.time(
-                                entry.play.playedAt, locale: locale, calendar: calendar)
+                            timeOfDay: RecentPlaysFormatting.time(entry, locale: locale, calendar: calendar)
                         )
                         .revealSlot(slots[entry.id] ?? slots.count)
                     }

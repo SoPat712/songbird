@@ -408,7 +408,7 @@ struct ListeningStatsContent: View {
                 .padding(.horizontal, pageMargin)
             if let recentPlays {
                 TimelineView(.periodic(from: .now, by: 60)) { timeline in
-                    rows(Array(recentPlays.prefix(20))) { _, listen in
+                    rows(Self.withoutRepeats(recentPlays)) { _, listen in
                         if let track = listen.playableTrack {
                             Button {
                                 play(track)
@@ -443,6 +443,16 @@ struct ListeningStatsContent: View {
                 .padding(.horizontal, pageMargin)
             }
         }
+    }
+
+    /// A song started again and again is one row, as on Recently played.
+    private static func withoutRepeats(_ plays: [AllstarrPlay]) -> [AllstarrPlay] {
+        var kept: [AllstarrPlay] = []
+        for play in plays.prefix(20)
+        where kept.last.map({ $0.itemId != play.itemId || $0.title != play.title }) ?? true {
+            kept.append(play)
+        }
+        return kept
     }
 
     private func recentRow(_ listen: AllstarrPlay, now: Date) -> some View {
