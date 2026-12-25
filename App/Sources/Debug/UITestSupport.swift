@@ -219,7 +219,8 @@ enum UITestSupport {
             case "on-device": showLibrary(.onDevice)
             case "favorites":
                 // Favorites opens from the Library list by a link of its own; the tour pushes it by a debug value.
-                selectTab(.library)
+                // A tablet has no Library page of its own: there it lies over the first of the sidebar's.
+                if usesTabletLayout { showLibrary(.playlists) } else { selectTab(.library) }
                 libraryRouter.path = []
                 libraryRouter.show(DebugFavoritesPage())
             case "search", "search-results", "search-lyrics":
