@@ -1266,6 +1266,13 @@ public final class ItemFactsStore {
                     logger.debug(
                         "Details batch: \(batch.count) items, \(milliseconds, format: .fixed(precision: 1)) ms including coalescing"
                     )
+                    // `-SongbirdDebugFacts`: how the server knows each song, for a count that looks wrong.
+                    if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugFacts") {
+                        for (id, facts) in values {
+                            let recording = facts.canonicalRecordingId ?? "none"
+                            print("FACTS \(id) recording=\(recording) plays=\(facts.playCount ?? -1)")
+                        }
+                    }
                     #endif
                     return values
                 }

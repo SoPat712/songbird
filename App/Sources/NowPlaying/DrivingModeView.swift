@@ -170,6 +170,11 @@ private struct DrivingModeContent: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
+    /// The widest the name, the progress and the buttons get when the device is upright.
+    private static let columnWidth: CGFloat = 640
+    /// From this height on, a page on its side has room to spare.
+    private static let tallPage: CGFloat = 560
+
     /// The cover takes what the buttons leave.
     private func upright(height: CGFloat) -> some View {
         let play = min(140, max(116, height * 0.18))
@@ -178,7 +183,9 @@ private struct DrivingModeContent: View {
                 doneButton(isOnCover: track?.artworkURL != nil)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 Spacer(minLength: 16)
+                // In the buttons' column, which an iPad's width leaves room around.
                 songName(isLarge: true)
+                    .frame(maxWidth: Self.columnWidth)
             }
             .padding(.horizontal, 20)
             .frame(maxHeight: .infinity)
@@ -192,7 +199,7 @@ private struct DrivingModeContent: View {
                     shortcuts(rowHeight: min(74, max(56, height * 0.095)))
                 }
             }
-            .frame(maxWidth: 640)
+            .frame(maxWidth: Self.columnWidth)
             .padding(.horizontal, 20)
             .padding(.bottom, 6)
         }
@@ -212,9 +219,12 @@ private struct DrivingModeContent: View {
             VStack(spacing: 12) {
                 doneButton(isOnCover: false)
                     .frame(maxWidth: .infinity, alignment: .trailing)
+                // An iPad is taller than the buttons need: "Done" stays in its corner, and they stand in the middle.
+                if height > Self.tallPage { Spacer(minLength: 0) }
                 transport(play: min(140, max(96, height * 0.34)))
                 HStack(spacing: 12) { shortcuts(rowHeight: nil) }
                     .frame(maxHeight: 170)
+                if height > Self.tallPage { Spacer(minLength: 0) }
             }
             .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
             .padding(.vertical, 12)

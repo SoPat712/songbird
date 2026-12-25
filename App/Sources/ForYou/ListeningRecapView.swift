@@ -232,6 +232,8 @@ struct ListeningRecapContent: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
+                // Smaller only for a number too wide for the card, never for one the page offers too little height.
+                .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.numericText())
             Text(unit(usesTime: usesTime, count: figure))
                 .font(.title2.weight(.semibold))
