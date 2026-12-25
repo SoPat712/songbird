@@ -241,12 +241,15 @@ private struct SearchAccountView: View {
         .onChange(of: supportsLyricsSearch) {
             if !supportsLyricsSearch && filter == .lyrics { filter = .all }
         }
-        // Words handed over by another page: back to the tab's first page, with them typed in.
+        // Words handed over by another page: back to the tab's first page, with them typed in. Like typed words, they
+        // join the recent searches only when they are submitted.
         .onChange(of: SearchHandoff.shared.asks, initial: true) {
-            guard let words = SearchHandoff.shared.take() else { return }
+            guard let ask = SearchHandoff.shared.take() else { return }
             router.path = []
-            filter = .all
-            query = words
+            // The chips finish what was typed before, and would stay until there are some for these words.
+            if query != ask.query { shownCompletions = [] }
+            filter = ask.filter
+            query = ask.query
         }
         .alert("Couldn't open this result", isPresented: $showsActionError) {
             Button("Try Again") {

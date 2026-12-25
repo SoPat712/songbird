@@ -25,6 +25,42 @@ extension AllstarrAlbumTwins {
     }
 }
 
+/// What the menu on an album's source line has to choose from.
+enum AlbumSourceChoices {
+    /// Whether the line is a menu: there is another source or version to open, or more of them to search for.
+    static func offersChoices(_ twins: AllstarrAlbumTwins?, moreSearch: String?) -> Bool {
+        if moreSearch != nil { return true }
+        guard let twins else { return false }
+        return !twins.serviceSources.isEmpty || twins.couldBe.contains { $0.pageID != nil }
+    }
+
+    /// What "Search for More" looks for, or nil where it isn't offered: only where the Search page would ask the
+    /// services too, so not on a plain server, and not offline, where it looks through this iPhone alone.
+    static func moreSearch(
+        for album: AlbumSummary, connection: JellyfinConnection?, capabilities: AllstarrCapabilities?, isOffline: Bool
+    ) -> String? {
+        guard !isOffline, let connection, let words = searchWords(for: album),
+            AllstarrSearchStream(connection: connection).streamsServices(for: words, capabilities: capabilities)
+        else { return nil }
+        return words
+    }
+
+    /// The album's title with its artist, since many albums share a title. The server's ranking knows an artist typed
+    /// beside a title: that artist's album comes first, before others of the same name.
+    static func searchWords(for album: AlbumSummary) -> String? {
+        guard let title = MediaTitleFormatting.knownAlbum(album.title)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        else { return nil }
+        let artist = album.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isUnnamed = MediaTitleFormatting.artist(artist) == MediaTitleFormatting.artist(nil)
+        // An album named after its artist would only say the name twice.
+        guard !isUnnamed, title.compare(artist, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame
+        else { return title }
+        let both = "\(title) \(artist)"
+        // The server refuses a longer search.
+        return both.utf16.count <= 200 ? both : title
+    }
+}
+
 /// Where a service's album page came from: the library album, its sources and how many songs each of its lists has.
 struct AlbumSourceOrigin {
     /// The account whose library album this is. A service's album has the same id on every account.

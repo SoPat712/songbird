@@ -5,13 +5,18 @@ import SwiftUI
 
 /// The album's sources, as the menu on the header's line of where the album is: the library's copy, shown now and
 /// checked, and the same album on each of the listener's services it was recognized on. Picking one shows that
-/// source's album in this page's place. Releases that may be other editions follow under their own heading.
+/// source's album in this page's place. Releases that may be other editions follow under their own heading, and last a
+/// search for the album on every service.
 struct AlbumVersionsMenu<Label: View>: View {
     let twins: AllstarrAlbumTwins
     /// How many songs the page shows now, for the checked library entry.
     var shownSongCount: Int? = nil
     /// On an allstarr server: allstarr's whole album, checked by default, and the media server's own songs.
     var libraryChoice: AlbumLibraryChoice? = nil
+    /// The service whose album the page shows, when the library has no such album: the only source there is to name.
+    var onlyService: AllstarrProvider? = nil
+    /// What "Search for More" looks for, nil where the services can't be searched.
+    var moreSearch: String? = nil
     let open: @MainActor (AllstarrAlbumTwins.Twin) -> Void
     @ViewBuilder let label: () -> Label
     @Environment(AccountManager.self) private var accounts: AccountManager?
@@ -20,11 +25,6 @@ struct AlbumVersionsMenu<Label: View>: View {
     private var others: [AllstarrAlbumTwins.Twin] { twins.couldBe.filter { $0.pageID != nil } }
     /// A service's album comes from the server, so offline picking one left an empty page behind.
     private var isOffline: Bool { accounts.map { OfflinePages.isOffline(accounts: $0) } ?? false }
-
-    /// Whether there is any version to open.
-    static func offersChoices(_ twins: AllstarrAlbumTwins) -> Bool {
-        !twins.serviceSources.isEmpty || twins.couldBe.contains { $0.pageID != nil }
-    }
 
     private var libraryName: String {
         accounts?.currentCapabilities?.library?.provider.name ?? String(localized: "Your library")
@@ -37,7 +37,9 @@ struct AlbumVersionsMenu<Label: View>: View {
     var body: some View {
         Menu {
             Section {
-                if let libraryChoice, accounts?.currentMusicConnection?.isAllstarr == true {
+                if let onlyService {
+                    shownSource(onlyService.name)
+                } else if let libraryChoice, accounts?.currentMusicConnection?.isAllstarr == true {
                     let showsLibrary = libraryChoice.servicePageID == nil
                     Button {
                         libraryChoice.select(false)
@@ -55,11 +57,7 @@ struct AlbumVersionsMenu<Label: View>: View {
                         }
                     }
                 } else {
-                    Button {
-                    } label: {
-                        SwiftUI.Label(libraryName, systemImage: "checkmark")
-                        if let shownSongCount { Text(AlbumFormatting.songs(shownSongCount)) }
-                    }
+                    shownSource(libraryName)
                 }
                 // Every service the album is on, in the listener's search order.
                 ForEach(twins.serviceSources) { twin in
@@ -92,12 +90,28 @@ struct AlbumVersionsMenu<Label: View>: View {
                     }
                 }
             }
+            if let moreSearch {
+                Section {
+                    Button("Search for More", systemImage: "magnifyingglass") {
+                        SearchHandoff.shared.open(moreSearch, filter: .albums)
+                    }
+                }
+            }
         } label: {
             label()
                 .contentShape(.rect)
         }
         .tint(nil)
         .accessibilityHint(String(localized: "Shows the album's sources"))
+    }
+
+    /// The one source the page can show, which it shows already.
+    private func shownSource(_ name: String) -> some View {
+        Button {
+        } label: {
+            SwiftUI.Label(name, systemImage: "checkmark")
+            if let shownSongCount { Text(AlbumFormatting.songs(shownSongCount)) }
+        }
     }
 
     @ViewBuilder
