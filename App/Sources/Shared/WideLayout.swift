@@ -160,7 +160,7 @@ struct SongColumns<Item, ID: Hashable, Row: View>: View {
         let items: [Numbered] = items.enumerated().map { ($0.offset, $0.element) }
         let numberedID = (\Numbered.element).appending(path: id)
         if let widePage, columns > 1 {
-            HStack(alignment: .top, spacing: widePage.margin) {
+            HStack(alignment: .top, spacing: widePage.songColumnGap) {
                 ForEach(WidePage.columnRanges(count: items.count, columns: columns), id: \.lowerBound) { range in
                     VStack(spacing: 0) {
                         ForEach(items[range], id: numberedID) { row($0.offset, $0.element) }
@@ -168,7 +168,7 @@ struct SongColumns<Item, ID: Hashable, Row: View>: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .songRowWidth(WidePage.columnWidth(in: available, columns: columns, spacing: widePage.margin))
+            .songRowWidth(WidePage.columnWidth(in: available, columns: columns, spacing: widePage.songColumnGap))
             .songListMargins()
         } else {
             let rows = ForEach(items, id: numberedID) { row($0.offset, $0.element) }

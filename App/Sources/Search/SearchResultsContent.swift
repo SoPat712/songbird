@@ -151,11 +151,11 @@ struct SearchResultsContent: View {
                         } placeholder: {
                             if let widePage, filter == .all, widePage.searchSongColumns(at: dynamicTypeSize) > 1 {
                                 // The songs come in two columns there.
-                                HStack(alignment: .top, spacing: widePage.margin) {
+                                HStack(alignment: .top, spacing: widePage.songColumnGap) {
                                     ShimmerSkeleton(showsTitle: false)
                                     ShimmerSkeleton(showsTitle: false)
                                 }
-                                .songRowWidth(widePage.halfWidth)
+                                .songRowWidth(widePage.songColumnWidth)
                                 .padding(.horizontal, pageMargin)
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("Searching")
@@ -476,11 +476,11 @@ private struct RankedSearchRows: View {
                         // at the end, and the ones already there keep their places.
                         LazyVGrid(
                             columns: Array(
-                                repeating: GridItem(.flexible(), spacing: widePage.margin, alignment: .top),
+                                repeating: GridItem(.flexible(), spacing: widePage.songColumnGap, alignment: .top),
                                 count: songColumns),
                             alignment: .leading, spacing: 0
                         ) { songRows(section.hits, firstSlot: slot + 1, hasMargins: false) }
-                        .songRowWidth(widePage.halfWidth)
+                        .songRowWidth(widePage.songColumnWidth)
                         .padding(.horizontal, pageMargin)
                     } else if section.kind == .songs {
                         songRows(section.hits, firstSlot: slot + 1)

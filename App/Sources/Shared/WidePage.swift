@@ -93,6 +93,13 @@ struct WidePage: Equatable, Sendable {
         max(1, Int((max(0, width) + spacing) / (narrowest + spacing)))
     }
 
+    /// Between two columns of songs. A row ends in its menu and the next one's star stands before its cover: with only
+    /// the margin between them the two touched, and the columns read as one line.
+    var songColumnGap: CGFloat { margin + 20 }
+
+    /// One of two columns of songs.
+    var songColumnWidth: CGFloat { Self.columnWidth(in: contentWidth, columns: 2, spacing: songColumnGap) }
+
     /// A short list of songs goes in two columns once each is about as wide as a phone's list.
     static func songColumns(in width: CGFloat, isAccessibilitySize: Bool) -> Int {
         !isAccessibilitySize && width >= 660 ? 2 : 1
