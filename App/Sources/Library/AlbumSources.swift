@@ -5,13 +5,6 @@ import SongbirdModels
 /// Which songs an album's sources add up to. The page, its source menu and the check on a service's shorter album
 /// all count with this, so they can't name different numbers for one album.
 extension AllstarrAlbumTwins {
-    /// The proven service album's songs that aren't among the library's `own`.
-    func songsMissing(from own: [LibraryTrack]) -> [LibraryTrack] {
-        guard serviceAlbum != nil, !missingSongs.isEmpty else { return [] }
-        let ids = Set(own.map(\.id))
-        return missingSongs.filter { !ids.contains($0.id) }
-    }
-
     /// The library's album with the songs it lacks joined in, in album order. The library's own song comes first
     /// where two share a place.
     func wholeAlbum(_ library: AlbumDetail) -> AlbumDetail {
