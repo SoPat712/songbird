@@ -107,26 +107,36 @@ struct SongMenuPreview: View {
 }
 
 /// Placed in a held row's card, makes the menu under that card dark. The menu of a `Menu` button follows the button's
-/// color scheme, but a held row's follows only its window, and turning the whole window dark would draw every page
-/// behind the player again. The menu comes into the window a moment after its card. Should a later system arrange
-/// this differently, the menu keeps the window's look.
+/// color scheme, but a held row's follows only its window (`DarkMenuWindow`). The menu comes into the window a moment
+/// after its card. Should a later system arrange this differently, the menu keeps the window's look.
 private struct DarkHeldMenu: UIViewRepresentable {
-    func makeUIView(context: Context) -> Finder { Finder() }
+    // The card is made before the menu, early enough for the menu to be drawn dark from its first frame.
+    func makeUIView(context: Context) -> Finder {
+        DarkMenuWindow.shared.lend()
+        return Finder()
+    }
 
     func updateUIView(_ view: Finder, context: Context) {}
+
+    static func dismantleUIView(_ view: Finder, coordinator: ()) {
+        DarkMenuWindow.shared.giveBack()
+    }
 
     final class Finder: UIView {
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard window != nil, !darkens() else { return }
+            guard window != nil else { return DarkMenuWindow.shared.giveBack() }
+            guard !darkens() else { return }
             Task { @MainActor [weak self] in
                 for _ in 0..<120 {
                     guard let self, self.window != nil, !self.darkens() else { return }
                     try? await Task.sleep(for: .milliseconds(16))
                 }
+                DarkMenuWindow.shared.giveBack()
             }
         }
 
+        /// Once the menu itself is dark, the window doesn't have to be.
         private func darkens() -> Bool {
             let windows = window?.windowScene?.windows ?? []
             // The menu's container, with the shade over the page, stands directly in a window.
@@ -134,11 +144,53 @@ private struct DarkHeldMenu: UIViewRepresentable {
             guard let menu = tops.last(where: Self.holdsMenu) ?? tops.flatMap(\.subviews).last(where: Self.holdsMenu)
             else { return false }
             menu.overrideUserInterfaceStyle = .dark
+            DarkMenuWindow.shared.giveBack()
             return true
         }
 
         private static func holdsMenu(_ view: UIView) -> Bool {
             String(describing: type(of: view)).contains("ContextMenu")
         }
+    }
+}
+
+/// Makes a window dark for the moment in which a held row's menu comes into it. Turned dark only once it was there,
+/// the menu showed light first. Every page in the window is told to stay as it is, so nothing is drawn again.
+@MainActor
+private final class DarkMenuWindow {
+    static let shared = DarkMenuWindow()
+
+    private var undo: [@MainActor () -> Void] = []
+    private var limit: Task<Void, Never>?
+
+    func lend() {
+        guard undo.isEmpty else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for window in scenes.compactMap(\.keyWindow) where window.traitCollection.userInterfaceStyle != .dark {
+            var page = window.rootViewController
+            while let current = page {
+                let style = current.overrideUserInterfaceStyle
+                current.overrideUserInterfaceStyle = current.traitCollection.userInterfaceStyle
+                undo.append { current.overrideUserInterfaceStyle = style }
+                page = current.presentedViewController
+            }
+            let style = window.overrideUserInterfaceStyle
+            window.overrideUserInterfaceStyle = .dark
+            // The window first, or its pages would turn dark for a moment.
+            undo.insert({ window.overrideUserInterfaceStyle = style }, at: 0)
+        }
+        // A finger lifted early leaves a card that no menu follows.
+        limit = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { self?.giveBack() }
+        }
+    }
+
+    func giveBack() {
+        limit?.cancel()
+        limit = nil
+        let steps = undo
+        undo = []
+        for step in steps { step() }
     }
 }
