@@ -12,6 +12,7 @@ struct HomeMixCard: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @State private var palette: ArtworkPalette?
 
     private var coverURLs: [URL] {
         // Songs' artwork first; a mix-level cover only when no song has art.
@@ -24,6 +25,12 @@ struct HomeMixCard: View {
         card
             .clipShape(.rect(cornerRadius: SongbirdRadius.cardLarge, style: .continuous))
             .hoverEffect(.lift, isEnabled: isGridTile)
+            .task(id: coverURLs) {
+                palette = MixArtworkCache.knownPalette(for: coverURLs)
+                let loaded = await MixArtworkCache.palette(for: coverURLs)
+                guard !Task.isCancelled else { return }
+                palette = loaded
+            }
     }
 
     @ViewBuilder
@@ -54,7 +61,7 @@ struct HomeMixCard: View {
     }
 
     private var infoPanel: some View {
-        HomeMixCardPanel {
+        HomeMixCardPanel(palette: palette) {
             NavigationLink(value: AnyHashable(mix)) {
                 HomeMixCardText(
                     title: mix.title, subtitle: HomeFormatting.mixMetadata(mix, locale: locale),
@@ -95,6 +102,7 @@ struct HomeStoredMixCard: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @State private var palette: ArtworkPalette?
 
     private var metadata: String {
         "\(HomeFormatting.songCount(mix.summary.itemCount, locale: locale)) · \(HomeFormatting.duration(mix.summary.duration, locale: locale))"
@@ -117,11 +125,11 @@ struct HomeStoredMixCard: View {
                 infoPanel.padding(10)
                     .frame(width: width)
                     .frame(minHeight: height ?? width, alignment: .bottom)
-                    .background { MixArtwork(summary: mix.summary) }
+                    .background { MixArtwork(summary: mix.summary, palette: $palette) }
                     .clipShape(.rect(cornerRadius: SongbirdRadius.cardLarge, style: .continuous))
                     .contentShape(.rect(cornerRadius: SongbirdRadius.cardLarge, style: .continuous))
             } else {
-                MixArtwork(summary: mix.summary)
+                MixArtwork(summary: mix.summary, palette: $palette)
                     .frame(width: width, height: height ?? width)
                     .overlay(alignment: .bottom) {
                         infoPanel.padding(10)
@@ -148,7 +156,7 @@ struct HomeStoredMixCard: View {
     }
 
     private var infoPanel: some View {
-        HomeMixCardPanel {
+        HomeMixCardPanel(palette: palette) {
             HomeMixCardText(
                 title: mix.summary.name, subtitle: subtitle,
                 isNarrow: usesTabletLayout && width < HomeMixCardText.narrowCard
@@ -205,11 +213,22 @@ private struct HomeMixCardArtwork: View {
 }
 
 private struct HomeMixCardPanel<Content: View>: View {
+    let palette: ArtworkPalette?
     let content: Content
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(@ViewBuilder content: () -> Content) {
+    init(palette: ArtworkPalette?, @ViewBuilder content: () -> Content) {
+        self.palette = palette
         self.content = content()
+    }
+
+    /// A deep shade of the cover the panel lies on. Black, the same under every cover, looked like a piece of another
+    /// app in light mode.
+    private var tint: Color {
+        guard let cover = palette?.background.resolve(in: EnvironmentValues()) else { return .black.opacity(0.38) }
+        let shade = CoverWash.panel(red: Double(cover.red), green: Double(cover.green), blue: Double(cover.blue))
+        return Color(red: shade.red, green: shade.green, blue: shade.blue).opacity(0.62)
     }
 
     var body: some View {
@@ -221,7 +240,8 @@ private struct HomeMixCardPanel<Content: View>: View {
         .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 12 : 0)
         .frame(maxWidth: .infinity, minHeight: 76)
         // Dark in light mode too: the words are white, and on light glass over a pale cover they were unreadable.
-        .glassEffect(.regular.tint(.black.opacity(0.38)), in: .rect(cornerRadius: SongbirdRadius.card))
+        .glassEffect(.regular.tint(tint), in: .rect(cornerRadius: SongbirdRadius.card))
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: palette)
         .environment(\.colorScheme, .dark)
         .fixedSize(horizontal: false, vertical: true)
     }

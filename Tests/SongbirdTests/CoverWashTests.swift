@@ -30,6 +30,15 @@ import Testing
         }
     }
 
+    /// White words on the panel over a mix's covers.
+    @Test func whiteWordsReadOnEveryPanel() {
+        for cover in Self.covers {
+            let panel = CoverWash.panel(red: cover.red, green: cover.green, blue: cover.blue)
+            let contrast = 1.05 / (Self.luminance((panel.red, panel.green, panel.blue)) + 0.05)
+            #expect(contrast >= 5.5, "\(cover)")
+        }
+    }
+
     @Test func itKeepsTheCoversHue() {
         let pink = CoverWash(red: 0.96, green: 0.6, blue: 0.74, isDark: false)
         #expect(pink.red > pink.blue && pink.blue > pink.green)

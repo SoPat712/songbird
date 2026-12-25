@@ -7,8 +7,21 @@ struct CoverWash: Equatable, Sendable {
     let green: Double
     let blue: Double
 
-    /// From the cover's color, each part from 0 to 1.
+    /// Behind a page's header. From the cover's color, each part from 0 to 1.
     init(red: Double, green: Double, blue: Double, isDark: Bool) {
+        self.init(
+            red: red, green: green, blue: blue, lightness: isDark ? 0.17 : 0.91, mostSaturation: isDark ? 0.6 : 0.5,
+            share: isDark ? 0.5 : 0.8)
+    }
+
+    /// Behind white words on the cover itself: deep enough for them on any cover, and plainly of its color.
+    static func panel(red: Double, green: Double, blue: Double) -> Self {
+        Self(red: red, green: green, blue: blue, lightness: 0.24, mostSaturation: 0.75, share: 0.8)
+    }
+
+    private init(
+        red: Double, green: Double, blue: Double, lightness: Double, mostSaturation: Double, share: Double
+    ) {
         let highest = max(red, green, blue)
         let lowest = min(red, green, blue)
         let sum = highest + lowest
@@ -16,9 +29,7 @@ struct CoverWash: Equatable, Sendable {
         let room = sum <= 1 ? sum : 2 - sum
         let saturation = room > 0 ? (highest - lowest) / room : 0
 
-        let lightness = isDark ? 0.17 : 0.91
-        let strength = isDark ? min(0.6, saturation) * 0.5 : min(0.5, saturation) * 0.8
-        let reach = strength * min(lightness, 1 - lightness)
+        let reach = min(mostSaturation, saturation) * share * min(lightness, 1 - lightness)
 
         /// Where a part stood between the lowest and the highest, it stands again: that is the hue.
         func washed(_ part: Double) -> Double {
