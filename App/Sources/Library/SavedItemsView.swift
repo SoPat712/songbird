@@ -26,6 +26,7 @@ struct SavedItemsView: View {
     @State private var isPreparingShuffle = false
     @State private var showsShuffleError = false
     @State private var downloads = DownloadManager.shared
+    @Environment(\.pageMargin) private var pageMargin
     /// The Favorites page's order, kept across launches (`FavoritesSort`).
     @AppStorage("favoritesSort") private var sortChoice = FavoritesSort.title.rawValue
 
@@ -129,7 +130,7 @@ struct SavedItemsView: View {
                     ShimmerSkeleton(showsTitle: false)
                         .accessibilityLabel("Loading favorites")
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, pageMargin)
             }
             .padding(.bottom, 20)
             .pageReadingWidth()

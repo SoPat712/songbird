@@ -305,6 +305,7 @@ struct DebugJumpBackInScreen: View {
     NavigationStack {
         JumpBackInContent(items: JumpBackInPreviewData.items, now: JumpBackInPreviewData.now)
     }
+    .measuresWidePage()
     .environment(\.usesTabletLayout, true)
     .frame(width: 870, height: 834)
 }

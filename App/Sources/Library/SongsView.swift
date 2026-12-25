@@ -203,7 +203,7 @@ struct SongsContent: View {
     var shuffle: (@MainActor () -> Void)?
     var showsSongContextMenus = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var indexedLetter = "A"
     @State private var indexInset = LetterIndexInset()
@@ -257,8 +257,12 @@ struct SongsContent: View {
                                         }
                                     }
                                 }
-                                .padding(.leading, 16)
-                                .padding(.trailing, sort == .title && !dynamicTypeSize.isAccessibilitySize ? 32 : 16)
+                                .padding(.leading, pageMargin)
+                                // The letters at the edge need 32 points.
+                                .padding(
+                                    .trailing,
+                                    sort == .title && !dynamicTypeSize.isAccessibilitySize
+                                        ? max(32, pageMargin) : pageMargin)
                                 if isLoading {
                                     MoreRowsLoading(spokenLabel: String(localized: "Loading more songs"))
                                 } else if hasError {
@@ -277,12 +281,11 @@ struct SongsContent: View {
                                 }
                                 ShimmerSkeleton(showsTitle: false, firstSlot: sort == .title ? 1 : 0)
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, pageMargin)
                             .accessibilityLabel("Loading songs")
                         }
                     }
                     .padding(.bottom, 20)
-                    .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
                     .phoneLandscapeReadingWidth()
                     .frame(maxWidth: .infinity)
                 }
@@ -316,8 +319,7 @@ struct SongsContent: View {
                         LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
                             index(proxy: proxy, height: height, letter: letter)
                         }
-                        .frame(maxWidth: usesTabletLayout ? 900 : .infinity, alignment: .trailing)
-                        .phoneLandscapeReadingWidth()
+                        .phoneLandscapeReadingWidth(alignment: .trailing)
                         .frame(maxWidth: .infinity)
                     }
                 }
@@ -401,7 +403,7 @@ struct SongsContent: View {
             // The placeholder stands in while the first page loads.
         } else if hasNothingSaved {
             SavedPagePlaceholder()
-                .padding(.horizontal, 16)
+                .padding(.horizontal, pageMargin)
         } else if hasError {
             PageLoadError(
                 title: String(localized: "Couldn't load songs"),

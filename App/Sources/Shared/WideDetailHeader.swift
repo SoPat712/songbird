@@ -84,9 +84,7 @@ struct WideDetailHeader<Artwork: View, Details: View, Actions: View>: View {
                     cover(page.headerCoverSize)
                     VStack(alignment: .leading, spacing: 20) {
                         details
-                        // As wide as on a phone: stretched over the page, two buttons were most of what it showed.
-                        actions
-                            .frame(maxWidth: 420, alignment: .leading)
+                        actions.wideButtons()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

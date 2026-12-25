@@ -106,6 +106,7 @@ struct MadeForYouContent: View {
     var savedMixSongs: [String: [String]] = [:]
     @Environment(\.locale) private var locale
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.onPhoneIndex) private var onPhone
 
     private var count: Int { storedMixes.count + mixes.count }
@@ -120,7 +121,7 @@ struct MadeForYouContent: View {
                     spokenCount: String(AttributedString(localized: "^[\(count) mix](inflect: true)").characters)
                 )
                 PlaceholderReveal(isPlaceholder: false, spacing: 0) {
-                    LazyVStack(spacing: 0) {
+                    OpeningRows {
                         ForEach(storedMixes) { mix in
                             Button {
                                 open(mix)
@@ -156,13 +157,12 @@ struct MadeForYouContent: View {
                             .revealSlot(slots[mix.id])
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, pageMargin)
                 } placeholder: {
                     EmptyView()
                 }
             }
             .padding(.bottom, 20)
-            .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
             .phoneLandscapeReadingWidth()
             .frame(maxWidth: .infinity)
         }

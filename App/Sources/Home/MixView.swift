@@ -504,5 +504,6 @@ private struct MixPreview: View {
 
 #Preview("Mix · iPad", traits: .fixedLayout(width: 1_024, height: 1_000)) {
     MixPreview()
+        .measuresWidePage()
         .environment(\.usesTabletLayout, true)
 }

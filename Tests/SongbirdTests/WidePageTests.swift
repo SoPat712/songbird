@@ -53,6 +53,17 @@ import Testing
         #expect(WidePage.songColumns(in: 0, isAccessibilitySize: false) == 1)
     }
 
+    @Test func rowsThatOpenAPageStandSideBySide() {
+        func columns(_ page: WidePage, isAccessibilitySize: Bool = false) -> Int {
+            WidePage.openingRowColumns(
+                in: page.contentWidth, spacing: page.margin, isAccessibilitySize: isAccessibilitySize)
+        }
+        #expect(columns(Self.upright) == 2)
+        #expect(columns(Self.sideways) == 2)
+        #expect(columns(Self.largeSideways) == 3)
+        #expect(columns(Self.largeSideways, isAccessibilitySize: true) == 1)
+    }
+
     @Test func theAlbumHasAColumnOnlyInAWideRow() {
         #expect(WidePage.albumColumnWidth(rowWidth: Self.upright.contentWidth) != nil)
         #expect(WidePage.albumColumnWidth(rowWidth: Self.sideways.sideListWidth) != nil)

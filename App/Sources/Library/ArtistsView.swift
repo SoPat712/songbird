@@ -72,6 +72,8 @@ struct ArtistsContent: View {
     @Binding var sort: ArtistSort
     let refresh: @MainActor @Sendable () async -> Void
     let retry: @MainActor @Sendable () async -> Void
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var indexedLetter = "A"
@@ -125,7 +127,7 @@ struct ArtistsContent: View {
                                 }
                                 ShimmerSkeleton(layout: .artists, showsTitle: false, firstSlot: sort == .name ? 1 : 0)
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, pageMargin)
                             .accessibilityLabel("Loading artists")
                         }
                     }
@@ -196,14 +198,56 @@ struct ArtistsContent: View {
         }
     }
 
+    @ViewBuilder
     private var artistRows: some View {
+        if widePage == nil { phoneRows } else { wideRows }
+    }
+
+    /// The artists side by side under their letter, which has a row of its own across the page.
+    private var wideRows: some View {
+        let slots = revealSlots
+        return OpeningRows {
+            if sort == .name {
+                ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                    Section {
+                        ForEach(section.artists) { artist in
+                            ArtistLibraryRow(artist: artist, leadingPadding: 0, trailingPadding: 0)
+                                .revealSlot(slots[artist.id])
+                        }
+                    } header: {
+                        letterHeading(section.id)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, index == 0 ? 0 : 10)
+                            .padding(.bottom, 4)
+                            .id(section.id)
+                            .accessibilityAddTraits(.isHeader)
+                            .revealSlot(slots[Self.headingSlotID(section.id)])
+                    }
+                }
+            } else {
+                ForEach(artists) { artist in
+                    ArtistLibraryRow(artist: artist, leadingPadding: 0, trailingPadding: 0)
+                        .revealSlot(slots[artist.id])
+                }
+            }
+        }
+        .padding(.leading, pageMargin)
+        // The letters at the edge need 32 points.
+        .padding(.trailing, sort == .name && !dynamicTypeSize.isAccessibilitySize ? max(32, pageMargin) : pageMargin)
+    }
+
+    private func letterHeading(_ letter: String) -> some View {
+        Text(letter)
+            .font(.footnote.bold())
+            .foregroundStyle(.secondary)
+    }
+
+    private var phoneRows: some View {
         let slots = revealSlots
         return LazyVStack(alignment: .leading, spacing: 0) {
             if sort == .name {
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                    Text(section.id)
-                        .font(.footnote.bold())
-                        .foregroundStyle(.secondary)
+                    letterHeading(section.id)
                         .padding(.leading, 16)
                         .padding(.trailing, 44)
                         .padding(.top, index == 0 ? 0 : 10)
@@ -291,7 +335,7 @@ struct ArtistsContent: View {
             // The placeholder stands in while the first page loads.
         } else if hasNothingSaved {
             SavedPagePlaceholder(layout: .artists)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, pageMargin)
         } else if hasError {
             PageLoadError(
                 title: String(localized: "Couldn't load artists"),
@@ -306,6 +350,7 @@ struct ArtistsContent: View {
 
 private struct ArtistLibraryRow: View {
     let artist: ArtistSummary
+    var leadingPadding: CGFloat = 16
     let trailingPadding: CGFloat
     @Environment(\.onPhoneIndex) private var onPhone
 
@@ -320,7 +365,7 @@ private struct ArtistLibraryRow: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(.leading, 16)
+        .padding(.leading, leadingPadding)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             [MediaTitleFormatting.artist(artist.name), counts].filter { !$0.isEmpty }.joined(separator: ", ")

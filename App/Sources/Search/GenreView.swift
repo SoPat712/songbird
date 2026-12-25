@@ -80,16 +80,17 @@ private struct GenreContent: View {
     /// The row to start from (none picks one when shuffling), and whether to shuffle.
     let play: @MainActor (Int?, Bool) -> Void
     var showsSongContextMenus = true
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 BrowseContentTitle(title: genre.title)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, pageMargin)
 
                 PlaylistPlaybackButtons(title: genre.title, canPlay: !songs.isEmpty, play: play)
-                    .padding(.horizontal, 16)
+                    .wideButtons()
+                    .padding(.horizontal, pageMargin)
 
                 PlaceholderReveal(isPlaceholder: isLoading && songs.isEmpty, alignment: .leading) {
                     let slots = PlaceholderRevealTiming.standard.slots(for: songs.prefix(12).map(\.id))
@@ -105,16 +106,15 @@ private struct GenreContent: View {
                             .revealSlot(slots[song.id])
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, pageMargin)
                     trailingState
                 } placeholder: {
                     ShimmerSkeleton(showsTitle: false)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, pageMargin)
                         .accessibilityLabel("Loading songs")
                 }
             }
             .padding(.bottom, 20)
-            .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
             .phoneLandscapeReadingWidth()
             .frame(maxWidth: .infinity)
         }
@@ -247,6 +247,7 @@ private struct GenrePreview: View {
 
 #Preview("Genre · iPad") {
     GenrePreview()
+        .measuresWidePage()
         .environment(\.usesTabletLayout, true)
         .frame(width: 870, height: 834)
 }

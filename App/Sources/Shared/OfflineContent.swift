@@ -28,6 +28,7 @@ private struct OfflineContentModifier: ViewModifier {
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var downloads = DownloadManager.shared
@@ -93,7 +94,7 @@ private struct OfflineContentModifier: ViewModifier {
                         isRetrying: isRetrying, showsSavedPage: true, isChosen: offlineModeIsOn, retry: retry,
                         turnOff: turnOffOfflineMode
                     )
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, pageMargin)
                     .padding(.top, 4)
                     .padding(.bottom, 12)
                     .background(destination == .home ? HomeContent.pageBackground : Color(.systemBackground))
@@ -112,9 +113,9 @@ private struct OfflineContentModifier: ViewModifier {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     OfflineBanner(songCount: 0, isRetrying: isRetrying, waitsForServer: true, retry: retry)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, pageMargin)
                     ShimmerSkeleton(layout: .rows, count: 8)
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                 }
                 .padding(.top, 8)
             }
@@ -128,7 +129,7 @@ private struct OfflineContentModifier: ViewModifier {
                             songCount: downloads.downloadedItems.count, isRetrying: isRetrying,
                             isChosen: offlineModeIsOn, retry: retry, turnOff: turnOffOfflineMode
                         )
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, pageMargin)
                         .padding(.bottom, 18)
                         .background(Color(.systemBackground))
                     }

@@ -2,13 +2,13 @@ import DesignSystem
 import SwiftUI
 
 extension EnvironmentValues {
-    /// What `measuresWidePage` found, whichever layout the page is in.
+    /// What `measuresWidePage` found, whichever layout the page is in; nil in what isn't a page of the tabs.
     @Entry fileprivate var measuredWidePage: WidePage?
 
-    /// The room of a page in the tablet's wide layout. Nil on phones and in an iPad's narrow windows, which keep the
-    /// phone's pages.
+    /// The room of a page in the tablet's wide layout. Nil on phones, in an iPad's narrow windows, and in a sheet that
+    /// shows a page's parts at its own width: those keep the phone's layout.
     var widePage: WidePage? {
-        usesTabletLayout ? measuredWidePage ?? .standard : nil
+        usesTabletLayout ? measuredWidePage : nil
     }
 
     /// The space at both sides of a page's content.
@@ -42,6 +42,11 @@ extension View {
         modifier(SongListMargins())
     }
 
+    /// Keeps a page's Play and Shuffle at the left margin of a wide page, no wider than `WidePage.widestButtons`.
+    func wideButtons() -> some View {
+        modifier(WideButtons())
+    }
+
     /// The phone's own space after a row's … button; none on a wide page, where the list has a margin.
     func songRowEnd(_ phone: CGFloat) -> some View {
         modifier(SongRowEnd(phone: phone))
@@ -57,7 +62,7 @@ private struct WidePageMeasuring: ViewModifier {
     func body(content: Content) -> some View {
         let isPadDevice = isPadDevice
         content
-            .environment(\.measuredWidePage, page)
+            .environment(\.measuredWidePage, isPadDevice ? page ?? .standard : nil)
             .onGeometryChange(for: WidePage?.self) { geometry in
                 guard isPadDevice, geometry.size.width > 0 else { return nil }
                 let insets = geometry.safeAreaInsets
@@ -80,12 +85,45 @@ private struct SongListMargins: ViewModifier {
     }
 }
 
+private struct WideButtons: ViewModifier {
+    @Environment(\.widePage) private var widePage
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: widePage == nil ? .infinity : WidePage.widestButtons, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct SongRowEnd: ViewModifier {
     let phone: CGFloat
     @Environment(\.wideSongRow) private var wideSongRow
 
     func body(content: Content) -> some View {
         content.padding(.trailing, wideSongRow == nil ? phone : 0)
+    }
+}
+
+/// A list of rows that open something (playlists, artists, mixes): one under the other on a phone, and side by
+/// side in two or three columns on a wide page, read across. Built as they come into view in both.
+struct OpeningRows<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.widePage) private var widePage
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if let widePage {
+            let columns = WidePage.openingRowColumns(
+                in: widePage.contentWidth, spacing: widePage.margin,
+                isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+            LazyVGrid(
+                columns: Array(
+                    repeating: GridItem(.flexible(), spacing: widePage.margin, alignment: .top), count: columns),
+                alignment: .leading, spacing: 0
+            ) { content }
+        } else {
+            LazyVStack(alignment: .leading, spacing: 0) { content }
+        }
     }
 }
 

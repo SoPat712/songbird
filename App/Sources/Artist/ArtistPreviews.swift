@@ -130,6 +130,7 @@ private struct ArtistPreview: View {
     NavigationStack {
         ArtistAlbumsContent(artist: ArtistPreviewData.artist, albums: ArtistPreviewData.albums)
     }
+    .measuresWidePage()
     .environment(\.usesTabletLayout, true)
     .frame(width: 870, height: 834)
 }

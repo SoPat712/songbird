@@ -284,6 +284,7 @@ private struct PlaylistsContent: View {
     var supportsEditing = true
     @Environment(PinnedPlaylists.self) private var pins
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
 
@@ -343,7 +344,7 @@ private struct PlaylistsContent: View {
                         .transition(.opacity)
                     } else if hasNothingSaved, allPlaylists.isEmpty, !isLoading {
                         SavedPagePlaceholder(artworkSize: 48)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, pageMargin)
                             .revealSlot(0)
                             .transition(.opacity)
                     } else if allPlaylists.isEmpty, !isLoading {
@@ -355,14 +356,13 @@ private struct PlaylistsContent: View {
                     }
                 } placeholder: {
                     ShimmerSkeleton(showsTitle: false, artworkSize: 48, rowVerticalPadding: 8)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, pageMargin)
                         .accessibilityLabel("Loading playlists")
                 }
             }
             // Pinning or unpinning from a playlist's menu moves the shelf and the list along smoothly.
             .animation(reduceMotion ? nil : SongbirdMotion.large, value: pins.pins)
             .padding(.bottom, 20)
-            .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
             .phoneLandscapeReadingWidth()
             .frame(maxWidth: .infinity)
         }
@@ -379,14 +379,14 @@ private struct PlaylistsContent: View {
     private func sectionTitle(_ title: String) -> some View {
         SectionHeading(title: title)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, pageMargin)
             .padding(.top, 28)
             .padding(.bottom, 6)
     }
 
     private func playlistRows(_ playlists: [PlaylistSummary]) -> some View {
         let slots = PlaceholderRevealTiming.standard.slots(for: allPlaylists.prefix(12).map(\.id))
-        return LazyVStack(spacing: 0) {
+        return OpeningRows {
             ForEach(playlists) { playlist in
                 NavigationLink(value: AnyHashable(playlist)) {
                     PlaylistSummaryRow(summary: playlist, showsDivider: true)
@@ -401,7 +401,7 @@ private struct PlaylistsContent: View {
                 .revealSlot(slots[playlist.id])
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, pageMargin)
     }
 
     private var errorState: some View {

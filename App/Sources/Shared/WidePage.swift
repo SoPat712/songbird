@@ -69,6 +69,16 @@ struct WidePage: Equatable, Sendable {
         !isAccessibilitySize && width >= 660 ? 2 : 1
     }
 
+    /// Rows that open a page say only a name and a line under it: they stand side by side, each about as wide as a
+    /// small phone's.
+    static func openingRowColumns(in width: CGFloat, spacing: CGFloat, isAccessibilitySize: Bool) -> Int {
+        isAccessibilitySize ? 1 : min(3, cardCount(in: width, narrowest: 340, spacing: spacing))
+    }
+
+    /// As wide as Play and Shuffle get, with whatever stands beside them. Stretched over a whole page, two buttons
+    /// were most of what it showed.
+    static let widestButtons: CGFloat = 420
+
     /// The room the album has between a song's title and its length, or nil where the title needs it all.
     static func albumColumnWidth(rowWidth: CGFloat) -> CGFloat? {
         rowWidth >= 600 ? min(340, (rowWidth * 0.28).rounded()) : nil

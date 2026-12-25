@@ -1216,6 +1216,7 @@ private struct PlaylistPreviewContent: View {
 
 #Preview("Playlist · iPad", traits: .fixedLayout(width: 1_024, height: 1_000)) {
     PlaylistPreviewContent()
+        .measuresWidePage()
         .environment(\.usesTabletLayout, true)
 }
 #endif
