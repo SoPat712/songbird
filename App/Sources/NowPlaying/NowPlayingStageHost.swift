@@ -272,7 +272,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private let followSurface = NowPlayingPassthroughView()
     private let divider = NowPlayingStageDividerView()
     private let bar = NowPlayingStageBarView()
-    private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
+    private lazy var pan = NowPlayingStagePan(target: self, action: #selector(pan(_:)))
     private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
     private lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
     private lazy var dividerTap = UITapGestureRecognizer(target: self, action: #selector(tapDivider(_:)))
@@ -325,6 +325,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             host.didMove(toParent: self)
         }
         pan.maximumNumberOfTouches = 1
+        pan.outranks = { [weak self] view in
+            guard let self else { return false }
+            return [cover, nameBelow, nameBeside].contains { view.isDescendant(of: $0.view) }
+        }
         for recognizer in [pan, pinch, hold] {
             recognizer.delegate = self
             page.addGestureRecognizer(recognizer)
@@ -1700,6 +1704,22 @@ private final class NowPlayingFadeView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+}
+
+/// The page's drag. The cover and the name have a drag of their own, which closes the player after a swipe down. It
+/// starts in the same moment as this one and, where it was first, a pull up or a swipe to another song did nothing.
+@MainActor
+private final class NowPlayingStagePan: UIPanGestureRecognizer {
+    /// Whether this drag goes on although one in that view has begun.
+    var outranks: (UIView) -> Bool = { _ in false }
+
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool {
+        // The liner notes on the cover's back scroll under a finger that began to.
+        guard let view = other.view, !(view is UIScrollView), outranks(view) else {
+            return super.canBePrevented(by: other)
+        }
+        return false
+    }
 }
 
 /// Holds pieces without taking touches itself, nor where its mask hides them: the lyrics run on under the controls
