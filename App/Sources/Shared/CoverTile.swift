@@ -129,17 +129,19 @@ struct CoverLayoutMenu<Choices: View>: View {
 }
 
 /// The choices under the layouts, with their heading: "Sort by" or "Show".
-struct CoverMenuChoices<Choice: Hashable, Options: View>: View {
+struct CoverMenuChoices<Choice: Hashable>: View {
     let title: LocalizedStringKey
     @Binding var selection: Choice
-    @ViewBuilder let options: Options
+    let choices: [Choice]
+    let name: (Choice) -> String
 
     var body: some View {
-        // The heading is the section's; a picker's own title isn't drawn the same way in every menu.
+        // Toggles, because a menu leaves the heading out over a picker, whether it is the picker's own title or the
+        // section's.
         Section(title) {
-            Picker(title, selection: $selection) { options }
-                .pickerStyle(.inline)
-                .labelsHidden()
+            ForEach(choices, id: \.self) { choice in
+                Toggle(name(choice), isOn: Binding(get: { selection == choice }, set: { _ in selection = choice }))
+            }
         }
     }
 }
@@ -148,6 +150,9 @@ struct CoverMenuChoices<Choice: Hashable, Options: View>: View {
 @MainActor
 final class CoverPlace {
     var visible: Set<String> = []
+    /// The cover the last change of layout kept at the top, until a finger scrolls the page. Choosing anew each time
+    /// took the row half hidden at the top, and trying the layouts one after the other crept up the page.
+    var kept: String?
 }
 
 extension View {
@@ -157,10 +162,19 @@ extension View {
         _ place: CoverPlace, layout: CoverLayout, ids: @escaping @MainActor () -> [String], scroll: ScrollViewProxy
     ) -> some View {
         onScrollTargetVisibilityChange(idType: String.self) { place.visible = Set($0) }
+            .onScrollPhaseChange { _, phase in
+                if phase == .tracking || phase == .interacting { place.kept = nil }
+            }
             .onChange(of: layout) {
                 let ids = ids()
+                // Another order can have moved it off the screen, and then it says nothing about the place.
+                if let kept = place.kept, place.visible.contains(kept) {
+                    scroll.scrollTo(kept, anchor: .top)
+                    return
+                }
                 // With the page's first covers on screen it is at its top and stays there.
                 guard let first = ids.firstIndex(where: place.visible.contains), first >= 4 else { return }
+                place.kept = ids[first]
                 scroll.scrollTo(ids[first], anchor: .top)
             }
     }

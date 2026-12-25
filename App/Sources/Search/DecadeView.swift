@@ -332,9 +332,7 @@ private struct DecadeContent: View {
 
     private var layoutMenu: some View {
         CoverLayoutMenu("View and sort albums", layout: $chosenLayout, currentChoice: sort.title) {
-            CoverMenuChoices(title: "Sort by", selection: $sort) {
-                ForEach(DecadeSort.allCases, id: \.self) { option in Text(option.title).tag(option) }
-            }
+            CoverMenuChoices(title: "Sort by", selection: $sort, choices: Array(DecadeSort.allCases), name: \.title)
         }
     }
 }

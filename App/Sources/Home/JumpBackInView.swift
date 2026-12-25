@@ -145,10 +145,10 @@ private struct JumpBackInContent: View {
             "View and what to show", layout: $chosenLayout, currentChoice: kind?.title ?? JumpBackInKind.everythingTitle
         ) {
             if kinds.count > 1 {
-                CoverMenuChoices(title: "Show", selection: Binding(get: { kind }, set: { shownKind = $0 })) {
-                    Text(JumpBackInKind.everythingTitle).tag(JumpBackInKind?.none)
-                    ForEach(kinds, id: \.self) { kind in Text(kind.title).tag(Optional(kind)) }
-                }
+                CoverMenuChoices(
+                    title: "Show", selection: Binding(get: { kind }, set: { shownKind = $0 }),
+                    choices: [nil] + kinds.map(Optional.some),
+                    name: { $0?.title ?? JumpBackInKind.everythingTitle })
             }
         }
     }
