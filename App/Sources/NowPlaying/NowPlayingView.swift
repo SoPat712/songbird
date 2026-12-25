@@ -1902,7 +1902,8 @@ struct NowPlayingView: View {
     }
 
     private func settleMode() {
-        setInitialMode(mode)
+        // On the stage the notes are the back of the cover rather than a mode: open ones stay open.
+        setInitialMode(usesStage && showsNotes ? .details : mode)
         showControls()
     }
 
