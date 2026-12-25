@@ -34,6 +34,7 @@ struct MainView: View {
     @State private var subsonicLyricsLoader = SubsonicLyricsLoader()
     @State private var playbackCoordinator = LibraryPlaybackCoordinator()
     @State private var pagesUnderPlayer = PagesUnderPlayer()
+    @State private var sidebarEdge = SidebarEdge()
     @State private var playbackError: String?
     @State private var usesLiveCapabilities = false
     #if DEBUG
@@ -590,9 +591,9 @@ struct MainView: View {
                         .tabPlacement(.sidebarOnly)
                     }
                 }
-                if !pins.playlists.isEmpty {
+                if !pins.sidebarPlaylists.isEmpty {
                     TabSection("Pinned") {
-                        ForEach(pins.playlists) { playlist in
+                        ForEach(pins.sidebarPlaylists) { playlist in
                             Tab(value: MainDestination.playlist(playlist.id)) {
                                 NavigationStack(path: $libraryRouter.path) {
                                     // Offline it stays the saved playlist under the notice, as when opened from
@@ -652,43 +653,12 @@ struct MainView: View {
             forYouRouter.path = []
         }
         .tabViewSidebarHeader {
-            Button {
+            SidebarSearchRow(isSelected: selectedDestination == .tab(.search), edge: sidebarEdge) {
                 selectedDestination = .tab(.search)
-            } label: {
-                Label("Search", systemImage: "magnifyingglass")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: SongbirdRadius.control))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Search")
         }
         .tabViewSidebarBottomBar {
-            Button {
-                showsYou = true
-            } label: {
-                HStack(spacing: 10) {
-                    InitialAvatar(
-                        name: accounts.currentAccount?.userName ?? "?",
-                        imageURL: accounts.currentAccountId.flatMap { accounts.userImageURL(for: $0) },
-                        size: 32
-                    )
-                    Text(accounts.currentAccount?.userName ?? String(localized: "Accounts"))
-                        .font(.subheadline.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                // Level with the icons of the rows above; the bar itself starts at the window's edge.
-                .padding(.horizontal, 24)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Account, \(accounts.currentAccount?.userName ?? String(localized: "Accounts"))")
-            .task(id: accounts.currentAccountId) {
-                if let id = accounts.currentAccountId { await accounts.loadUserImage(for: id) }
-            }
+            SidebarProfileRow(accounts: accounts, edge: sidebarEdge) { showsYou = true }
         }
         .background {
             VStack {
@@ -996,6 +966,94 @@ extension MainDestination {
     }
 }
 #endif
+
+/// Where the names of the sidebar's sections start. The system chooses it, a few points further in on some iPads than
+/// on others, and only tells what stands above the rows; what stands under them starts at the window's edge. Kept
+/// here and not in the main view, which would draw the whole app again for it.
+@MainActor
+@Observable
+private final class SidebarEdge {
+    /// How far a chosen row's capsule reaches past that line on both sides.
+    static let capsule: CGFloat = 16
+    /// The column of the rows' icons, which starts on that line, and the space before their names.
+    static let iconWidth: CGFloat = 28
+    static let iconSpacing: CGFloat = 10
+
+    private(set) var leading: CGFloat = 36
+
+    /// While the sidebar slides in, the line is on its way too.
+    func note(_ position: CGFloat) {
+        if (24...60).contains(position), position != leading { leading = position }
+    }
+}
+
+/// Search above the sidebar's rows: as wide as a chosen row, with its icon and its name in their columns.
+private struct SidebarSearchRow: View {
+    let isSelected: Bool
+    let edge: SidebarEdge
+    let action: @MainActor () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: SidebarEdge.iconSpacing) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(isSelected ? AnyShapeStyle(SongbirdColor.accent) : AnyShapeStyle(.secondary))
+                    .frame(minWidth: SidebarEdge.iconWidth)
+                Text("Search")
+                    .fontWeight(isSelected ? .semibold : .regular)
+            }
+            .font(.body)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, SidebarEdge.capsule)
+            .background(Color(isSelected ? .secondarySystemFill : .tertiarySystemFill), in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -SidebarEdge.capsule)
+        .accessibilityLabel("Search")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .global).minX
+        } action: {
+            edge.note($0)
+        }
+    }
+}
+
+/// The account at the sidebar's foot, which opens the account pages: its picture as large as the pins' covers and in
+/// their column, its name under the rows' names.
+private struct SidebarProfileRow: View {
+    let accounts: AccountManager
+    let edge: SidebarEdge
+    let action: @MainActor () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let name = accounts.currentAccount?.userName
+        Button(action: action) {
+            HStack(spacing: SidebarEdge.iconSpacing) {
+                InitialAvatar(
+                    name: name ?? "?",
+                    imageURL: accounts.currentAccountId.flatMap { accounts.userImageURL(for: $0) },
+                    size: SidebarEdge.iconWidth
+                )
+                Text(name ?? String(localized: "Accounts"))
+                    .font(.body)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, SidebarEdge.capsule)
+            .contentShape(.capsule)
+            .hoverEffect(.highlight)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, edge.leading - SidebarEdge.capsule)
+        .accessibilityLabel("Account, \(name ?? String(localized: "Accounts"))")
+        .task(id: accounts.currentAccountId) {
+            if let id = accounts.currentAccountId { await accounts.loadUserImage(for: id) }
+        }
+    }
+}
 
 /// Reacts to Now Playing opening and closing. MainView only passes the binding: reading the flag while it builds
 /// made every open and close rebuild all the tabs (about 50 ms a close in a device trace).
