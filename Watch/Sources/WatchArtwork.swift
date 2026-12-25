@@ -116,6 +116,9 @@ struct WatchCoverColors: View {
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     @State private var colors: CGImage?
 
+    /// The accent color is hard to read on an orange or a red cover.
+    static var symbols: Color { isShown ? .white : .songbirdAccent }
+
     static var isShown: Bool {
         #if DEBUG
         ProcessInfo.processInfo.arguments.contains("-SongbirdDebugCoverColors")

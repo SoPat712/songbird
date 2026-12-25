@@ -58,11 +58,14 @@ struct WatchRootView: View {
                             WatchCoverColors(url: model.isStarting ? nil : model.nowPlaying?.song.artwork)
                         }
                     }
-                    .navigationTitle("Songbird")
+                    .navigationTitle {
+                        Text("Songbird").foregroundStyle(WatchCoverColors.isShown ? Color.white : .songbirdAccent)
+                    }
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button("Library", systemImage: "music.note.list") { model.path.append(.library) }
                                 .tint(nil)
+                                .foregroundStyle(WatchCoverColors.symbols)
                         }
                         if model.page == .nowPlaying, !model.isStarting, let now = model.nowPlaying {
                             NowPlayingToolbar(now: now, isFocused: model.path.isEmpty, model: model)
