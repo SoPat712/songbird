@@ -13,6 +13,7 @@ struct AccountsView: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(SignOutPresentation.self) private var signOut
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let downloads = DownloadManager.shared
     @State private var addingAccount = false
     @State private var addingAddress = false
@@ -20,6 +21,15 @@ struct AccountsView: View {
     @State private var removeAddressFailed = false
     @State private var editingCustomHeaders = false
     @State private var shownCertificate: ShownCertificate?
+    /// The account whose server said that Quick Connect is on, so it can approve the code of another device.
+    @State private var quickConnectAccount: UUID?
+    @State private var approvingDevice = false
+
+    /// When the server is asked about Quick Connect again.
+    private struct QuickConnectCheck: Equatable {
+        let source: LibrarySourceID
+        let isOffline: Bool
+    }
 
     /// One of the current account's trusted certificates, as it stood when its row was tapped.
     private struct ShownCertificate: Identifiable {
@@ -54,9 +64,15 @@ struct AccountsView: View {
                 }
                 if let current = accounts.currentAccount, !accounts.pendingSignOuts.contains(current.id) {
                     addresses(of: current)
-                    // Subsonic servers take no custom headers.
+                    // Subsonic servers take no custom headers, and have no Quick Connect.
                     if accounts.serverKind(for: current.id) != .subsonic {
-                        customHeadersRow(for: current)
+                        SettingsCard {
+                            customHeadersRow(for: current)
+                            if quickConnectAccount == current.id, !OfflinePages.isOffline(accounts: accounts) {
+                                SettingsDivider()
+                                approveDeviceRow
+                            }
+                        }
                     }
                     serverCertificateRows(for: current)
                 }
@@ -129,6 +145,17 @@ struct AccountsView: View {
                     try await accounts.setCustomHeaders(headers, for: account.id)
                 }
             }
+        }
+        .sheet(isPresented: $approvingDevice) {
+            if let account = accounts.currentAccount {
+                ApproveDeviceSheet(userName: account.userName) { try await approveDevice($0, for: account.id) }
+            }
+        }
+        .task(
+            id: QuickConnectCheck(
+                source: accounts.currentLibrarySource, isOffline: OfflinePages.isOffline(accounts: accounts))
+        ) {
+            await checkQuickConnect()
         }
         .sheet(item: $shownCertificate) { shown in
             CertificateSheet(
@@ -270,17 +297,49 @@ struct AccountsView: View {
     /// sends, and the way to change them. Their values stay in the Keychain and are only shown in the editor.
     private func customHeadersRow(for account: Account) -> some View {
         let count = accounts.customHeaders(for: account.id).count
-        return SettingsCard {
-            Button {
-                editingCustomHeaders = true
-            } label: {
-                SettingsValueRow(
-                    title: String(localized: "Custom Headers"),
-                    value: count == 0 ? String(localized: "None") : count.formatted(),
-                    showsDisclosure: true
-                )
-            }
-            .buttonStyle(.plain)
+        return Button {
+            editingCustomHeaders = true
+        } label: {
+            SettingsValueRow(
+                title: String(localized: "Custom Headers"),
+                value: count == 0 ? String(localized: "None") : count.formatted(),
+                showsDisclosure: true
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var approveDeviceRow: some View {
+        Button {
+            approvingDevice = true
+        } label: {
+            SettingsValueRow(
+                title: String(localized: "Approve Another Device"), value: String(localized: "Quick Connect"),
+                showsDisclosure: true)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Asks the current account's server whether Quick Connect is on. A server that has it off, or that can't be
+    /// asked, leaves the page without the row.
+    private func checkQuickConnect() async {
+        guard !OfflinePages.isOffline(accounts: accounts), let accountId = accounts.currentAccountId,
+            let connection = accounts.currentConnection
+        else { return }
+        let isOn = (try? await QuickConnectApproval(connection: connection).isEnabled()) == true
+        guard !Task.isCancelled, accounts.currentAccountId == accountId else { return }
+        // The row may join the card now, so it eases in rather than popping.
+        withAnimation(reduceMotion ? nil : .smooth) { quickConnectAccount = isOn ? accountId : nil }
+    }
+
+    private func approveDevice(_ code: String, for accountId: UUID) async throws {
+        // Taken at the tap: the server may answer at another of its addresses than when the sheet opened.
+        guard let connection = accounts.connection(for: accountId) else { throw QuickConnectApprovalError.unreachable }
+        do {
+            try await QuickConnectApproval(connection: connection).approve(code)
+        } catch QuickConnectApprovalError.turnedOff {
+            quickConnectAccount = nil
+            throw QuickConnectApprovalError.turnedOff
         }
     }
 

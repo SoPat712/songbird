@@ -56,7 +56,7 @@ analytics and no tracking.
 - Download songs, albums and playlists, have your favorites download themselves, plus an offline mode and a storage
   manager
 - Multiple accounts and servers, each with as many addresses as you want (Songbird uses whichever one answers), and
-  Quick Connect sign-in
+  Quick Connect both ways: sign in with a code, or approve one from another device
 
 **Everywhere else**
 - CarPlay, an Apple Watch app with lyrics and controls, Home Screen and Lock Screen widgets, Control Center, Siri and
