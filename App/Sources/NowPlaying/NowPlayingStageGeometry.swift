@@ -105,7 +105,9 @@ enum NowPlayingReadyLayout: CaseIterable, Sendable {
 /// The player on its side, as the listener left it.
 struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
     var layout = NowPlayingSidewaysLayout()
-    var hidesCover = false
+    private(set) var hidesCover = false
+    /// The layout chosen on the arrange page goes without the cover, rather than a swipe that put it away.
+    private(set) var choseNoCover = false
     /// Small buttons that were put away; they are in the ••• menu.
     var hiddenButtons: Set<NowPlayingSmallButton> = []
     var showsTimes = true
@@ -128,6 +130,7 @@ struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
     /// Takes over a ready layout. The side the cover is on stays: it goes with the hand that holds the phone.
     mutating func use(_ ready: NowPlayingReadyLayout, on page: NowPlayingStageGeometry) {
         hidesCover = ready.hidesCover
+        choseNoCover = hidesCover
         // Upright, an iPad's pieces have one arrangement: only the cover comes and goes.
         guard !page.isStacked else { return }
         let coverIsLeading = layout.coverIsLeading
@@ -142,6 +145,18 @@ struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
         return other.layout == layout && other.hidesCover == hidesCover
     }
 
+    /// A swipe, the line or a tap on the small cover.
+    mutating func putCoverAway(_ isAway: Bool) {
+        hidesCover = isAway
+        if !isAway { choseNoCover = false }
+    }
+
+    /// On an iPad a cover that was only swiped away is back when the player opens and when the iPad is turned: without
+    /// it the page on its side looks like the upright one, and nothing on it says where the cover went.
+    mutating func bringCoverBack() {
+        if hidesCover, !choseNoCover { hidesCover = false }
+    }
+
     static let lyricsSizes: ClosedRange<CGFloat> = 0.6...1.6
 
     mutating func resizeLyrics(by step: CGFloat) { resizeLyrics(to: layout.lyricsSize + step) }
@@ -154,11 +169,18 @@ struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
     static let key = "nowPlaying.sideways"
 
     static func saved(isPad: Bool) -> Self {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+        var settings =
+            UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
             ?? Self(layout: isPad ? .tablet : .balanced)
+        if isPad { settings.bringCoverBack() }
+        return settings
     }
 
     func save() {
+        #if DEBUG
+        // The measuring tour drags the line and the cover about: the listener's own arrangement stays as it was.
+        guard !ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPlayerAudit") else { return }
+        #endif
         guard let data = try? JSONEncoder().encode(self) else { return }
         UserDefaults.standard.set(data, forKey: Self.key)
     }
@@ -171,6 +193,7 @@ extension NowPlayingSidewaysSettings {
         self.init()
         layout = (try? values.decode(NowPlayingSidewaysLayout.self, forKey: .layout)) ?? layout
         hidesCover = (try? values.decode(Bool.self, forKey: .hidesCover)) ?? hidesCover
+        choseNoCover = (try? values.decode(Bool.self, forKey: .choseNoCover)) ?? choseNoCover
         let hidden = (try? values.decode([String].self, forKey: .hiddenButtons)) ?? []
         hiddenButtons = Set(hidden.compactMap(NowPlayingSmallButton.init))
         showsTimes = (try? values.decode(Bool.self, forKey: .showsTimes)) ?? showsTimes

@@ -1227,7 +1227,7 @@ private struct DebugStageScreen: View {
     private func resize(_ new: NowPlayingStageSize) {
         size = new
         if new == .half { barIsAway = false }
-        if isSideways { sideways.hidesCover = new == .full } else if new == .half { showsQueue = false }
+        if isSideways { sideways.putCoverAway(new == .full) } else if new == .half { showsQueue = false }
     }
 }
 
