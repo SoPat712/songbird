@@ -612,38 +612,48 @@ private struct PlaylistContent: View {
             .disabled(isSaving || (isRefreshing && !isReloadingInPlace))
             .accessibilityLabel("Sort playlist")
             .accessibilityValue(sort.option.title)
+            // In the order of the menu a touch and hold on the playlist opens, with what only its own page can do.
             Menu {
-                if supportsEditing, detail?.canEdit == true {
-                    Button(
-                        isEditing ? String(localized: "Done Editing") : String(localized: "Edit Playlist"),
-                        systemImage: isEditing ? "checkmark" : "pencil"
-                    ) {
-                        edit()
-                    }
-                    .disabled(isSaving || isRefreshing || isPreparingSort)
-                    .accessibilityLabel(
-                        isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
-                    Button("Rename…", systemImage: "character.cursor.ibeam", action: rename)
+                let canQueue = isOrderReady && !rows.isEmpty && !isSaving && hasPlayableSongs
+                ControlGroup {
+                    Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { addToQueue(true) }
+                        .disabled(!canQueue)
+                    Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue(false) }
+                        .disabled(!canQueue)
+                }
+                Section {
+                    Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
+                        .disabled(!canQueue)
+                    if supportsEditing, detail?.canEdit == true {
+                        Button(
+                            isEditing ? String(localized: "Done Editing") : String(localized: "Edit Playlist"),
+                            systemImage: isEditing ? "checkmark" : "pencil"
+                        ) {
+                            edit()
+                        }
                         .disabled(isSaving || isRefreshing || isPreparingSort)
+                        .accessibilityLabel(
+                            isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
+                        Button("Rename…", systemImage: "character.cursor.ibeam", action: rename)
+                            .disabled(isSaving || isRefreshing || isPreparingSort)
+                    }
                 }
-                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { addToQueue(true) }
-                    .disabled(!isOrderReady || rows.isEmpty || isSaving || !hasPlayableSongs)
-                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue(false) }
-                    .disabled(!isOrderReady || rows.isEmpty || isSaving || !hasPlayableSongs)
-                if supportsPins {
-                    Button(
-                        isPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"),
-                        systemImage: isPinned ? "pin.slash" : "pin", action: togglePin)
+                Section {
+                    if supportsPins {
+                        Button(
+                            isPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"),
+                            systemImage: isPinned ? "pin.slash" : "pin", action: togglePin)
+                    }
+                    PlaylistHideMenuItem(playlist: summary)
+                    PlaylistDownloadMenuItems(
+                        playlist: summary,
+                        detail: detail.flatMap { $0.entries.count >= $0.summary.songCount ? $0 : nil })
                 }
-                Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
-                    .disabled(!isOrderReady || rows.isEmpty || isSaving || !hasPlayableSongs)
-                PlaylistHideMenuItem(playlist: summary)
-                PlaylistDownloadMenuItems(
-                    playlist: summary, detail: detail.flatMap { $0.entries.count >= $0.summary.songCount ? $0 : nil })
                 if supportsEditing, detail?.canDelete == true {
-                    Divider()
-                    Button("Delete Playlist", systemImage: "trash", role: .destructive, action: deletePlaylist)
-                        .disabled(isSaving || isRefreshing)
+                    Section {
+                        Button("Delete Playlist", systemImage: "trash", role: .destructive, action: deletePlaylist)
+                            .disabled(isSaving || isRefreshing)
+                    }
                 }
             } label: {
                 navigationIcon("ellipsis")

@@ -10,6 +10,8 @@ struct DownloadQualityMenu: View {
     var symbol = "arrow.down.circle.dotted"
     /// The songs the download would bring, where the page knows them. Without them the list shows no sizes.
     let tracks: [PlayableTrack]?
+    /// Removes what is already on the phone, for an album or a playlist that is only partly there.
+    var remove: (@MainActor () -> Void)?
     let download: @MainActor (DownloadQuality) -> Void
     @Environment(AccountManager.self) private var accounts
 
@@ -22,6 +24,9 @@ struct DownloadQualityMenu: View {
                 Section("Your usual quality") { row(usual, capabilities: capabilities) }
             }
             ForEach(offered.filter { $0 != usual }, id: \.self) { row($0, capabilities: capabilities) }
+            if let remove {
+                Section { Button("Remove Download", systemImage: "trash", action: remove) }
+            }
         } label: {
             Label(title, systemImage: symbol)
         }
@@ -53,5 +58,49 @@ struct DownloadQualityMenu: View {
         let estimate = DownloadSizeEstimate.estimate(for: tracks, quality: quality, capabilities: capabilities)
         guard estimate.bytes > 0 else { return nil }
         return String(localized: "About \(estimate.bytes.formatted(.byteCount(style: .file)))")
+    }
+}
+
+/// Everything about downloading an album or a playlist in one menu row, as in a song's menu: Download opens the
+/// qualities, and once every song is here the row is Remove Download. iOS builds each row of a menu before the menu
+/// shows, so fewer rows open sooner.
+struct CollectionDownloadMenuItems: View {
+    /// Every song is on the phone or on its way.
+    let isKept: Bool
+    /// At least one song is, so there is something to remove.
+    let hasDownload: Bool
+    let canDownload: Bool
+    let tracks: [PlayableTrack]?
+    /// For VoiceOver's actions: downloading at the usual quality and removing are each an action of their own.
+    var accessibilityOnly = false
+    /// Downloads at the quality picked, or at the account's when nil.
+    let download: @MainActor (DownloadQuality?) -> Void
+    let remove: @MainActor () -> Void
+
+    var body: some View {
+        if accessibilityOnly {
+            if !isKept {
+                Button("Download", systemImage: "arrow.down.circle") { download(nil) }
+                    .disabled(!canDownload)
+                if canDownload { DownloadQualityMenu(tracks: tracks) { download($0) } }
+            }
+            if hasDownload { removeButton }
+        } else if isKept {
+            removeButton
+        } else if canDownload {
+            DownloadQualityMenu(
+                title: String(localized: "Download"), symbol: "arrow.down.circle", tracks: tracks,
+                remove: hasDownload ? remove : nil
+            ) { download($0) }
+        } else {
+            // There is no quality to pick, so the row is greyed and opens nothing; what is here can still be removed.
+            Button("Download", systemImage: "arrow.down.circle") {}
+                .disabled(true)
+            if hasDownload { removeButton }
+        }
+    }
+
+    private var removeButton: some View {
+        Button("Remove Download", systemImage: "trash", action: remove)
     }
 }
