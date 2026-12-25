@@ -652,19 +652,18 @@ struct MainView: View {
                     forYouTab
                 }
             }
-            // A plain tab rather than the search role, so a minimized tab bar shows only the current tab and
-            // leaves the mini player the room.
-            Tab("Search", systemImage: "magnifyingglass", value: MainDestination.tab(.search)) {
-                NavigationStack(path: $searchRouter.path) {
-                    SearchView()
-                        .offlineContent(.search)
-                        .browseDestinations()
-                }
-                .environment(searchRouter)
+            if usesTabletLayout {
+                // The search role keeps its place at the end of the bar over the page: a plain tab hidden in the
+                // sidebar was missing from the bar too, and Search took opening the sidebar first.
+                Tab(value: MainDestination.tab(.search), role: .search) { searchPage }
+                    .defaultVisibility(.hidden, for: .sidebar)
+                    .customizationID("search")
+                    .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+            } else {
+                // A plain tab rather than the search role, so a minimized tab bar shows only the current tab and
+                // leaves the mini player the room.
+                Tab("Search", systemImage: "magnifyingglass", value: MainDestination.tab(.search)) { searchPage }
             }
-            .defaultVisibility(.hidden, for: .sidebar)
-            .customizationID("search")
-            .customizationBehavior(.disabled, for: .sidebar, .tabBar)
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(EditableSidebar())
@@ -749,6 +748,15 @@ struct MainView: View {
                 usesTabletLayout && tab == .library
                 ? .section(.playlists) : .tab(tab)
         }
+    }
+
+    private var searchPage: some View {
+        NavigationStack(path: $searchRouter.path) {
+            SearchView()
+                .offlineContent(.search)
+                .browseDestinations()
+        }
+        .environment(searchRouter)
     }
 
     private var forYouTab: some TabContent<MainDestination> {
