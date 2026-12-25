@@ -431,17 +431,26 @@ struct AlbumContent: View {
     @ToolbarContentBuilder
     private var navigationControls: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
+            // In the order of the menu a touch and hold on the album opens.
             Menu {
-                Group {
+                let canPlay = detail?.tracks.isEmpty == false && hasPlayableSongs
+                ControlGroup {
+                    AlbumLibraryMenuItems(album: album, place: .icons, report: reportLibraryFailure)
                     Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { addToQueue(true) }
+                        .disabled(!canPlay)
                     Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue(false) }
-                    Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
+                        .disabled(!canPlay)
                 }
-                .disabled((detail?.tracks.isEmpty ?? true) || !hasPlayableSongs)
-                Button("Go to Artist", systemImage: "person", action: showArtist)
-                    .disabled(!canShowArtist)
-                AlbumDownloadMenuItems(album: album, detail: detail)
-                AlbumLibraryMenuItems(album: album, report: reportLibraryFailure)
+                Section {
+                    Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
+                        .disabled(!canPlay)
+                    Button("Go to Artist", systemImage: "person", action: showArtist)
+                        .disabled(!canShowArtist)
+                }
+                Section {
+                    AlbumDownloadMenuItems(album: album, detail: detail)
+                    AlbumLibraryMenuItems(album: album, place: .row, report: reportLibraryFailure)
+                }
             } label: {
                 navigationIcon("ellipsis")
             }
