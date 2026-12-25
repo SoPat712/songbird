@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 
 /// Requests the screenshot tour's orientation when the launch window joins its scene, and the size of a smaller phone
-/// for looking at its layout without another simulator (`-SongbirdDebugWindow 375x667`).
+/// for looking at its layout without another simulator (`-SongbirdDebugWindow 375x667`). `-SongbirdDebugLook dark`
+/// draws the app dark, or light, whatever the device is set to.
 struct LaunchOrientationRequest: UIViewRepresentable {
     func makeUIView(context: Context) -> LaunchOrientationView { LaunchOrientationView() }
 
@@ -16,6 +17,11 @@ final class LaunchOrientationView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         shrinkWindow()
+        switch UserDefaults.standard.string(forKey: "SongbirdDebugLook") {
+        case "dark": window?.overrideUserInterfaceStyle = .dark
+        case "light": window?.overrideUserInterfaceStyle = .light
+        default: break
+        }
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-SongbirdForceOrientation"),
             arguments.indices.contains(index + 1), ["landscape", "turning", "once"].contains(arguments[index + 1]),
