@@ -32,19 +32,8 @@ struct QueueNextCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10.5
     @State private var remaining: Int?
-    /// The windows the card shows, the newest on top: a cover and its colors as the player's page will take
-    /// them. Empty without a cover and until one is ready, when the card is a faint white. There is more than one
-    /// only while a new song's window fades in over the one before (`showWindow`).
-    @State private var windows: [Window] = []
-
-    private struct Window: Equatable {
-        let cover: URL?
-        let colors: ArtworkPalette
-    }
-
-    private var coverColors: ArtworkPalette? { windows.last?.colors }
-    /// How long a new song's colors take to come in over the old: the time the page's field takes to turn.
-    private static let turn: TimeInterval = 1.2
+    /// The colors the card shows (`NextSongBackdrop`); none without a cover and until its colors are ready.
+    @State private var coverColors: ArtworkPalette?
     /// Where the card last was on screen.
     @State private var cardFrame: CGRect?
 
@@ -87,63 +76,6 @@ struct QueueNextCard: View {
     /// wouldn't be the one the page turns into.
     private var playingCover: URL? {
         player.map { $0.coverWhenPlaying(entry.track) } ?? entry.track.artworkURL
-    }
-
-    /// Turns the card's window to another cover, only once that cover's field is whole. When the card already
-    /// shows one, that one has just become the page: it stays where it is, whole, and the new song's window fades
-    /// in over it while the page's field spreads out of the card, so nothing of the page shows through on the
-    /// way and the two changes are one. The one underneath goes once it is covered.
-    ///
-    /// History: at first the card went to a faint white, then plain colors, then the field, in the middle of the
-    /// spread, which stuttered; then it waited 1.4 s and crossfaded, which showed the
-    /// page through both halves of the fade, so it flickered, and came late.
-    private func showWindow(onto cover: URL?) async {
-        guard windows.last?.cover != cover || windows.isEmpty else { return }
-        let pageIsWaiting = windows.isEmpty && !AmbientPlace.shared.fieldHasItsColors
-        // As the player's page takes them (`nowPlaying`), or the window would be shaded for other words than the
-        // page's and come out paler than the field the page turns into.
-        let colors: ArtworkPalette?
-        if let known = ArtworkPalette.cached(for: cover) {
-            colors = known.nowPlaying
-        } else {
-            colors = await ArtworkPalette.load(from: cover)?.nowPlaying
-        }
-        guard !Task.isCancelled else { return }
-        guard let colors, await AmbientWindow.prepare(artworkURL: cover), !Task.isCancelled else {
-            if colors == nil, !Task.isCancelled { withAnimation(.easeInOut(duration: 0.3)) { windows = [] } }
-            return
-        }
-        if pageIsWaiting {
-            // On the first opening the page is one plain color for a moment. The card's colors come in with the page's
-            // own: earlier, they stood on it like a mistake.
-            for _ in 0..<60 where !AmbientPlace.shared.fieldHasItsColors {
-                do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
-            }
-        }
-        let window = Window(cover: cover, colors: colors)
-        let fade = reduceMotion ? 0.2 : (windows.isEmpty && !pageIsWaiting ? 0.6 : Self.turn)
-        withAnimation(.easeInOut(duration: fade)) {
-            // Skips faster than a fade leave at most the one being covered and the one covering it underneath.
-            if windows.count > 2 { windows.removeFirst(windows.count - 2) }
-            windows.removeAll { $0.cover == cover }
-            windows.append(window)
-        }
-        do { try await Task.sleep(for: .seconds(fade + 0.1)) } catch { return }
-        // Covered now: the ones underneath go without a change anyone can see.
-        var quiet = Transaction()
-        quiet.disablesAnimations = true
-        withTransaction(quiet) {
-            if let place = windows.lastIndex(of: window), place > 0 { windows.removeFirst(place) }
-        }
-    }
-
-    /// The window from the card's first frame, when the page behind it has its colors and this cover's are ready.
-    private func showReadyWindow() {
-        let cover = playingCover
-        guard windows.isEmpty, AmbientPlace.shared.fieldHasItsColors, AmbientWindow.isPrepared(artworkURL: cover),
-            let colors = ArtworkPalette.cached(for: cover)?.nowPlaying
-        else { return }
-        windows = [Window(cover: cover, colors: colors)]
     }
 
     /// Reads the colors and makes the field of the song after this one ahead of time, so its window can begin to
@@ -208,22 +140,11 @@ struct QueueNextCard: View {
             .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
             .background {
                 ZStack {
-                    if windows.isEmpty {
+                    if coverColors == nil {
                         RoundedRectangle(cornerRadius: SongbirdRadius.card).fill(.white.opacity(0.12))
                             .transition(.opacity)
                     }
-                    // Each keeps its own view while it is on the card: one made anew draws nothing for a frame.
-                    ForEach(windows, id: \.cover) { window in
-                        GeometryReader { proxy in
-                            AmbientWindow(
-                                artworkURL: window.cover, palette: window.colors, frame: proxy.frame(in: .global))
-                        }
-                        .clipShape(.rect(cornerRadius: SongbirdRadius.card))
-                        .transition(.opacity)
-                    }
-                    // Before a song of the same album the card's field is the page's own, and nothing else would set
-                    // the card apart.
-                    RoundedRectangle(cornerRadius: SongbirdRadius.card).fill(.white.opacity(windows.isEmpty ? 0 : 0.08))
+                    NextSongBackdrop(cover: playingCover, cornerRadius: SongbirdRadius.card, colors: $coverColors)
                     RoundedRectangle(cornerRadius: SongbirdRadius.card)
                         .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
                 }
@@ -245,8 +166,6 @@ struct QueueNextCard: View {
                 // Only its own word: the card for the song after may already have said where it is.
                 if AmbientPlace.shared.card?.id == entry.id { AmbientPlace.shared.card = nil }
             }
-            .onAppear { showReadyWindow() }
-            .task(id: playingCover) { await showWindow(onto: playingCover) }
             .task(id: followingCover) { await prepareFollowing(followingCover) }
         }
         .buttonStyle(.plain)
