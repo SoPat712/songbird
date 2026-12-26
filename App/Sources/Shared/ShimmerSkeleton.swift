@@ -148,8 +148,42 @@ struct ShimmerSkeletonBar: View {
 private struct ShimmerModifier: ViewModifier {
     var fillOpacity: Double = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+                .opacity(fillOpacity * ShimmerPulse.strength)
+                .mask { OnScreenOnly { ShimmerPulse() } }
+        } else {
+            content
+                .opacity(fillOpacity)
+                .overlay {
+                    OnScreenOnly { ShimmerBand() }
+                        .mask(content)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+        }
+    }
+}
+
+/// The breathing of placeholder shapes with Reduce Motion, between 0.7 and 0.9 of their own strength.
+private struct ShimmerPulse: View {
+    static let strength = 0.9
+    @State private var isBright = false
+
+    var body: some View {
+        Color.black
+            .opacity(isBright ? 1 : 0.7 / Self.strength)
+            .animation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: isBright)
+            .onAppear { isBright = true }
+    }
+}
+
+/// The highlight that crosses placeholder shapes again and again.
+private struct ShimmerBand: View {
     @Environment(\.colorScheme) private var colorScheme
-    @State private var animating = false
+    @State private var hasCrossed = false
 
     /// A highlight that rises and falls on a smooth (cosine) curve instead of straight ramps, so its edges
     /// have no visible start.
@@ -161,41 +195,27 @@ private struct ShimmerModifier: ViewModifier {
         }
     }
 
-    func body(content: Content) -> some View {
-        if reduceMotion {
-            content
-                .opacity(fillOpacity * (animating ? 0.9 : 0.7))
-                .animation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: animating)
-                .onAppear { animating = true }
-        } else {
-            content
-                .opacity(fillOpacity)
-                .overlay {
-                    GeometryReader { geometry in
-                        let size = geometry.size
-                        let tilt = Angle.degrees(20)
-                        let band = min(size.width * 0.6, 280)
-                        // Tall enough to cover the whole height once tilted.
-                        let length = (size.height + band * sin(tilt.radians)) / cos(tilt.radians)
-                        // How far the tilted band reaches sideways from its center. It starts and ends that far
-                        // past the edges, so each sweep fades in from nothing and the loop restarts unseen; a
-                        // tall list's tilted band used to start already over the rows and pop in.
-                        let reach = (band * cos(tilt.radians) + length * sin(tilt.radians)) / 2
-                        LinearGradient(
-                            stops: Self.softBand(peak: colorScheme == .dark ? 0.16 : 0.5),
-                            startPoint: .leading, endPoint: .trailing
-                        )
-                        .frame(width: band, height: length)
-                        .rotationEffect(tilt)
-                        .position(x: animating ? size.width + reach : -reach, y: size.height / 2)
-                    }
-                    .mask(content)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-                .animation(.linear(duration: 1.6).repeatForever(autoreverses: false), value: animating)
-                .onAppear { animating = true }
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            let tilt = Angle.degrees(20)
+            let band = min(size.width * 0.6, 280)
+            // Tall enough to cover the whole height once tilted.
+            let length = (size.height + band * sin(tilt.radians)) / cos(tilt.radians)
+            // How far the tilted band reaches sideways from its center. It starts and ends that far
+            // past the edges, so each sweep fades in from nothing and the loop restarts unseen; a
+            // tall list's tilted band used to start already over the rows and pop in.
+            let reach = (band * cos(tilt.radians) + length * sin(tilt.radians)) / 2
+            LinearGradient(
+                stops: Self.softBand(peak: colorScheme == .dark ? 0.16 : 0.5),
+                startPoint: .leading, endPoint: .trailing
+            )
+            .frame(width: band, height: length)
+            .rotationEffect(tilt)
+            .position(x: hasCrossed ? size.width + reach : -reach, y: size.height / 2)
         }
+        .animation(.linear(duration: 1.6).repeatForever(autoreverses: false), value: hasCrossed)
+        .onAppear { hasCrossed = true }
     }
 }
 
