@@ -243,7 +243,7 @@ struct SongColumns<Item, ID: Hashable, Row: View>: View {
     let id: KeyPath<Item, ID>
     /// The list's width, where it isn't the whole page.
     var width: CGFloat?
-    /// Whether a phone's one column is built as it comes into view. A handful of rows can be built at once.
+    /// Whether one column is built as it comes into view. A handful of rows can be built at once.
     var isLazy = true
     @ViewBuilder let row: (_ index: Int, _ item: Item) -> Row
     @Environment(\.widePage) private var widePage
@@ -254,7 +254,8 @@ struct SongColumns<Item, ID: Hashable, Row: View>: View {
         let columns = WidePage.songColumns(in: available, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
         let items: [Numbered] = items.enumerated().map { ($0.offset, $0.element) }
         let numberedID = (\Numbered.element).appending(path: id)
-        if let widePage, columns > 1 {
+        let rows = ForEach(items, id: numberedID) { row($0.offset, $0.element) }
+        if let widePage, columns > 1, NowPlayingDebugSkip.skips("oneLayout") {
             HStack(alignment: .top, spacing: widePage.songColumnGap) {
                 ForEach(WidePage.columnRanges(count: items.count, columns: columns), id: \.lowerBound) { range in
                     VStack(spacing: 0) {
@@ -265,13 +266,44 @@ struct SongColumns<Item, ID: Hashable, Row: View>: View {
             }
             .songRowWidth(WidePage.columnWidth(in: available, columns: columns, spacing: widePage.songColumnGap))
             .songListMargins()
+        } else if let widePage, columns > 1 || (!isLazy && !NowPlayingDebugSkip.skips("oneLayout")) {
+            SongColumnsLayout(columns: columns, gap: widePage.songColumnGap) { rows }
+                .songRowWidth(WidePage.columnWidth(in: available, columns: columns, spacing: widePage.songColumnGap))
+                .songListMargins()
         } else {
-            let rows = ForEach(items, id: numberedID) { row($0.offset, $0.element) }
             Group {
                 if isLazy { LazyVStack(spacing: 0) { rows } } else { VStack(spacing: 0) { rows } }
             }
             .songRowWidth(widePage == nil ? nil : available)
             .songListMargins()
+        }
+    }
+}
+
+/// Rows down one column and then the next. In stacks of their own the rows were made anew whenever the page got another
+/// number of columns, as when the sidebar opens; in one layout each goes from its old place to its new one.
+private struct SongColumnsLayout: Layout {
+    let columns: Int
+    let gap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let row = ProposedViewSize(width: WidePage.columnWidth(in: width, columns: columns, spacing: gap), height: nil)
+        let heights = WidePage.columnRanges(count: subviews.count, columns: columns).map { range in
+            subviews[range].reduce(0) { $0 + $1.sizeThatFits(row).height }
+        }
+        return CGSize(width: width, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = WidePage.columnWidth(in: bounds.width, columns: columns, spacing: gap)
+        let row = ProposedViewSize(width: width, height: nil)
+        for (column, range) in WidePage.columnRanges(count: subviews.count, columns: columns).enumerated() {
+            var y = bounds.minY
+            for subview in subviews[range] {
+                subview.place(at: CGPoint(x: bounds.minX + CGFloat(column) * (width + gap), y: y), proposal: row)
+                y += subview.sizeThatFits(row).height
+            }
         }
     }
 }

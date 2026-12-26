@@ -31,29 +31,49 @@ private enum ListeningPreviewData {
 
     static let songs: [ListeningStats.Song] = [
         .init(
-            id: "s1", title: "Harbor Lights", artist: "The Tidelines", album: "Tidewater", albumId: "a1", playCount: 87),
+            id: "s1", title: "Harbor Lights", artist: "The Tidelines", album: "Tidewater", albumId: "a1", playCount: 87,
+            artworkURL: SampleCovers.url("Harbor Lights")),
         .init(
-            id: "s2", title: "Salt & Static", artist: "Low Hum", album: "Salt & Static", albumId: "a2", playCount: 64),
-        .init(id: "s3", title: "Nightshift", artist: "Marlowe Kane", album: "Nightshift", albumId: "a3", playCount: 51),
-        .init(id: "s4", title: "Paper Lanterns", artist: "The Lantern Choir", playCount: 40),
-        .init(id: "s5", title: "Slow Tide", artist: "Harbor & Vale", playCount: 33),
-        .init(id: "s6", title: "Glasshouse", artist: "Low Hum", playCount: 29),
-        .init(id: "s7", title: "Northern Line", artist: "The Tidelines", playCount: 24),
+            id: "s2", title: "Salt & Static", artist: "Paper Harbor", album: "Salt & Static", albumId: "a2",
+            playCount: 64, artworkURL: SampleCovers.url("Salt & Static")),
+        .init(
+            id: "s3", title: "Nightshift", artist: "Marlowe Kane", album: "Nightshift", albumId: "a3", playCount: 51,
+            artworkURL: SampleCovers.url("Nightshift")),
+        .init(
+            id: "s4", title: "Paper Lanterns", artist: "The Lantern Choir", playCount: 40,
+            artworkURL: SampleCovers.url("Paper Lanterns")),
+        .init(
+            id: "s5", title: "Slow Tide", artist: "Harbor & Vale", playCount: 33,
+            artworkURL: SampleCovers.url("Slow Tide")),
+        .init(
+            id: "s6", title: "Glasshouse", artist: "Paper Harbor", playCount: 29,
+            artworkURL: SampleCovers.url("Glasshouse")),
+        .init(
+            id: "s7", title: "Northern Line", artist: "The Tidelines", playCount: 24,
+            artworkURL: SampleCovers.url("Northern Line")),
     ]
 
     static let artists: [ListeningStats.Artist] = [
-        .init(id: "r1", name: "The Tidelines", playCount: 312),
-        .init(id: "r2", name: "Low Hum", playCount: 204),
-        .init(id: "r3", name: "Marlowe Kane", playCount: 150),
-        .init(id: "r4", name: "The Lantern Choir", playCount: 98),
-        .init(id: "r5", name: "Harbor & Vale", playCount: 61),
+        .init(id: "r1", name: "The Tidelines", playCount: 312, artworkURL: SampleCovers.url("The Tidelines")),
+        .init(id: "r2", name: "Paper Harbor", playCount: 204, artworkURL: SampleCovers.url("Paper Harbor")),
+        .init(id: "r3", name: "Marlowe Kane", playCount: 150, artworkURL: SampleCovers.url("Marlowe Kane")),
+        .init(id: "r4", name: "The Lantern Choir", playCount: 98, artworkURL: SampleCovers.url("The Lantern Choir")),
+        .init(id: "r5", name: "Harbor & Vale", playCount: 61, artworkURL: SampleCovers.url("Harbor & Vale")),
     ]
 
     static let albums: [ListeningStats.Album] = [
-        .init(id: "a1", title: "Tidewater", artist: "The Tidelines", playCount: 140),
-        .init(id: "a2", title: "Salt & Static", artist: "Low Hum", playCount: 96),
-        .init(id: "a3", title: "Nightshift", artist: "Marlowe Kane", playCount: 71),
-        .init(id: "a4", title: "Lanterns", artist: "The Lantern Choir", playCount: 44),
+        .init(
+            id: "a1", title: "Tidewater", artist: "The Tidelines", playCount: 140,
+            artworkURL: SampleCovers.url("Tidewater")),
+        .init(
+            id: "a2", title: "Salt & Static", artist: "Paper Harbor", playCount: 96,
+            artworkURL: SampleCovers.url("Salt & Static")),
+        .init(
+            id: "a3", title: "Nightshift", artist: "Marlowe Kane", playCount: 71,
+            artworkURL: SampleCovers.url("Nightshift")),
+        .init(
+            id: "a4", title: "Lanterns", artist: "The Lantern Choir", playCount: 44,
+            artworkURL: SampleCovers.url("Lanterns")),
     ]
 
     static let genres: [ListeningStats.Genre] = [
@@ -62,9 +82,13 @@ private enum ListeningPreviewData {
     ]
 
     static let newArtists: [ListeningStats.Artist] = [
-        .init(id: "n1", name: "Copper Fields", playCount: 18, firstPlayAt: now.addingTimeInterval(-86_400 * 40)),
-        .init(id: "n2", name: "The Quiet Hours", playCount: 11, firstPlayAt: now.addingTimeInterval(-86_400 * 12)),
-        .init(id: "n3", name: "Vesper Lane", playCount: 7),
+        .init(
+            id: "n1", name: "Copper Fields", playCount: 18, artworkURL: SampleCovers.url("Copper Fields"),
+            firstPlayAt: now.addingTimeInterval(-86_400 * 40)),
+        .init(
+            id: "n2", name: "The Quiet Hours", playCount: 11, artworkURL: SampleCovers.url("The Quiet Hours"),
+            firstPlayAt: now.addingTimeInterval(-86_400 * 12)),
+        .init(id: "n3", name: "Vesper Lane", playCount: 7, artworkURL: SampleCovers.url("Vesper Lane")),
     ]
 
     static let lastMonth = ListeningStats(
@@ -88,7 +112,7 @@ private enum ListeningPreviewData {
     static let lastYear = ListeningStats(
         period: .year, year: year - 1, playCount: 1_020, activeDays: 230, uniqueSongs: 330, uniqueArtists: 104,
         estimatedTime: 220_000,
-        topArtists: [.init(id: "r2", name: "Low Hum", playCount: 180)], newArtistCount: 24,
+        topArtists: [.init(id: "r2", name: "Paper Harbor", playCount: 180)], newArtistCount: 24,
         timeline: months(in: year - 1, scale: 0.8), timelineUnit: .month
     )
 
@@ -99,7 +123,8 @@ private enum ListeningPreviewData {
                 .init(name: "indie pop", strength: 64), .init(name: "ambient", strength: 40),
             ],
             artists: [
-                .init(name: "Low Hum", strength: 90, id: "r2"), .init(name: "Copper Fields", strength: 58, id: "n1"),
+                .init(name: "Paper Harbor", strength: 90, id: "r2"),
+                .init(name: "Copper Fields", strength: 58, id: "n1"),
             ]
         ),
         usually: .init(
@@ -108,7 +133,8 @@ private enum ListeningPreviewData {
                 .init(name: "dream pop", strength: 50),
             ],
             artists: [
-                .init(name: "The Tidelines", strength: 95, id: "r1"), .init(name: "Low Hum", strength: 70, id: "r2"),
+                .init(name: "The Tidelines", strength: 95, id: "r1"),
+                .init(name: "Paper Harbor", strength: 70, id: "r2"),
             ]
         ),
         latelyWeight: 0.35, usesImportedHistory: true,
@@ -152,10 +178,12 @@ struct ListeningFixtureScreen: View {
                     : [
                         AllstarrPlay(
                             itemId: "harbor-lights", title: "Harbor Lights", artist: "The Tidelines",
+                            artworkURL: SampleCovers.url("Harbor Lights"),
                             playedAt: .now.addingTimeInterval(-7_200)
                         ),
                         AllstarrPlay(
                             itemId: nil, title: "Paper Lanterns", artist: "The Lantern Choir",
+                            artworkURL: SampleCovers.url("Paper Lanterns"),
                             playedAt: .now.addingTimeInterval(-10_800)
                         ),
                     ],

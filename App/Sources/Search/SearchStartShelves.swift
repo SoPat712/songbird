@@ -14,6 +14,8 @@ final class SearchStartShelves {
     /// The account and music libraries the lists below belong to.
     private(set) var scopeKey: LibrarySourceID?
     private(set) var genres: [String] = []
+    /// The first years of the decades with albums in the library, the newest first.
+    private(set) var decades: [Int] = []
     private(set) var albums: [AlbumSummary] = []
     private(set) var artists: [ArtistSummary] = []
     /// The lists that have arrived for `scopeKey`, empty ones included. One that failed is asked for again by
@@ -22,8 +24,13 @@ final class SearchStartShelves {
     private var generation = UUID()
 
     private enum Shelf: CaseIterable {
-        case genres, albums, artists
+        case genres, decades, albums, artists
     }
+
+    /// The lists asked for so far, answered or not.
+    private var asked: Set<Shelf> = []
+    /// Browse's genres and decades come in together, so neither pushes the other down.
+    var knowsBrowse: Bool { asked.isSuperset(of: [.genres, .decades]) }
 
     /// Loads the lists `scopeKey` doesn't have yet, each on its own so one that fails leaves the others. A
     /// different key clears them first.
@@ -31,28 +38,32 @@ final class SearchStartShelves {
         if self.scopeKey != scopeKey {
             self.scopeKey = scopeKey
             genres = []
+            decades = []
             albums = []
             artists = []
             loaded = []
+            asked = []
         }
         guard loaded.count < Shelf.allCases.count else { return }
         // A result is kept only while its load is the latest, so one for an earlier account can't land.
         let request = UUID()
         generation = request
         async let genresLoad: Void = loadGenres(from: library, request: request)
+        async let decadesLoad: Void = loadDecades(from: library, request: request)
         async let albumsLoad: Void = loadAlbums(from: library, request: request)
         async let artistsLoad: Void = loadArtists(from: library, request: request)
-        _ = await (genresLoad, albumsLoad, artistsLoad)
+        _ = await (genresLoad, decadesLoad, albumsLoad, artistsLoad)
     }
 
     private func loadGenres(from library: any MusicLibraryBrowsing, request: UUID) async {
+        defer { if generation == request { asked.insert(.genres) } }
         guard !loaded.contains(.genres),
             // All of them, as the Genres page has them: the first 80 came from the start of the alphabet.
             let names = try? await library.musicGenres(matching: "", limit: 1_000),
             generation == request
         else { return }
         var generator = SystemRandomNumberGenerator()
-        genres = SearchStartSampling.pick(names, count: SearchStartSampling.count, using: &generator)
+        genres = GenreArt.picks(from: names, count: SearchStartSampling.genreCount, using: &generator)
         loaded.insert(.genres)
         #if DEBUG
         // `-SongbirdDebugGenreTrace`: asks for a song of every genre, so the trace says which genres no song carries.
@@ -60,6 +71,28 @@ final class SearchStartShelves {
             for name in names { _ = try? await library.genreSongs(named: name, limit: 1) }
         }
         #endif
+    }
+
+    private func loadDecades(from library: any MusicLibraryBrowsing, request: UUID) async {
+        defer { if generation == request { asked.insert(.decades) } }
+        guard !loaded.contains(.decades) else { return }
+        let years = SearchStartSampling.decades(until: Calendar.current.component(.year, from: .now))
+        // Each asks for one album, for the count that comes with it. A decade that couldn't be asked for stays out
+        // until the next visit asks again.
+        let counts = await withTaskGroup(of: (year: Int, albums: Int?).self) { group in
+            for year in years {
+                group.addTask {
+                    let page = try? await library.albums(in: Decade(startYear: year), startIndex: 0, limit: 1)
+                    return (year, page.map { max($0.total, $0.albums.count) })
+                }
+            }
+            var counts: [Int: Int] = [:]
+            for await answer in group { counts[answer.year] = answer.albums }
+            return counts
+        }
+        guard generation == request else { return }
+        decades = years.filter { counts[$0, default: 0] > 0 }
+        if counts.count == years.count { loaded.insert(.decades) }
     }
 
     private func loadAlbums(from library: any MusicLibraryBrowsing, request: UUID) async {

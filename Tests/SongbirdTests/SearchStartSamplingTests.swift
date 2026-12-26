@@ -39,6 +39,11 @@ struct SearchStartSamplingTests {
         #expect(draws.count > 1)
     }
 
+    @Test func decadesStartWithTheCurrentOne() {
+        #expect(SearchStartSampling.decades(until: 2026) == [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950])
+        #expect(SearchStartSampling.decades(until: 2030).first == 2030)
+    }
+
     @Test func genresThatSayNothingAreLeftOut() {
         var generator = SamplingGenerator(seed: 3)
         #expect(SearchStartSampling.pick(["<Unknown>", "Folk"], count: 12, using: &generator) == ["Folk"])
@@ -156,7 +161,7 @@ private actor SamplingCalls {
 }
 
 /// SplitMix64, so a seed always gives the same draws.
-private struct SamplingGenerator: RandomNumberGenerator {
+struct SamplingGenerator: RandomNumberGenerator {
     private var state: UInt64
 
     init(seed: UInt64) {

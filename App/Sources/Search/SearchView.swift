@@ -99,6 +99,12 @@ private struct SearchAccountView: View {
     }
     /// The start page's picks from the library, once they are this account's.
     private var startShelves: SearchStartShelves? { shelves.scopeKey == source ? shelves : nil }
+    private var browseShelves: SearchStartShelves? {
+        guard let startShelves, startShelves.knowsBrowse, !OfflinePages.isOffline(accounts: accounts) else {
+            return nil
+        }
+        return startShelves
+    }
     private var currentSource: LibrarySourceID {
         accounts.currentLibrarySource
     }
@@ -108,8 +114,9 @@ private struct SearchAccountView: View {
             if term.isEmpty {
                 SearchStartContent(
                     recent: recent,
-                    // A genre's songs come from the server.
-                    genres: OfflinePages.isOffline(accounts: accounts) ? [] : startShelves?.genres ?? [],
+                    // A decade's albums and a genre's songs come from the server.
+                    decades: browseShelves?.decades ?? [],
+                    genres: browseShelves?.genres ?? [],
                     albums: startShelves?.albums ?? [],
                     artists: startShelves?.artists ?? [],
                     supportsLyricsSearch: supportsLyricsSearch,
@@ -117,12 +124,12 @@ private struct SearchAccountView: View {
                     openRecent: openRecent,
                     openDecade: { router.show($0) },
                     openGenre: { router.show($0) },
+                    openGenres: { router.show(LibraryListPage.genres) },
                     openLyrics: {
                         filter = .lyrics
                         isSearchPresented = true
                     },
                     showsTitle: query.isEmpty,
-                    showsDecades: !OfflinePages.isOffline(accounts: accounts),
                     supportsLinks: accounts.currentCapabilities?.supports(.searchLinks) == true
                         && !OfflinePages.isOffline(accounts: accounts),
                     pasteLink: { link in

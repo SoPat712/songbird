@@ -26,7 +26,7 @@ struct PlayerBar: View {
     var body: some View {
         let _ = DebugBodyCount.tick("PlayerBar")
         HStack(spacing: 0) {
-            if pieces.modes { shuffle.transition(.opacity) }
+            shuffle.modifier(PlayerBarSlot(isShown: pieces.modes))
             TransportSkipButton(
                 direction: .previous, size: 22, width: PlayerBarPieces.button, height: PlayerBarPieces.button,
                 action: song.onPrevious
@@ -42,21 +42,18 @@ struct PlayerBar: View {
             .hoverEffect(.highlight)
             .disabled(!song.canGoNext)
             .opacity(song.canGoNext ? 1 : 0.4)
-            if pieces.modes { repeats.transition(.opacity) }
+            repeats.modifier(PlayerBarSlot(isShown: pieces.modes))
             song
                 .padding(.leading, PlayerBarPieces.gap)
                 .padding(.trailing, PlayerBarPieces.titleEnd)
                 // VoiceOver names the song before the buttons that change it.
                 .accessibilitySortPriority(1)
-            if pieces.star { PlayerBarStar(track: song.track).transition(.opacity) }
-            if pieces.menu { PlayerBarMenu(track: song.track).transition(.opacity) }
-            if pieces.pages {
-                Group {
-                    if showsLyricsButton { pageButton("Lyrics", symbol: "quote.bubble", mode: .lyrics) }
-                    pageButton("Up Next", symbol: "list.bullet", mode: .queue)
-                }
-                .transition(.opacity)
-            }
+            PlayerBarStar(track: song.track).modifier(PlayerBarSlot(isShown: pieces.star))
+            PlayerBarMenu(track: song.track).modifier(PlayerBarSlot(isShown: pieces.menu))
+            pageButton("Lyrics", symbol: "quote.bubble", mode: .lyrics)
+                .modifier(PlayerBarSlot(isShown: pieces.pages && showsLyricsButton))
+            pageButton("Up Next", symbol: "list.bullet", mode: .queue)
+                .modifier(PlayerBarSlot(isShown: pieces.pages))
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
@@ -96,6 +93,22 @@ struct PlayerBar: View {
         }
         .accessibilityLabel(title)
         .hoverEffect(.highlight)
+    }
+}
+
+/// The room of a button that the bar shows only when it is wide enough. The button stays in the row with no width and
+/// grows out of its place as the bar does: put in and taken out, it faded at its last place while the others moved, and
+/// lay over them or stood outside the bar.
+private struct PlayerBarSlot: ViewModifier {
+    let isShown: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(isShown ? 1 : 0.01)
+            .opacity(isShown ? 1 : 0)
+            .frame(width: isShown ? PlayerBarPieces.button : 0)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
     }
 }
 
@@ -313,7 +326,11 @@ private struct PlayerBarSurface: ViewModifier {
     /// The colors are strong on a dark page. On a light one they are a hint, since the full colors were the darkest
     /// thing there.
     @ViewBuilder private func wash(colors: ArtworkPalette) -> some View {
-        let card = SongTintedCard(artworkURL: artworkURL, palette: colors)
+        // As wide as the bar can get, and cut off by it. Drawn to the bar's own width it was a frame late when the bar
+        // grew beside a closing sidebar, and the colors ended short of its edge.
+        let card = Color.clear.overlay(alignment: .trailing) {
+            SongTintedCard(artworkURL: artworkURL, palette: colors).frame(width: PlayerBarPieces.widest)
+        }
         if reduceTransparency {
             ZStack {
                 Rectangle().fill(Color(.systemBackground))

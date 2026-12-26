@@ -103,25 +103,16 @@ struct HomeSections: View {
     }
 
     private var sections: some View {
-        VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
-            let pairs = rowsOfPair == nil && pairedRows != nil
-            ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) {
-                section in
-                if pairs, section == .recentlyPlayed {
-                    HStack(alignment: .top, spacing: 0) {
-                        sectionContent(.recentlyPlayed)
-                            .frame(
-                                width: WidePage.columnWidth(
-                                    in: availableWidth - 2 * pageMargin, columns: 2, spacing: pageMargin)
-                                    + 2 * pageMargin)
-                        // Each half brings its own margins, which would stand between them twice.
-                        sectionContent(.jumpBackIn).padding(.leading, -pageMargin)
-                    }
-                    .id(section)
-                } else if !pairs || section != .jumpBackIn {
-                    sectionContent(section)
-                        .id(section)
-                }
+        Group {
+            if usesTabletLayout, NowPlayingDebugSkip.skips("oneLayout") {
+                stackedSections
+            } else if usesTabletLayout {
+                HomeSectionStack(
+                    spacing: usesGrid ? 22 : 24, margin: pageMargin,
+                    pairs: rowsOfPair == nil && pairedRows != nil
+                ) { eachSection }
+            } else {
+                VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) { eachSection }
             }
         }
         .scrollTargetLayout()
@@ -167,6 +158,39 @@ struct HomeSections: View {
             UITestRouteSession.shared.loaded("home-recently-played")
         }
         #endif
+    }
+
+    /// For comparing on a device: `-SongbirdDebugSkip oneLayout` moves the sections and songs from stack to stack.
+    private var stackedSections: some View {
+        VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
+            let pairs = rowsOfPair == nil && pairedRows != nil
+            ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) {
+                section in
+                if pairs, section == .recentlyPlayed {
+                    HStack(alignment: .top, spacing: 0) {
+                        sectionContent(.recentlyPlayed)
+                            .frame(
+                                width: WidePage.columnWidth(
+                                    in: availableWidth - 2 * pageMargin, columns: 2, spacing: pageMargin)
+                                    + 2 * pageMargin)
+                        // Each half brings its own margins, which would stand between them twice.
+                        sectionContent(.jumpBackIn).padding(.leading, -pageMargin)
+                    }
+                    .id(section)
+                } else if !pairs || section != .jumpBackIn {
+                    sectionContent(section)
+                        .id(section)
+                }
+            }
+        }
+    }
+
+    private var eachSection: some View {
+        ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) { section in
+            sectionContent(section)
+                .id(section)
+                .layoutValue(key: HomeSectionKey.self, value: section)
+        }
     }
 
     /// The rows Recently played and Jump back in both have where they stand beside each other: on a wide, low page
@@ -557,5 +581,57 @@ struct HomeSections: View {
 
     private func sectionTitle(_ title: String) -> some View {
         SectionHeading(title: title)
+    }
+}
+
+private struct HomeSectionKey: LayoutValueKey {
+    static let defaultValue: HomeLoadingSection? = nil
+}
+
+/// Home's sections on a tablet: one under the other, and on a wide page Jump back in beside Recently played. One layout for
+/// both, so that a section goes to its other place when the sidebar opens or closes: moved between stacks, both were
+/// built anew at that moment, their covers with them.
+private struct HomeSectionStack: Layout {
+    let spacing: CGFloat
+    /// What every section brings at both of its sides.
+    let margin: CGFloat
+    let pairs: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        return CGSize(width: width, height: frames(of: subviews, width: width).map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames(of: subviews, width: bounds.width)) {
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(width: frame.width, height: nil))
+        }
+    }
+
+    private func frames(of subviews: Subviews, width: CGFloat) -> [CGRect] {
+        func height(_ subview: LayoutSubview, _ width: CGFloat) -> CGFloat {
+            subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        }
+        let left = subviews.firstIndex { pairs && $0[HomeSectionKey.self] == .recentlyPlayed }
+        let right = subviews.firstIndex { pairs && $0[HomeSectionKey.self] == .jumpBackIn }
+        // Both halves bring the margin that is between them.
+        let half = WidePage.columnWidth(in: width - 2 * margin, columns: 2, spacing: margin) + 2 * margin
+        var frames = subviews.map { _ in CGRect.zero }
+        var y: CGFloat = 0
+        for index in subviews.indices where index != right || left == nil {
+            var bottom = y
+            if index == left, let right {
+                frames[index] = CGRect(x: 0, y: y, width: half, height: height(subviews[index], half))
+                frames[right] = CGRect(x: width - half, y: y, width: half, height: height(subviews[right], half))
+                bottom = max(frames[index].maxY, frames[right].maxY)
+            } else {
+                frames[index] = CGRect(x: 0, y: y, width: width, height: height(subviews[index], width))
+                bottom = frames[index].maxY
+            }
+            y = bottom + spacing
+        }
+        return frames
     }
 }

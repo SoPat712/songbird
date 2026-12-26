@@ -66,14 +66,14 @@ private enum SearchPreviewData {
     )
     static let recent: [SearchRecent] = [
         SearchRecent(hit: .artist(ArtistSummary(id: "ada-mirren", name: "Ada Mirren"))),
-        SearchRecent(hit: .album(AlbumSummary(id: "fields", title: "Fields", artist: "Low Hum"))),
+        SearchRecent(hit: .album(AlbumSummary(id: "fields", title: "Fields", artist: "Paper Harbor"))),
         SearchRecent(query: "moon"),
     ]
     static let genres = ["Ambient", "Folk", "Soundtrack", "Jazz", "Electronic", "Indie rock"]
     static let shelfAlbums = [
         AlbumSummary(id: "paper-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes", year: 2026),
         AlbumSummary(id: "harbor-lights", title: "Harbor Lights", artist: "The Lanterns", year: 2024),
-        AlbumSummary(id: "fields", title: "Fields", artist: "Low Hum"),
+        AlbumSummary(id: "fields", title: "Fields", artist: "Paper Harbor"),
         AlbumSummary(id: "halcyon-days", title: "Halcyon Days", artist: "Marlowe Kane"),
     ]
     static let shelfArtists = [
@@ -90,7 +90,8 @@ private enum SearchPreviewData {
             id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane",
             text: "…the candle's burning slow tonight…", startMs: 64_000),
         lyricHit(
-            id: "kindling", title: "Kindling", artist: "Low Hum", text: "…keep it burning, slow and low…", startMs: nil),
+            id: "kindling", title: "Kindling", artist: "Paper Harbor", text: "…keep it burning, slow and low…",
+            startMs: nil),
     ]
 
     private static func lyricHit(
@@ -106,10 +107,60 @@ private enum SearchPreviewData {
     }
 }
 
+#if DEBUG
+/// `fixture-search`: Search before anything is typed, without a server. `:tiles` has a genre for every instrument, and
+/// `:names` long names and names that say nothing about the music.
+struct SearchStartFixtureScreen: View {
+    let query: String
+
+    var body: some View {
+        NavigationStack {
+            SearchStartContent(
+                recent: query == "tiles" ? [] : SearchPreviewData.recent,
+                decades: SearchStartSampling.decades(until: 2026),
+                genres: genres,
+                albums: SearchPreviewData.shelfAlbums,
+                artists: SearchPreviewData.shelfArtists,
+                supportsLyricsSearch: query == "tip",
+                clear: {},
+                openRecent: { _ in },
+                openDecade: { _ in },
+                openGenre: { _ in },
+                openLyrics: {}
+            )
+            .navigationTitle("Search")
+            .hiddenNavigationTitle()
+            .searchable(
+                text: .constant(""), placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Songs, artists, albums")
+        }
+    }
+
+    private var genres: [String] {
+        switch query {
+        case "tiles":
+            [
+                "Rock", "Electronic", "Hip-Hop", "Jazz", "Pop", "R&B", "Folk", "Classical", "Blues", "Latin", "Funk",
+                "Indie", "Singer-Songwriter", "Country", "Dance", "Reggae", "Chanson", "Swing", "Piano", "Lo-Fi",
+                "Ambient", "Mariachi", "Disco", "Bollywood", "Tango", "Baroque", "Medieval", "Chinese", "Enka",
+                "Hawaiian", "Afrobeats", "March", "Gospel", "Celtic", "Russian", "Soundtrack", "Oldies", "World",
+            ]
+        case "names":
+            [
+                "Contemporary R&B", "Electronic Dance Music", "Alternative Rock", "Other", "Neoclassical Darkwave",
+                "Instrumental Hip-Hop", "Música Popular Brasileira", "Miscellaneous",
+            ]
+        default: ["Rock", "Electronic", "Hip-Hop", "Jazz", "Pop", "R&B", "Folk", "Classical"]
+        }
+    }
+}
+#endif
+
 #Preview("Search · Start") {
     NavigationStack {
         SearchStartContent(
             recent: SearchPreviewData.recent,
+            decades: [2020, 2010, 2000, 1990, 1980],
             genres: SearchPreviewData.genres,
             albums: SearchPreviewData.shelfAlbums,
             artists: SearchPreviewData.shelfArtists,
@@ -130,6 +181,7 @@ private enum SearchPreviewData {
     NavigationStack {
         SearchStartContent(
             recent: [],
+            decades: [2020, 2010, 2000, 1990, 1980],
             genres: SearchPreviewData.genres,
             albums: SearchPreviewData.shelfAlbums,
             artists: SearchPreviewData.shelfArtists,
