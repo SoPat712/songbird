@@ -1,4 +1,5 @@
 import Foundation
+import SongbirdModels
 
 /// How the empty Search page draws genres, albums and artists from a library that has no random order to ask
 /// for: a few short pages from random places, read side by side.
@@ -26,15 +27,15 @@ enum SearchStartSampling {
         return starts.enumerated().map { index, start in start + index * size }
     }
 
-    /// Up to `count` of `names` at random: trimmed, without blanks, and one spelling of names that differ only
-    /// by case.
+    /// Up to `count` of `names` at random: trimmed, without blanks and placeholders, and one spelling of names that
+    /// differ only by case.
     static func pick(_ names: [String], count: Int, using generator: inout some RandomNumberGenerator) -> [String] {
         guard count > 0 else { return [] }
         var seen: Set<String> = []
         let unique =
             names
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            .filter { MediaTitleFormatting.knownGenre($0) != nil && seen.insert($0.lowercased()).inserted }
         return Array(unique.shuffled(using: &generator).prefix(count))
     }
 

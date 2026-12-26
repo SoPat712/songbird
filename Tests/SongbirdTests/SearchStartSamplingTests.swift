@@ -39,6 +39,11 @@ struct SearchStartSamplingTests {
         #expect(draws.count > 1)
     }
 
+    @Test func genresThatSayNothingAreLeftOut() {
+        var generator = SamplingGenerator(seed: 3)
+        #expect(SearchStartSampling.pick(["<Unknown>", "Folk"], count: 12, using: &generator) == ["Folk"])
+    }
+
     @Test func genresAreTrimmedAndListedOnce() {
         var generator = SamplingGenerator(seed: 3)
         let picked = SearchStartSampling.pick(

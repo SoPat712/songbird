@@ -37,7 +37,8 @@ enum AlbumFormatting {
 
     static func eyebrow(_ album: AlbumSummary, genres: [String]) -> String {
         [
-            String(localized: "ALBUM", comment: "Album detail header."), genres.first?.uppercased(),
+            String(localized: "ALBUM", comment: "Album detail header."),
+            genres.lazy.compactMap(MediaTitleFormatting.knownGenre).first?.uppercased(),
             album.year.map { $0.formatted(.number.grouping(.never)) },
         ]
         .compactMap { $0 }

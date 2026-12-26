@@ -10,6 +10,8 @@ struct MediaTitleFormattingTests {
         #expect(MediaTitleFormatting.song(title) == String(localized: "Unknown song"))
         // A line naming the album beside other facts leaves a missing one out.
         #expect(MediaTitleFormatting.knownAlbum(title) == nil)
+        #expect(MediaTitleFormatting.genre(title) == String(localized: "Unknown genre"))
+        #expect(MediaTitleFormatting.knownGenre(title) == nil)
     }
 
     @Test(arguments: ["Paper Moons", "Juno Reyes", "Two Moons Over Ohio", "夜の歌", "  A title  "])
