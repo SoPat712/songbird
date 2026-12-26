@@ -7,6 +7,40 @@ import SwiftUI
 import UIKit
 import WebKit
 
+extension EnvironmentValues {
+    /// Where a search result was found and the services it is also on. Nil outside search.
+    @Entry var searchedOrigin: SearchResultOrigin? = nil
+}
+
+/// The other services a combined song is on: small marks before the row's own one, so that the row marks still run
+/// down the list in one straight line.
+struct SongAlsoOnMarks: View {
+    let itemId: String
+    let origin: SearchResultOrigin
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    /// More marks than this would take the title's room; a number stands for the rest.
+    static let limit = 3
+    /// What the marks and the number take at most. A wide row keeps this much for them, so its columns stay in line.
+    static let columnWidth: CGFloat = 80
+
+    var body: some View {
+        let services = origin.combinedServices(besides: factsStore?.facts(for: itemId), itemId: itemId)
+        if !services.isEmpty {
+            HStack(spacing: 3) {
+                ForEach(services.prefix(Self.limit), id: \.id) { SongProviderIcon(provider: $0, size: 16) }
+                if services.count > Self.limit {
+                    Text(verbatim: "+\(services.count - Self.limit)")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .fixedSize()
+            .accessibilityHidden(true)
+        }
+    }
+}
+
 /// What a song row says about where the song is from: one quiet mark
 /// for a song that is streamed, with the kept-copy mark before it, and for one of the listener's own the mark of
 /// the server the library lives on, the same one Now Playing and Song details show for it.
@@ -25,13 +59,15 @@ struct SongRowAccessories: View {
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.redactionReasons) private var redactionReasons
     @Environment(\.wideSongRow) private var wideSongRow
+    @Environment(\.searchedOrigin) private var searchedOrigin
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showsDetails = false
 
     private var facts: ItemFacts? { factsStore?.facts(for: itemId) }
 
     /// A service's own id says so before the facts arrive; a recording's id (`ext-allstarr-…`, as in a playlist) can
     /// be either, so it waits for them.
-    private static func isServiceID(_ id: String) -> Bool {
+    static func isServiceID(_ id: String) -> Bool {
         id.hasPrefix("ext-") && !id.hasPrefix("ext-allstarr-")
     }
 
@@ -53,6 +89,10 @@ struct SongRowAccessories: View {
                 SongKeepGlyph(keep: facts.keep)
                     .frame(width: showsProgressAlone ? 26 : nil)
                     .modifier(SongAccessoryAppearance())
+            }
+            // A wide row has a column of its own for them, and the largest text needs the room for the words.
+            if let searchedOrigin, wideSongRow == nil, !dynamicTypeSize.isAccessibilitySize {
+                SongAlsoOnMarks(itemId: itemId, origin: searchedOrigin)
             }
             if showsProgressAlone {
                 EmptyView()
