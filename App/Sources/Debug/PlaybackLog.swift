@@ -70,6 +70,14 @@ final class PlaybackLog {
         guard state != lastState else { return }
         lastState = state
         PlaybackLogFile.append([(.now, "state " + state)])
+        // iOS puts the app to sleep soon after a pause in the background, before the next copy, and why the music
+        // stopped was lost with it.
+        if player.status != .playing {
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                self?.copySystemLog()
+            }
+        }
     }
 
     private nonisolated static func describeHeat() -> String {
