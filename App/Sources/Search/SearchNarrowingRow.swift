@@ -102,10 +102,7 @@ struct SearchNarrowingRow: View {
 private struct SearchPlaceMenu: View {
     let places: [SearchPlace]
     @Binding var chosen: SearchPlace?
-    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
-    @Environment(\.displayScale) private var displayScale
-    /// The marks as pictures: a menu draws no views of the app's.
-    @State private var marks: [String: UIImage] = [:]
+    @State private var isOpen = false
     @ScaledMetric(relativeTo: .subheadline) private var fontSize: CGFloat = 14
     @ScaledMetric(relativeTo: .subheadline) private var markSize: CGFloat = 20
 
@@ -118,34 +115,8 @@ private struct SearchPlaceMenu: View {
     private var title: String { current?.name ?? String(localized: "All sources") }
 
     var body: some View {
-        let choices = choices
-        Menu {
-            // Buttons instead of a picker: a menu keeps a column for a picker's checkmark beside the column of the
-            // marks, which left a wide empty edge. The checkmark takes the chosen row's mark's place, as in the
-            // album's list of sources.
-            Button {
-                chosen = nil
-            } label: {
-                Label("All sources", systemImage: chosen == nil ? "checkmark" : "square.grid.2x2")
-            }
-            .id(chosen == nil)
-            ForEach(choices.map { MarkedPlace(place: $0, mark: marks[$0.id], isChosen: $0 == chosen) }) { choice in
-                Button {
-                    chosen = choice.place
-                } label: {
-                    if choice.isChosen {
-                        Label(choice.place.name, systemImage: "checkmark")
-                    } else if let mark = choice.mark {
-                        Label {
-                            Text(verbatim: choice.place.name)
-                        } icon: {
-                            Image(uiImage: mark)
-                        }
-                    } else {
-                        Text(verbatim: choice.place.name)
-                    }
-                }
-            }
+        Button {
+            isOpen = true
         } label: {
             HStack(spacing: 6) {
                 if let provider = current?.provider {
@@ -165,75 +136,106 @@ private struct SearchPlaceMenu: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .tint(nil)
         .accessibilityLabel("Source")
         .accessibilityValue(title)
-        .task(id: MarksRequest(places: choices.map(\.id), generation: factsStore?.generation)) {
-            for place in choices {
-                guard let provider = place.provider, let mark = await mark(of: provider) else { continue }
-                guard !Task.isCancelled else { return }
-                marks[place.id] = mark
+        .popover(isPresented: $isOpen, arrowEdge: .top) {
+            SearchPlaceList(places: choices, chosen: chosen) { place in
+                chosen = place
+                isOpen = false
             }
         }
-    }
-
-    /// A row of the menu. With its mark, or as the chosen one, it is another row: the menu keeps the rows it knows as
-    /// they are, and marks that came after it was made never showed.
-    private struct MarkedPlace: Identifiable {
-        let place: SearchPlace
-        let mark: UIImage?
-        let isChosen: Bool
-        var id: String { isChosen ? "\(place.id) chosen" : mark == nil ? place.id : "\(place.id) marked" }
-    }
-
-    private struct MarksRequest: Hashable {
-        let places: [String]
-        let generation: UUID?
-    }
-
-    /// A service's mark at a menu's size: its one-color glyph, which takes the menu's own color, or on servers without
-    /// glyphs its colored icon, on the plate that `SongProviderIcon` gives it.
-    private func mark(of provider: AllstarrProvider) async -> UIImage? {
-        guard let factsStore else { return nil }
-        let side: CGFloat = 20
-        let pixels = Int((side * displayScale).rounded(.up))
-        let square = CGRect(x: 0, y: 0, width: side, height: side)
-        let renderer = UIGraphicsImageRenderer(size: square.size)
-        if provider.glyphURL != nil,
-            let key = factsStore.providerIconCacheKey(provider, glyph: true, pixelSize: pixels),
-            let glyph = await SongProviderIconCache.shared.image(
-                for: key, glyph: true, pixelSize: pixels,
-                load: { await factsStore.providerIcon(provider, glyph: true, pixelSize: pixels) })
-        {
-            return renderer.image { _ in glyph.draw(in: square.fitting(glyph.size)) }
-                .withRenderingMode(.alwaysTemplate)
-        }
-        guard let key = factsStore.providerIconCacheKey(provider, glyph: false, pixelSize: pixels),
-            let icon = await SongProviderIconCache.shared.image(
-                for: key, pixelSize: pixels, load: { await factsStore.providerIcon(provider) })
-        else { return nil }
-        let fillsPlate = SongProviderIconCache.shared.fillsItsSquare(icon, key: key)
-        return renderer.image { _ in
-            UIBezierPath(roundedRect: square, cornerRadius: side * 0.225).addClip()
-            if !fillsPlate {
-                UIColor.white.setFill()
-                UIRectFill(square)
-            }
-            let inset = fillsPlate ? 0 : side * 0.15
-            icon.draw(in: square.insetBy(dx: inset, dy: inset).fitting(icon.size))
-        }
-        .withRenderingMode(.alwaysOriginal)
     }
 }
 
-extension CGRect {
-    /// The largest rectangle of the size's shape that fits in the middle of this one.
-    fileprivate func fitting(_ size: CGSize) -> CGRect {
-        guard size.width > 0, size.height > 0 else { return self }
-        let scale = min(width / size.width, height / size.height)
-        let fitted = CGSize(width: size.width * scale, height: size.height * scale)
-        return CGRect(
-            x: midX - fitted.width / 2, y: midY - fitted.height / 2, width: fitted.width, height: fitted.height)
+/// The places to choose from: the mark, the name, and the checkmark at the end of the chosen row. A system menu puts
+/// its checkmarks in a column before the marks, which leaves that edge empty on every other row.
+private struct SearchPlaceList: View {
+    let places: [SearchPlace]
+    let chosen: SearchPlace?
+    let choose: @MainActor (SearchPlace?) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Names on more than one line, at large text sizes, make the list higher than its rows' least.
+    @State private var measuredHeight: CGFloat?
+
+    private static let markSize: CGFloat = 28
+    private static let spacing: CGFloat = 12
+    private static let checkmarkWidth: CGFloat = 20
+    private static let margin: CGFloat = 16
+    private static let rowHeight: CGFloat = 44
+    private static let edge: CGFloat = 8
+
+    private static var everywhere: String { String(localized: "All sources") }
+
+    /// As wide as the longest name needs, known before the list opens so that it opens at its size.
+    private var width: CGFloat {
+        let size = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: size)
+        let longest =
+            (places.map(\.name) + [Self.everywhere])
+            .map { ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }.max() ?? 0
+        return min(
+            330, longest + 1 + Self.markSize + Self.checkmarkWidth + 2 * (Self.spacing + Self.margin))
+    }
+
+    var body: some View {
+        let height = measuredHeight ?? CGFloat(places.count + 1) * Self.rowHeight + 2 * Self.edge
+        ScrollView {
+            VStack(spacing: 0) {
+                row(Self.everywhere, isChosen: chosen == nil, choice: nil) {
+                    Image(systemName: "square.grid.2x2.fill")
+                        .font(.system(size: Self.markSize * 0.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(places) { place in
+                    row(place.name, isChosen: place == chosen, choice: place) {
+                        if let provider = place.provider {
+                            SongProviderIcon(provider: provider, size: Self.markSize)
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, Self.edge)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                measuredHeight = $0
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: width)
+        .frame(idealHeight: height, maxHeight: height)
+        .presentationSizing(.fitted)
+        .presentationCompactAdaptation(.popover)
+    }
+
+    private func row(
+        _ name: String, isChosen: Bool, choice: SearchPlace?, @ViewBuilder mark: () -> some View
+    ) -> some View {
+        Button {
+            choose(choice)
+        } label: {
+            HStack(spacing: Self.spacing) {
+                mark()
+                    .frame(width: Self.markSize, height: Self.markSize)
+                    .accessibilityHidden(true)
+                Text(verbatim: name)
+                    .font(.body)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(SongbirdColor.accent)
+                    .frame(width: Self.checkmarkWidth)
+                    .opacity(isChosen ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, Self.margin)
+            .frame(minHeight: Self.rowHeight)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 
