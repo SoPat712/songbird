@@ -22,7 +22,7 @@ public protocol ServerProbing: Sendable {
 }
 
 extension ServerProbing {
-    /// A probe that takes no headers of the listener's, such as Subsonic's or a test's stand-in, stays as it is.
+    /// A probe that takes no headers of the listener's, such as a test's stand-in, stays as it is.
     public func withCustomHeaders(_ headers: CustomHeaders) -> any ServerProbing { self }
 
     /// Reads public protocol metadata using the usual timeout and transport policy.

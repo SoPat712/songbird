@@ -2815,7 +2815,7 @@ public final class PlayerController {
     private func configureSystemControls() {
         nowPlaying = NowPlayingCenter()
         nowPlaying?.artworkHeaders = { [weak self] url in
-            self?.accounts?.currentMusicConnection?.jellyfin?.customHeaderFields(for: url) ?? [:]
+            self?.accounts?.currentMusicConnection?.customHeaderFields(for: url) ?? [:]
         }
         remoteCommands = RemoteCommandBinder(
             handlers: RemoteCommandHandlers(

@@ -46,7 +46,7 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
             } ?? false
         if (quality == .original && canPlayOriginal) || fitsTarget {
             let url = try connection.mediaURL(endpoint: "stream", parameters: ["id": track.id, "format": "raw"])
-            return .file(url: url, headers: [:], container: track.container)
+            return .file(url: url, headers: connection.customHeaderFields(for: url), container: track.container)
         }
         var parameters = [
             "id": track.id, "format": "mp3", "maxBitRate": String((quality.bitrate ?? 320_000) / 1_000),
@@ -60,7 +60,7 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
             }
         }
         let url = try connection.mediaURL(endpoint: "stream", parameters: parameters)
-        return .transcode(url: url, headers: [:], container: "mp3")
+        return .transcode(url: url, headers: connection.customHeaderFields(for: url), container: "mp3")
     }
 
     /// The stream the server settles on, or nil when it can't be asked how or its answer is no use, so that the song
@@ -91,7 +91,9 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
         guard result.status == "ok", let decision = result.transcodeDecision else { return nil }
         if decision.canDirectPlay {
             let url = try connection.mediaURL(endpoint: "stream", parameters: ["id": track.id, "format": "raw"])
-            return .file(url: url, headers: [:], container: decision.sourceStream?.container ?? track.container)
+            return .file(
+                url: url, headers: connection.customHeaderFields(for: url),
+                container: decision.sourceStream?.container ?? track.container)
         }
         guard decision.canTranscode, let parameters = decision.transcodeParams, !parameters.isEmpty,
             let stream = decision.transcodeStream, stream.transportProtocol == "http",
@@ -103,7 +105,8 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
                 "mediaId": track.id, "mediaType": "song", "offset": startOffset == 0 ? "0" : String(startOffset),
                 "transcodeParams": parameters.removingPercentEncoding ?? parameters,
             ])
-        return .transcode(url: streamURL, headers: [:], container: stream.container)
+        return .transcode(
+            url: streamURL, headers: connection.customHeaderFields(for: streamURL), container: stream.container)
     }
 }
 
