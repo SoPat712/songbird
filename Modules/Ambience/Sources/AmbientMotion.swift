@@ -1,5 +1,23 @@
 import Foundation
 
+/// Whether the field should hold still to save power.
+enum AmbientEconomy {
+    /// In Low Power Mode, and once the device is so warm that the system slows everything down: the moving field is
+    /// what the player spends the most on, and the lyrics and the controls need what is left.
+    static func isNeeded(isLowPowerMode: Bool, thermalState: ProcessInfo.ThermalState) -> Bool {
+        isLowPowerMode || thermalState == .serious || thermalState == .critical
+    }
+
+    static var isNeededNow: Bool {
+        let device = ProcessInfo.processInfo
+        #if DEBUG
+        // `-SongbirdDebugHot`: as on a device that has become too warm.
+        if device.arguments.contains("-SongbirdDebugHot") { return true }
+        #endif
+        return isNeeded(isLowPowerMode: device.isLowPowerModeEnabled, thermalState: device.thermalState)
+    }
+}
+
 struct AmbientMotion: Sendable {
     private var anchorTime: TimeInterval = 0
     // This moment separates the bright upper cloud from the deep lower shadow when still.
