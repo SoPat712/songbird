@@ -170,9 +170,8 @@ struct SearchNarrowingTests {
         let place = SearchPlace.service(named: "Tidal", sourceIDs: ["tidal"])
         func answer(isWhole: Bool) -> SearchPlaceAnswer {
             SearchPlaceAnswer(
-                place: place, query: "days", source: account, results: SearchResults(),
-                sections: .init(songs: Self.hits),
-                isWhole: isWhole)
+                place: place, query: "days", source: account, results: SearchResults(top: nil, merged: []),
+                sections: .init(songs: Self.hits), isWhole: isWhole)
         }
         let relayed = SearchPlace.service(named: "Tidal", sourceIDs: ["tidal", "tidal-relay"])
         #expect(answer(isWhole: true).covers(place))
