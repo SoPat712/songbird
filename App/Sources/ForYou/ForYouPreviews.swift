@@ -6,7 +6,7 @@ import SwiftUI
 enum ForYouPreviewData {
     static let now = Date(timeIntervalSince1970: 1_793_664_000)
     static let mixes: [ForYouStoredMix] = [
-        mix("daily-1", kind: "daily-mix", name: "Daily Mix 1", detail: "The Lantern Choir, Low Hum and more"),
+        mix("daily-1", kind: "daily-mix", name: "Daily Mix 1", detail: "The Lantern Choir, Paper Harbor and more"),
         mix("daily-2", kind: "daily-mix", name: "Daily Mix 2", detail: "Marlowe Kane, Harbor & Vale and more"),
         mix("daily-3", kind: "daily-mix", name: "Daily Mix 3", detail: "The Tidelines and more"),
         mix("discover", kind: "discover-weekly", name: "Discover Weekly", detail: "Fresh finds for your week"),
@@ -23,15 +23,18 @@ enum ForYouPreviewData {
     static let releases: [AllstarrRelease] = [
         AllstarrRelease(
             id: "nightshift", title: "Nightshift", kind: "album", date: "2026-11-01",
-            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "nightshift", coverURL: nil
+            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "nightshift",
+            coverURL: SampleCovers.url("Nightshift")
         ),
         AllstarrRelease(
             id: "salt-static", title: "Salt & Static", kind: "single", date: "2026-10-31",
-            artist: .init(artistId: "low-hum", name: "Low Hum"), albumId: "salt-static", coverURL: nil
+            artist: .init(artistId: "paper-harbor", name: "Paper Harbor"), albumId: "salt-static",
+            coverURL: SampleCovers.url("Salt & Static")
         ),
         AllstarrRelease(
             id: "tidewater", title: "Tidewater", kind: "ep", date: "2026-10-24",
-            artist: .init(artistId: "tidelines", name: "The Tidelines"), albumId: "tidewater", coverURL: nil
+            artist: .init(artistId: "tidelines", name: "The Tidelines"), albumId: "tidewater",
+            coverURL: SampleCovers.url("Tidewater")
         ),
     ]
     static let unavailableMixes = [
@@ -63,7 +66,7 @@ enum ForYouPreviewData {
         let here = Array(OnPhoneLibrary.shared.tracks(accountID: accountID).prefix(12))
         let elsewhere = (1...8).map {
             PlayableTrack(
-                id: "debug-away-\($0)", title: "Somewhere Else \($0)", artist: "Low Hum", album: "Salt & Static",
+                id: "debug-away-\($0)", title: "Somewhere Else \($0)", artist: "Paper Harbor", album: "Salt & Static",
                 duration: 200)
         }
         for (mix, tracks) in [(mixes[0], here), (mixes[1], elsewhere)] {
