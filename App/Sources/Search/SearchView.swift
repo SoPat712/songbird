@@ -253,9 +253,10 @@ private struct SearchAccountView: View {
             }
         }
         #endif
-        .task(id: source) {
-            // The start page's genres, albums and artists: drawn once for this account and its music libraries.
-            guard let connection, source == currentSource else { return }
+        .task(id: StartRequest(source: source, isOffline: OfflinePages.isOffline(accounts: accounts))) {
+            // The start page's genres, albums and artists: drawn once for this account and its music libraries, and
+            // asked for as soon as a server that was gone is back.
+            guard let connection, source == currentSource, !OfflinePages.isOffline(accounts: accounts) else { return }
             await shelves.load(library: connection.musicLibrary, scopeKey: source)
         }
         .task(
@@ -621,6 +622,11 @@ private struct SearchRequest: Hashable {
     /// Offline only this iPhone is searched, so the same words are looked for again when the server is back.
     let isOffline: Bool
     let retryID: Int
+}
+
+private struct StartRequest: Hashable {
+    let source: LibrarySourceID
+    let isOffline: Bool
 }
 
 private struct SearchPlaceRequest: Hashable {

@@ -29,8 +29,12 @@ final class SearchStartShelves {
 
     /// The lists asked for so far, answered or not.
     private var asked: Set<Shelf> = []
+    /// One of a page's requests can take a slow server as long as it likes; what has come by then is shown without it.
+    private var isTiredOfWaiting = false
     /// Browse's genres and decades come in together, so neither pushes the other down.
-    var knowsBrowse: Bool { asked.isSuperset(of: [.genres, .decades]) }
+    var knowsBrowse: Bool {
+        asked.isSuperset(of: [.genres, .decades]) || (isTiredOfWaiting && !(genres.isEmpty && decades.isEmpty))
+    }
 
     /// Loads the lists `scopeKey` doesn't have yet, each on its own so one that fails leaves the others. A
     /// different key clears them first.
@@ -48,6 +52,12 @@ final class SearchStartShelves {
         // A result is kept only while its load is the latest, so one for an earlier account can't land.
         let request = UUID()
         generation = request
+        isTiredOfWaiting = false
+        let patience = Task {
+            try await Task.sleep(for: .seconds(4))
+            if generation == request { isTiredOfWaiting = true }
+        }
+        defer { patience.cancel() }
         async let genresLoad: Void = loadGenres(from: library, request: request)
         async let decadesLoad: Void = loadDecades(from: library, request: request)
         async let albumsLoad: Void = loadAlbums(from: library, request: request)
@@ -59,12 +69,16 @@ final class SearchStartShelves {
         defer { if generation == request { asked.insert(.genres) } }
         guard !loaded.contains(.genres),
             // All of them, as the Genres page has them: the first 80 came from the start of the alphabet.
-            let names = try? await library.musicGenres(matching: "", limit: 1_000),
-            generation == request
+            let names = try? await library.musicGenres(matching: "", limit: 1_000)
         else { return }
-        var generator = SystemRandomNumberGenerator()
-        genres = GenreArt.picks(
-            from: GenreArt.tiles(for: names), count: SearchStartSampling.genreCount, using: &generator)
+        // Hundreds of names to take apart and look up, away from the page that is being opened.
+        let picks = await Task.detached {
+            var generator = SystemRandomNumberGenerator()
+            return GenreArt.picks(
+                from: GenreArt.tiles(for: names), count: SearchStartSampling.genreCount, using: &generator)
+        }.value
+        guard generation == request else { return }
+        genres = picks
         loaded.insert(.genres)
         #if DEBUG
         // `-SongbirdDebugGenreTrace`: asks for a song of every genre, so the trace says which genres no song carries.
