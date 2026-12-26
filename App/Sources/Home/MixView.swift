@@ -329,7 +329,7 @@ private struct MixContent: View {
                 if mix.tracks.isEmpty, isOffline || songsAnswer == .waiting {
                     SavedPagePlaceholder(count: 8)
                         .padding(.horizontal, pageMargin)
-                        .padding(.top, 6)
+                        .padding(.top, showsSideColumn ? 4 : 6)
                         .frame(maxWidth: readingContentWidth)
                 } else if mix.tracks.isEmpty, songsAnswer == .failed {
                     InlineLoadError(
@@ -370,7 +370,8 @@ private struct MixContent: View {
                     }
                 }
                 .padding(.horizontal, pageMargin)
-                .padding(.top, 6)
+                // Beside the header the first song's cover starts level with the mix's, as on a playlist's page.
+                .padding(.top, showsSideColumn ? 4 : 6)
                 .frame(maxWidth: readingContentWidth)
             }
             .padding(.bottom, 20)

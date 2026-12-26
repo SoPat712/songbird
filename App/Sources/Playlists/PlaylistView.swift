@@ -582,14 +582,14 @@ private struct PlaylistContent: View {
                 }
             } else if isLoading {
                 ShimmerSkeleton(showsTitle: false, wideCount: 12)
-                    .padding(.top, 6)
+                    .padding(.top, showsSideColumn ? 4 : 6)
                     .accessibilityLabel("Loading playlist")
                     .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(.systemBackground))
             } else if hasError, isOffline {
                 SavedPagePlaceholder()
-                    .padding(.top, 6)
+                    .padding(.top, showsSideColumn ? 4 : 6)
                     .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(.systemBackground))

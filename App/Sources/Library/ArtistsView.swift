@@ -129,7 +129,8 @@ struct ArtistsContent: View {
                                     layout: .artists, showsTitle: false, firstSlot: sort == .name ? 1 : 0,
                                     wideCount: 24, opensPages: true)
                             }
-                            .padding(.horizontal, pageMargin)
+                            .padding(.leading, pageMargin)
+                            .padding(.trailing, widePage == nil ? pageMargin : wideRowEnd)
                             .accessibilityLabel("Loading artists")
                         }
                     }
@@ -235,8 +236,12 @@ struct ArtistsContent: View {
             }
         }
         .padding(.leading, pageMargin)
-        // The letters at the edge need 32 points.
-        .padding(.trailing, sort == .name && !dynamicTypeSize.isAccessibilitySize ? max(32, pageMargin) : pageMargin)
+        .padding(.trailing, wideRowEnd)
+    }
+
+    /// The letters at the edge need 32 points.
+    private var wideRowEnd: CGFloat {
+        sort == .name && !dynamicTypeSize.isAccessibilitySize ? max(32, pageMargin) : pageMargin
     }
 
     private func letterHeading(_ letter: String) -> some View {
