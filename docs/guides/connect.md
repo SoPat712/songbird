@@ -56,10 +56,10 @@ server's first. If the certificate changes later, Songbird asks again.
 ### A server behind a sign-in page
 {: #a-server-behind-a-sign-in-page}
 
-Some servers sit behind a service such as Cloudflare Access, which turns apps away. For a Jellyfin server, tap Advanced
-under the address and add the headers that service asks for, such as `CF-Access-Client-Id` and
-`CF-Access-Client-Secret`. Songbird keeps them in the Keychain and sends them with every request to that server. You can
-change them later under Custom Headers in your account. This doesn't work for Navidrome and other OpenSubsonic servers.
+Some servers sit behind a service such as Cloudflare Access, which turns apps away. Tap Advanced under the address and
+add the headers that service asks for, such as `CF-Access-Client-Id` and `CF-Access-Client-Secret`. Songbird keeps them
+in the Keychain and sends them with every request to that server. You can change them later under Custom Headers in your
+account.
 
 ## If it doesn't connect
 {: #if-it-doesnt-connect}
