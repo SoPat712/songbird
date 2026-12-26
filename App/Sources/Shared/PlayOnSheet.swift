@@ -75,6 +75,8 @@ struct PlayOnButton: View {
 
 private struct PlayOnPresentation: ViewModifier {
     let isPopover: Bool
+    let artworkURL: URL?
+    let isPlaying: Bool
     /// The heights the sheet rests at on a phone.
     let detents: Set<PresentationDetent>
 
@@ -84,10 +86,11 @@ private struct PlayOnPresentation: ViewModifier {
         } else {
             content
                 .sheetShape(phone: detents, cornerRadius: 36, pad: .fitted(about: 460), padCornerRadius: 36)
-                .presentationBackground {
-                    Color.clear
-                        .glassEffect(.regular, in: .rect(cornerRadius: SongbirdRadius.sheet))
-                }
+                // The playing cover's colors, as the sleep timer and the sheets for a song have them.
+                .modifier(
+                    SongTintedTheme(
+                        artworkURL: artworkURL, fallbackPalette: SongTintedTheme.songbirdPalette, isPlaying: isPlaying)
+                )
         }
     }
 }
@@ -98,6 +101,7 @@ struct PlayOnSheet: View {
     /// Opened from its button on an iPad, where a tap beside it closes it and it needs no ✕.
     var isPopover = false
     @Environment(CastController.self) private var cast: CastController?
+    @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -108,6 +112,8 @@ struct PlayOnSheet: View {
     @State private var audioRoute = PlayOnAudioRoute.current
 
     private var foreground: Color { palette?.primaryText ?? .primary }
+    /// Marks the device that plays. White on a cover's colors, which the accent may not go with, as in the sleep timer.
+    private var mark: Color { isPopover ? SongbirdColor.accent : foreground }
     /// A Cast device streams from the server itself, so offline a connection could only fail.
     private var isOffline: Bool { accounts.map { OfflinePages.isOffline(accounts: $0) } ?? false }
     private var isLocal: Bool { cast?.connectedDevice == nil }
@@ -183,7 +189,7 @@ struct PlayOnSheet: View {
         .foregroundStyle(foreground)
         .modifier(
             PlayOnPresentation(
-                isPopover: isPopover,
+                isPopover: isPopover, artworkURL: track?.artworkURL, isPlaying: player?.isPlaying ?? false,
                 detents: dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(620), .large]
             )
         )
@@ -286,7 +292,7 @@ struct PlayOnSheet: View {
             } label: {
                 Text("Open Settings")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(SongbirdColor.accent)
+                    .foregroundStyle(mark)
                     .frame(minHeight: 44)
                     .contentShape(.rect)
             }
@@ -318,7 +324,7 @@ struct PlayOnSheet: View {
                 Divider().overlay(foreground.opacity(0.1)).padding(.horizontal, 12)
                 Button("Disconnect") { cast?.disconnect() }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(SongbirdColor.accent)
+                    .foregroundStyle(mark)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .buttonStyle(.plain)
                     .accessibilityLabel("Disconnect from \(device.name)")
@@ -384,7 +390,7 @@ struct PlayOnSheet: View {
         } else if selected {
             Image(systemName: "checkmark.circle.fill")
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(SongbirdColor.accent)
+                .foregroundStyle(mark)
                 .accessibilityHidden(true)
         } else {
             Image(systemName: "chevron.right")
@@ -396,10 +402,10 @@ struct PlayOnSheet: View {
 
     private func rowBackground(selected: Bool) -> some View {
         RoundedRectangle(cornerRadius: SongbirdRadius.card)
-            .fill(selected ? SongbirdColor.accent.opacity(0.1) : foreground.opacity(0.045))
+            .fill(selected ? mark.opacity(isPopover ? 0.1 : 0.18) : foreground.opacity(isPopover ? 0.045 : 0.1))
             .overlay {
                 RoundedRectangle(cornerRadius: SongbirdRadius.card)
-                    .strokeBorder(selected ? SongbirdColor.accent : .clear, lineWidth: 1.5)
+                    .strokeBorder(selected ? mark : .clear, lineWidth: 1.5)
             }
     }
 

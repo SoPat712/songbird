@@ -270,7 +270,7 @@ private struct PinnedFavoritesTile: View {
     var body: some View {
         NavigationLink {
             // Pushed as a view and not by value, so it doesn't pass through `browseDestinations`.
-            SavedItemsView(songsOnly: true).measuresWidePage()
+            SavedItemsView(songsOnly: true).measuresPushedPage()
         } label: {
             PinnedTileLabel(name: String(localized: "Favorites")) {
                 RoundedRectangle(cornerRadius: SongbirdRadius.cover)

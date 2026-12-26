@@ -275,7 +275,7 @@ struct ForYouReleasesContent: View {
         }
     }
 
-    /// A section heading and four rows, spaced like the releases that replace them.
+    /// A section heading and some rows, placed like the releases that replace them.
     private var loadingRows: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("THIS WEEK", comment: "Grouping new releases by release date.")
@@ -283,7 +283,7 @@ struct ForYouReleasesContent: View {
                 .redacted(reason: .placeholder)
                 .padding(.bottom, 2)
                 .revealSlot(0)
-            ForEach(0..<4, id: \.self) { index in
+            let rows = ForEach(0..<(widePage == nil ? 4 : 12), id: \.self) { index in
                 HStack(spacing: 12) {
                     RoundedRectangle(cornerRadius: SongbirdRadius.cover)
                         .fill(Color(.tertiarySystemFill))
@@ -298,6 +298,7 @@ struct ForYouReleasesContent: View {
                 .padding(.vertical, 8)
                 .revealSlot(index + 1)
             }
+            if widePage == nil { rows } else { OpeningRows { rows } }
         }
         .padding(.horizontal, pageMargin)
         .shimmering()
@@ -306,6 +307,7 @@ struct ForYouReleasesContent: View {
     }
 
     private var emptyTitle: String {
+        if followedArtistCount == 0 { return String(localized: "Follow your favorite artists") }
         if releases.isEmpty { return String(localized: "You're all caught up") }
         return filter == .albums ? String(localized: "No albums") : String(localized: "No singles or EPs")
     }

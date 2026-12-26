@@ -23,6 +23,17 @@ public enum MediaTitleFormatting {
         displayTitle(title, fallback: String(localized: "Unknown song"))
     }
 
+    /// Formats a genre, preserving valid server text. Files tagged by a program that didn't know their genre can carry
+    /// the placeholder as one.
+    public static func genre(_ name: String?) -> String {
+        displayTitle(name, fallback: String(localized: "Unknown genre"))
+    }
+
+    /// The genre, or nil when it says nothing, for places that can leave it out.
+    public static func knownGenre(_ name: String?) -> String? {
+        isMissing(name) ? nil : name
+    }
+
     private static func displayTitle(_ title: String?, fallback: String) -> String {
         guard let title, !isMissing(title) else { return fallback }
         return title

@@ -17,13 +17,14 @@ struct SearchSongRow: View {
         Button(action: open) {
             let artist = MediaTitleFormatting.artist(song.track.artist)
             SongRowLabel(song: song, subtitle: artist, besideAlbum: artist)
+                .environment(\.searchedOrigin, origin)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             [
                 MediaTitleFormatting.song(song.track.title),
-                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
+                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle, origin?.alsoOnLabel,
             ].compactMap { $0 }.joined(separator: ", ")
         )
         .saysWhilePlaying(song.track)
@@ -350,6 +351,22 @@ struct SearchResultOrigin: Equatable {
     var shownAlsoOn: [AllstarrProvider] {
         var seen: Set<String> = [provider.name.lowercased()]
         return alsoOn.filter { seen.insert($0.name.lowercased()).inserted }
+    }
+
+    /// The services beside a combined song's own mark. That mark names the library or the one service a song is known
+    /// from; a matched song's radio waves and allstarr's own copy name none, so the service it was found on comes first.
+    func combinedServices(besides facts: ItemFacts?, itemId: String) -> [AllstarrProvider] {
+        let others = shownAlsoOn
+        guard !others.isEmpty else { return [] }
+        let isStreamed = facts?.isExternal ?? SongRowAccessories.isServiceID(itemId)
+        return isStreamed && facts?.unmatchedService == nil ? [provider] + others : others
+    }
+
+    /// What VoiceOver says for those marks.
+    var alsoOnLabel: String? {
+        let others = shownAlsoOn
+        guard !others.isEmpty else { return nil }
+        return String(localized: "also on \(ListFormatter.localizedString(byJoining: others.map(\.name)))")
     }
 }
 

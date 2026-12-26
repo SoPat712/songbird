@@ -10,7 +10,8 @@ extension EnvironmentValues {
     @Entry var playerIsWide = false
 }
 
-/// The playing position and the five buttons: one row over the other, or all on one line where the page is wide.
+/// The playing position and the five buttons: one row over the other, all on one line where the page is wide, or at
+/// their places in the bar of an iPad on its side.
 struct NowPlayingStageControls: View, Equatable {
     let playbackID: UUID?
     /// A fixed position for fixtures; nil follows the player, read only by the scrubber.
@@ -70,7 +71,9 @@ struct NowPlayingStageControls: View, Equatable {
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageControls")
         Group {
-            if look.controlsAreOneLine {
+            if let plan = look.barPlan {
+                bar(plan)
+            } else if look.controlsAreOneLine {
                 HStack(spacing: 6) {
                     transport(isOneLine: true)
                     scrubber(isInline: true)
@@ -106,11 +109,30 @@ struct NowPlayingStageControls: View, Equatable {
         .foregroundStyle(color)
     }
 
-    private func scrubber(isInline: Bool) -> some View {
+    private func bar(_ plan: NowPlayingStageBarPlan) -> some View {
+        ZStack {
+            scrubber(isInline: true, labelIsApart: true)
+                .frame(width: plan.line.width, height: plan.line.height, alignment: .top)
+                .position(x: plan.line.midX, y: plan.line.midY)
+            NowPlayingStageBarLabel(
+                track: track, quality: quality, color: color, showsQuality: showsQuality, pill: sourcePill
+            )
+            .frame(width: plan.label.width, height: plan.label.height)
+            .position(x: plan.label.midX, y: plan.label.midY)
+            HStack(spacing: 0) { transport(isOneLine: false) }
+                .frame(width: 2 * plan.spacing + 44)
+                .position(plan.play)
+            if let lyrics = plan.lyrics { lyricsButton.position(lyrics) }
+            queueButton.position(plan.queue)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func scrubber(isInline: Bool, labelIsApart: Bool = false) -> some View {
         NowPlayingScrubber(
             position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track,
-            namesRemoteDevice: true, sourcePill: sourcePill, isInline: isInline, showsTimes: showsTimes,
-            showsQuality: showsQuality
+            namesRemoteDevice: true, sourcePill: sourcePill, isInline: isInline, labelIsApart: labelIsApart,
+            showsTimes: showsTimes, showsQuality: showsQuality
         )
         .id(playbackID)
         .onGeometryChange(for: CGRect.self) {
@@ -384,6 +406,31 @@ private struct NowPlayingStageSoundLabel: View {
     }
 }
 
+/// What an iPad's bar says under Play: a wait, an error or the device playing, or else what the song sounds like.
+private struct NowPlayingStageBarLabel: View {
+    let track: PlayableTrack?
+    let quality: AudioQuality?
+    let color: Color
+    let showsQuality: Bool
+    let pill: SongPlaybackPillState
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    var body: some View {
+        let sound = NowPlayingSound(track: track, quality: quality, factsStore: factsStore, player: player)
+        if let notice = sound.notice(namesRemoteDevice: true) {
+            Text(notice)
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if showsQuality {
+            NowPlayingStageSoundLabel(track: track, quality: quality, color: color, pill: pill)
+        }
+    }
+}
+
 /// Turns the translations of the lyrics on and off. Dimmed for lyrics that are in the listener's language already.
 private struct NowPlayingTranslateButton: View {
     let slot: LyricsPaneButtonsSlot
@@ -641,12 +688,15 @@ struct NowPlayingStageName: View, Equatable {
     /// Up next is open: its list moves the name along with its rows.
     var isWithQueue = false
     var onFullScreen: (@MainActor () -> Void)? = nil
+    /// How wide the playing song's lines would like to be, for a page whose buttons follow the name's end.
+    var onWidthChange: (@MainActor (CGFloat) -> Void)? = nil
     let onHeightChange: @MainActor (CGFloat) -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.track == rhs.track && lhs.entryID == rhs.entryID && lhs.detail == rhs.detail && lhs.color == rhs.color
             && lhs.artistMenu.key == rhs.artistMenu.key && lhs.isWithQueue == rhs.isWithQueue
             && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
+            && (lhs.onWidthChange == nil) == (rhs.onWidthChange == nil)
     }
 
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -656,11 +706,17 @@ struct NowPlayingStageName: View, Equatable {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            NowPlayingSwipeTitles { neighbour in titles(neighbour) }
-                .fixedSize(horizontal: false, vertical: true)
-                .id(entryID)
-                .transition(
-                    QueueSongTransition(presentation: presentation, isHeader: true, isSideways: !isWithQueue))
+            NowPlayingSwipeTitles { neighbour in
+                if neighbour == nil, let onWidthChange {
+                    NowPlayingWantedWidth(onChange: onWidthChange) { titles(nil) }
+                } else {
+                    titles(neighbour)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .id(entryID)
+            .transition(
+                QueueSongTransition(presentation: presentation, isHeader: true, isSideways: !isWithQueue))
         }
         // A swipe has already brought its song's name to its place.
         .animation(
@@ -713,6 +769,58 @@ struct NowPlayingStageName: View, Equatable {
     }
 }
 
+/// Reports how wide its content would like to be, whatever room it has.
+private struct NowPlayingWantedWidth<Content: View>: View {
+    let onChange: @MainActor (CGFloat) -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Measure {
+            content
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width
+                } action: {
+                    onChange($0)
+                }
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// The content as if it were alone, and a clear line over it as wide as it asks for.
+    private struct Measure: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            subviews.first?.sizeThatFits(proposal) ?? .zero
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            guard let content = subviews.first, let line = subviews.last else { return }
+            content.place(at: bounds.origin, proposal: proposal)
+            let width = content.sizeThatFits(.unspecified).width
+            line.place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: 0))
+        }
+    }
+}
+
+/// The star and the menu right after a name go out of the way of the next song's under a swipe. They belong to the song
+/// that is leaving, and come back at the end of the new name.
+private struct NowPlayingStageLeavesUnderSwipe: ViewModifier {
+    let isOn: Bool
+    @Environment(NowPlayingSongSwipe.self) private var swipe: NowPlayingSongSwipe?
+    @State private var isAway = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isAway ? 0 : 1)
+            .onChange(of: isOn && swipe?.neighbour != nil) { _, leaves in
+                withAnimation(leaves ? .easeOut(duration: 0.12) : .easeOut(duration: 0.2).delay(0.12)) {
+                    isAway = leaves
+                }
+            }
+    }
+}
+
 /// The star and the ••• menu beside the name.
 struct NowPlayingStageButtons<MenuItems: View>: View {
     let title: String
@@ -721,6 +829,8 @@ struct NowPlayingStageButtons<MenuItems: View>: View {
     let favoriteIsUpdating: Bool
     let keep: ItemFacts.Keep?
     let palette: ArtworkPalette
+    /// They stand right after the name, wherever it ends.
+    var followsName = false
     let onFavorite: @MainActor () -> Void
     @ViewBuilder let menuItems: @MainActor () -> MenuItems
 
@@ -751,6 +861,7 @@ struct NowPlayingStageButtons<MenuItems: View>: View {
             .environment(\.colorScheme, .dark)
         }
         .foregroundStyle(palette.primaryText)
+        .modifier(NowPlayingStageLeavesUnderSwipe(isOn: followsName))
     }
 }
 

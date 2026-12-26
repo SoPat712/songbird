@@ -101,9 +101,7 @@ struct AlbumsContent: View {
                 PlaceholderReveal(isPlaceholder: albums.isEmpty && isLoading, spacing: 8) {
                     if albums.isEmpty {
                         firstPageState(width: width)
-                            .frame(
-                                maxWidth: .infinity, minHeight: max(0, size.height - 60), alignment: .top
-                            )
+                            .fillsLibraryPage(height: size.height, alignment: .top)
                             .revealSlot(0)
                     } else {
                         let slots = PlaceholderRevealTiming.standard.slots(for: albums.prefix(12).map(\.id))

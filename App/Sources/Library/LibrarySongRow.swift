@@ -40,6 +40,7 @@ struct SongRowLabel: View {
     var besideAlbum: String? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.wideSongRow) private var wideSongRow
+    @Environment(\.searchedOrigin) private var searchedOrigin
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
 
@@ -84,6 +85,10 @@ struct SongRowLabel: View {
                     .frame(width: albumWidth, alignment: .leading)
             }
             if rowWidth != nil {
+                if let searchedOrigin {
+                    SongAlsoOnMarks(itemId: song.id, origin: searchedOrigin)
+                        .frame(width: SongAlsoOnMarks.columnWidth, alignment: .trailing)
+                }
                 SongRowLength(duration: song.track.duration)
                 // The mark's room is kept in rows without one, so the lengths stand under each other.
                 Color.clear.frame(height: 1).unlessSkipped("rowMarks") { _ in

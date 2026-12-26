@@ -142,7 +142,8 @@ struct SignInView: View {
                         Button("Read sign-in error") { errorIsFocused = true }
                     }
                 }
-                .disabled(typedName.isEmpty || isSigningIn)
+                // A password can be empty on Jellyfin, a key can't.
+                .disabled(typedName.isEmpty || (usesAPIKey && password.isEmpty) || isSigningIn)
 
                 if quickConnectAvailable {
                     HStack {
@@ -280,7 +281,7 @@ struct SignInView: View {
 
     private func signIn() {
         let username = typedName
-        guard !username.isEmpty, !isSigningIn else { return }
+        guard !username.isEmpty, !(usesAPIKey && password.isEmpty), !isSigningIn else { return }
         let request = UUID()
         signInRequest = request
         isSigningIn = true
