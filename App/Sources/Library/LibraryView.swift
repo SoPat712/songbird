@@ -415,6 +415,7 @@ final class LibraryLandingModel {
     private var generation = UUID()
     private var requestID: UUID?
     private var fetchTask: Task<Void, Never>?
+    private var genresTask: Task<Void, Never>?
 
     /// Restores the account snapshot before the Library becomes visible, without networking.
     func prepare(connection _: MusicAccountConnection?, source: LibrarySourceID) async {
@@ -423,6 +424,8 @@ final class LibraryLandingModel {
             let previous = self.source
             fetchTask?.cancel()
             fetchTask = nil
+            genresTask?.cancel()
+            genresTask = nil
             requestID = nil
             generation = UUID()
             preparedSource = nil
@@ -485,9 +488,9 @@ final class LibraryLandingModel {
             return
         }
         let library = connection.musicLibrary
+        countGenres(of: library, source: source)
         // Tab changes leave the refresh running; a source change invalidates its result.
         let task = Task {
-            async let genreNames = try? library.musicGenres(matching: "", limit: 1_000)
             let result = await library.libraryOverview()
             guard self.requestID == request, self.source == source, !Task.isCancelled else { return }
             if let songs = result.counts.songs { self.cached.songs = songs }
@@ -501,17 +504,24 @@ final class LibraryLandingModel {
             self.hasError = !result.hasLoadedSection && !self.hasCachedSnapshot
             if result.hasLoadedSection { await self.save(source: source) }
             SiriVocabulary.librarySizeLoaded(result.counts.songs)
-            // Last, because no other part of the page waits for the names.
-            guard let names = await genreNames else { return }
-            let genres = await Task.detached { GenreArt.count(of: names) }.value
-            guard self.requestID == request, self.source == source, !Task.isCancelled, self.cached.genres != genres
-            else { return }
-            self.cached.genres = genres
-            self.genres = genres
-            await self.save(source: source)
         }
         fetchTask = task
         await task.value
+    }
+
+    /// On its own beside the refresh: a server can take long over the names, and nothing else on the page waits for them.
+    private func countGenres(of library: any MusicLibraryBrowsing, source: LibrarySourceID) {
+        guard genresTask == nil else { return }
+        let current = generation
+        genresTask = Task {
+            defer { if generation == current { genresTask = nil } }
+            guard let names = try? await library.musicGenres(matching: "", limit: 1_000) else { return }
+            let genres = await Task.detached { GenreArt.count(of: names) }.value
+            guard generation == current, !Task.isCancelled, cached.genres != genres else { return }
+            cached.genres = genres
+            self.genres = genres
+            await save(source: source)
+        }
     }
 
     private func save(source: LibrarySourceID) async {
@@ -531,6 +541,8 @@ final class LibraryLandingModel {
         // A load under way would only time out, or in Offline mode use data the listener switched off.
         fetchTask?.cancel()
         fetchTask = nil
+        genresTask?.cancel()
+        genresTask = nil
         requestID = nil
         if !hasCachedSnapshot,
             let saved = await SavedPages.snapshot(

@@ -11,6 +11,8 @@ struct GenresView: View {
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var genres: [LibraryGenre] = []
+    /// The server's names that `genres` was made of.
+    @State private var names: [String] = []
     @State private var loadedSource: LibrarySourceID?
     @State private var isLoading = true
     @State private var hasError = false
@@ -90,7 +92,10 @@ struct GenresView: View {
         isLoading = true
         hasError = false
         // Another account's genres never stand in for this one's.
-        if loadedSource?.accountID != source.accountID { genres = [] }
+        if loadedSource?.accountID != source.accountID {
+            genres = []
+            names = []
+        }
         defer { if loadedSource == source { isLoading = false } }
         guard let connection = accounts.currentMusicConnection else {
             loadedSource = source
@@ -100,7 +105,14 @@ struct GenresView: View {
         do {
             let names = try await connection.musicLibrary.musicGenres(matching: "", limit: 1_000)
             guard !Task.isCancelled else { return }
-            genres = GenreArt.tiles(for: names)
+            // The page loads again on every return from a genre, while it slides back in: hundreds of names are not
+            // taken apart for nothing then, and never on the main thread.
+            if names != self.names {
+                let tiles = await Task.detached { GenreArt.tiles(for: names) }.value
+                guard !Task.isCancelled else { return }
+                genres = tiles
+                self.names = names
+            }
             loadedSource = source
         } catch {
             guard !Task.isCancelled else { return }

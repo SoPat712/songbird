@@ -152,6 +152,38 @@ struct SearchNarrowingTests {
         #expect(first == later)
     }
 
+    /// A relay that answers after its service was chosen is searched too.
+    @Test func aChosenPlaceTakesInItsLaterIDs() {
+        let chosen = SearchPlace.service(named: "Tidal", sourceIDs: ["tidal"])
+        let places = [
+            SearchPlace.service(named: "Tidal", sourceIDs: ["tidal-relay"]),
+            SearchPlace.service(named: "Deezer", sourceIDs: ["deezer"]),
+        ]
+        #expect(chosen.joining(places).sourceIDs == ["tidal", "tidal-relay"])
+        #expect(chosen.joining([]).sourceIDs == ["tidal"])
+    }
+
+    /// Coming back to the page with a whole answer asks nothing; one that a service missed, or that lacks an id of the
+    /// place, is asked for again and stays on the page meanwhile.
+    @Test func onlyAWholeAnswerIsNotAskedForAgain() {
+        let account = LibrarySourceID(accountID: UUID(), musicConnection: nil)
+        let place = SearchPlace.service(named: "Tidal", sourceIDs: ["tidal"])
+        func answer(isWhole: Bool) -> SearchPlaceAnswer {
+            SearchPlaceAnswer(
+                place: place, query: "days", source: account, results: SearchResults(),
+                sections: .init(songs: Self.hits),
+                isWhole: isWhole)
+        }
+        let relayed = SearchPlace.service(named: "Tidal", sourceIDs: ["tidal", "tidal-relay"])
+        #expect(answer(isWhole: true).covers(place))
+        #expect(!answer(isWhole: false).covers(place))
+        #expect(!answer(isWhole: true).covers(relayed))
+        #expect(answer(isWhole: true).isAbout(relayed, query: "days", source: account))
+        #expect(!answer(isWhole: true).isAbout(place, query: "nights", source: account))
+        #expect(!answer(isWhole: true).isAbout(.library(), query: "days", source: account))
+        #expect(answer(isWhole: true).count == Self.hits.count)
+    }
+
     @Test func lateResultsJoinWhatIsLeft() {
         let narrowing = SearchNarrowing(isOpen: true, words: "days", place: .service(named: "Tidal"))
         let names = SearchNameIndex()
