@@ -270,6 +270,7 @@ struct SearchStartContent: View {
                     .hoverEffect(.highlight, isEnabled: usesTabletLayout)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(entry.displayTitle), \(entry.displaySubtitle)")
+                    .saysWhilePlaying(lovedSong(for: entry)?.id ?? "")
                     .accessibilityHint(accessibilityHint(for: entry))
                     if let song = lovedSong(for: entry) {
                         SongRowMoreButton(song: song, loadsFavorite: true)
