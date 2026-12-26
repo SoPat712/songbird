@@ -28,10 +28,7 @@ private struct SettingsTheme: ViewModifier {
                 .modifier(
                     SongTintedTheme(
                         artworkURL: player?.currentTrack?.artworkURL,
-                        fallbackPalette: ArtworkPalette(
-                            background: Color(red: 0.24, green: 0.19, blue: 0.43),
-                            primaryText: .white, secondaryText: .white.opacity(0.6), isDark: true
-                        ).nowPlaying,
+                        fallbackPalette: SongTintedTheme.songbirdPalette,
                         isPlaying: player?.isPlaying ?? true,
                         usesPresentationBackground: isSheet,
                         controlTint: SongbirdColor.accent,

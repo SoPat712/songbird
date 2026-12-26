@@ -91,7 +91,7 @@ struct WrongLyricsSheet: View {
         .sheet(item: $reportedTrack) { reported in
             ReportProblemSheet(track: reported, service: service, source: source, kind: .wrongLyrics)
                 .sheetShape(phone: [.large], cornerRadius: 22, pad: .fitted(about: 600))
-                .preferredColorScheme(.dark)
+                .darkSheet()
         }
         .onDisappear {
             writeTask?.cancel()

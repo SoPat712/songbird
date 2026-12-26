@@ -129,7 +129,46 @@ private struct ReportsSheetHeightWhenFitted: ViewModifier {
     }
 }
 
+/// Gives the controller of the sheet it stands in the dark look: the keyboard, the menus and the messages that open from
+/// the sheet follow it, and nothing outside the sheet does.
+private struct DarkSheetController: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Holder { Holder() }
+
+    func updateUIViewController(_ controller: Holder, context: Context) {}
+
+    final class Holder: UIViewController {
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            darken()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            darken()
+        }
+
+        private func darken() {
+            var sheet: UIViewController = self
+            while let parent = sheet.parent { sheet = parent }
+            guard sheet.presentingViewController != nil else { return }
+            sheet.overrideUserInterfaceStyle = .dark
+        }
+    }
+}
+
 extension View {
+    /// Makes a whole sheet dark. `preferredColorScheme` did that too, but for a sheet opened from a button in a page's
+    /// top bar it reached the window first: the page turned dark for a moment, then light again as the sheet came up.
+    func darkSheet() -> some View {
+        environment(\.colorScheme, .dark)
+            .background { DarkSheetController().accessibilityHidden(true) }
+    }
+
     /// A sheet's shape: `phone` are the heights it rests at on a phone, with a grabber, and `pad` its shape on an
     /// iPad. It goes on the outermost view of the sheet. An iPad's sheets keep the system's corners, except where
     /// `padCornerRadius` says that the sheet draws a background with corners of its own.

@@ -14,6 +14,12 @@ extension EnvironmentValues {
 }
 
 struct SongTintedTheme: ViewModifier {
+    /// Songbird's own purple, for a sheet that opens while no song is there to take colors from.
+    static let songbirdPalette = ArtworkPalette(
+        background: Color(red: 0.24, green: 0.19, blue: 0.43),
+        primaryText: .white, secondaryText: .white.opacity(0.6), isDark: true
+    ).nowPlaying
+
     let artworkURL: URL?
     var previewPalette: ArtworkPalette? = nil
     var fallbackPalette = ArtworkPalette.nowPlayingFallback
@@ -43,6 +49,7 @@ struct SongTintedTheme: ViewModifier {
         Group {
             if usesPresentationBackground {
                 themed
+                    .darkSheet()
                     .background {
                         if previewPalette != nil {
                             SongTintedBackground(artworkURL: artworkURL, palette: palette, isPlaying: isPlaying)
@@ -55,9 +62,9 @@ struct SongTintedTheme: ViewModifier {
                 themed.background {
                     SongTintedBackground(artworkURL: artworkURL, palette: palette, isPlaying: isPlaying)
                 }
+                .preferredColorScheme(.dark)
             }
         }
-        .preferredColorScheme(.dark)
         .task(id: artworkURL) {
             guard previewPalette == nil else { return }
             let loaded = await ArtworkPalette.load(from: artworkURL)?.nowPlaying ?? fallbackPalette

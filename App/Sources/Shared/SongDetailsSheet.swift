@@ -387,7 +387,8 @@ struct SongDetailsContent: View {
             .accessibilityHidden(true)
         } else if let genres = detail?.genres, !genres.isEmpty {
             SongTagLayout {
-                ForEach(Array(genres.enumerated()), id: \.offset) { _, genre in
+                ForEach(Array(genres.compactMap(MediaTitleFormatting.knownGenre).enumerated()), id: \.offset) {
+                    _, genre in
                     genreChip(genre)
                 }
             }
@@ -810,7 +811,7 @@ private struct SongDetailsTheme: ViewModifier {
         case .nowPlaying:
             content
                 .presentationBackground { SongDetailsBackground() }
-                .preferredColorScheme(.dark)
+                .darkSheet()
         case .app:
             content
         }

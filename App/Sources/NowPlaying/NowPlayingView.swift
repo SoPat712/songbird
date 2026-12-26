@@ -422,7 +422,7 @@ struct NowPlayingView: View {
             #endif
             .sheet(isPresented: $showsSleepTimer) {
                 SleepTimerView(palette: palette)
-                    .preferredColorScheme(.dark)
+                    .darkSheet()
                     #if DEBUG
                 .debugRouteLoaded("sleep-timer")
                     #endif
