@@ -36,7 +36,7 @@ public struct NavidromeNativeAPI: NavidromePlaylistCoverUploading {
         password: String
     ) async throws -> String {
         let url = baseURL.appendingPathComponent("auth/login")
-        logger.debug("NavidromeNativeAPI: authenticate → \(url.absoluteString, privacy: .public)")
+        logger.debug("NavidromeNativeAPI: authenticate → \(url.absoluteString, privacy: .private)")
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -90,7 +90,7 @@ public struct NavidromeNativeAPI: NavidromePlaylistCoverUploading {
         )
         request.httpBody = multipartBody(imageData: imageData, mimeType: mimeType, boundary: boundary)
 
-        logger.debug("NavidromeNativeAPI: uploadPlaylistCover → \(url.absoluteString, privacy: .public)")
+        logger.debug("NavidromeNativeAPI: uploadPlaylistCover → \(url.absoluteString, privacy: .private)")
 
         let responseData: Data
         let response: HTTPURLResponse
@@ -103,7 +103,7 @@ public struct NavidromeNativeAPI: NavidromePlaylistCoverUploading {
         logger.debug("NavidromeNativeAPI: upload status=\(response.statusCode, privacy: .public)")
         guard (200...299).contains(response.statusCode) else {
             let body = String(data: responseData, encoding: .utf8) ?? "<binary>"
-            logger.error("NavidromeNativeAPI: upload failed status=\(response.statusCode, privacy: .public) body=\(body, privacy: .public)")
+            logger.error("NavidromeNativeAPI: upload failed status=\(response.statusCode, privacy: .public) body=\(body, privacy: .private)")
             throw NavidromeNativeAPIError.uploadFailed(statusCode: response.statusCode)
         }
     }

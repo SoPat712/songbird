@@ -225,7 +225,8 @@ struct NowPlayingSongArtwork: View {
         // The songs either side stay decoded, so the face a skip turns in shows its picture from the start
         // (`ArtworkPipeline.hold`). Only the big cover: the small one beside the title needs a smaller size.
         .task(id: heldCovers) {
-            guard side >= Self.holdsFrom else { return }
+            // Taken off the screen before this began, nothing would let the covers go again.
+            guard !Task.isCancelled, side >= Self.holdsFrom else { return }
             heldTracks = heldCovers
             ArtworkPipeline.shared.hold(
                 heldCovers.map { (url: $0.artworkURL, item: $0.coverItem) }, size: CGSize(width: side, height: side),

@@ -9,18 +9,21 @@ import UIKit
 ///
 /// What SwiftUI, the text system and Swift's type system set up for a view they keep, but only once it has been built:
 /// `NowPlayingTypeSetUp` prepares the types it can name, and still the first opening took twice as long as later ones.
-/// The parts are built one at a time, with pauses, while nothing scrolls, so that no single one is felt.
+/// The parts are built one at a time, with pauses, while nothing scrolls, so that no single one is felt. Interrupted by
+/// the app leaving the screen, it goes on with the next part when the app is back.
 struct NowPlayingRehearsal<Page: View>: View {
     @ViewBuilder let page: @MainActor () -> Page
     @Environment(\.self) private var environment
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(PlayerController.self) private var player
 
     var body: some View {
+        let isActive = scenePhase == .active
         Color.clear
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
-            .task(priority: .utility) {
-                guard !NowPlayingRehearsalRun.hasBegun, let track = player.currentTrack else { return }
+            .task(id: isActive, priority: .utility) {
+                guard isActive, !NowPlayingRehearsalRun.isDone, let track = player.currentTrack else { return }
                 // Launch comes first.
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 await NowPlayingTypeSetUp.run()
@@ -32,14 +35,15 @@ struct NowPlayingRehearsal<Page: View>: View {
 
 @MainActor
 private enum NowPlayingRehearsalRun {
-    static private(set) var hasBegun = false
+    /// The part to build next, kept through an interruption.
+    private static var next = 0
+    static private(set) var isDone = false
 
     static func run(
         track: PlayableTrack, queue: PlayQueue, environment: EnvironmentValues, page: @escaping () -> AnyView
     ) async {
         // `-SongbirdDebugSkip rehearsal` leaves it all to the first opening, for comparing.
-        guard !hasBegun, !NowPlayingDebugSkip.skips("rehearsal") else { return }
-        hasBegun = true
+        guard !isDone, !NowPlayingDebugSkip.skips("rehearsal") else { return }
         let parts = NowPlayingRehearsalParts(track: track, queue: queue)
         let builds: [(name: String, size: CGSize, view: () -> AnyView)] = [
             ("cover", CGSize(width: 340, height: 340), parts.cover),
@@ -52,13 +56,20 @@ private enum NowPlayingRehearsalRun {
             ("queue", CGSize(width: 370, height: 130), parts.upNext),
             ("page", CGSize(width: 402, height: 874), page),
         ]
-        for build in builds {
+        while next < builds.count {
             await quietTurn()
+            guard !Task.isCancelled, next < builds.count, let window = Self.window else { return }
             // Opened meanwhile, the player builds them itself.
-            guard !NowPlayingPresence.shared.coversPages else { return }
-            guard let window = Self.window else { return }
+            guard !NowPlayingPresence.shared.coversPages else {
+                isDone = true
+                return
+            }
+            let build = builds[next]
+            next += 1
             let start = ContinuousClock.now
-            let host = UIHostingController(rootView: AnyView(build.view().environment(\.self, environment)))
+            // Lyrics that appear load the Karaoke model, which these never show.
+            let view = build.view().environment(\.lyricsKaraokeControls, nil).environment(\.self, environment)
+            let host = UIHostingController(rootView: AnyView(view))
             host.view.frame = CGRect(origin: .zero, size: build.size)
             // SwiftUI builds nothing for a view without a window, and next to nothing for one in a hidden window. Under
             // the app's own pages it does, and the view is gone again before the next frame is drawn.
@@ -70,6 +81,7 @@ private enum NowPlayingRehearsalRun {
             #endif
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
         }
+        isDone = true
     }
 
     private static var window: UIWindow? {

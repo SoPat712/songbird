@@ -329,8 +329,12 @@ enum QueueSnap {
     /// first build pulled from so far that rows near a label couldn't be scrolled to precisely.
     static let standardReach = 1.5
     static var reachInRows: Double {
+        #if DEBUG
         let chosen = UserDefaults.standard.double(forKey: reachKey)
         return chosen > 0 ? chosen : standardReach
+        #else
+        standardReach
+        #endif
     }
 
     /// The speed at release, in points per millisecond, from which a flick is left alone.

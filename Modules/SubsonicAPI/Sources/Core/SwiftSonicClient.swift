@@ -131,7 +131,7 @@ public actor SwiftSonicClient {
         if configuration.serverURL.scheme?.lowercased() == "http" {
             SwiftSonicClient.securityLogger.warning(
                 """
-                SwiftSonicClient: connecting to \(configuration.serverURL.host ?? "unknown", privacy: .public) \
+                SwiftSonicClient: connecting to \(configuration.serverURL.host ?? "unknown", privacy: .private) \
                 over plain HTTP. Authentication credentials will be transmitted without TLS encryption. \
                 Use HTTPS in production.
                 """
