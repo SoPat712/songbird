@@ -60,13 +60,13 @@ struct PlayerBar: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
-        // The system's gray was hard to read on the light card, which has a hint of the cover's colors.
-        .environment(\.miniPlayerQuietColor, colorScheme == .light ? .black.opacity(0.65) : nil)
+        // The system's gray was hard to read on the glass, which has a hint of the cover's colors and shows the page.
+        .environment(\.miniPlayerQuietColor, colorScheme == .light ? .black.opacity(0.65) : .white.opacity(0.75))
         .padding(.horizontal, PlayerBarPieces.end)
         .frame(maxWidth: .infinity)
         .frame(height: PlayerBarPieces.height)
         .background { MiniPlayerOpenButton(action: song.onOpen) }
-        .background { PlayerBarCard(artworkURL: song.track.artworkURL, fixedPosition: fixedPosition) }
+        .modifier(PlayerBarSurface(artworkURL: song.track.artworkURL, fixedPosition: fixedPosition))
         .accessibilityElement(children: .contain)
     }
 
@@ -260,60 +260,81 @@ private struct PlayerBarMenu: View {
     }
 }
 
-/// What the bar is drawn on: the colors of the playing cover, with a rim and a shadow of its own. On plain glass it had
-/// nothing to set it apart: white on a white page, black on a black one. The colors fill the card on a dark page; on a
-/// light one they are a hint in light glass, since the full card was the darkest thing there.
-private struct PlayerBarCard: View {
+/// What the bar is drawn on: the system's glass, which gives under a finger, with the colors of the playing cover on it
+/// and a shadow of its own. On plain glass it had nothing to set it apart: white on a white page, black on a black one.
+/// The colors lie on the glass and not under it, so both move together. With Reduce Transparency it is a plain card.
+private struct PlayerBarSurface: ViewModifier {
     let artworkURL: URL?
     let fixedPosition: Double?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var palette: ArtworkPalette?
 
     private var isDark: Bool { colorScheme == .dark }
 
-    var body: some View {
+    func body(content: Content) -> some View {
         let colors = (ArtworkPalette.cached(for: artworkURL) ?? palette)?.nowPlaying ?? .nowPlayingFallback
-        card(colors: colors)
-            .animation(SongbirdMotion.quick, value: artworkURL)
-            .overlay(alignment: .bottom) {
-                Group {
-                    if let fixedPosition {
-                        PlayerBarLine(fraction: fixedPosition)
-                    } else {
-                        PlayerBarPosition()
+        Group {
+            if reduceTransparency {
+                bar(content, colors: colors)
+                    .overlay {
+                        Capsule().strokeBorder(isDark ? .white.opacity(0.18) : .black.opacity(0.14), lineWidth: 0.5)
+                            .allowsHitTesting(false)
                     }
-                }
-                .frame(height: 2.5)
-            }
-            .clipShape(.capsule)
-            .overlay {
-                Capsule().strokeBorder(isDark ? .white.opacity(0.18) : .black.opacity(0.14), lineWidth: 0.5)
-            }
-            // Under a plain shape of its own: the picture's shadow would be worked out again as the page scrolls. The
-            // shape itself is cut out, or the glass would show it instead of the page.
-            .background {
-                Capsule().fill(.black)
-                    .shadow(color: .black.opacity(isDark ? 0.28 : 0.2), radius: 14, y: 5)
-                    .overlay { Capsule().fill(.black).blendMode(.destinationOut) }
-                    .compositingGroup()
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .task(id: artworkURL) { palette = await ArtworkPalette.load(from: artworkURL) }
-    }
-
-    @ViewBuilder private func card(colors: ArtworkPalette) -> some View {
-        if isDark {
-            SongTintedCard(artworkURL: artworkURL, palette: colors)
-        } else {
-            ZStack {
-                Rectangle().fill(.thickMaterial)
-                SongTintedCard(artworkURL: artworkURL, palette: colors)
-                    .saturation(1.6)
-                    .overlay { Color.white.opacity(0.82) }
-                    .opacity(0.92)
+            } else {
+                bar(content, colors: colors)
+                    .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
+        .background { shadow }
+        .task(id: artworkURL) { palette = await ArtworkPalette.load(from: artworkURL) }
+    }
+
+    private func bar(_ content: Content, colors: ArtworkPalette) -> some View {
+        content.background {
+            wash(colors: colors)
+                .animation(SongbirdMotion.quick, value: artworkURL)
+                .overlay(alignment: .bottom) {
+                    Group {
+                        if let fixedPosition {
+                            PlayerBarLine(fraction: fixedPosition)
+                        } else {
+                            PlayerBarPosition()
+                        }
+                    }
+                    .frame(height: 2.5)
+                }
+                .clipShape(.capsule)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The colors are strong on a dark page. On a light one they are a hint, since the full colors were the darkest
+    /// thing there.
+    @ViewBuilder private func wash(colors: ArtworkPalette) -> some View {
+        let card = SongTintedCard(artworkURL: artworkURL, palette: colors)
+        if reduceTransparency {
+            ZStack {
+                Rectangle().fill(Color(.systemBackground))
+                card.saturation(isDark ? 1 : 1.6).opacity(isDark ? 1 : 0.18)
+            }
+        } else if isDark {
+            card.opacity(0.65)
+        } else {
+            card.saturation(1.6).opacity(0.22)
+        }
+    }
+
+    /// Under a plain shape of its own: the bar's own shadow would be worked out again as the page scrolls. The shape
+    /// itself is cut out, or the glass would show it instead of the page.
+    private var shadow: some View {
+        Capsule().fill(.black)
+            .shadow(color: .black.opacity(isDark ? 0.28 : 0.2), radius: 14, y: 5)
+            .overlay { Capsule().fill(.black).blendMode(.destinationOut) }
+            .compositingGroup()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
