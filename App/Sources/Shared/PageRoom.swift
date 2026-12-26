@@ -27,6 +27,10 @@ final class PageRoom {
     /// The page last on screen, which the next one starts from: its first frame is then already the right one. A tab
     /// that isn't showing keeps the size it had when it was, and says nothing here.
     @ObservationIgnored private(set) var lastPage: WidePage?
+    @ObservationIgnored private let opened = ContinuousClock.now
+
+    /// The window has been open long enough to have its layout: a sidebar that appears before that was there all along.
+    var isSettled: Bool { opened.duration(to: .now) > .seconds(1.5) }
 
     func note(_ place: PagePlace) {
         lastPage = place.page
