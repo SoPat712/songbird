@@ -12,13 +12,17 @@ enum ForYouPreviewData {
         mix("discover", kind: "discover-weekly", name: "Discover Weekly", detail: "Fresh finds for your week"),
         mix("radar", kind: "release-radar", name: "Release Radar", detail: "New music from your favorites"),
         mix("repeat", kind: "on-repeat", name: "On Repeat", detail: "The songs you keep coming back to"),
-        mix("rewind", kind: "rewind", name: "Rewind", detail: "Your favorites, revisited", state: .needsListening),
+        mix(
+            "rewind", kind: "rewind", name: "Rewind", detail: "Your favorites, revisited",
+            state: unfinished(.needsListening)),
         mix("chill", kind: "chill", name: "Chill", detail: "Music for chill, updated Monday"),
         serviceFeed("orbit-chart", name: "Top 50", source: "orbit"),
         serviceFeed("loved", name: "Loved on Last.fm", source: "lastfm", inApps: true),
         serviceFeed("recommended", name: "Recommended for you", source: "listenbrainz"),
         mix("long-lost", kind: "rewind", name: "Long Lost", detail: "Not played since October 2025"),
-        mix("focus", kind: "focus", name: "Focus", detail: "Music for focus, updated Monday", state: .building),
+        mix(
+            "focus", kind: "focus", name: "Focus", detail: "Music for focus, updated Monday",
+            state: unfinished(.building)),
     ]
     static let releases: [AllstarrRelease] = [
         AllstarrRelease(
@@ -45,6 +49,11 @@ enum ForYouPreviewData {
             "rewind-locked", kind: "rewind", name: "Rewind", detail: "Your favorites, revisited", state: .needsListening
         ),
     ]
+
+    /// With covers the page stands for one in daily use, where every mix is ready.
+    private static func unfinished(_ state: AllstarrMix.State) -> AllstarrMix.State {
+        SampleCovers.areShown ? .ready : state
+    }
 
     static func mix(
         _ id: String, kind: String, name: String, detail: String, state: AllstarrMix.State = .ready
@@ -94,12 +103,8 @@ enum ForYouPreviewData {
 /// `fixture-for-you`: For You with made-up mixes and releases and no server.
 struct ForYouFixtureScreen: View {
     var body: some View {
-        // With covers it stands for a page in daily use: no mixes still being built, and no feeds from services, whose
-        // marks only a server has.
-        ForYouPreview(
-            mixes: ForYouPreviewData.mixes.filter {
-                !SampleCovers.areShown || ($0.isReady && !$0.isFromYourServices)
-            })
+        // The services' marks come from a server, so a page shown with covers leaves their feeds out.
+        ForYouPreview(mixes: ForYouPreviewData.mixes.filter { !SampleCovers.areShown || !$0.isFromYourServices })
     }
 }
 
