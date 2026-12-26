@@ -416,7 +416,9 @@ struct SongProviderIcon: View {
             iconKey: provider.flatMap { factsStore?.providerIconCacheKey($0, glyph: false, pixelSize: pixelSize) }
         )
         let icon = resolvedIcon(for: request)
-        let initial = unavailable == request ? provider?.name.first.map { String($0).uppercased() } : nil
+        // A service the server names no mark for has nothing to wait for.
+        let hasMark = provider.map { $0.glyphURL != nil || $0.iconURL != nil } ?? false
+        let initial = unavailable == request || !hasMark ? provider?.name.first.map { String($0).uppercased() } : nil
         // A service's colored mark is already an app icon, so it is the badge itself; a frame around it read as a
         // box inside a box. Monochrome glyphs keep the glass bubble.
         let isColoredIcon = icon.map { !$0.isGlyph } ?? false
@@ -490,7 +492,11 @@ struct SongProviderIcon: View {
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: icon?.id)
         .accessibilityHidden(true)
         .task(id: request) {
-            guard let provider, let factsStore else { return }
+            guard let provider else { return }
+            guard let factsStore else {
+                unavailable = request
+                return
+            }
             if provider.glyphURL != nil, let key = request.glyphKey,
                 let image = await SongProviderIconCache.shared.image(
                     for: key, glyph: true, pixelSize: request.pixelSize,
@@ -503,7 +509,11 @@ struct SongProviderIcon: View {
                 return
             }
             guard !Task.isCancelled, request.generation == factsStore.generation else { return }
-            guard let key = request.iconKey else { return }
+            guard let key = request.iconKey else {
+                // Its only mark is the one-color one, which couldn't be had.
+                if provider.iconURL == nil { unavailable = request }
+                return
+            }
             // A letter beats a gap only once the mark is known to be missing, not while it is on its way.
             defer { if loadedIcon?.request != request, !Task.isCancelled { unavailable = request } }
             let image = await SongProviderIconCache.shared.image(
