@@ -992,6 +992,8 @@ final class DebugBeatLevels: AmbientLevelSource {
 /// fixture-stage: the phone's player without a server. The query is one or more of `full`, `queue`, `notes`,
 /// and sideways one of `balanced`, `big`, `clean` and `panel`, `right` for the cover on that side and `under` for the
 /// controls under it, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
+/// On an iPad held sideways `narrow` is a window with room for only part of the bar's row, `name` a song with a long
+/// name, `timer` a running sleep timer, and `silent` a server without lyrics.
 /// `away` has the bar with the buttons put away. `long` queues forty more songs, and `moves` goes to the next song every four seconds. `plain` has lyrics without
 /// times, `none` has no lyrics, and `tiny` has them at their smallest sideways. `translate` has lyrics in another
 /// language. `cover` and `pale` give the song a picture, and the page its colors.
@@ -1011,6 +1013,7 @@ private struct DebugStageScreen: View {
     @State private var swipe = NowPlayingSongSwipe()
     @State private var presentation = QueuePresentation()
     @State private var nameHeight: CGFloat = 51
+    @State private var nameWidth: CGFloat?
     @State private var controlsHeight: CGFloat = 104
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -1023,6 +1026,8 @@ private struct DebugStageScreen: View {
     init(query: String) {
         let options = Set(query.split(separator: "-").map(String.init))
         self.options = options
+        sleepTimer =
+            options.contains("timer") ? SleepTimer(end: .date(.now.addingTimeInterval(1_421)), minutes: 30) : nil
         _size = State(initialValue: options.contains("full") || options.contains("big") ? .full : .half)
         _showsQueue = State(initialValue: options.contains("queue"))
         _showsNotes = State(initialValue: options.contains("notes"))
@@ -1045,6 +1050,12 @@ private struct DebugStageScreen: View {
                 (1...40).map { PlayableTrack(id: "later-\($0)", title: "Later song \($0)", artist: "Juno Reyes") })
         }
         _queue = State(initialValue: queue)
+        if options.contains("name") {
+            var song = NowPlayingPreviewData.song
+            song.track.title = "Two Moons Over Ohio and Every Quiet Road Between Them"
+            song.track.artist = "Juno Reyes, The Paper Lanterns, Marlow Finch"
+            _song = State(initialValue: song)
+        }
     }
 
     private var lyrics: Lyrics? {
@@ -1059,11 +1070,15 @@ private struct DebugStageScreen: View {
     var body: some View {
         GeometryReader { proxy in
             let bottom = proxy.safeAreaInsets.bottom
+            let page = CGSize(width: proxy.size.width, height: proxy.size.height + bottom)
             let geometry = NowPlayingStageGeometry(
-                size: CGSize(width: proxy.size.width, height: proxy.size.height + bottom), bottomInset: bottom,
+                size: options.contains("narrow")
+                    ? CGSize(width: min(760, page.width), height: min(700, page.height)) : page,
+                bottomInset: bottom,
                 isSideways: isSideways, nameHeight: nameHeight, controlsHeight: controlsHeight,
                 smallButtonCount: isSideways ? smallButtons.filter { !sideways.hides($0) }.count : smallButtons.count,
-                sidewaysLayout: sideways.layout, isTablet: isTablet)
+                sidewaysLayout: sideways.layout, isTablet: isTablet, nameWidth: nameWidth,
+                hasLyricsButton: supportsLyrics, sleepTimerRuns: sleepTimer != nil)
             ZStack(alignment: .top) {
                 palette.background.ignoresSafeArea()
                 // The page's own moving colors: one flat color would hide a piece that doesn't go with them.
@@ -1113,7 +1128,11 @@ private struct DebugStageScreen: View {
         }
     }
 
-    private var smallButtons: [NowPlayingSmallButton] { [.playOn, .translate, .sleepTimer] }
+    private var smallButtons: [NowPlayingSmallButton] {
+        supportsLyrics ? [.playOn, .translate, .sleepTimer] : [.playOn, .sleepTimer]
+    }
+    private var supportsLyrics: Bool { !options.contains("silent") }
+    private let sleepTimer: SleepTimer?
 
     private struct ButtonsKey: Equatable {
         let song: PlayableTrack
@@ -1143,6 +1162,8 @@ private struct DebugStageScreen: View {
             textScale: NowPlayingStageGeometry.lyricsTextScale,
             fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
             centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
+        var onNameWidth: (@MainActor (CGFloat) -> Void)?
+        if geometry.isTablet, !geometry.isStacked { onNameWidth = { nameWidth = $0 } }
         return NowPlayingStageHost(
             state: NowPlayingStageState(
                 geometry: geometry, size: page.size, showsQueue: showsQueue, isTurned: showsNotes,
@@ -1165,6 +1186,7 @@ private struct DebugStageScreen: View {
                 track: song.track, entryID: nil, presentation: presentation, detail: NowPlayingPreviewData.detail,
                 color: palette.primaryText,
                 artistMenu: NowPlayingArtistMenu(artist: song.track.artist, limitsLines: true),
+                onWidthChange: onNameWidth,
                 onHeightChange: { nameHeight = $0 }
             ),
             buttons: NowPlayingStagePiece(key: ButtonsKey(song: song.track, isFavorite: isFavorite, palette: palette)) {
@@ -1194,7 +1216,8 @@ private struct DebugStageScreen: View {
             controls: NowPlayingStageControls(
                 playbackID: nil, position: 96, duration: song.track.duration,
                 quality: NowPlayingPreviewData.detail.quality, isPlaying: isPlaying, canGoNext: true,
-                showsLyrics: !showsQueue, showsQueue: showsQueue, supportsLyrics: true, hasLyrics: lyrics != nil,
+                showsLyrics: !showsQueue, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
+                hasLyrics: lyrics != nil,
                 track: song.track, color: palette.primaryText, look: look,
                 showsTimes: !geometry.isSideways || sideways.showsTimes,
                 showsQuality: geometry.isSideways && sideways.showsQuality, onSeek: { _ in }, onPrevious: {},
@@ -1204,7 +1227,7 @@ private struct DebugStageScreen: View {
             ),
             smallButtons: NowPlayingStageSmallButtons(
                 shown: geometry.isSideways ? smallButtons.filter { !sideways.hides($0) } : smallButtons,
-                track: song.track, palette: palette, sleepTimer: nil, showsLyrics: !showsQueue,
+                track: song.track, palette: palette, sleepTimer: sleepTimer, showsLyrics: !showsQueue,
                 liesSideways: geometry.isSideways, isTablet: geometry.isTablet, slot: paneButtons,
                 quality: NowPlayingPreviewData.detail.quality, onSleepTimer: {})
         )

@@ -778,6 +778,18 @@ struct NowPlayingSound {
         return player.streamFormat?.quality(original: quality)
     }
 
+    /// What there is to say before that: a wait, an error, or the device playing.
+    func notice(namesRemoteDevice: Bool) -> String? {
+        guard let player else { return nil }
+        if player.isWaitingForConnection {
+            return player.isWaitingForServer
+                ? player.serverWaitDetail ?? String(localized: "Waiting for the server")
+                : String(localized: "Waiting for connection")
+        }
+        if let error = player.lastError { return error }
+        return namesRemoteDevice ? player.remoteDeviceName.map { String(localized: "Playing on \($0)") } : nil
+    }
+
     var text: String? { text(spoken: false) }
 
     /// The label as VoiceOver says it: "FLAC, 16-bit, 44.1 kilohertz" rather than "16 slash 44.1".
@@ -825,6 +837,8 @@ struct NowPlayingScrubber: View {
     var sourcePill: SongPlaybackPillState? = nil
     /// The times at the bar's two ends instead of under it, for a row with the width but not the height.
     var isInline = false
+    /// What stands between the times has a place of its own on the page, away from the bar.
+    var labelIsApart = false
     /// Hidden times still show while the position is being dragged.
     var showsTimes = true
     /// Without it the place between the times is for a wait, an error or the device playing.
@@ -890,7 +904,7 @@ struct NowPlayingScrubber: View {
                                         elapsedLabel
                                         remainingLabel
                                     }
-                                } else {
+                                } else if !labelIsApart {
                                     timeMiddle(isStacked: true)
                                 }
                             }
@@ -901,7 +915,9 @@ struct NowPlayingScrubber: View {
                     if showsTimes { remainingLabel }
                 }
                 .modifier(NowPlayingTimeStyle(isTabletLayout: isTabletLayout, color: color))
-                .frame(minHeight: 44)
+                // At one height in any text size, for the page to place, and high enough up that a touch on it scrubs.
+                .frame(height: labelIsApart ? NowPlayingStageBarPlan.lineHeight : nil)
+                .frame(minHeight: 44, alignment: labelIsApart ? .top : .center)
             } else {
                 VStack(spacing: isTabletLayout ? 6 : 5) {
                     // With nothing to say most of the time, the row keeps no height: what comes up lies over the
@@ -1088,22 +1104,8 @@ struct NowPlayingScrubber: View {
     /// What sits between the times: a wait or an error, the device playing, the song's source or its quality.
     @ViewBuilder
     private func timeMiddle(isStacked: Bool) -> some View {
-        if player?.isWaitingForConnection == true {
-            Text(
-                player?.isWaitingForServer == true
-                    ? player?.serverWaitDetail ?? String(localized: "Waiting for the server")
-                    : String(localized: "Waiting for connection")
-            )
-            .foregroundStyle(color)
-            .frame(maxWidth: .infinity)
-            .multilineTextAlignment(.center)
-        } else if let error = player?.lastError {
-            Text(error)
-                .foregroundStyle(color)
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
-        } else if isPadDevice || namesRemoteDevice, let deviceName = player?.remoteDeviceName {
-            Text("Playing on \(deviceName)")
+        if let notice = sound.notice(namesRemoteDevice: isPadDevice || namesRemoteDevice) {
+            Text(notice)
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
