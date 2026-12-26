@@ -16,6 +16,8 @@ struct AccountsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let downloads = DownloadManager.shared
     @State private var addingAccount = false
+    /// The account whose server no longer takes its sign-in, while it signs in again.
+    @State private var signingIn: Account?
     @State private var addingAddress = false
     @State private var addressToRemove: URL?
     @State private var removeAddressFailed = false
@@ -62,6 +64,7 @@ struct AccountsView: View {
                         .padding(.horizontal, 16)
                     }
                 }
+                ForEach(accounts.accounts.filter(needsSignIn)) { signInAgain($0) }
                 if let current = accounts.currentAccount, !accounts.pendingSignOuts.contains(current.id) {
                     addresses(of: current)
                     // Subsonic servers take no custom headers, and have no Quick Connect.
@@ -180,9 +183,33 @@ struct AccountsView: View {
                 // What was typed isn't lost to a stray swipe; Cancel closes it.
                 .interactiveDismissDisabled()
         }
+        .fullScreenCover(item: $signingIn) { account in
+            OnboardingFlow(startsWithIntro: false, signingInAgain: account, onCancel: { signingIn = nil }) {
+                signingIn = nil
+                close()
+            }
+        }
         #if DEBUG
         .task { UITestRouteSession.shared.loaded("accounts") }
         #endif
+    }
+
+    private func needsSignIn(_ account: Account) -> Bool {
+        accounts.issues[account.id] == .signInExpired && !accounts.pendingSignOuts.contains(account.id)
+    }
+
+    /// The alert that says so comes once. After "Not Now" this is the way back in that keeps the account's downloads.
+    private func signInAgain(_ account: Account) -> some View {
+        SettingsSection(footer: AccountIssue.signInExpired.message) {
+            Button {
+                signingIn = account
+            } label: {
+                SettingsValueRow(
+                    title: String(localized: "Sign In Again"), value: account.userName,
+                    showsDisclosure: true, symbol: "person.crop.circle.badge.exclamationmark")
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var addAccount: some View {
