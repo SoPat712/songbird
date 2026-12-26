@@ -778,6 +778,18 @@ struct NowPlayingSound {
         return player.streamFormat?.quality(original: quality)
     }
 
+    /// What there is to say before that: a wait, an error, or the device playing.
+    func notice(namesRemoteDevice: Bool) -> String? {
+        guard let player else { return nil }
+        if player.isWaitingForConnection {
+            return player.isWaitingForServer
+                ? player.serverWaitDetail ?? String(localized: "Waiting for the server")
+                : String(localized: "Waiting for connection")
+        }
+        if let error = player.lastError { return error }
+        return namesRemoteDevice ? player.remoteDeviceName.map { String(localized: "Playing on \($0)") } : nil
+    }
+
     var text: String? { text(spoken: false) }
 
     /// The label as VoiceOver says it: "FLAC, 16-bit, 44.1 kilohertz" rather than "16 slash 44.1".
@@ -1088,22 +1100,8 @@ struct NowPlayingScrubber: View {
     /// What sits between the times: a wait or an error, the device playing, the song's source or its quality.
     @ViewBuilder
     private func timeMiddle(isStacked: Bool) -> some View {
-        if player?.isWaitingForConnection == true {
-            Text(
-                player?.isWaitingForServer == true
-                    ? player?.serverWaitDetail ?? String(localized: "Waiting for the server")
-                    : String(localized: "Waiting for connection")
-            )
-            .foregroundStyle(color)
-            .frame(maxWidth: .infinity)
-            .multilineTextAlignment(.center)
-        } else if let error = player?.lastError {
-            Text(error)
-                .foregroundStyle(color)
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
-        } else if isPadDevice || namesRemoteDevice, let deviceName = player?.remoteDeviceName {
-            Text("Playing on \(deviceName)")
+        if let notice = sound.notice(namesRemoteDevice: isPadDevice || namesRemoteDevice) {
+            Text(notice)
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
