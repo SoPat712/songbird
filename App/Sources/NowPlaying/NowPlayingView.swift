@@ -2298,6 +2298,12 @@ struct NowPlayingView: View {
                     try await pause(max(2, gap))
                 }
                 DebugHitchProbe.mark("skips done")
+                // Back to the song the run began on: a test leaves the listener's queue where it was.
+                for _ in 1...6 {
+                    player.skipToPrevious()
+                    try await pause(0.5)
+                }
+                player.pause()
             } catch {}
             return
         }
