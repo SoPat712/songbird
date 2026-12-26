@@ -104,9 +104,7 @@ struct HomeSections: View {
 
     private var sections: some View {
         Group {
-            if usesTabletLayout, NowPlayingDebugSkip.skips("oneLayout") {
-                stackedSections
-            } else if usesTabletLayout {
+            if usesTabletLayout {
                 HomeSectionStack(
                     spacing: usesGrid ? 22 : 24, margin: pageMargin,
                     pairs: rowsOfPair == nil && pairedRows != nil
@@ -158,31 +156,6 @@ struct HomeSections: View {
             UITestRouteSession.shared.loaded("home-recently-played")
         }
         #endif
-    }
-
-    /// For comparing on a device: `-SongbirdDebugSkip oneLayout` moves the sections and songs from stack to stack.
-    private var stackedSections: some View {
-        VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
-            let pairs = rowsOfPair == nil && pairedRows != nil
-            ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) {
-                section in
-                if pairs, section == .recentlyPlayed {
-                    HStack(alignment: .top, spacing: 0) {
-                        sectionContent(.recentlyPlayed)
-                            .frame(
-                                width: WidePage.columnWidth(
-                                    in: availableWidth - 2 * pageMargin, columns: 2, spacing: pageMargin)
-                                    + 2 * pageMargin)
-                        // Each half brings its own margins, which would stand between them twice.
-                        sectionContent(.jumpBackIn).padding(.leading, -pageMargin)
-                    }
-                    .id(section)
-                } else if !pairs || section != .jumpBackIn {
-                    sectionContent(section)
-                        .id(section)
-                }
-            }
-        }
     }
 
     private var eachSection: some View {
@@ -484,19 +457,26 @@ struct HomeSections: View {
                 showsArrow: !usesMixGrid
             )
             .revealSlot(Self.firstSlot(.jumpBackIn))
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: usesGrid ? 10 : 8), count: jumpColumnCount),
-                spacing: gap
-            ) {
-                let shown = feed.jumpBackIn.prefix(pairedRows.map { $0 * 2 } ?? 6)
-                ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
-                    HomeJumpBackInTile(item: item, now: now, height: pairedRows == nil ? nil : pairedRowHeight - gap)
-                        .offlineDimmed(onPhone.map { !$0.holds(item) } ?? false, opening: item.page)
-                        .revealSlot(Self.firstSlot(.jumpBackIn) + 1 + index)
-                }
+            let shown = feed.jumpBackIn.prefix(pairedRows.map { $0 * 2 } ?? 6)
+            let tiles = ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
+                HomeJumpBackInTile(item: item, now: now, height: pairedRows == nil ? nil : pairedRowHeight - gap)
+                    .offlineDimmed(onPhone.map { !$0.holds(item) } ?? false, opening: item.page)
+                    .revealSlot(Self.firstSlot(.jumpBackIn) + 1 + index)
+            }
+            if usesTabletLayout {
+                // All of them at any time: a lazy grid drops the tiles that the section takes below the window's edge
+                // before it has gone there.
+                HomeTileGrid(columns: jumpColumnCount, gap: usesGrid ? 10 : 8, rowGap: gap) { tiles }
+            } else {
+                LazyVGrid(
+                    columns: Array(
+                        repeating: GridItem(.flexible(), spacing: usesGrid ? 10 : 8), count: jumpColumnCount),
+                    spacing: gap
+                ) { tiles }
             }
         }
         .padding(.horizontal, pageMargin)
+        .modifier(HomeSectionMove(isPaired: pairedRows != nil))
     }
 
     @ViewBuilder
@@ -633,5 +613,64 @@ private struct HomeSectionStack: Layout {
             y = bottom + spacing
         }
         return frames
+    }
+}
+
+/// How Jump back in gets from beside Recently played to under it and back. The way leads across the songs, so it is faded
+/// out for most of it, and it goes as one piece: each title and tile had a way of its own.
+private struct HomeSectionMove: ViewModifier {
+    let isPaired: Bool
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if usesTabletLayout {
+            content
+                .transaction(value: isPaired) { $0.animation = nil }
+                .geometryGroup()
+                .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : isPaired) { section, opacity in
+                    section.opacity(opacity)
+                } keyframes: { _ in
+                    LinearKeyframe(0, duration: 0.1)
+                    LinearKeyframe(0, duration: 0.15)
+                    LinearKeyframe(1, duration: 0.2)
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// Tiles of one width in rows, all of them there at any time.
+private struct HomeTileGrid: Layout {
+    let columns: Int
+    let gap: CGFloat
+    let rowGap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let heights = rowHeights(of: subviews, width: width)
+        return CGSize(width: width, height: heights.reduce(0, +) + rowGap * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let tile = WidePage.columnWidth(in: bounds.width, columns: columns, spacing: gap)
+        var y = bounds.minY
+        for (row, height) in rowHeights(of: subviews, width: bounds.width).enumerated() {
+            for column in 0..<columns where row * columns + column < subviews.count {
+                subviews[row * columns + column].place(
+                    at: CGPoint(x: bounds.minX + CGFloat(column) * (tile + gap), y: y + height / 2), anchor: .leading,
+                    proposal: ProposedViewSize(width: tile, height: nil))
+            }
+            y += height + rowGap
+        }
+    }
+
+    private func rowHeights(of subviews: Subviews, width: CGFloat) -> [CGFloat] {
+        let tile = ProposedViewSize(
+            width: WidePage.columnWidth(in: width, columns: columns, spacing: gap), height: nil)
+        return stride(from: 0, to: subviews.count, by: columns).map { first in
+            subviews[first..<min(first + columns, subviews.count)].map { $0.sizeThatFits(tile).height }.max() ?? 0
+        }
     }
 }
