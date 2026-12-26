@@ -66,14 +66,14 @@ private enum SearchPreviewData {
     )
     static let recent: [SearchRecent] = [
         SearchRecent(hit: .artist(ArtistSummary(id: "ada-mirren", name: "Ada Mirren"))),
-        SearchRecent(hit: .album(AlbumSummary(id: "fields", title: "Fields", artist: "Low Hum"))),
+        SearchRecent(hit: .album(AlbumSummary(id: "fields", title: "Fields", artist: "Paper Harbor"))),
         SearchRecent(query: "moon"),
     ]
     static let genres = ["Ambient", "Folk", "Soundtrack", "Jazz", "Electronic", "Indie rock"]
     static let shelfAlbums = [
         AlbumSummary(id: "paper-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes", year: 2026),
         AlbumSummary(id: "harbor-lights", title: "Harbor Lights", artist: "The Lanterns", year: 2024),
-        AlbumSummary(id: "fields", title: "Fields", artist: "Low Hum"),
+        AlbumSummary(id: "fields", title: "Fields", artist: "Paper Harbor"),
         AlbumSummary(id: "halcyon-days", title: "Halcyon Days", artist: "Marlowe Kane"),
     ]
     static let shelfArtists = [
@@ -90,7 +90,8 @@ private enum SearchPreviewData {
             id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane",
             text: "…the candle's burning slow tonight…", startMs: 64_000),
         lyricHit(
-            id: "kindling", title: "Kindling", artist: "Low Hum", text: "…keep it burning, slow and low…", startMs: nil),
+            id: "kindling", title: "Kindling", artist: "Paper Harbor", text: "…keep it burning, slow and low…",
+            startMs: nil),
     ]
 
     private static func lyricHit(

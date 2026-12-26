@@ -33,17 +33,18 @@ private enum ListeningPreviewData {
         .init(
             id: "s1", title: "Harbor Lights", artist: "The Tidelines", album: "Tidewater", albumId: "a1", playCount: 87),
         .init(
-            id: "s2", title: "Salt & Static", artist: "Low Hum", album: "Salt & Static", albumId: "a2", playCount: 64),
+            id: "s2", title: "Salt & Static", artist: "Paper Harbor", album: "Salt & Static", albumId: "a2",
+            playCount: 64),
         .init(id: "s3", title: "Nightshift", artist: "Marlowe Kane", album: "Nightshift", albumId: "a3", playCount: 51),
         .init(id: "s4", title: "Paper Lanterns", artist: "The Lantern Choir", playCount: 40),
         .init(id: "s5", title: "Slow Tide", artist: "Harbor & Vale", playCount: 33),
-        .init(id: "s6", title: "Glasshouse", artist: "Low Hum", playCount: 29),
+        .init(id: "s6", title: "Glasshouse", artist: "Paper Harbor", playCount: 29),
         .init(id: "s7", title: "Northern Line", artist: "The Tidelines", playCount: 24),
     ]
 
     static let artists: [ListeningStats.Artist] = [
         .init(id: "r1", name: "The Tidelines", playCount: 312),
-        .init(id: "r2", name: "Low Hum", playCount: 204),
+        .init(id: "r2", name: "Paper Harbor", playCount: 204),
         .init(id: "r3", name: "Marlowe Kane", playCount: 150),
         .init(id: "r4", name: "The Lantern Choir", playCount: 98),
         .init(id: "r5", name: "Harbor & Vale", playCount: 61),
@@ -51,7 +52,7 @@ private enum ListeningPreviewData {
 
     static let albums: [ListeningStats.Album] = [
         .init(id: "a1", title: "Tidewater", artist: "The Tidelines", playCount: 140),
-        .init(id: "a2", title: "Salt & Static", artist: "Low Hum", playCount: 96),
+        .init(id: "a2", title: "Salt & Static", artist: "Paper Harbor", playCount: 96),
         .init(id: "a3", title: "Nightshift", artist: "Marlowe Kane", playCount: 71),
         .init(id: "a4", title: "Lanterns", artist: "The Lantern Choir", playCount: 44),
     ]
@@ -88,7 +89,7 @@ private enum ListeningPreviewData {
     static let lastYear = ListeningStats(
         period: .year, year: year - 1, playCount: 1_020, activeDays: 230, uniqueSongs: 330, uniqueArtists: 104,
         estimatedTime: 220_000,
-        topArtists: [.init(id: "r2", name: "Low Hum", playCount: 180)], newArtistCount: 24,
+        topArtists: [.init(id: "r2", name: "Paper Harbor", playCount: 180)], newArtistCount: 24,
         timeline: months(in: year - 1, scale: 0.8), timelineUnit: .month
     )
 
@@ -99,7 +100,8 @@ private enum ListeningPreviewData {
                 .init(name: "indie pop", strength: 64), .init(name: "ambient", strength: 40),
             ],
             artists: [
-                .init(name: "Low Hum", strength: 90, id: "r2"), .init(name: "Copper Fields", strength: 58, id: "n1"),
+                .init(name: "Paper Harbor", strength: 90, id: "r2"),
+                .init(name: "Copper Fields", strength: 58, id: "n1"),
             ]
         ),
         usually: .init(
@@ -108,7 +110,8 @@ private enum ListeningPreviewData {
                 .init(name: "dream pop", strength: 50),
             ],
             artists: [
-                .init(name: "The Tidelines", strength: 95, id: "r1"), .init(name: "Low Hum", strength: 70, id: "r2"),
+                .init(name: "The Tidelines", strength: 95, id: "r1"),
+                .init(name: "Paper Harbor", strength: 70, id: "r2"),
             ]
         ),
         latelyWeight: 0.35, usesImportedHistory: true,

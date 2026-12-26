@@ -201,7 +201,7 @@ private struct GenrePreview: View {
                 id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons", duration: 224)),
         LibraryTrack(
             track: PlayableTrack(
-                id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200),
+                id: "fieldwork", title: "Fieldwork", artist: "Paper Harbor", album: "Fields", duration: 200),
             isFavorite: true),
         LibraryTrack(
             track: PlayableTrack(

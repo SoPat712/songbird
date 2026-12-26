@@ -1033,7 +1033,8 @@ private struct SongsPreview: View {
                                 duration: 224)),
                         LibraryTrack(
                             track: PlayableTrack(
-                                id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200)),
+                                id: "fieldwork", title: "Fieldwork", artist: "Paper Harbor", album: "Fields",
+                                duration: 200)),
                         LibraryTrack(
                             track: PlayableTrack(
                                 id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season",
@@ -1046,7 +1047,8 @@ private struct SongsPreview: View {
                                 duration: 224)),
                         LibraryTrack(
                             track: PlayableTrack(
-                                id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200)),
+                                id: "fieldwork", title: "Fieldwork", artist: "Paper Harbor", album: "Fields",
+                                duration: 200)),
                         LibraryTrack(
                             track: PlayableTrack(
                                 id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season",

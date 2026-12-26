@@ -26,7 +26,7 @@ private enum HomePreviewData {
             artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "halcyon", coverURL: nil),
         AllstarrRelease(
             id: "night-drive", title: "Night Drive", kind: "single", date: "2026-11-01",
-            artist: .init(artistId: "low-hum", name: "Low Hum"), albumId: "night-drive", coverURL: nil),
+            artist: .init(artistId: "paper-harbor", name: "Paper Harbor"), albumId: "night-drive", coverURL: nil),
         AllstarrRelease(
             id: "paper-moons", title: "Paper Moons", kind: "album", date: "2026-10-30",
             artist: .init(artistId: "juno", name: "Juno Reyes"), albumId: "paper-moons", coverURL: nil),
@@ -86,10 +86,11 @@ private enum HomePreviewData {
                 AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes"),
                 playedAt: now.addingTimeInterval(-172_800)),
             .album(
-                AlbumSummary(id: "low-tide-songs", title: "Low Tide Songs", artist: "Low Hum"),
+                AlbumSummary(id: "low-tide-songs", title: "Low Tide Songs", artist: "Paper Harbor"),
                 playedAt: now.addingTimeInterval(-604_000)),
             .artist(
-                ArtistSummary(id: "static-bloom", name: "Static Bloom"), playedAt: now.addingTimeInterval(-200_000)),
+                ArtistSummary(id: "faint-machinery", name: "Faint Machinery"),
+                playedAt: now.addingTimeInterval(-200_000)),
         ],
         recentlyPlayed: tracks.enumerated().map { index, track in
             RecentPlay(
