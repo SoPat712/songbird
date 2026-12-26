@@ -1322,6 +1322,7 @@ struct DebugFixtureScreen: View {
             case "fixture-downloads": DownloadsFixtureScreen(query: route.query).preferredColorScheme(.dark)
             case "fixture-scrobbling": ScrobblingFixtureScreen(query: route.query).preferredColorScheme(.dark)
             case "fixture-approve-device": ApproveDeviceFixtureScreen(query: route.query)
+            case "fixture-search": SearchStartFixtureScreen(query: route.query)
             case "fixture-home": HomeFixtureScreen(showsMadeForYouList: false)
             case "fixture-for-you": ForYouFixtureScreen()
             case "fixture-listening":

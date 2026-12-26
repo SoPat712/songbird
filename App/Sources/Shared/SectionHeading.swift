@@ -110,10 +110,12 @@ struct SectionHeadingArrow: View {
 struct SectionHeadingAction: View {
     let title: String
     var spokenTitle: String?
+    /// Where the word stands in its 44 points. A short one at the page's margin ends there.
+    var alignment = Alignment.center
     let action: @MainActor () -> Void
 
     var body: some View {
-        Button(action: action) { SectionHeadingActionLabel(title: title) }
+        Button(action: action) { SectionHeadingActionLabel(title: title, alignment: alignment) }
             .buttonStyle(.plain)
             .accessibilityLabel(spokenTitle ?? title)
     }

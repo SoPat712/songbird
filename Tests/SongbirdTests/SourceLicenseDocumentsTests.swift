@@ -25,6 +25,19 @@ struct SourceLicenseDocumentsTests {
         for document in package.documents { #expect(try !bundled(document.fileName).isEmpty) }
     }
 
+    /// Every instrument on a genre tile comes from a museum object listed on the page.
+    @Test func everyGenrePictureIsListed() throws {
+        let pictures = root.appending(path: "App/Resources/Assets.xcassets/Instruments")
+        let count = try FileManager.default.contentsOfDirectory(atPath: pictures.path)
+            .filter { $0.hasSuffix(".imageset") }.count
+        let list = try bundled(LicenseDocument.genrePictures.fileName)
+        let objects = list.split(separator: "\n").filter {
+            $0.contains("/object/") || $0.contains("/collection/search/")
+        }
+        #expect(objects.count == count)
+        #expect(list.contains("creativecommons.org/publicdomain/zero"))
+    }
+
     @Test func copiesMatchTheirOriginals() throws {
         let originals = [
             "SwiftSonic-LICENSE.txt": "Modules/SubsonicAPI/LICENSE", "LICENSE": "LICENSE",
