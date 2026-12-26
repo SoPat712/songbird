@@ -48,7 +48,8 @@ struct SearchNarrowingRow: View {
             field
             // A chosen source stays in reach when a newer answer no longer has it.
             if places.count > 1 || narrowing.place != nil {
-                SearchPlaceMenu(places: places, chosen: $narrowing.place)
+                // The keyboard would cover half of the list.
+                SearchPlaceMenu(places: places, chosen: $narrowing.place) { isFocused = false }
             }
         }
         .padding(.horizontal, pageMargin)
@@ -102,6 +103,7 @@ struct SearchNarrowingRow: View {
 private struct SearchPlaceMenu: View {
     let places: [SearchPlace]
     @Binding var chosen: SearchPlace?
+    let opens: @MainActor () -> Void
     @State private var isOpen = false
     @ScaledMetric(relativeTo: .subheadline) private var fontSize: CGFloat = 14
     @ScaledMetric(relativeTo: .subheadline) private var markSize: CGFloat = 20
@@ -116,6 +118,7 @@ private struct SearchPlaceMenu: View {
 
     var body: some View {
         Button {
+            opens()
             isOpen = true
         } label: {
             HStack(spacing: 6) {
