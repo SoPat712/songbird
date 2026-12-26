@@ -105,11 +105,12 @@ private struct HomeReleasesCard: View {
             }
             .foregroundStyle(palette == nil ? Color.primary : panelText)
             .fixedSize(horizontal: false, vertical: true)
-            // They stand at once as they will be: where the line needs one line instead of two, its halves went over each
-            // other on the way.
+            // They stand at once as they will be, also while the sidebar opens and the page is still wider: where the
+            // line needs two lines instead of one, it wrapped at the end, and its halves went over each other.
+            .frame(width: max(0, words), alignment: .leading)
             .transaction(value: covers.count) { $0.animation = nil }
             .geometryGroup()
-            .frame(minWidth: max(0, words), maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             ForEach(Array(covers)) { release in
                 ArtworkImage(url: release.coverURL, cornerRadius: SongbirdRadius.cover, placeholder: .album)
                     .frame(width: side, height: side)
