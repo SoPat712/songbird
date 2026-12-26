@@ -53,8 +53,10 @@ Nothing tied to one machine or person lives in the repository. Scripts read thes
 
 ## Commits and privacy
 
-- Small commits on a branch, each message saying what changed and why. No assistant attribution or co-author
-  trailers.
+- Small commits on a branch. Every subject follows [Conventional Commits](https://www.conventionalcommits.org):
+  `type(scope): summary`, with an optional scope (`player`, `search`, `cast`, …) and one of these types: `feat`, `fix`,
+  `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `revert`. A breaking change gets a `!` before the colon.
+  The body says why the change is needed. No assistant attribution or co-author trailers.
 - Never commit personal information: device IDs or names, home-network addresses, server hostnames, account
   IDs, signing team IDs, credentials, or real listening data. Use made-up values such as `192.168.1.20` and
   `jfm.example.com` in tests and previews.
