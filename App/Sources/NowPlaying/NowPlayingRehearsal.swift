@@ -40,6 +40,7 @@ private enum NowPlayingRehearsalRun {
         // `-SongbirdDebugSkip rehearsal` leaves it all to the first opening, for comparing.
         guard !hasBegun, !NowPlayingDebugSkip.skips("rehearsal") else { return }
         hasBegun = true
+        let place = UserDefaults.standard.string(forKey: "SongbirdDebugRehearsal") ?? "hidden"
         let parts = NowPlayingRehearsalParts(track: track, queue: queue)
         let builds: [(name: String, size: CGSize, view: () -> AnyView)] = [
             ("cover", CGSize(width: 340, height: 340), parts.cover),
@@ -54,10 +55,27 @@ private enum NowPlayingRehearsalRun {
             await quietTurn()
             // Opened meanwhile, the player builds them itself.
             guard !NowPlayingPresence.shared.coversPages else { return }
+            guard
+                let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene })
+                    .first(where: { $0.activationState == .foregroundActive })
+            else { return }
             let start = ContinuousClock.now
             let host = UIHostingController(rootView: AnyView(build.view().environment(\.self, environment)))
             host.view.frame = CGRect(origin: .zero, size: build.size)
-            host.view.layoutIfNeeded()
+            // Without a window SwiftUI puts its work off, and nothing would be built here.
+            let window = scene.keyWindow
+            if place == "under", let window {
+                window.insertSubview(host.view, at: 0)
+                host.view.layoutIfNeeded()
+                host.view.removeFromSuperview()
+            } else {
+                let hidden = UIWindow(windowScene: scene)
+                hidden.frame = host.view.frame
+                hidden.rootViewController = host
+                hidden.layoutIfNeeded()
+                host.view.layoutIfNeeded()
+                hidden.rootViewController = nil
+            }
             #if DEBUG
             DebugProbeLine.write("REHEARSAL \(build.name) \(start.duration(to: .now))")
             #endif
