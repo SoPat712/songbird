@@ -31,13 +31,13 @@ final class LibraryPlaybackCoordinator {
 
     func continueLoading(
         library: any MusicLibraryClient, sort: SongSort = .title, artistID: String? = nil, playlistID: String? = nil,
-        offset: Int, total: Int, skipping loadedRange: Range<Int>? = nil,
+        offset: Int, total: Int, skipping loadedRange: Range<Int>? = nil, last: [PlayableTrack] = [],
         seen: Set<String>, context: QueueContext, accounts: AccountManager,
         player: PlayerController, requestToken: UUID, onFailure: @escaping @MainActor () -> Void
     ) {
         guard player.playbackRequestToken == requestToken else { return }
         cancel()
-        guard offset < total else { return }
+        guard offset < total || !last.isEmpty else { return }
         let request = Request(
             accountID: accounts.currentAccountId, context: context, playGeneration: player.playGeneration,
             player: player)
@@ -101,6 +101,11 @@ final class LibraryPlaybackCoordinator {
                     }
                     offset += entries.count
                     total = pageTotal
+                }
+                // Songs already here that the page lists after all the others.
+                let ending = last.filter { seen.insert($0.id).inserted }
+                if !ending.isEmpty, self?.isCurrent(request, accounts: accounts, player: player) == true {
+                    player.appendToContext(ending)
                 }
             } catch {
                 guard !Task.isCancelled,
