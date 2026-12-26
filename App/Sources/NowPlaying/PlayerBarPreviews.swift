@@ -60,7 +60,8 @@ struct DebugPlayerBarScreen: View {
             song: MiniPlayerSong(
                 track: PlayableTrack(
                     id: "bar",
-                    title: isLong ? "What the Evening Said to the River Before the Lights Came On" : "Two Moons Over Ohio",
+                    title: isLong
+                        ? "What the Evening Said to the River Before the Lights Came On" : "Two Moons Over Ohio",
                     artist: isLong
                         ? "Juno Reyes, Ada Mirren, The Lantern Choir & The Tidelines" : "Juno Reyes & Ada Mirren",
                     album: "Lakeshore", duration: 252, artworkURL: cover),
