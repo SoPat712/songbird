@@ -11,6 +11,17 @@ import UIKit
 extension EnvironmentValues {
     /// Now Playing covers the mini player, so its lyrics hold still instead of animating unseen.
     @Entry var miniPlayerIsCovered = false
+    /// The color of the artist's name and the other quiet words; nil is the system's gray.
+    @Entry fileprivate var miniPlayerQuietColor: Color?
+}
+
+extension View {
+    /// A word's color in the mini player. The system's gray has to be named here: a second style given to the whole
+    /// player never reached the words.
+    fileprivate func miniPlayerWords(isProminent: Bool, quiet: Color?) -> some View {
+        foregroundStyle(
+            isProminent ? AnyShapeStyle(.primary) : quiet.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+    }
 }
 
 struct MiniPlayerView: View {
@@ -61,11 +72,6 @@ struct MiniPlayerView: View {
                 onOpenPage: onOpen,
                 onOpen: { onOpen(nil) }
             )
-            // With a song to show, the player can be opened; a moment later, so launch comes first.
-            .task(priority: .utility) {
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                await NowPlayingTypeSetUp.run()
-            }
         }
     }
 }
@@ -187,9 +193,7 @@ private struct MiniPlayerContent: View {
     @State private var skipFeedback = false
 
     /// The system's gray was hard to read on a wide window's light card, which has a hint of the cover's colors.
-    private var secondaryStyle: AnyShapeStyle {
-        usesTabletLayout && colorScheme == .light ? AnyShapeStyle(Color.black.opacity(0.65)) : AnyShapeStyle(.secondary)
-    }
+    private var quietColor: Color? { usesTabletLayout && colorScheme == .light ? .black.opacity(0.65) : nil }
 
     private var waitingLabel: String {
         isWaitingForServer
@@ -253,7 +257,7 @@ private struct MiniPlayerContent: View {
                                     .font(.subheadline.weight(.semibold))
                                 Text(waitingLabel)
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .miniPlayerWords(isProminent: false, quiet: quietColor)
                             }
                             .transition(.opacity)
                         } else if rows.needsLyrics, let lyricsTimeline, lyricsTimeline.timing != .plain {
@@ -312,7 +316,8 @@ private struct MiniPlayerContent: View {
             }
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.primary, secondaryStyle)
+        .foregroundStyle(.primary)
+        .environment(\.miniPlayerQuietColor, quietColor)
         .padding(.leading, 14)
         .padding(.trailing, usesTabletLayout ? 10 : 8)
         .padding(.vertical, isInline ? 0 : (usesTabletLayout ? 2 : 1.5))
@@ -463,6 +468,7 @@ private struct MiniPlayerContent: View {
 private struct MiniPlayerTrackLabel: View {
     let track: PlayableTrack
     var rows = MiniPlayerRows.standard
+    @Environment(\.miniPlayerQuietColor) private var quietColor
 
     var body: some View {
         let shown = rows.needsLyrics ? MiniPlayerRows.standard : rows
@@ -475,7 +481,7 @@ private struct MiniPlayerTrackLabel: View {
     private func row(_ row: MiniPlayerRow, isTop: Bool) -> some View {
         Text(track.miniPlayerText(for: row))
             .font(.subheadline.weight(isTop ? .semibold : .regular))
-            .foregroundStyle(row == .title || row == .titleAndArtist ? HierarchicalShapeStyle.primary : .secondary)
+            .miniPlayerWords(isProminent: row == .title || row == .titleAndArtist, quiet: quietColor)
     }
 }
 
@@ -592,6 +598,7 @@ private struct MiniPlayerLyricsRows: View {
     let position: TimeInterval
     /// When the current line's sweep must be done, if the next line takes over before its last word ends.
     var sweepEnd: TimeInterval? = nil
+    @Environment(\.miniPlayerQuietColor) private var quietColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The sung line's type size, which sets the feather's width as in the lyrics view.
@@ -703,7 +710,7 @@ private struct MiniPlayerLyricsRows: View {
         // between rows thickens as it goes (this replaced an always-bold title).
         let label = labelText(row)
             .font(.subheadline.weight(row.isTop ? .semibold : .regular))
-            .foregroundStyle(row.isProminent ? HierarchicalShapeStyle.primary : .secondary)
+            .miniPlayerWords(isProminent: row.isProminent, quiet: quietColor)
             .contentTransition(.interpolate)
         if row.isCurrent, let line = row.line, !dynamicTypeSize.isAccessibilitySize {
             // A line too long for the row scrolls forward as it's sung, keeping the words being sung
