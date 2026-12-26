@@ -47,8 +47,22 @@ public struct MusicAccountConnection: Sendable, CustomStringConvertible, CustomD
     /// Jellyfin's authorization header; native Subsonic credentials never enter this header.
     public var authorization: String { jellyfin?.authorization ?? "" }
 
-    /// Resource headers; Subsonic's native client signs its own resource URLs.
-    public var headers: [String: String] { jellyfin?.headers ?? [:] }
+    /// Resource headers. Subsonic's native client signs its resource URLs, so only the listener's own headers for a
+    /// protected address are left to send with them.
+    public var headers: [String: String] {
+        switch backend {
+        case .jellyfin(let connection): connection.headers
+        case .subsonic(let connection, _, _): connection.customHeaders.fields
+        }
+    }
+
+    /// The listener's own headers for a request that carries no account header, none for an address at another host.
+    public func customHeaderFields(for url: URL) -> [String: String] {
+        switch backend {
+        case .jellyfin(let connection): connection.customHeaderFields(for: url)
+        case .subsonic(let connection, _, _): connection.customHeaderFields(for: url)
+        }
+    }
 
     /// The app installation's nonsecret device identity.
     public var deviceId: String {

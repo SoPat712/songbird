@@ -34,6 +34,9 @@ public struct SubsonicConnection: Sendable {
     public let musicFolderIds: [String]
     /// Playlists hidden on this device.
     public let hiddenPlaylistIds: Set<String>
+    /// The listener's own headers for a server behind a protected address, such as Cloudflare Access service
+    /// tokens. They go with every request to the server.
+    public let customHeaders: CustomHeaders
 
     let client: SwiftSonicClient
     let writingClient: SwiftSonicClient
@@ -51,7 +54,7 @@ public struct SubsonicConnection: Sendable {
         baseURL: URL, username: String, credentials: SubsonicCredentials,
         securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy(),
         musicFolderIds: [String] = [], hiddenPlaylistIds: Set<String> = [],
-        transport: (any HTTPTransport)? = nil
+        customHeaders: CustomHeaders = CustomHeaders(), transport: (any HTTPTransport)? = nil
     ) {
         self.baseURL = baseURL
         self.username = username
@@ -60,6 +63,7 @@ public struct SubsonicConnection: Sendable {
         var seen: Set<String> = []
         self.musicFolderIds = musicFolderIds.filter { !$0.isEmpty && seen.insert($0).inserted }
         self.hiddenPlaylistIds = hiddenPlaylistIds
+        self.customHeaders = customHeaders
         let auth: AuthMethod
         switch credentials {
         case .password(let password):
@@ -71,7 +75,8 @@ public struct SubsonicConnection: Sendable {
             serverURL: baseURL, auth: auth, clientName: "Songbird", requestTimeout: Self.requestTimeout)
         self.configuration = configuration
         let underlying = transport ?? SubsonicSessionTransport(session: .api, securityPolicy: securityPolicy)
-        let secured = SubsonicPolicyTransport(underlying: underlying, securityPolicy: securityPolicy)
+        let secured = SubsonicPolicyTransport(
+            underlying: underlying, securityPolicy: securityPolicy, customHeaders: customHeaders)
         self.transport = secured
         if let transport {
             transportIdentity =
@@ -147,10 +152,16 @@ public struct SubsonicConnection: Sendable {
             configuration: configuration,
             transport: SubsonicPolicyTransport(
                 underlying: SubsonicSessionTransport(session: session, securityPolicy: securityPolicy),
-                securityPolicy: securityPolicy
+                securityPolicy: securityPolicy, customHeaders: customHeaders
             ),
             retryPolicy: Self.readRetries
         )
+    }
+
+    /// The listener's own headers for a request made outside the native client, such as a stream or a cover: its
+    /// address carries the sign-in, and a protected address asks for them all the same. None for another host.
+    public func customHeaderFields(for url: URL) -> [String: String] {
+        RedirectHeaders.isSameHost(url, baseURL) ? customHeaders.fields : [:]
     }
 
     func mediaURL(endpoint: String, parameters: [String: String]) throws -> URL {
@@ -314,6 +325,8 @@ private struct SubsonicTransportObject: Equatable, Sendable {
 struct SubsonicPolicyTransport: HTTPTransport {
     let underlying: any HTTPTransport
     let securityPolicy: TransportSecurityPolicy
+    /// The listener's own headers for the one server this transport asks.
+    var customHeaders = CustomHeaders()
 
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         var request = request
@@ -323,6 +336,11 @@ struct SubsonicPolicyTransport: HTTPTransport {
         }
         guard let url = request.url, url.user == nil, url.password == nil else { throw URLError(.badURL) }
         try securityPolicy.validate(url)
+        if !customHeaders.isEmpty {
+            // Beneath the headers the request already has. They can't reach another host: a redirect that leaves
+            // the server is refused.
+            request.allHTTPHeaderFields = customHeaders.merged(under: request.allHTTPHeaderFields ?? [:])
+        }
         let result = try await underlying.data(for: request)
         guard let finalURL = result.1.url, SubsonicRedirectDelegate.sameOrigin(url, finalURL) else {
             throw URLError(.badServerResponse)
