@@ -88,9 +88,9 @@ public struct AmbientBackground: View {
         // A second backdrop for the same cover (a sheet over Now Playing) starts finished and in step.
         let source = AmbientArtworkSource(
             url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL))
-        if let texture = AmbientMemo.texture(for: source) {
-            _texture = State(initialValue: texture)
-            _loadedSource = State(initialValue: source)
+        if let known = AmbientMemo.newest(for: source) {
+            _texture = State(initialValue: known.texture)
+            _loadedSource = State(initialValue: known.source)
         }
         _grain = State(initialValue: AmbientMemo.grain)
         if let motion = AmbientMemo.motion { _motion = State(initialValue: motion) }
@@ -238,7 +238,7 @@ public struct AmbientBackground: View {
         }
         .onChange(of: isAdvancing, initial: true) { place?.fieldIsMoving = isAdvancing }
         .onChange(of: answersBeat, initial: true) { place?.fieldAnswersBeat = answersBeat }
-        .onChange(of: artworkURL == nil || loadedSource == source, initial: true) { _, hasItsColors in
+        .onChange(of: artworkURL == nil || loadedSource?.url == artworkURL, initial: true) { _, hasItsColors in
             place?.fieldHasItsColors = hasItsColors
         }
         .onChange(of: AmbientShading(dimming: dimming, region: legibilityRegion), initial: true) { _, shading in
@@ -595,9 +595,17 @@ enum AmbientMemo {
         return textures.first { $0.source == source }?.texture
     }
 
+    /// The cover's texture, or the one made from it before its revision moved. Every cover's does when the server
+    /// signs the app in, a moment after launch: what had been made until then was thrown away, and a card that was
+    /// already on screen went back to plain colors until its texture had been made again.
+    static func newest(for source: AmbientArtworkSource) -> (source: AmbientArtworkSource, texture: AmbientTexture)? {
+        guard source.url != nil else { return nil }
+        return textures.first { $0.source == source } ?? textures.first { $0.source.url == source.url }
+    }
+
     static func store(_ texture: AmbientTexture, for source: AmbientArtworkSource) {
         guard source.url != nil else { return }
-        textures.removeAll { $0.source == source }
+        textures.removeAll { $0.source.url == source.url }
         textures.insert((source, texture), at: 0)
         if textures.count > 4 { textures.removeLast() }
     }

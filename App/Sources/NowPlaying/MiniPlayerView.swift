@@ -81,19 +81,51 @@ struct MiniPlayerView: View {
     }
 }
 
-/// Makes the colors of the playing song and the next one ready while the player is closed. It opened on one plain color
-/// and took a second to turn to the cover's, with the next song's card ahead of it.
+/// Makes the player's cover and its colors, and the next song's colors, ready while the player is closed. It opened on
+/// an empty tile over one plain color and took a second to turn to the cover's, with the next song's card ahead of it.
 private struct PlayerColorsAhead: ViewModifier {
+    /// The playing song's cover, then the next one's.
     let covers: [URL?]
 
+    private struct Wanted: Hashable {
+        let cover: URL?
+        /// Moves when the server signs the app in, a moment after launch, and when covers change there.
+        let revision: UInt64
+    }
+
     func body(content: Content) -> some View {
-        content.task(id: covers, priority: .utility) {
-            for cover in covers {
-                // The open player makes its own.
-                guard cover != nil, !Task.isCancelled, !NowPlayingPresence.shared.coversPages else { continue }
+        let wanted = covers.map {
+            Wanted(cover: $0, revision: ArtworkPipeline.shared.decodedImageRevision(for: $0))
+        }
+        content.task(id: wanted, priority: .utility) {
+            // The open player makes its own.
+            guard !NowPlayingPresence.shared.coversPages else { return }
+            for cover in covers.compactMap(\.self) {
                 if ArtworkPalette.cached(for: cover) == nil { _ = await ArtworkPalette.load(from: cover) }
                 guard !Task.isCancelled else { return }
                 _ = await AmbientWindow.prepare(artworkURL: cover)
+                guard !Task.isCancelled else { return }
+            }
+            if let playing = covers.first ?? nil {
+                ArtworkPipeline.shared.warm(playing, pixelSize: NowPlayingCoverSize.lastPixels)
+            }
+        }
+    }
+}
+
+/// How large the player's big cover was drawn the last time, so that it can be read ahead at that size.
+@MainActor
+enum NowPlayingCoverSize {
+    private static let key = "nowPlaying.coverPixels"
+
+    static var lastPixels: Int {
+        get {
+            let stored = UserDefaults.standard.integer(forKey: key)
+            return stored > 0 ? stored : 1_200
+        }
+        set {
+            if newValue != UserDefaults.standard.integer(forKey: key) {
+                UserDefaults.standard.set(newValue, forKey: key)
             }
         }
     }
