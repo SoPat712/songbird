@@ -300,7 +300,8 @@ struct SignInView: View {
                     if usesAPIKey {
                         try await accounts.signIn(
                             server: detection, username: username, apiKey: password,
-                            allowsInsecureHTTP: allowsInsecureHTTP, trustedCertificates: trustedCertificates
+                            allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
+                            trustedCertificates: trustedCertificates
                         )
                     } else {
                         try await accounts.signIn(

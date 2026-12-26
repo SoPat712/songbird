@@ -64,14 +64,12 @@ struct AccountsView: View {
                 }
                 if let current = accounts.currentAccount, !accounts.pendingSignOuts.contains(current.id) {
                     addresses(of: current)
-                    // Subsonic servers take no custom headers, and have no Quick Connect.
-                    if accounts.serverKind(for: current.id) != .subsonic {
-                        SettingsCard {
-                            customHeadersRow(for: current)
-                            if quickConnectAccount == current.id, !OfflinePages.isOffline(accounts: accounts) {
-                                SettingsDivider()
-                                approveDeviceRow
-                            }
+                    SettingsCard {
+                        customHeadersRow(for: current)
+                        // Never a Subsonic account: its server has no Quick Connect to ask about.
+                        if quickConnectAccount == current.id, !OfflinePages.isOffline(accounts: accounts) {
+                            SettingsDivider()
+                            approveDeviceRow
                         }
                     }
                     serverCertificateRows(for: current)
