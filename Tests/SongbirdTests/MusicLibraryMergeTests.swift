@@ -59,7 +59,7 @@ struct MusicLibraryMergeTests {
     }
 }
 
-/// Three chosen libraries with uneven sizes, in the server's sort-name order: Music has seven songs,
+/// Three chosen libraries with uneven sizes, in the server's order by name: Music has seven songs,
 /// Family music three and Audiobooks none.
 @Suite(.serialized)
 struct MusicLibraryMergedPagingTests {
@@ -110,19 +110,42 @@ struct MusicLibraryMergedPagingTests {
         #expect(read <= 10 + 3 * 2)
     }
 
-    @Test func theServersSortNamesDecideCaseAndAccents() async throws {
+    @Test func titlesDecideWhateverTheirDiscTrackCaseAndAccents() async throws {
+        // A song's sort name on a Jellyfin server begins with its disc and track number.
         let transport = MergeTestTransport(libraries: [
             "music": [
-                MergeSong(id: "e", sortName: "emile", name: "Émile"),
-                MergeSong(id: "z", sortName: "zebra", name: "zebra"),
+                MergeSong(id: "e", sortName: "0001 - 0009 - Émile", name: "Émile"),
+                MergeSong(id: "z", sortName: "0001 - 0001 - zebra", name: "zebra"),
             ],
             "family": [
-                MergeSong(id: "a", sortName: "apple", name: "Apple"),
-                MergeSong(id: "o", sortName: "olfarbe", name: "Ölfarbe"),
+                MergeSong(id: "a", sortName: "0002 - 0004 - Apple", name: "Apple"),
+                MergeSong(id: "o", sortName: "0001 - 0002 - Ölfarbe", name: "Ölfarbe"),
             ],
         ])
         let page = try await library(transport, ids: ["music", "family"]).songs(sort: .title, startIndex: 0, limit: 10)
         #expect(page.songs.map(\.id) == ["a", "e", "o", "z"])
+    }
+
+    /// The two ways servers have sorted a title that begins with a bracket.
+    @Test(arguments: [
+        (SongTitleOrder.words, ["99", "banjo", "just", "kite", "river"]),
+        (SongTitleOrder.folded, ["just", "99", "banjo", "kite", "river"]),
+    ])
+    func librariesMergeInTheOrderTheServerHasThem(order: SongTitleOrder, merged: [String]) async throws {
+        let transport = MergeTestTransport(
+            libraries: [
+                "music": [
+                    MergeSong(id: "99", name: "99 Problems"), MergeSong(id: "just", name: "(Just One) Touch"),
+                    MergeSong(id: "river"),
+                ],
+                "family": [MergeSong(id: "banjo"), MergeSong(id: "kite")],
+            ], order: order)
+        let library = library(transport, ids: ["music", "family"])
+        let page = try await library.songs(sort: .title, startIndex: 0, limit: 10)
+        #expect(page.songs.map(\.id) == merged)
+        #expect(try await library.songOffset(before: "K") == 3)
+        let jump = try await library.songs(sort: .title, startIndex: 3, limit: 10)
+        #expect(jump.songs.map(\.id) == ["kite", "river"])
     }
 
     @Test func letterOffsetsAddUpAndEachLibraryResumesAtItsOwn() async throws {
@@ -225,8 +248,9 @@ struct MusicLibraryMergedPagingTests {
         let requests = await transport.requests
         #expect(requests.count == 3)
         #expect(requests.allSatisfy { $0.parentId == ids.first })
-        #expect(requests.allSatisfy { $0.values("fields") == ["MediaSources"] })
-        #expect(requests.allSatisfy { $0.values("sortBy") == ["SortName"] })
+        // The letter needs nothing but titles.
+        #expect(requests.map { $0.values("fields") } == [["MediaSources"], [], ["MediaSources"]])
+        #expect(requests.allSatisfy { $0.values("sortBy") == ["Name", "Album", "SortName"] })
     }
 }
 
@@ -304,10 +328,12 @@ private struct MergeRequest: Sendable {
 /// and with sort names only when asked for them.
 private actor MergeTestTransport: ClientTransport {
     private let libraries: [String: [MergeSong]]
+    private let order: SongTitleOrder
     private(set) var requests: [MergeRequest] = []
 
-    init(libraries: [String: [MergeSong]]) {
+    init(libraries: [String: [MergeSong]], order: SongTitleOrder = .words) {
         self.libraries = libraries
+        self.order = order
     }
 
     func reset() { requests = [] }
@@ -319,11 +345,10 @@ private actor MergeTestTransport: ClientTransport {
         func values(_ name: String) -> [String] { query.filter { $0.0 == name }.map(\.1) }
         let parent = values("parentId").first
         var songs = parent.map { libraries[$0] ?? [] } ?? libraries.keys.sorted().flatMap { libraries[$0] ?? [] }
-        if let before = values("nameLessThan").first?.lowercased() {
-            songs = songs.filter { $0.sortName.utf8.lexicographicallyPrecedes(before.utf8) }
-        }
         let descending = values("sortOrder").first == "Descending"
         switch values("sortBy").first {
+        case "Name":
+            songs.sort { order.key($0.name).utf8.lexicographicallyPrecedes(order.key($1.name).utf8) != descending }
         case "SortName": songs.sort { $0.sortName.utf8.lexicographicallyPrecedes($1.sortName.utf8) != descending }
         case "DatePlayed": songs.sort { (($0.played ?? 0) < ($1.played ?? 0)) != descending }
         default: break

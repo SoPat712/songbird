@@ -7,8 +7,11 @@ extension EnvironmentValues {
 }
 
 /// Stands the player's bar in the middle of the page at the window's foot: beside the sidebar while that is open, and in
-/// the middle of the window while the tabs are at the top. It is laid out by the very width the pages take from the
-/// sidebar (`PageRoom`), and adds no animation to it, so that the bar and the page move as one.
+/// the middle of the window while the tabs are at the top. It is laid out by what the sidebar covers of the window
+/// (`PageRoom`), and adds no animation to it, so that the bar and the page move as one.
+///
+/// In a window taller than wide the sidebar lies over the page and dims it. The bar moves aside there too, but stays
+/// bright: it is over both, and its buttons go on working.
 struct PlayerBarPlace: ViewModifier {
     /// The last window measured, which the next bar starts from: its first frame then has the right buttons.
     @MainActor private static var lastWindowWidth: CGFloat?
@@ -21,10 +24,13 @@ struct PlayerBarPlace: ViewModifier {
     @State private var windowWidth = Self.lastWindowWidth
 
     func body(content: Content) -> some View {
-        let sidebar = room?.sidebarWidth ?? 0
+        let sidebar = room?.coveredWidth ?? 0
         content
             .environment(\.playerBarPieces, pieces(beside: sidebar))
             .frame(maxWidth: PlayerBarPieces.widest)
+            #if DEBUG
+        .overlay(alignment: .top) { if DebugSidebarSwitch.isRequested { DebugPageEdge(isBar: true) } }
+            #endif
             .padding(.horizontal, PlayerBarPieces.margin)
             .frame(maxWidth: .infinity)
             .padding(.leading, sidebar)

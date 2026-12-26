@@ -11,11 +11,9 @@ struct MusicGenre: Hashable, Sendable {
     /// The genre as the server spells it, which is what its songs are asked for by.
     let name: String
 
-    /// The name to show. Tags written all in lowercase ("afrobeat", "hip hop") get their capitals; a name with
-    /// any capital of its own ("R&B", "K-Pop") is left as written.
+    /// The name to show, with capitals.
     var title: String {
-        guard let name = MediaTitleFormatting.knownGenre(name) else { return MediaTitleFormatting.genre(nil) }
-        return name == name.lowercased() ? name.localizedCapitalized : name
+        MediaTitleFormatting.capitalizedGenre(MediaTitleFormatting.genre(name))
     }
 }
 

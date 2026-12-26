@@ -9,10 +9,12 @@ import Testing
 
 @Suite(.serialized)
 struct MusicLibraryScopeTests {
-    private func library(_ transport: MusicLibraryTestTransport, musicLibraryIds: [String]) -> JellyfinLibrary {
+    private func library(_ transport: MusicLibraryTestTransport, musicLibraryIds: [String]) throws -> JellyfinLibrary {
         JellyfinLibrary(
             connection: JellyfinConnection(
-                baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization",
+                // What is known of a list of titles is kept per address, so each test has its own.
+                baseURL: try #require(URL(string: "https://\(UUID().uuidString.lowercased()).example/jellyfin")),
+                authorization: "test-authorization",
                 deviceId: "device", userId: "listener", isAllstarr: false, musicLibraryIds: musicLibraryIds
             ), transport: transport)
     }
@@ -85,7 +87,7 @@ struct MusicLibraryScopeTests {
 
     @Test func playlistsLookupsAndAutoplayKeepEveryLibrary() async throws {
         let transport = MusicLibraryTestTransport()
-        let library = library(transport, musicLibraryIds: ["family"])
+        let library = try library(transport, musicLibraryIds: ["family"])
         _ = try await library.playlists()
         _ = try await library.playlist(id: "road")
         _ = try await library.playlistEntries(id: "road", startIndex: 0, limit: 10)

@@ -61,6 +61,11 @@ struct OpenSourcePackage: Hashable, Sendable {
             name: "swift-collections", license: "Apache-2.0",
             repository: "https://github.com/apple/swift-collections",
             documents: [LicenseDocument("swift-collections-LICENSE")]),
+        // The revocation list that casting checks devices against.
+        OpenSourcePackage(
+            name: "Chromium", license: "BSD-3-Clause",
+            repository: "https://github.com/chromium/chromium",
+            documents: [LicenseDocument("Chromium-LICENSE")]),
         // The app icon is its "bird" (fill), until the app's own icon replaces it.
         OpenSourcePackage(
             name: "Phosphor Icons", license: "MIT", repository: "https://github.com/phosphor-icons/core",

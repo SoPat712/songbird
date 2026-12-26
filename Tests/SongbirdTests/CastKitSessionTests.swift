@@ -284,6 +284,23 @@ struct CastKitSessionTests: Sendable {
         #expect(firstNonce != secondNonce)
     }
 
+    @Test func aRefusedDeviceLeavesItsReason() async throws {
+        try await withHarness(rejection: CastAuthError.revokedPublicKey) { harness in
+            #expect(await harness.session.authenticationFailure == nil)
+            #expect(await captureError { try await harness.session.connect() } == .authenticationFailed)
+            #expect(await harness.session.authenticationFailure as? CastAuthError == .revokedPublicKey)
+            #expect(await harness.session.state == .failed(.authenticationFailed))
+        }
+        try await withHarness(options: ScriptOptions(authReply: .hangUp)) { harness in
+            #expect(await captureError { try await harness.session.connect() } == .authenticationFailed)
+            #expect(await harness.session.authenticationFailure as? CastError == .connectionClosed)
+        }
+        try await withHarness { harness in
+            try await harness.session.connect()
+            #expect(await harness.session.authenticationFailure == nil)
+        }
+    }
+
     @Test func authErrorClosesBeforeVirtualConnect() async throws {
         try await withHarness(options: ScriptOptions(authReply: .error)) { harness in
             let error = await captureError { try await harness.session.connect() }
@@ -383,10 +400,9 @@ struct CastKitSessionTests: Sendable {
             }
             skip.cancel()
             _ = await skip.result
-            let interrupted: [String: CastJSON] = [
+            try await harness.transport.broadcastStatus([
                 "mediaSessionId": .number(41), "playerState": .string("IDLE"), "idleReason": .string("INTERRUPTED"),
-            ]
-            try await harness.transport.broadcastStatus(interrupted)
+            ])
             try await waitUntil { await harness.session.mediaStatus?.idleReason == "INTERRUPTED" }
             #expect(await harness.session.state == .connected)
 
@@ -394,6 +410,25 @@ struct CastKitSessionTests: Sendable {
             try await harness.session.load(fixtureMedia())
             try await harness.transport.broadcastMedia(time: 0, state: .playing, mediaSessionID: 42)
             try await waitUntil { await harness.session.state == .ended }
+        }
+    }
+
+    /// Nothing answers a load that never went out, so takeovers have to be noticed without waiting for one.
+    @Test func aLoadGivenUpBeforeItWasSentStillLeavesTakeoversVisible() async throws {
+        try await withHarness { harness in
+            try await harness.session.connect()
+            try await harness.session.load(fixtureMedia())
+            // Whether a load has gone out when it is given up depends on timing, so there are plenty of them.
+            for attempt in 0..<200 {
+                let skip = Task { try await harness.session.load(fixtureMedia()) }
+                for _ in 0..<(attempt % 8) { await Task.yield() }
+                skip.cancel()
+                _ = await skip.result
+            }
+            try await waitUntil {
+                try await harness.transport.broadcastMedia(time: 0, state: .playing, mediaSessionID: 42)
+                return await harness.session.state == .ended
+            }
         }
     }
 
@@ -442,7 +477,8 @@ struct CastKitSessionTests: Sendable {
             let snapshot = await harness.transport.snapshot()
             #expect(!snapshot.closed)
             let play = try #require(snapshot.written.last)
-            let requestID = try #require(json(play)?["requestId"].integer)
+            let request = try #require(json(play))
+            let requestID = try #require(request["requestId"].integer)
             let candidates = snapshot.delivered.filter { json($0)?["requestId"].integer == requestID }
             #expect(candidates.contains { $0.namespace == CastNamespace.receiver })
             #expect(candidates.contains { $0.sourceID == "web-other" })
@@ -456,14 +492,20 @@ struct CastKitSessionTests: Sendable {
             heartbeatInterval: .seconds(30), silenceTimeout: .seconds(60),
             requestTimeout: .milliseconds(100), loadTimeout: .milliseconds(500), launchTimeout: .seconds(2)
         )
-        try await withHarness(options: ScriptOptions(unmatchedRequestType: "QUEUE_LOAD"), timing: timing) { harness in
-            try await harness.session.connect()
-            let began = ContinuousClock.now
-            let error = await captureError {
-                try await harness.session.loadQueue([CastQueueItem(media: fixtureMedia())])
+        for type in ["LOAD", "QUEUE_LOAD"] {
+            try await withHarness(options: ScriptOptions(unmatchedRequestType: type), timing: timing) { harness in
+                try await harness.session.connect()
+                let began = ContinuousClock.now
+                let error = await captureError {
+                    if type == "LOAD" {
+                        try await harness.session.load(fixtureMedia())
+                    } else {
+                        try await harness.session.loadQueue([CastQueueItem(media: fixtureMedia())])
+                    }
+                }
+                #expect(error == .timedOut)
+                #expect(began.duration(to: .now) >= .milliseconds(500))
             }
-            #expect(error == .timedOut)
-            #expect(began.duration(to: .now) >= .milliseconds(500))
         }
     }
 
@@ -493,6 +535,7 @@ struct CastKitSessionTests: Sendable {
         try await withHarness(options: ScriptOptions(authReply: .silent)) { harness in
             let error = await captureError { _ = try await harness.channel.connect(timeout: .milliseconds(50)) }
             #expect(error == .timedOut)
+            #expect(await harness.channel.authenticationFailure == nil)
             let snapshot = await harness.transport.snapshot()
             #expect(snapshot.closed)
             #expect(snapshot.written.count == 1)
@@ -532,8 +575,73 @@ struct CastKitSessionTests: Sendable {
         }
     }
 
+    @Test func messagesThatMakeNoSenseAreLeftOut() async throws {
+        try await withHarness { harness in
+            try await harness.session.connect()
+            try await harness.session.load(fixtureMedia())
+            for text in ["", "{", "[]", "null", "{}", #"{"type":7}"#, #"{"requestId":1,"responseType":"X"}"#] {
+                for (namespace, source) in [
+                    (CastNamespace.receiver, "receiver-0"), (CastNamespace.media, appTransport),
+                    (CastNamespace.heartbeat, "receiver-0"), (CastNamespace.connection, "receiver-0"),
+                ] { try await harness.transport.sendText(text, namespace: namespace, source: source) }
+            }
+            for status in ["", #","status":7"#, #","status":[7]"#, #","status":[{"playerState":"PLAYING"}]"#] {
+                try await harness.transport.sendText(
+                    #"{"type":"MEDIA_STATUS"\#(status)}"#, namespace: CastNamespace.media, source: appTransport
+                )
+            }
+            try await harness.transport.sendText(
+                #"{"type":"RECEIVER_STATUS"}"#, namespace: CastNamespace.receiver, source: "receiver-0"
+            )
+            try await harness.transport.sendBinary(Data([0xff]), namespace: CastNamespace.media, source: appTransport)
+
+            // Everything above has been read once a later message shows its effect.
+            try await harness.transport.broadcastReceiverVolume(level: 0.71, muted: false)
+            try await waitUntil { await harness.session.receiverStatus?.volume?.level == 0.71 }
+            #expect(await harness.session.state == .connected)
+            #expect(await harness.session.mediaStatus?.media == fixtureMedia())
+            try await harness.session.pause()
+            #expect(await harness.session.mediaStatus?.playerState == .paused)
+        }
+    }
+
+    /// The load may well have worked, so the song that follows isn't another sender's.
+    @Test func anUnreadableAnswerFailsItsRequestAndNotTheSession() async throws {
+        try await withHarness(options: ScriptOptions(unreadableAnswerType: "QUEUE_LOAD")) { harness in
+            try await harness.session.connect()
+            try await harness.session.load(fixtureMedia())
+            let error = await captureError {
+                try await harness.session.loadQueue([CastQueueItem(media: fixtureMedia())])
+            }
+            #expect(error == .invalidMessage)
+            try await harness.transport.broadcastMedia(time: 3, state: .playing, mediaSessionID: 42)
+            try await waitUntil { await harness.session.mediaStatus?.mediaSessionID == 42 }
+            #expect(await harness.session.state == .connected)
+        }
+        try await withHarness(options: ScriptOptions(unreadableAnswerType: "SET_VOLUME")) { harness in
+            try await harness.session.connect()
+            #expect(await captureError { try await harness.session.setVolume(0.3) } == .invalidMessage)
+            #expect(await harness.session.state == .connected)
+        }
+    }
+
+    @Test func aFrameThatCannotBeReadStillEndsTheSession() async throws {
+        let frames: [(Data, CastError)] = [
+            (Data([0, 1, 0, 1]), .frameTooLarge), (Data([0, 0, 0, 0]), .invalidMessage),
+            (Data([0, 0, 0, 1, 0xff]), .invalidMessage),
+        ]
+        for (frame, error) in frames {
+            try await withHarness { harness in
+                try await harness.session.connect()
+                await harness.transport.inject(frame)
+                try await waitUntil { await harness.session.state == .failed(error) }
+                #expect(await harness.transport.snapshot().closed)
+            }
+        }
+    }
+
     private func rejectedAuthenticationNonce() async throws -> Data {
-        try await withHarness(rejectAuthentication: true) { harness in
+        try await withHarness(rejection: CastError.authenticationFailed) { harness in
             let error = await captureError { try await harness.session.connect() }
             #expect(error == .authenticationFailed)
             let snapshot = await harness.transport.snapshot()
@@ -574,12 +682,12 @@ struct CastKitSessionTests: Sendable {
     }
 
     private func withHarness<Result: Sendable>(
-        options: ScriptOptions = ScriptOptions(), rejectAuthentication: Bool = false,
+        options: ScriptOptions = ScriptOptions(), rejection: (any Error)? = nil,
         timing: CastSessionTiming? = nil,
         operation: @Sendable (SessionHarness) async throws -> Result
     ) async throws -> Result {
         let transport = ScriptedCastTransport(options: options)
-        let authenticator = SessionAuthenticator(reject: rejectAuthentication)
+        let authenticator = SessionAuthenticator(rejection: rejection)
         let device = CastDevice(
             id: "fixture-device", name: "Fixture speaker group", model: "Fixture model",
             host: "127.0.0.1", port: 32_041, isGroup: true, advertisesVideoOutput: true
@@ -744,18 +852,18 @@ private final class SessionAuthenticator: CastDeviceAuthenticating, @unchecked S
     }
 
     private let lock = NSLock()
-    private let reject: Bool
+    private let rejection: (any Error)?
     private var contexts: [CastAuthContext] = []
     private var responses: [CastAuthResponse] = []
 
-    init(reject: Bool) { self.reject = reject }
+    init(rejection: (any Error)?) { self.rejection = rejection }
 
     func verify(_ response: CastAuthResponse, context: CastAuthContext) throws -> CastDeviceIdentity {
         lock.withLock {
             contexts.append(context)
             responses.append(response)
         }
-        if reject { throw CastError.authenticationFailed }
+        if let rejection { throw rejection }
         return CastDeviceIdentity(commonName: "Fixture Cast device", isAudioOnly: false)
     }
 
@@ -787,12 +895,13 @@ private actor ChannelObservation {
 }
 
 private struct ScriptOptions: Sendable {
-    enum AuthReply: Sendable { case success, error, silent, nonAuth }
+    enum AuthReply: Sendable { case success, error, silent, nonAuth, hangUp }
     var authReply: AuthReply = .success
     var initiallyRunning = false
     var binaryJSON = false
     var replyToHeartbeat = true
     var unmatchedRequestType: String?
+    var unreadableAnswerType: String?
 }
 
 private actor ScriptedCastTransport: CastTransport {
@@ -901,6 +1010,17 @@ private actor ScriptedCastTransport: CastTransport {
         try sendJSON(receiverResponse(id: 0), namespace: CastNamespace.receiver, source: "receiver-0", destination: "*")
     }
 
+    func sendText(_ text: String, namespace: String, source: String) throws {
+        try send(CastMessage(sourceID: source, destinationID: "*", namespace: namespace, payloadUTF8: text))
+    }
+
+    func sendBinary(_ data: Data, namespace: String, source: String) throws {
+        try send(
+            CastMessage(
+                sourceID: source, destinationID: "*", namespace: namespace, payloadType: .binary, payloadBinary: data
+            ))
+    }
+
     func sendHeartbeatPing() throws {
         try sendJSON(
             ["type": .string("PING")], namespace: CastNamespace.heartbeat, source: "receiver-0", destination: "sender-0"
@@ -933,6 +1053,7 @@ private actor ScriptedCastTransport: CastTransport {
             message: message, nonce: nonce, hashAlgorithm: hashAlgorithm, signatureAlgorithm: signatureAlgorithm)
         switch options.authReply {
         case .silent: return
+        case .hangUp: close()
         case .nonAuth:
             try sendHeartbeatPing()
         case .error:
@@ -974,6 +1095,15 @@ private actor ScriptedCastTransport: CastTransport {
             return
         }
         guard let id = body["requestId"].integer else { throw CastError.invalidMessage }
+        if type == options.unreadableAnswerType {
+            let isMedia = message.namespace == CastNamespace.media
+            try sendJSON(
+                ["type": .string(isMedia ? "MEDIA_STATUS" : "RECEIVER_STATUS"), "requestId": .number(Double(id))],
+                namespace: message.namespace, source: isMedia ? appTransport : "receiver-0",
+                destination: message.sourceID
+            )
+            return
+        }
         if type == options.unmatchedRequestType {
             try sendJSON(
                 receiverResponse(id: id), namespace: CastNamespace.receiver, source: "receiver-0",

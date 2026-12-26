@@ -81,7 +81,7 @@ public enum CastTrustRoots {
         8w593ov1Mw==
         """)
 
-    private static func decode(_ value: String) -> Data {
+    static func decode(_ value: String) -> Data {
         // These fixed certificate bytes are decoded without a resource bundle.
         Data(base64Encoded: value, options: .ignoreUnknownCharacters)!
     }

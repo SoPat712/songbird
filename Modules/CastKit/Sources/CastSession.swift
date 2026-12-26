@@ -5,7 +5,7 @@ struct CastSessionTiming: Sendable {
     var silenceTimeout: Duration = .seconds(15)
     var requestTimeout: Duration = .seconds(5)
     /// A receiver answers a load once the song has loaded, and a server can take its time to begin one (a sleeping
-    /// disk, a conversion). A speaker that is gone is noticed by its silence long before this.
+    /// disk, a conversion). A device that is gone is noticed by its silence long before this.
     var loadTimeout: Duration = .seconds(60)
     var launchTimeout: Duration = .seconds(120)
 }
@@ -21,6 +21,9 @@ public actor CastSession {
     public private(set) var state: CastSessionState = .disconnected
     /// The identity returned by the injected device authenticator.
     public private(set) var identity: CastDeviceIdentity?
+    /// Why the device check failed, for logs, after `connect()` threw `CastError.authenticationFailed`. It is a
+    /// `CastAuthError` if `CastDeviceVerifier` refused the device, and a `CastError` if the device gave no readable answer.
+    public var authenticationFailure: (any Error)? { get async { await channel.authenticationFailure } }
     /// The most recent platform status, including unsolicited broadcasts.
     public private(set) var receiverStatus: CastReceiverStatus?
     /// The most recent media status, or nil when no media session exists.
@@ -329,8 +332,8 @@ public actor CastSession {
             body["mediaSessionId"] = .number(Double(mediaStatus.mediaSessionID))
         }
         return try await request(
-            namespace: CastNamespace.media, destination: app.transportID, source: senderID, body: body,
-            timeout: timeout)
+            namespace: CastNamespace.media, destination: app.transportID, source: senderID, body: body, timeout: timeout
+        )
     }
 
     private func request(
@@ -420,9 +423,11 @@ public actor CastSession {
             [CastNamespace.heartbeat, CastNamespace.connection, CastNamespace.receiver, CastNamespace.media].contains(
                 message.namespace)
         else { return }
-        guard let data = message.jsonData else { throw CastError.invalidMessage }
-        let json = try JSONDecoder().decode(CastJSON.self, from: data)
-        guard let type = json["type"].string else { throw CastError.invalidMessage }
+        // A message that makes no sense is left out: receivers send the odd one, and what follows is still good. A frame
+        // that can't be read ends the session instead, in the channel.
+        guard let data = message.jsonData, let json = try? JSONDecoder().decode(CastJSON.self, from: data),
+            let type = json["type"].string
+        else { return }
         if message.namespace == CastNamespace.heartbeat, message.sourceID == "receiver-0" {
             if type == "PING" {
                 try await channel.send(
@@ -459,7 +464,10 @@ public actor CastSession {
         }
         var accepted = false
         if message.namespace == CastNamespace.receiver, message.sourceID == "receiver-0", type == "RECEIVER_STATUS" {
-            let status = try CastReceiverStatus(json["status"])
+            guard let status = CastReceiverStatus(json["status"]) else {
+                if matching != nil { failRequest(id, error: CastError.invalidMessage) }
+                return
+            }
             receiverStatus = status
             for observer in receiverObservers.values { observer.yield(status) }
             accepted = true
@@ -486,17 +494,23 @@ public actor CastSession {
             }
         } else if message.namespace == CastNamespace.media, message.sourceID == app?.transportID, type == "MEDIA_STATUS"
         {
-            try updateMedia(
-                json,
-                loadType: matching.flatMap { Self.loadTypes.contains($0.type) ? $0.type : nil }
-                    ?? abandonedLoads.removeValue(forKey: id))
+            let loadType =
+                matching.flatMap { Self.loadTypes.contains($0.type) ? $0.type : nil }
+                ?? abandonedLoads.removeValue(forKey: id)
+            guard updateMedia(json, loadType: loadType) else {
+                // What the receiver now plays may well be this load, so it must not pass for another sender's.
+                if loadType != nil { ownedMediaID = nil }
+                if matching != nil { failRequest(id, error: CastError.invalidMessage) }
+                return
+            }
             accepted = true
         }
         if accepted, matching != nil { completeRequest(id, json: json) }
     }
 
-    private func updateMedia(_ json: CastJSON, loadType: String?) throws {
-        guard let statuses = json["status"].array else { throw CastError.invalidMessage }
+    /// Returns false, with nothing changed, for a status that can't be read.
+    private func updateMedia(_ json: CastJSON, loadType: String?) -> Bool {
+        guard let statuses = json["status"].array else { return false }
         let isLoad = loadType != nil
         let loading = hasPendingLoad || !abandonedLoads.isEmpty
         if statuses.isEmpty {
@@ -506,7 +520,7 @@ public actor CastSession {
             queueCache.removeAll()
             ownsQueue = false
             publishMedia()
-            return
+            return true
         }
         let value: CastJSON
         if isLoad {
@@ -514,7 +528,7 @@ public actor CastSession {
         } else {
             value = statuses.first { $0["mediaSessionId"].integer == ownedMediaID } ?? statuses[0]
         }
-        guard let id = value["mediaSessionId"].integer else { throw CastError.invalidMessage }
+        guard let id = value["mediaSessionId"].integer else { return false }
         let previous = mediaStatus.flatMap { !isLoad && $0.mediaSessionID == id ? $0 : nil }
         let currentItemID = value["currentItemId"].integer ?? previous?.currentItemID
         let queueHandoff =
@@ -572,7 +586,7 @@ public actor CastSession {
         publishMedia()
         if let ownedMediaID, !loading, (!queueHandoff && id != ownedMediaID) || status.idleReason == "INTERRUPTED" {
             endSession(requery: false)
-            return
+            return true
         }
         if isLoad || queueHandoff { ownedMediaID = id }
         if isLoad { ownsQueue = loadType == "QUEUE_LOAD" }
@@ -585,6 +599,7 @@ public actor CastSession {
             mediaCache = mediaCache.filter { $0.key == id }
             queueCache = queueCache.filter { $0.key == id }
         }
+        return true
     }
 
     private func completeRequest(_ id: Int, json: CastJSON) {

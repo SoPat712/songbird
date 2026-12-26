@@ -34,6 +34,25 @@ public enum MediaTitleFormatting {
         isMissing(name) ? nil : name
     }
 
+    /// A genre written all in lowercase ("afrobeat", "hip hop") with its capitals. A name with any capital of its own
+    /// ("R&B", "K-Pop") is left as written.
+    public static func capitalizedGenre(_ name: String) -> String {
+        guard name == name.lowercased() else { return name }
+        let words = name.localizedCapitalized.split(separator: " ", omittingEmptySubsequences: false)
+        return words.enumerated().map { index, word in
+            let plain = word.lowercased()
+            if initialisms.contains(plain) { return word.uppercased() }
+            return index > 0 && smallWords.contains(plain) ? plain : String(word)
+        }.joined(separator: " ")
+    }
+
+    private static let smallWords: Set<String> = ["and", "of", "the"]
+
+    /// Genres named by their first letters. MusicBrainz and most taggers write all genres in lowercase, these included.
+    private static let initialisms: Set<String> = [
+        "aor", "asmr", "ccm", "dj", "ebm", "edm", "idm", "mor", "mpb", "nwobhm", "opm", "uk", "us", "vgm",
+    ]
+
     private static func displayTitle(_ title: String?, fallback: String) -> String {
         guard let title, !isMissing(title) else { return fallback }
         return title

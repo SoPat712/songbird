@@ -14,6 +14,16 @@ struct MediaTitleFormattingTests {
         #expect(MediaTitleFormatting.knownGenre(title) == nil)
     }
 
+    @Test(arguments: [
+        ("afrobeat", "Afrobeat"), ("hip hop", "Hip Hop"), ("contemporary r&b", "Contemporary R&B"), ("k-pop", "K-Pop"),
+        ("edm", "EDM"), ("aor", "AOR"), ("uk garage", "UK Garage"), ("nwobhm", "NWOBHM"), ("dusk", "Dusk"),
+        ("drum and bass", "Drum and Bass"),
+        ("R&B", "R&B"), ("EDM", "EDM"), ("Synth-pop", "Synth-pop"),
+    ])
+    func genresInLowercaseGetTheirCapitals(name: String, shown: String) {
+        #expect(MediaTitleFormatting.capitalizedGenre(name) == shown)
+    }
+
     @Test(arguments: ["Paper Moons", "Juno Reyes", "Two Moons Over Ohio", "夜の歌", "  A title  "])
     func validTitlesKeepTheOriginalText(title: String) {
         #expect(MediaTitleFormatting.album(title) == title)
