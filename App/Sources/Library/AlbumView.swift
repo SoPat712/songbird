@@ -517,7 +517,7 @@ struct AlbumContent: View {
                 AlbumTrackRow(
                     track: track,
                     number: track.track.trackNumber ?? index + 1,
-                    isCurrent: currentTrackID == track.id,
+                    marksCurrent: currentTrackID == track.id,
                     isPlaying: isPlaying,
                     marksOwnSongs: mixesSources,
                     keepsMarkPlace: hasServiceSongs

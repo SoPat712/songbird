@@ -116,6 +116,28 @@ struct SongRowLabel: View {
     }
 }
 
+/// Which row of a list holds the song that plays.
+enum CurrentSong {
+    /// By its id, or by the recording the server matched both to: Home can list a song by the library's id while it
+    /// plays by a service's.
+    @MainActor
+    static func isCurrent(_ track: PlayableTrack, player: PlayerController?, facts: ItemFactsStore?) -> Bool {
+        isSame(track, as: player?.currentTrack) { facts?.facts(for: $0)?.canonicalRecordingId }
+    }
+
+    /// `recording` is asked only for songs of the same title, so a list doesn't follow the facts of all its songs.
+    static func isSame(
+        _ track: PlayableTrack, as current: PlayableTrack?, recording: (String) -> String?
+    ) -> Bool {
+        guard let current else { return false }
+        if track.id == current.id { return true }
+        guard track.title.caseInsensitiveCompare(current.title) == .orderedSame,
+            let its = recording(track.id)
+        else { return false }
+        return its == recording(current.id)
+    }
+}
+
 /// A song's title in a list, in the accent color while the song plays. A view of its own, so another song starting
 /// draws the titles again and not the rows.
 private struct SongRowTitle: View {
@@ -123,9 +145,10 @@ private struct SongRowTitle: View {
     let isCurrent: Bool
     let size: CGFloat
     @Environment(PlayerController.self) private var player: PlayerController?
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
 
     var body: some View {
-        let isPlaying = isCurrent || player?.currentTrack?.id == song.id
+        let isPlaying = isCurrent || CurrentSong.isCurrent(song.track, player: player, facts: factsStore)
         Text(MediaTitleFormatting.song(song.track.title))
             .font(.system(size: size, weight: isPlaying ? .semibold : .medium))
             .foregroundStyle(isPlaying ? SongbirdColor.accent : Color.primary)
@@ -134,11 +157,12 @@ private struct SongRowTitle: View {
 
 /// Says with VoiceOver what the title's color shows: that this row's song is the one playing, or paused.
 private struct PlayingSongValue: ViewModifier {
-    let id: String
+    let track: PlayableTrack?
     @Environment(PlayerController.self) private var player: PlayerController?
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
 
     private var value: String {
-        guard let player, player.currentTrack?.id == id else { return "" }
+        guard let player, let track, CurrentSong.isCurrent(track, player: player, facts: factsStore) else { return "" }
         return player.isPlaying ? String(localized: "Now playing") : String(localized: "Paused")
     }
 
@@ -149,7 +173,7 @@ private struct PlayingSongValue: ViewModifier {
 
 extension View {
     /// For a song row that puts its own words together for VoiceOver.
-    func saysWhilePlaying(_ id: String) -> some View { modifier(PlayingSongValue(id: id)) }
+    func saysWhilePlaying(_ track: PlayableTrack?) -> some View { modifier(PlayingSongValue(track: track)) }
 }
 
 /// A song's length in the column wide rows have for it, right-aligned so the minutes stand under each other.
@@ -230,7 +254,7 @@ struct LibrarySongRow: View {
                 AlbumFormatting.trackDuration(song.track.duration),
             ].compactMap { $0 }.joined(separator: ", ")
         )
-        .saysWhilePlaying(song.id)
+        .saysWhilePlaying(song.track)
         .accessibilityHint("Play song")
     }
 }
@@ -275,7 +299,7 @@ private struct SongRowsSample: View {
         VStack(spacing: 16) {
             LibrarySongRow(song: song, subtitle: song.track.artist, play: {}, isLibraryList: true)
                 .padding(.leading, SongbirdSpacing.page)
-            AlbumTrackRow(track: song, number: 2, isCurrent: false, play: {})
+            AlbumTrackRow(track: song, number: 2, marksCurrent: false, play: {})
         }
         .padding(.trailing, 4)
     }

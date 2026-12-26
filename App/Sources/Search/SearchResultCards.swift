@@ -26,7 +26,7 @@ struct SearchSongRow: View {
                 song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
             ].compactMap { $0 }.joined(separator: ", ")
         )
-        .saysWhilePlaying(song.id)
+        .saysWhilePlaying(song.track)
         .accessibilityHint("Play song")
         // One menu for the long press, the …, the star and the swipes (`songRowMenus`).
         .songRowMenus(song, gutter: pageMargin)
