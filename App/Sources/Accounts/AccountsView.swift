@@ -193,7 +193,11 @@ struct AccountsView: View {
     }
 
     private func needsSignIn(_ account: Account) -> Bool {
-        accounts.issues[account.id] == .signInExpired && !accounts.pendingSignOuts.contains(account.id)
+        #if DEBUG
+        // Shows the row without a server that ends the session.
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSignInExpired") { return true }
+        #endif
+        return accounts.issues[account.id] == .signInExpired && !accounts.pendingSignOuts.contains(account.id)
     }
 
     /// The alert that says so comes once. After "Not Now" this is the way back in that keeps the account's downloads.
