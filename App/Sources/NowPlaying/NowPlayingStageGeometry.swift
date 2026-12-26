@@ -903,6 +903,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     }
 
     private static let barRowHeight: CGFloat = 64
+    /// Play is in the middle of its row, so the quality under it hangs this far below the row.
+    private static let barLabelDrop: CGFloat = 14
     /// The small cover's side, as tall as the row, and the room after it.
     private static let barCoverGap: CGFloat = 14
     private static let barMiddleWidth: CGFloat = 236
@@ -932,7 +934,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         let side = size.width / 2 - Self.barMiddleWidth / 2 - margin
         let isOneRow =
             side >= max(cluster, row + Self.barCoverGap + Self.shortestBarName + Self.actionsWidth)
-        let playTop = bottom - row
+        // The label's lower edge is where the bar ends, whether or not a song has one.
+        let playTop = bottom + 4 - Self.barLabelDrop - row
         // The large buttons reach a little over their row.
         let rowTop = isOneRow ? playTop : playTop - row - 8
         let line = rowTop - 24
@@ -947,13 +950,15 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             isLeading ? pageEnd - Self.barButtonInset : margin + cluster - step / 2
         let firstMode = queue - (modes - 1) * step
         let middleY = rowTop + row / 2
-        let play = inBar(size.width / 2, playTop + 20)
+        // All buttons of a row are on one line, the large ones too.
+        let play = inBar(size.width / 2, playTop + row / 2)
         let plan = NowPlayingStageBarPlan(
             line: CGRect(
                 x: Self.barOverhang, y: 22 - NowPlayingStageBarPlan.lineHeight / 2, width: pageEnd - margin, height: 44),
             rowTop: rowTop - frame.minY, play: play, spacing: 84,
             label: CGRect(
-                x: play.x - Self.barMiddleWidth / 2, y: play.y + 24, width: Self.barMiddleWidth, height: 22),
+                x: play.x - Self.barMiddleWidth / 2, y: play.y + row / 2 + Self.barLabelDrop - 22,
+                width: Self.barMiddleWidth, height: 22),
             lyrics: hasLyricsButton ? inBar(firstMode, middleY) : nil, queue: inBar(queue, middleY))
         return TabletBar(
             controls: NowPlayingStageRowPlace(frame: frame, opacity: 1, spot: .belowLyrics, plan: plan),
@@ -1063,7 +1068,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     }
 
     /// The lyrics or Up next with an upright iPad's page to themselves, under one strip with everything else: the name level
-    /// with the playing position, the small buttons with the large ones.
+    /// with the playing position, the small buttons with the large ones. The name is as large as in the bar of an iPad on
+    /// its side: at its full size a title of four short words lost its last letters here.
     private var tabletPage: NowPlayingStagePlacement {
         let page = CGRect(
             x: sidewaysMargin, y: sidewaysTop, width: max(1, size.width - sidewaysMargin * 2),
@@ -1074,7 +1080,7 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         // name.
         let side = min(height - 8, (page.width * 0.13).rounded())
         let cover = CGRect(x: page.minX, y: page.minY + (height - 8 - side) / 2, width: side, height: side)
-        let controlsWidth = min(460, max(300, page.width * 0.42))
+        let controlsWidth = min(460, max(300, page.width * 0.4))
         let controls = CGRect(
             x: page.maxX - controlsWidth, y: page.minY, width: controlsWidth, height: controlsHeight)
         let columnX = cover.maxX + 16
@@ -1082,22 +1088,23 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         // The large buttons' row is the last 56 points of the controls.
         let smallY = max(page.minY + nameHeight, controls.maxY - 28 - Self.smallButtonsHeight / 2)
         // The letters begin a little under the name's own top edge.
-        let nameY = smallHeight > 0 ? page.minY - 4 : page.minY + (height - 8 - nameHeight) / 2
-        let name = CGRect(x: columnX, y: nameY, width: column, height: nameHeight)
+        let stripNameHeight = nameHeight * Self.barNameScale
+        let nameY = smallHeight > 0 ? page.minY - 4 : page.minY + (height - 8 - stripNameHeight) / 2
+        let name = CGRect(x: columnX, y: nameY, width: column, height: stripNameHeight)
         let small = CGRect(
             x: columnX, y: smallY, width: min(column, CGFloat(max(1, smallButtonCount)) * 46),
             height: Self.smallButtonsHeight)
         var placement = tabletPlacement(
-            page: page, cover: cover, coverRadius: Self.smallRadius, name: name, controls: controls, small: small,
-            paneTop: page.minY + height + 20, lyricsScale: tabletPageLyricsScale)
+            page: page, cover: cover, coverRadius: Self.smallRadius, name: name, nameScale: Self.barNameScale,
+            controls: controls, small: small, paneTop: page.minY + height + 20, lyricsScale: tabletPageLyricsScale)
         // The first symbol, not its touch area, lines up with the name's first letter, whichever side the cover is on.
         placement.smallButtons.frame.origin.x = placement.name.minX - 13
         return placement
     }
 
     private func tabletPlacement(
-        page: CGRect, cover: CGRect, coverRadius: CGFloat, name: CGRect, controls: CGRect, small: CGRect,
-        paneTop: CGFloat, lyricsScale: CGFloat
+        page: CGRect, cover: CGRect, coverRadius: CGFloat, name: CGRect, nameScale: CGFloat = 1, controls: CGRect,
+        small: CGRect, paneTop: CGFloat, lyricsScale: CGFloat
     ) -> NowPlayingStagePlacement {
         let isLeading = sidewaysLayout.coverIsLeading
         // The other way round, everything beside the cover changes sides with it.
@@ -1112,7 +1119,7 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         let natural = pane.width / lyricsColumn(page.width)
         return NowPlayingStagePlacement(
             cover: cover, coverRadius: coverRadius, name: name, nameBelow: hiddenNameBelow(cover),
-            nameBeside: NowPlayingStageNamePlace(frame: name, opacity: 1), pane: pane,
+            nameBeside: NowPlayingStageNamePlace(frame: name, scale: nameScale, opacity: 1), pane: pane,
             lyricsScale: min(lyricsScale * sidewaysLayout.lyricsSize, natural),
             controls: NowPlayingStageRowPlace(frame: sided(controls), opacity: 1, spot: .aboveLyrics),
             smallButtons: NowPlayingStageRowPlace(

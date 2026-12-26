@@ -665,6 +665,14 @@ struct NowPlayingStageGeometryTests {
         }
     }
 
+    /// A title of about nineteen letters, with its badge, on the smallest iPad.
+    @Test func theStripHasRoomForAShortTitle() {
+        let strip = tablet(CGSize(width: 810, height: 1056), smallButtons: 3).placement(.full)
+        let letters = (strip.name.width - NowPlayingStageGeometry.actionsWidth) / strip.nameBeside.scale
+        #expect(letters > 250)
+        #expect(strip.name.maxX < strip.controls.frame.minX)
+    }
+
     /// In the largest text the name is taller than the room over the small buttons.
     @Test func aTallNameKeepsClearOfTheSmallButtons() {
         let strip = tablet(CGSize(width: 810, height: 1056), nameHeight: 74).placement(.full)
@@ -756,6 +764,28 @@ struct NowPlayingStageGeometryTests {
         }
     }
 
+    /// The large buttons, the star with the menu, the small buttons and the last two: each on its own height made one row
+    /// look like two.
+    @Test(arguments: tabletsOnTheirSide.filter { $0.width >= 900 }, [true, false])
+    func everyButtonInTheBarIsOnOneLine(_ size: CGSize, coverIsLeading: Bool) throws {
+        var layout = NowPlayingSidewaysLayout.tablet
+        layout.coverIsLeading = coverIsLeading
+        for nameHeight in [51, 70] as [CGFloat] {
+            for stageSize in [NowPlayingStageSize.half, .full] {
+                let placement = tablet(size, layout: layout, nameHeight: nameHeight).placement(stageSize)
+                let bar = placement.controls.frame
+                let plan = try #require(placement.controls.plan)
+                let line = bar.minY + plan.play.y
+                #expect(abs(placement.name.midY - line) < 0.01 && abs(placement.smallButtons.frame.midY - line) < 0.01)
+                #expect(plan.lyrics?.y == plan.play.y && plan.queue.y == plan.play.y)
+                if stageSize == .full { #expect(abs(placement.cover.midY - line) < 0.01) }
+                // The quality hangs under Play, inside the bar and clear of the edge a swipe home starts from.
+                #expect(plan.label.minY >= plan.play.y + 22 && plan.label.maxY <= bar.height)
+                #expect(size.height - bar.minY - plan.label.maxY >= 20)
+            }
+        }
+    }
+
     /// On every page an iPad really has everything is in one row, which also has the usual three small buttons and
     /// karaoke. A narrow window puts the large buttons under the rest.
     @Test func onlyANarrowWindowHasASecondRow() throws {
@@ -763,7 +793,7 @@ struct NowPlayingStageGeometryTests {
             for (count, nameHeight) in [(3, 51), (4, 51), (4, 70)] as [(Int, CGFloat)] {
                 let placement = tablet(size, smallButtons: count, nameHeight: nameHeight).placement(.full)
                 let plan = try #require(placement.controls.plan)
-                let isOneRow = plan.play.y < plan.queue.y
+                let isOneRow = plan.play.y == plan.queue.y
                 #expect(isOneRow == (size.width >= (count == 4 ? 900 : 890)), "\(size.width)")
                 #expect(isOneRow || plan.play.y - 28 >= plan.queue.y + 22)
                 #expect(size.height - placement.controls.frame.maxY >= 20)
