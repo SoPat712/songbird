@@ -162,15 +162,18 @@ struct ForYouMixPages: View {
         WidePage.cardCount(in: page.contentWidth, narrowest: 240, spacing: 12)
     }
 
-    /// Landscape trades a row for a column, keeping six on screen in the shorter screen.
-    static func shape(isPhoneLandscape: Bool) -> (rows: Int, columns: Int) {
-        isPhoneLandscape ? (2, 3) : (3, 2)
+    /// Landscape trades a row for a column, keeping six on screen in the shorter screen. A few mixes take fewer rows:
+    /// the columns fill one after the other, and four in rows of three left two empty places beside the last one.
+    static func shape(isPhoneLandscape: Bool, count: Int? = nil) -> (rows: Int, columns: Int) {
+        let full = isPhoneLandscape ? (rows: 2, columns: 3) : (rows: 3, columns: 2)
+        guard let count, count > 0 else { return full }
+        return (min(full.rows, (count + full.columns - 1) / full.columns), full.columns)
     }
 
     var body: some View {
         let shape =
             widePage.map { WidePage.stackShape(count: mixes.count, columns: Self.columns(on: $0)) }
-            ?? Self.shape(isPhoneLandscape: isPhoneLandscape)
+            ?? Self.shape(isPhoneLandscape: isPhoneLandscape, count: mixes.count)
         let stacks = ForYouFormatting.pages(mixes, size: shape.rows, isReady: \.isReady)
         let peeks = stacks.count > shape.columns
         if dynamicTypeSize.isAccessibilitySize {
