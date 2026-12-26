@@ -47,7 +47,8 @@ final class SearchStartShelves {
 
     private func loadGenres(from library: any MusicLibraryBrowsing, request: UUID) async {
         guard !loaded.contains(.genres),
-            let names = try? await library.musicGenres(matching: "", limit: 80),
+            // All of them, as the Genres page has them: the first 80 came from the start of the alphabet.
+            let names = try? await library.musicGenres(matching: "", limit: 1_000),
             generation == request
         else { return }
         var generator = SystemRandomNumberGenerator()
