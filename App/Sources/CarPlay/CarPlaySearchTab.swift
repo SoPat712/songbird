@@ -121,7 +121,7 @@ final class CarPlaySearchTab: CarPlayTabContent {
         let source = context.source
         if context.isOffline {
             let results = OnPhoneSearch.results(
-                for: query, in: OnPhoneLibrary.shared.tracks(accountID: context.accounts.currentAccountId)
+                for: query, in: OnPhoneLibrary.shared.listedTracks(accountID: context.accounts.currentAccountId)
             )
             let page = CarPlayList(title: query, context: context)
             page.show(

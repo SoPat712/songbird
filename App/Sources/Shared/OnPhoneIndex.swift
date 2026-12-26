@@ -104,9 +104,50 @@ struct OnPhoneIndex: Equatable, Sendable {
         return (here, start)
     }
 
-    private static func folded(_ name: String) -> String {
+    fileprivate static func folded(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .trimmingCharacters(in: .whitespaces)
+    }
+}
+
+/// The songs a list of what is on the phone shows already. One song can be stored twice, as a server may know it by
+/// more than one id: its album's, a search result's. The copies look the same in a list, so one stands for them.
+struct ListedSongs {
+    private struct Name: Hashable {
+        let title: String
+        let artist: String
+        let album: String
+    }
+
+    private struct Copy {
+        let duration: TimeInterval
+        let trackNumber: Int?
+    }
+
+    private var copies: [Name: [Copy]] = [:]
+
+    /// `downloads`, which are all listed, then the songs of `kept` that aren't copies of a song before them.
+    static func oneOfEach(downloads: [PlayableTrack], kept: [PlayableTrack]) -> [PlayableTrack] {
+        var listed = ListedSongs()
+        for track in downloads { _ = listed.add(track) }
+        return downloads + kept.filter { listed.add($0) }
+    }
+
+    /// Notes a song; false when a copy of it was noted before. Two songs of the same name on one album differ in their
+    /// length or their number, and a song of unknown length is never taken for a copy.
+    mutating func add(_ track: PlayableTrack) -> Bool {
+        guard let duration = track.duration, duration > 0 else { return true }
+        let name = Name(
+            title: OnPhoneIndex.folded(track.title), artist: OnPhoneIndex.folded(track.artist),
+            album: OnPhoneIndex.folded(track.album ?? "")
+        )
+        let isCopy = copies[name, default: []].contains { other in
+            guard abs(other.duration - duration) < 1.5 else { return false }
+            guard let one = other.trackNumber, let two = track.trackNumber else { return true }
+            return one == two
+        }
+        copies[name, default: []].append(Copy(duration: duration, trackNumber: track.trackNumber))
+        return !isCopy
     }
 }
 

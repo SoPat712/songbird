@@ -23,11 +23,11 @@ struct OnDeviceView: View {
         let downloaded = downloads.accountId == accountId ? downloads.downloadedItems : []
         // Songs kept from listening play offline too, so they're listed beside downloads.
         let cached = cachedSongs.accountId == accountId ? cachedSongs.songs : []
-        let items = downloaded + OnDeviceLibrary.items(for: cached, excluding: downloaded)
 
         let content = OnDeviceContent(
             accountId: accountId,
-            items: items,
+            items: downloaded,
+            kept: OnDeviceLibrary.items(for: cached, excluding: downloaded),
             itemsRevision: downloads.downloadedItemsRevision,
             cachedIDs: cached.map(\.track.id),
             isReady: isReady && downloads.accountId == accountId,
@@ -86,6 +86,8 @@ struct OnDeviceView: View {
 private struct OnDeviceContent<Row: View>: View {
     let accountId: UUID?
     let items: [DownloadItem]
+    /// The songs kept from listening, most recently played first.
+    var kept: [DownloadItem] = []
     let itemsRevision: UUID
     let cachedIDs: [String]
     let isReady: Bool
@@ -143,10 +145,13 @@ private struct OnDeviceContent<Row: View>: View {
                     .listRowBackground(Color.clear)
 
                     if isPhoneLandscape, let offlineRetry {
-                        OfflineBanner(songCount: items.count, isRetrying: offlineIsRetrying, retry: offlineRetry)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
+                        OfflineBanner(
+                            songCount: presentedAccountId == accountId ? tracks.count : items.count + kept.count,
+                            isRetrying: offlineIsRetrying, retry: offlineRetry
+                        )
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                     }
 
                     if albums.isEmpty, isReady, presentedAccountId == accountId {
@@ -284,10 +289,11 @@ private struct OnDeviceContent<Row: View>: View {
             guard isReady else { return }
             let accountId = accountId
             let items = items
+            let kept = kept
             let sort = sort
             let task = Task.detached(priority: .userInitiated) {
                 guard !Task.isCancelled else { return OnDeviceLibrary() }
-                return OnDeviceLibrary(items: items, sort: sort)
+                return OnDeviceLibrary(downloads: items, kept: kept, sort: sort)
             }
             let updated = await withTaskCancellationHandler {
                 await task.value
@@ -356,8 +362,11 @@ private struct OnDeviceLibrary: Sendable {
         }
     }
 
-    init(items: [DownloadItem], sort: OnDeviceSort) {
-        let completed = items.filter(\.isDownloaded)
+    init(downloads: [DownloadItem], kept: [DownloadItem], sort: OnDeviceSort) {
+        var listed = ListedSongs()
+        var completed = downloads.filter(\.isDownloaded)
+        for item in completed { _ = listed.add(item.track) }
+        completed += kept.filter { listed.add($0.track) }
         // One plain list of songs, as on the Songs page, unless the listener sorts by album (before, every
         // song sat under its own album's heading, a single from "After All" under "After All").
         guard sort == .album else {

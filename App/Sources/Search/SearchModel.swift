@@ -123,7 +123,7 @@ final class SearchModel {
         if !isLyrics, OfflinePages.isOffline(accountID: source.accountID) {
             // Offline the search looks through what is on this iPhone and asks the server nothing.
             results = OnPhoneSearch.results(
-                for: query, in: OnPhoneLibrary.shared.tracks(accountID: source.accountID)
+                for: query, in: OnPhoneLibrary.shared.listedTracks(accountID: source.accountID)
             )
             rankedSnapshot = nil
             resultsRequest = request

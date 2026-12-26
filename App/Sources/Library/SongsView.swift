@@ -102,7 +102,7 @@ struct SongsView: View {
         let accountID = accounts.currentAccountId
         let context = QueueContext(kind: .songs, title: String(localized: "Songs"))
         guard let song else {
-            let tracks = OnPhoneLibrary.shared.tracks(accountID: accountID)
+            let tracks = OnPhoneLibrary.shared.listedTracks(accountID: accountID)
             if !tracks.isEmpty { player.play(tracks, context: context, shuffle: true) }
             return
         }
@@ -786,7 +786,7 @@ private final class SongsModel {
         guard generation == requestID, !Task.isCancelled else { return }
         // Nothing saved for this order: the songs on the phone stand in, so they are still found from Songs.
         if songs.isEmpty, total == nil {
-            let here = OnPhoneLibrary.shared.tracks(accountID: request.source.accountID)
+            let here = OnPhoneLibrary.shared.listedTracks(accountID: request.source.accountID)
                 .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
             if !here.isEmpty {
                 insert(here.map { LibraryTrack(track: $0) }, backwards: false)

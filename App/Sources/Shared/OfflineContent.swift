@@ -90,7 +90,7 @@ private struct OfflineContentModifier: ViewModifier {
             .safeAreaInset(edge: .top, spacing: 0) {
                 if showsNotice {
                     OfflineBanner(
-                        songCount: OnPhoneLibrary.shared.tracks(accountID: accounts.currentAccountId).count,
+                        songCount: OnPhoneLibrary.shared.listedTracks(accountID: accounts.currentAccountId).count,
                         isRetrying: isRetrying, showsSavedPage: true, isChosen: offlineModeIsOn, retry: retry,
                         turnOff: turnOffOfflineMode
                     )
