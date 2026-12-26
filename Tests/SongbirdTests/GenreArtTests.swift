@@ -82,6 +82,15 @@ struct GenreArtTests {
         #expect(picked.count == 8)
     }
 
+    @Test func aTagThatListsSeveralGenresOnlyFillsAGap() {
+        var generator = SamplingGenerator(seed: 2)
+        let list = "Rap, US Rap, Alternative"
+        for _ in 0..<50 {
+            #expect(!GenreArt.picks(from: Self.library + [list], count: 8, using: &generator).contains(list))
+        }
+        #expect(Set(GenreArt.picks(from: ["Rock", list], count: 8, using: &generator)) == ["Rock", list])
+    }
+
     @Test func aLibraryOfOneKindOfMusicStillFillsThePage() {
         var generator = SamplingGenerator(seed: 9)
         let rock = ["Hard", "Punk", "Art", "Glam", "Surf", "Soft", "Garage", "Classic", "Space"].map { "\($0) Rock" }
