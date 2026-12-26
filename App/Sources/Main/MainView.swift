@@ -462,6 +462,10 @@ struct MainView: View {
                         libraryRouter.show(LibraryChipPage(selection: section))
                     }
                 },
+                showList: { page in
+                    libraryRouter.path = []
+                    selectedDestination = .list(page)
+                },
                 showYou: { showsYou = true },
                 showDetails: { debugSongDetails = $0 },
                 showNowPlaying: {

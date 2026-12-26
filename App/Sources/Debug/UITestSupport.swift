@@ -194,6 +194,7 @@ enum UITestSupport {
         usesTabletLayout: Bool,
         selectTab: (BrowseTab) -> Void,
         showLibrary: (LibrarySection) -> Void,
+        showList: (LibraryListPage) -> Void,
         showYou: () -> Void,
         showDetails: (LibraryTrack) -> Void,
         showNowPlaying: () -> Void
@@ -219,14 +220,22 @@ enum UITestSupport {
             case "on-device": showLibrary(.onDevice)
             case "favorites":
                 // Favorites opens from the Library list by a link of its own; the tour pushes it by a debug value.
-                // A tablet has no Library page of its own: there it lies over the first of the sidebar's.
-                if usesTabletLayout { showLibrary(.playlists) } else { selectTab(.library) }
-                libraryRouter.path = []
-                libraryRouter.show(DebugFavoritesPage())
+                // A tablet has no Library page of its own: there it is one of the sidebar's.
+                if usesTabletLayout {
+                    showList(.favorites)
+                } else {
+                    selectTab(.library)
+                    libraryRouter.path = []
+                    libraryRouter.show(DebugFavoritesPage())
+                }
             case "genres":
-                if usesTabletLayout { showLibrary(.playlists) } else { selectTab(.library) }
-                libraryRouter.path = []
-                libraryRouter.show(LibraryListPage.genres)
+                if usesTabletLayout {
+                    showList(.genres)
+                } else {
+                    selectTab(.library)
+                    libraryRouter.path = []
+                    libraryRouter.show(LibraryListPage.genres)
+                }
             case "search", "search-results", "search-lyrics":
                 selectTab(.search)
                 if route.name != "search", route.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
