@@ -264,7 +264,8 @@ struct MainView: View {
             player.resume()
             // `-SongbirdDebugOpenClose`: only opens and closes Now Playing, eight times, to time building it.
             if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugOpenClose") {
-                await pause(2)
+                // Long enough for the player's parts to be built ahead, as they are when someone opens it.
+                await pause(5)
                 for _ in 0..<8 {
                     DebugHitchProbe.mark("open")
                     showsNowPlaying = true
@@ -530,6 +531,7 @@ struct MainView: View {
                 nowPlayingMode = mode
                 showsNowPlaying = true
             }
+            .background { NowPlayingRehearsal { nowPlaying.environment(itemFacts) } }
         }
     }
 

@@ -72,11 +72,6 @@ struct MiniPlayerView: View {
                 onOpenPage: onOpen,
                 onOpen: { onOpen(nil) }
             )
-            // With a song to show, the player can be opened; a moment later, so launch comes first.
-            .task(priority: .utility) {
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                await NowPlayingTypeSetUp.run()
-            }
         }
     }
 }
