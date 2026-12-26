@@ -121,8 +121,10 @@ struct GenreArtTests {
 
     /// The tile a listener remembers from Search is the one they look for among all genres.
     @Test func searchShowsAGenreAsTheGenresPageDoes() {
-        let listed = GenreArt.tiles(for: Self.library + ["hip hop", "HIP-HOP"])
+        let names = Self.library + ["hip hop", "HIP-HOP"]
+        let listed = GenreArt.tiles(for: names)
         #expect(Set(listed.map { $0.title.lowercased() }).count == listed.count)
+        #expect(GenreArt.count(of: names) == listed.count)
         for seed in 1...50 {
             var generator = SamplingGenerator(seed: UInt64(seed))
             #expect(GenreArt.picks(from: listed, count: 8, using: &generator).allSatisfy(listed.contains))
