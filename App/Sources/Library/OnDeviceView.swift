@@ -178,6 +178,7 @@ private struct OnDeviceContent<Row: View>: View {
                                         OnDeviceSongRow(
                                             track: item.track,
                                             namesAlbum: !album.showsHeader,
+                                            keepsMarkRoom: library.holdsStreamedSongs,
                                             isCurrent: currentTrackId == item.id,
                                             isPlaying: isPlaying,
                                             play: { play(tracks, item.id, false) }
@@ -351,6 +352,8 @@ private struct OnDeviceLayoutID: Equatable {
 private struct OnDeviceLibrary: Sendable {
     var albums: [OnDeviceAlbum] = []
     var tracks: [PlayableTrack] = []
+    /// Some of the songs are streamed from a service, or can be: their rows carry a mark.
+    var holdsStreamedSongs = false
     /// Sorted by title: the first song under each letter, for the A–Z slider.
     var letterStarts: [String: String] = [:]
 
@@ -369,6 +372,7 @@ private struct OnDeviceLibrary: Sendable {
         var completed = downloads.filter(\.isDownloaded)
         for item in completed { _ = listed.add(item.track) }
         completed += kept.filter { listed.add($0.track) }
+        holdsStreamedSongs = completed.contains { $0.id.hasPrefix("ext-") }
         // One plain list of songs, as on the Songs page, unless the listener sorts by album (before, every
         // song sat under its own album's heading, a single from "After All" under "After All").
         guard sort == .album else {
@@ -488,6 +492,7 @@ private struct OnDeviceSongRow: View {
     let track: PlayableTrack
     /// In the plain list a song says its album in its second line, as on the Songs page.
     var namesAlbum = false
+    var keepsMarkRoom = false
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     let isCurrent: Bool
     let isPlaying: Bool
@@ -510,6 +515,7 @@ private struct OnDeviceSongRow: View {
         Button(action: play) {
             SongRowLabel(
                 song: LibraryTrack(track: track), subtitle: byline, isCurrent: isCurrent, marksOwnSongs: false,
+                keepsMarkRoom: keepsMarkRoom,
                 besideAlbum: namesAlbum ? MediaTitleFormatting.artist(track.artist) : nil)
         }
         .buttonStyle(.plain)
