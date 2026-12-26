@@ -617,7 +617,7 @@ struct CastKitSessionTests: Sendable {
     }
 
     private func waitUntil(_ predicate: @Sendable () async throws -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        let deadline = ContinuousClock.now.advanced(by: TestPatience.wait)
         while ContinuousClock.now < deadline {
             if try await predicate() { return }
             try await Task.sleep(for: .milliseconds(5))

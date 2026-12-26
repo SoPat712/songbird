@@ -804,7 +804,7 @@ private actor AllstarrTestTransport: ClientTransport {
     }
 
     func waitForRequests(_ count: Int) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        let deadline = ContinuousClock.now.advanced(by: TestPatience.wait)
         while requests.count < count, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }
