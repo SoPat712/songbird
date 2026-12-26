@@ -107,7 +107,8 @@ public struct AmbientWindow: View {
         )
         let answersBeat = place.fieldAnswersBeat
         let scene = AmbientScene(
-            texture: loadedSource == source ? texture : AmbientMemo.texture(for: source), appearance: appearance
+            texture: loadedSource == source ? texture : AmbientMemo.newest(for: source)?.texture ?? texture,
+            appearance: appearance
         )
         let offset = CGSize(width: field.minX - frame.minX, height: field.minY - frame.minY)
         let size = field.size
@@ -150,7 +151,7 @@ public struct AmbientWindow: View {
 
     /// Whether a window onto this cover's field can be shown at once.
     public static func isPrepared(artworkURL: URL?) -> Bool {
-        AmbientMemo.texture(
+        AmbientMemo.newest(
             for: AmbientArtworkSource(
                 url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL))) != nil
     }
