@@ -62,6 +62,13 @@ public final class AmbientPlace {
     public internal(set) var fieldFrame = CGRect.zero
     /// Whether that field moves right now. The card in front of it stands still with it.
     public internal(set) var fieldIsMoving = false
+    /// Whether that field answers the beat, so that the card's clouds grow and shine with the page's.
+    public internal(set) var fieldAnswersBeat = false
+    /// Whether that field shows its cover's colors, or has begun to fade to them. Before, it is one plain color.
+    public internal(set) var fieldHasItsColors = false
+    /// How that field is shaded, and where its words are.
+    var dimming = 0.10
+    var legibilityRegion = CGRect(x: 0, y: 0.14, width: 1, height: 0.86)
 
     public init() {}
 }
@@ -74,8 +81,6 @@ public struct AmbientWindow: View {
     let artworkURL: URL?
     let palette: ArtworkPalette
     let frame: CGRect
-    let dimming: Double
-    let legibilityRegion: CGRect
     let place: AmbientPlace
 
     @Environment(\.self) private var environment
@@ -84,18 +89,11 @@ public struct AmbientWindow: View {
     @State private var texture: AmbientTexture?
     @State private var loadedSource: AmbientArtworkSource?
 
-    /// - Parameters:
-    ///   - frame: The window on screen, in global points.
-    ///   - dimming, legibilityRegion: As the field behind the page has them, so the window is shaded like it.
-    public init(
-        artworkURL: URL?, palette: ArtworkPalette, frame: CGRect, dimming: Double = 0.10,
-        legibilityRegion: CGRect = CGRect(x: 0, y: 0.14, width: 1, height: 0.86), place: AmbientPlace = .shared
-    ) {
+    /// - Parameter frame: The window on screen, in global points.
+    public init(artworkURL: URL?, palette: ArtworkPalette, frame: CGRect, place: AmbientPlace = .shared) {
         self.artworkURL = artworkURL
         self.palette = palette
         self.frame = frame
-        self.dimming = dimming
-        self.legibilityRegion = legibilityRegion
         self.place = place
     }
 
@@ -105,8 +103,9 @@ public struct AmbientWindow: View {
             url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL)
         )
         let appearance = AmbientBackground.appearance(
-            for: palette, in: environment, dimming: dimming, legibilityRegion: legibilityRegion
+            for: palette, in: environment, dimming: place.dimming, legibilityRegion: place.legibilityRegion
         )
+        let answersBeat = place.fieldAnswersBeat
         let scene = AmbientScene(
             texture: loadedSource == source ? texture : AmbientMemo.texture(for: source), appearance: appearance
         )
@@ -121,19 +120,39 @@ public struct AmbientWindow: View {
         ) { _ in
             let now = ProcessInfo.processInfo.systemUptime
             let phase = (AmbientMemo.motion?.phase(at: now) ?? 6) + AmbientMemo.beat.phaseOffset
-            Canvas(opaque: false, colorMode: .extendedLinear, rendersAsynchronously: true) { @Sendable context, _ in
-                guard size.width > 0, size.height > 0 else { return }
-                context.translateBy(x: offset.width, y: offset.height)
-                AmbientDrawing.draw(scene, in: &context, size: size, phase: phase)
-                AmbientDrawing.drawLegibility(
-                    appearance, contributions: [AmbientContribution(scene: scene, weight: 1)], brightness: 1,
-                    in: &context, size: size
-                )
+            // Without the beat the page's leading cloud was larger and stronger than the card's, and slid past
+            // behind it.
+            let look = answersBeat ? AmbientMemo.beat.look(colors: AmbientBeatColors.current) : .still
+            // As small as the field behind it, and enlarged.
+            let reduction = AmbientRenderer.pageReduction
+            ReducedLayout(reduction: reduction) {
+                Canvas(opaque: false, colorMode: .extendedLinear, rendersAsynchronously: true) {
+                    @Sendable context, _ in
+                    guard size.width > 0, size.height > 0 else { return }
+                    context.scaleBy(x: 1 / reduction, y: 1 / reduction)
+                    context.translateBy(x: offset.width, y: offset.height)
+                    AmbientDrawing.draw(scene, in: &context, size: size, phase: phase, look: look)
+                    if look.brightness > 1.0005 {
+                        AmbientDrawing.brighten(by: look.brightness, in: &context, size: size)
+                    }
+                    AmbientDrawing.drawLegibility(
+                        appearance, contributions: [AmbientContribution(scene: scene, weight: 1)],
+                        brightness: look.brightness, in: &context, size: size
+                    )
+                }
+                .scaleEffect(reduction, anchor: .topLeading)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: source) { await load(source) }
+    }
+
+    /// Whether a window onto this cover's field can be shown at once.
+    public static func isPrepared(artworkURL: URL?) -> Bool {
+        AmbientMemo.texture(
+            for: AmbientArtworkSource(
+                url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL))) != nil
     }
 
     /// Makes a cover's field ahead of showing a window onto it, so the window appears whole instead of going

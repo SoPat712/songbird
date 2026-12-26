@@ -54,7 +54,7 @@ struct AmbientRenderer: View {
     /// whole, it was the most expensive thing on the page: on an iPad it kept the graphics chip 71 percent busy
     /// instead of 44, at 34 frames a second instead of 60, and held 110 MB more.
     /// `-SongbirdDebugFieldReduction 1` draws every pixel, for comparing.
-    @MainActor private static let pageReduction: CGFloat = {
+    @MainActor static let pageReduction: CGFloat = {
         #if DEBUG
         let asked = UserDefaults.standard.double(forKey: "SongbirdDebugFieldReduction")
         if asked >= 1 { return asked }
@@ -165,7 +165,7 @@ struct AmbientRenderer: View {
 
 /// Gives what is inside the page's room divided by `reduction`, for a view that is enlarged by as much. Rounded up to
 /// whole points: a canvas ending in half a pixel would leave a line at the page's edge.
-private struct ReducedLayout: Layout {
+struct ReducedLayout: Layout {
     let reduction: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
