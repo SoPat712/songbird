@@ -432,7 +432,6 @@ private struct PlaylistContent: View {
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.readingContentWidth) private var readingContentWidth
     @Environment(\.widePage) private var widePage
-    @Environment(\.widePageWidth) private var widePageWidth
     @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -534,11 +533,6 @@ private struct PlaylistContent: View {
         List {
             if !showsSideColumn {
                 header(width: width, topInset: topInset)
-                    // As wide at once as it will be when the sidebar has opened. The list measured this row, and laid
-                    // itself out again, for each width the page has on the way there.
-                    .frame(width: widePageWidth)
-                    .transaction(value: widePageWidth) { $0.animation = nil }
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
