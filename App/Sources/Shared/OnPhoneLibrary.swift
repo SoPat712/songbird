@@ -22,6 +22,7 @@ final class OnPhoneLibrary {
     private var revision = UUID()
     private var index = OnPhoneIndex()
     private var songs: [PlayableTrack] = []
+    private var listed: [PlayableTrack] = []
 
     /// What is on the phone for `accountID`.
     func index(
@@ -39,7 +40,17 @@ final class OnPhoneLibrary {
         return revision
     }
 
-    /// Every song on the phone, downloads first, then the songs kept from listening: what Shuffle plays offline.
+    /// The songs on the phone as a list shows and Shuffle plays them: one of each, though a song can be stored under
+    /// two of the server's ids.
+    func listedTracks(
+        accountID: UUID?, downloads: DownloadManager = .shared, cachedSongs: CachedSongsIndex = .shared
+    ) -> [PlayableTrack] {
+        update(accountID: accountID, downloads: downloads, cachedSongs: cachedSongs)
+        return listed
+    }
+
+    /// Every song on the phone under every id it is stored by, downloads first, then the songs kept from listening:
+    /// what an album or an artist is found in.
     func tracks(
         accountID: UUID?, downloads: DownloadManager = .shared, cachedSongs: CachedSongsIndex = .shared
     ) -> [PlayableTrack] {
@@ -172,6 +183,7 @@ final class OnPhoneLibrary {
             key = nil
             index = OnPhoneIndex()
             songs = []
+            listed = []
             return
         }
         let downloaded = downloads.accountId == accountID ? downloads.downloadedItems : []
@@ -185,7 +197,10 @@ final class OnPhoneLibrary {
         key = next
         revision = UUID()
         var seen: Set<String> = []
-        songs = (downloaded.map(\.track) + kept.map(\.track)).filter { seen.insert($0.id).inserted }
+        let own = downloaded.map(\.track).filter { seen.insert($0.id).inserted }
+        let others = kept.map(\.track).filter { seen.insert($0.id).inserted }
+        songs = own + others
+        listed = ListedSongs.oneOfEach(downloads: own, kept: others)
         let whole = collections.compactMap { collection -> OnPhoneCollection? in
             switch collection.kind {
             case .album: return OnPhoneCollection(kind: .album, id: collection.itemId, songIDs: collection.itemIds)

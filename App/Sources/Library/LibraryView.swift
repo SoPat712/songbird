@@ -20,10 +20,9 @@ struct LibraryView: View {
     /// Downloads plus the songs kept from listening that On this iPhone lists beside them.
     private func onDeviceCount(accountID: UUID?) -> Int? {
         guard let accountID, downloads.accountId == accountID else { return nil }
-        let downloaded = downloads.downloadedItems
-        guard cachedSongs.accountId == accountID else { return downloaded.count }
-        let downloadedIDs = Set(downloaded.map(\.id))
-        return downloaded.count + cachedSongs.songs.count { !downloadedIDs.contains($0.track.id) }
+        return OnPhoneLibrary.shared.listedTracks(
+            accountID: accountID, downloads: downloads, cachedSongs: cachedSongs
+        ).count
     }
 
     var body: some View {

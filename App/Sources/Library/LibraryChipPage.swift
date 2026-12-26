@@ -120,7 +120,7 @@ struct LibraryChipPageView: View {
         // Offline, Shuffle plays what is on the phone and asks the server for nothing.
         if OfflinePages.isOffline(accounts: accounts) {
             cancelShuffle()
-            let tracks = OnPhoneLibrary.shared.tracks(accountID: accounts.currentAccountId)
+            let tracks = OnPhoneLibrary.shared.listedTracks(accountID: accounts.currentAccountId)
             guard !tracks.isEmpty else { return }
             player.play(tracks, context: QueueContext(kind: .songs, title: String(localized: "Albums")), shuffle: true)
             return

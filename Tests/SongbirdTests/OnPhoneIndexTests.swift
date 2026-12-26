@@ -42,6 +42,28 @@ struct OnPhoneIndexTests {
                 .isEmpty)
     }
 
+    @Test func aSongStoredUnderTwoIDsIsListedOnce() {
+        func song(
+            _ id: String, _ title: String = "Aurora", album: String? = "Night Maps", duration: TimeInterval? = 213,
+            number: Int? = nil
+        ) -> PlayableTrack {
+            PlayableTrack(
+                id: id, title: title, artist: "Juno Reyes", album: album, trackNumber: number, duration: duration)
+        }
+        // The copy played last comes first and stays; capitals and half a second don't make another song.
+        let copies = [song("library"), song("service", "aurora", album: "Night maps", duration: 213.4)]
+        #expect(ListedSongs.oneOfEach(downloads: [], kept: copies).map(\.id) == ["library"])
+        // A download stays before a kept copy, and two downloads both stay: each was asked for.
+        #expect(ListedSongs.oneOfEach(downloads: [copies[1]], kept: [copies[0]]).map(\.id) == ["service"])
+        #expect(ListedSongs.oneOfEach(downloads: copies, kept: []).count == 2)
+        // Other recordings: another length, album or number, or a length nobody knows.
+        let others = [
+            song("one", number: 1), song("live", duration: 260), song("single", album: "Aurora"),
+            song("reprise", number: 9), song("unknown", duration: nil), song("unknown too", duration: nil),
+        ]
+        #expect(ListedSongs.oneOfEach(downloads: [], kept: others).count == others.count)
+    }
+
     @Test func aJumpBackInTileOpensItsOwnPage() {
         let album = AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes")
         let artist = ArtistSummary(id: "juno", name: "Juno Reyes")
