@@ -20,9 +20,10 @@ struct GenresView: View {
         let look: GenreTileLook
     }
 
-    /// Two columns on a phone, four on its side; a tablet's are a little wider. At the largest text sizes half as many.
+    /// Two columns on a phone, four on its side; on a tablet four as in Search, and five where the page is wider still. At
+    /// the largest text sizes half as many.
     private var columns: [GridItem] {
-        let smallest: CGFloat = widePage == nil ? 138 : 190
+        let smallest: CGFloat = widePage == nil ? 138 : 170
         return [
             GridItem(
                 .adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? smallest * 2 : smallest), spacing: 12,
