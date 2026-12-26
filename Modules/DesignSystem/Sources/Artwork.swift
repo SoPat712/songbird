@@ -220,9 +220,15 @@ public struct ArtworkImage: View {
     }
 }
 
-/// A soft highlight that sweeps across a cover while it loads. Core Animation runs the repeating sweep, so many
-/// tiles shimmering at once cost almost nothing on the main thread.
+/// A soft highlight that sweeps across a cover while it loads, and only while the cover is on screen.
 private struct ArtworkShimmer: View {
+    var body: some View {
+        OnScreenOnly { ArtworkShimmerBand() }
+            .allowsHitTesting(false)
+    }
+}
+
+private struct ArtworkShimmerBand: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isSweeping = false
 
@@ -236,7 +242,6 @@ private struct ArtworkShimmer: View {
             .frame(width: band)
             .offset(x: isSweeping ? geometry.size.width : -band)
         }
-        .allowsHitTesting(false)
         .onAppear {
             withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: false)) { isSweeping = true }
         }
