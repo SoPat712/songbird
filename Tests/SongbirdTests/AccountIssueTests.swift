@@ -97,6 +97,18 @@ struct AccountIssueTests {
         #expect((0...4).map { AccountManager.probeLimit(afterMisses: $0) } == [4, 8, 15, 15, 15])
     }
 
+    /// The phone put the app to sleep during the check: it wakes with the time long up and the request cut off.
+    @Test(arguments: [(isHeldUp: true, finds: true, checks: 2), (isHeldUp: false, finds: false, checks: 1)])
+    func aCheckTheAppSleptThroughIsMadeOnceMore(isHeldUp: Bool, finds: Bool, checks: Int) async throws {
+        let probe = InterruptedProbe(isHeldUp: isHeldUp)
+        let address = try #require(URL(string: "https://music.example.test"))
+        // The wait of an ordinary miss is far below half this limit, even on a busy Mac.
+        let found = await AccountManager.launchProbe(
+            probe, addresses: [address], securityPolicy: TransportSecurityPolicy(), serverId: "server-1", limit: 0.5)
+        #expect((found != nil) == finds)
+        #expect(await probe.checks == checks)
+    }
+
     /// An account saved as allstarr because a proxy refused the first look, which allstarr has never answered.
     @Test(arguments: [(403, "<html>Forbidden</html>", false), (401, #"{"code":"unauthorized","error":"No."}"#, true)])
     func onlyAllstarrsOwnRefusalKeepsAnAccountAllstarr(status: Int, body: String, staysAllstarr: Bool) async throws {
@@ -222,5 +234,39 @@ private actor IssueReplies {
                 url: url, statusCode: status, httpVersion: "HTTP/1.1",
                 headerFields: ["Content-Type": "application/json"]))
         return (response, Data(body.utf8))
+    }
+}
+
+/// Fails its first check, at once or after the limit has long passed, and answers the next one.
+private actor InterruptedProbe: ServerProbing {
+    let isHeldUp: Bool
+    private(set) var checks = 0
+
+    init(isHeldUp: Bool) { self.isHeldUp = isHeldUp }
+
+    func probe(
+        at address: URL, timeout: TimeInterval, securityPolicy: TransportSecurityPolicy, reuseVerified: Bool
+    ) async throws -> ServerProbeResult {
+        throw ServerError.unreachable
+    }
+
+    func summary(
+        at address: URL, timeout: TimeInterval, securityPolicy: TransportSecurityPolicy, reuseVerified: Bool
+    ) async throws -> ServerSummary {
+        throw ServerError.unreachable
+    }
+
+    func firstReachable(
+        _ candidates: [URL], timeout: TimeInterval, securityPolicy: TransportSecurityPolicy, serverId: String?,
+        reuseVerified: Bool
+    ) async throws -> ServerSummary {
+        checks += 1
+        if checks == 1 {
+            // Apart from the check's own task, so that being cancelled doesn't end the wait early.
+            if isHeldUp { await Task.detached { try? await Task.sleep(for: .seconds(1)) }.value }
+            throw ServerError.unreachable
+        }
+        guard let address = candidates.first else { throw ServerError.badAddress }
+        return ServerSummary(id: serverId ?? "", name: "Home", version: nil, address: address)
     }
 }
