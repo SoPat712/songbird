@@ -286,7 +286,10 @@ private struct KaraokeModelSettingsContent: View {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(SongbirdColor.onAccent)
-                .fixedSize()
+                .lineLimit(1)
+                // At the largest text it was wider than a small iPhone and pushed the whole page past its edges.
+                .minimumScaleFactor(0.6)
+                .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 34)
                 .background(SongbirdColor.accent, in: .capsule)

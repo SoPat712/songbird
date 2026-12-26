@@ -141,7 +141,10 @@ public struct AllstarrChip: View {
                     .imageScale(.small)
                     .accessibilityHidden(true)
             }
+            // One word: with large text on a narrow page it broke in two rather than shrink.
             Text(verbatim: "allstarr")
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(.secondary)
