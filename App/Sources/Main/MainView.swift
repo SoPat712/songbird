@@ -520,13 +520,23 @@ struct MainView: View {
         }
     }
 
-    /// A wide window has no tab bar at its foot to sit on. The system's own bar would take the whole width there; this
-    /// one keeps to the corner, and the page shows beside it.
+    /// A wide window has no tab bar at its foot to sit on, so the player is a bar of its own in the middle of the page.
+    /// Its song menu opens pages on the tab behind it, as the song's rows there do.
     @ViewBuilder private var cornerPlayer: some View {
         if usesTabletLayout, player.currentTrack != nil {
             miniPlayer
-                .modifier(MiniPlayerCorner())
+                .modifier(PlayerBarPlace())
+                .environment(routerBehindPlayer)
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+        }
+    }
+
+    private var routerBehindPlayer: BrowseRouter {
+        switch selectedDestination.browseTab {
+        case .home: homeRouter
+        case .library: libraryRouter
+        case .forYou: forYouRouter
+        case .search: searchRouter
         }
     }
 

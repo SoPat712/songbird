@@ -6,14 +6,13 @@ import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
-import UIKit
 
 /// Playback controls in the tab bar's native accessory.
 extension EnvironmentValues {
     /// Now Playing covers the mini player, so its lyrics hold still instead of animating unseen.
     @Entry var miniPlayerIsCovered = false
     /// The color of the artist's name and the other quiet words; nil is the system's gray.
-    @Entry fileprivate var miniPlayerQuietColor: Color?
+    @Entry var miniPlayerQuietColor: Color?
 }
 
 extension View {
@@ -25,6 +24,8 @@ extension View {
     }
 }
 
+/// The playing song's small player: in the tab bar's accessory, or as the bar over the pages of a wide window
+/// (`PlayerBar`). Both show the same song; what stands around it differs.
 struct MiniPlayerView: View {
     var transitionNamespace: Namespace.ID? = nil
     /// Opens the player, on its lyrics or Up Next when one of their buttons asked for it.
@@ -49,17 +50,14 @@ struct MiniPlayerView: View {
             let currentLyrics =
                 accounts?.currentServerKind == .subsonic ? subsonicLyricsLoader?.lyrics : lyricsLoader?.lyrics
             let lyrics = rows.needsLyrics ? currentLyrics : nil
-            MiniPlayerContent(
+            let isInline = placement == .inline && !usesTabletLayout
+            let song = MiniPlayerSong(
                 track: track,
                 isPlaying: player.isPlaying,
-                status: player.status,
                 isWaitingForConnection: player.isWaitingForConnection,
                 isWaitingForServer: player.isWaitingForServer,
                 serverWaitDetail: player.serverWaitDetail,
                 canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all,
-                isInline: placement == .inline && !usesTabletLayout,
-                onTogglePlayPause: player.togglePlayPause,
-                onNext: player.next,
                 rows: rows,
                 lyricsTimeline: lyrics.map { timelineCache.timeline(for: $0) },
                 transitionNamespace: transitionNamespace,
@@ -68,11 +66,27 @@ struct MiniPlayerView: View {
                     for: factsStore?.facts(for: track.id), playback: factsStore?.playback(for: track.id),
                     itemId: track.id
                 ).provider,
+                measures: usesTabletLayout ? .bar : isInline ? .inline : .accessory,
+                onNext: player.next,
                 onPrevious: player.previous,
-                showsLyricsButton: accounts?.musicFeatures.showsLyrics != false,
-                onOpenPage: onOpen,
                 onOpen: { onOpen(nil) }
             )
+            Group {
+                if usesTabletLayout {
+                    PlayerBar(
+                        song: song, status: player.status, isShuffled: player.queue.isShuffled,
+                        repeatMode: player.queue.repeatMode,
+                        showsLyricsButton: accounts?.musicFeatures.showsLyrics != false,
+                        onTogglePlayPause: player.togglePlayPause, onShuffle: player.setShuffle,
+                        onRepeat: player.setRepeat, onOpenPage: onOpen
+                    )
+                } else {
+                    MiniPlayerContent(
+                        song: song, status: player.status, isInline: isInline,
+                        onTogglePlayPause: player.togglePlayPause
+                    )
+                }
+            }
             .modifier(
                 PlayerColorsAhead(
                     item: track.coverItem,
@@ -136,124 +150,129 @@ enum NowPlayingCoverSize {
     }
 }
 
-/// Holds the small player in a wide window's lower right corner, on a card with its cover's colors. On plain glass it
-/// had nothing to set it apart: white on a white page, black on a black one. The colors fill the card on a dark page;
-/// on a light one they are a hint in light glass, since the full card was the darkest thing there.
-struct MiniPlayerCorner: ViewModifier {
-    @Environment(PlayerController.self) private var player
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var palette: ArtworkPalette?
-    /// The window's own room at its lower edge: none on an iPad with a Home button.
-    @State private var bottomInset: CGFloat = 20
-
-    func body(content: Content) -> some View {
-        let artworkURL = player.currentTrack?.artworkURL
-        let colors = (ArtworkPalette.cached(for: artworkURL) ?? palette)?.nowPlaying ?? .nowPlayingFallback
-        content
-            .background {
-                card(artworkURL: artworkURL, colors: colors)
-                    .animation(SongbirdMotion.quick, value: artworkURL)
-                    .clipShape(.capsule)
-                    .overlay {
-                        Capsule().strokeBorder(isDark ? .white.opacity(0.18) : .black.opacity(0.14), lineWidth: 0.5)
-                    }
-                    // Under a plain shape of its own: the picture's shadow would be worked out again as the page
-                    // scrolls. The shape itself is cut out, or the glass would show it instead of the page.
-                    .background {
-                        Capsule().fill(.black)
-                            .shadow(color: .black.opacity(isDark ? 0.28 : 0.2), radius: 14, y: 5)
-                            .overlay { Capsule().fill(.black).blendMode(.destinationOut) }
-                            .compositingGroup()
-                    }
-                    .accessibilityHidden(true)
-            }
-            .task(id: artworkURL) { palette = await ArtworkPalette.load(from: artworkURL) }
-            .padding(.trailing, 24)
-            .padding(.bottom, max(4, 16 - bottomInset))
-            .background {
-                WindowBottomInset { bottomInset = $0 }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-    }
-
-    private var isDark: Bool { colorScheme == .dark }
-
-    @ViewBuilder private func card(artworkURL: URL?, colors: ArtworkPalette) -> some View {
-        if isDark {
-            SongTintedCard(artworkURL: artworkURL, palette: colors)
-        } else {
-            ZStack {
-                Rectangle().fill(.thickMaterial)
-                SongTintedCard(artworkURL: artworkURL, palette: colors)
-                    .saturation(1.6)
-                    .overlay { Color.white.opacity(0.82) }
-                    .opacity(0.92)
-            }
-        }
-    }
-}
-
-/// Reports the window's lower safe area. What the page passes on is changed by the bar itself.
-private struct WindowBottomInset: UIViewRepresentable {
-    let onChange: @MainActor (CGFloat) -> Void
-
-    func makeUIView(context: Context) -> InsetView { InsetView() }
-    func updateUIView(_ view: InsetView, context: Context) { view.onChange = onChange }
-
-    final class InsetView: UIView {
-        var onChange: @MainActor (CGFloat) -> Void = { _ in }
-        private var reported: CGFloat?
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            report()
-        }
-
-        override func safeAreaInsetsDidChange() {
-            super.safeAreaInsetsDidChange()
-            report()
-        }
-
-        private func report() {
-            guard let inset = window?.safeAreaInsets.bottom, inset != reported else { return }
-            reported = inset
-            // After the update that put it here.
-            Task { onChange(inset) }
-        }
-    }
-}
-
+/// The song and Play in the tab bar's accessory, which has the room for no more: the song skips by a swipe.
 private struct MiniPlayerContent: View {
-    let track: PlayableTrack
+    let song: MiniPlayerSong
+    let status: PlaybackStatus
+    let isInline: Bool
+    var onTogglePlayPause: @MainActor () -> Void = {}
+
+    var body: some View {
+        let _ = DebugBodyCount.tick("MiniPlayerContent")
+        HStack(spacing: 10) {
+            song
+            MiniPlayerPlayButton(isPlaying: song.isPlaying, status: status, size: 26, action: onTogglePlayPause)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, isInline ? 0 : 1.5)
+        .frame(minHeight: isInline ? 44 : 47)
+        .frame(maxWidth: .infinity)
+        .background { MiniPlayerOpenButton(action: song.onOpen) }
+        .background {
+            HStack {
+                Button("Previous", action: song.onPrevious)
+                    .keyboardShortcut(.leftArrow, modifiers: .command)
+                Button("Next", action: song.onNext)
+                    .keyboardShortcut(.rightArrow, modifiers: .command)
+                    .disabled(!song.canGoNext)
+            }
+            .hidden()
+            .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Fills the small player behind everything else in it, so that a tap beside its buttons opens the player too.
+struct MiniPlayerOpenButton: View {
+    let action: @MainActor () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Color.clear.contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Show Now Playing")
+        .accessibilityHidden(true)
+    }
+}
+
+/// Play and Pause in the small player, with the ring round it while the song's audio is on its way.
+struct MiniPlayerPlayButton: View {
     let isPlaying: Bool
     let status: PlaybackStatus
-    let isWaitingForConnection: Bool
-    let isWaitingForServer: Bool
-    let serverWaitDetail: String?
-    let canGoNext: Bool
-    let isInline: Bool
-    let onTogglePlayPause: @MainActor () -> Void
-    let onNext: @MainActor () -> Void
-    let rows: MiniPlayerRows
-    let lyricsTimeline: MiniPlayerLyricsTimeline?
-    let lyricsClock: LyricsClock
-    let transitionNamespace: Namespace.ID?
-    let sourceProvider: AllstarrProvider?
-    let onPrevious: @MainActor () -> Void
-    let showsLyricsButton: Bool
-    let onOpenPage: @MainActor (NowPlayingMode?) -> Void
-    let onOpen: @MainActor () -> Void
+    let size: CGFloat
+    let action: @MainActor () -> Void
+    @State private var feedback = false
 
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    var body: some View {
+        Button {
+            action()
+            feedback.toggle()
+        } label: {
+            PlayPauseGlyph(isPlaying: isPlaying, size: size)
+                .waitingRing(isWaitingForAudio)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(TransportButtonStyle(pressedScale: 0.9))
+        .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
+        .keyboardShortcut(.space, modifiers: [])
+        .hoverEffect(.highlight)
+        .sensoryFeedback(.impact(weight: .light), trigger: feedback)
+    }
+
+    private var isWaitingForAudio: Bool {
+        switch status {
+        case .loading, .buffering: true
+        default: false
+        }
+    }
+}
+
+/// The playing song in the small player: its cover with the source's mark, and two rows of words or of its lyrics. A
+/// tap opens the player, and a swipe goes to the next song or the previous one.
+struct MiniPlayerSong: View {
+    /// What differs between the places the song stands in.
+    struct Measures: Equatable {
+        let artwork: CGFloat
+        let badge: CGFloat
+        let spacing: CGFloat
+        let minHeight: CGFloat
+        /// The small player keeps its height at every text size, as the tab bar does: text larger than two lines of it
+        /// have room for showed only the middle of a title.
+        let largestText: DynamicTypeSize
+
+        static let accessory = Measures(artwork: 30, badge: 13, spacing: 10, minHeight: 44, largestText: .xLarge)
+        static let inline = Measures(artwork: 26, badge: 11, spacing: 10, minHeight: 44, largestText: .xLarge)
+        static let bar = Measures(
+            artwork: PlayerBarPieces.cover, badge: 13, spacing: PlayerBarPieces.gap, minHeight: 60,
+            largestText: .xxxLarge)
+    }
+
+    let track: PlayableTrack
+    let isPlaying: Bool
+    var isWaitingForConnection = false
+    var isWaitingForServer = false
+    var serverWaitDetail: String?
+    let canGoNext: Bool
+    var rows = MiniPlayerRows.standard
+    var lyricsTimeline: MiniPlayerLyricsTimeline?
+    var lyricsClock = LyricsClock()
+    var transitionNamespace: Namespace.ID?
+    var sourceProvider: AllstarrProvider?
+    var measures = Measures.accessory
+    var onNext: @MainActor () -> Void = {}
+    var onPrevious: @MainActor () -> Void = {}
+    var onOpen: @MainActor () -> Void = {}
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var playPauseFeedback = false
+    @Environment(\.miniPlayerQuietColor) private var quietColor
     @State private var swipeOffset: CGFloat = 0
     @State private var skipFeedback = false
-
-    /// The system's gray was hard to read on a wide window's light card, which has a hint of the cover's colors.
-    private var quietColor: Color? { usesTabletLayout && colorScheme == .light ? .black.opacity(0.65) : nil }
 
     private var waitingLabel: String {
         isWaitingForServer
@@ -261,149 +280,61 @@ private struct MiniPlayerContent: View {
             : String(localized: "Waiting for connection")
     }
 
-    init(
-        track: PlayableTrack,
-        isPlaying: Bool,
-        status: PlaybackStatus,
-        isWaitingForConnection: Bool = false,
-        isWaitingForServer: Bool = false,
-        serverWaitDetail: String? = nil,
-        canGoNext: Bool,
-        isInline: Bool,
-        onTogglePlayPause: @escaping @MainActor () -> Void,
-        onNext: @escaping @MainActor () -> Void,
-        rows: MiniPlayerRows = .standard,
-        lyricsTimeline: MiniPlayerLyricsTimeline? = nil,
-        lyricsClock: LyricsClock = LyricsClock(),
-        transitionNamespace: Namespace.ID? = nil,
-        sourceProvider: AllstarrProvider? = nil,
-        onPrevious: @escaping @MainActor () -> Void = {},
-        showsLyricsButton: Bool = true,
-        onOpenPage: @escaping @MainActor (NowPlayingMode?) -> Void = { _ in },
-        onOpen: @escaping @MainActor () -> Void = {}
-    ) {
-        self.track = track
-        self.isPlaying = isPlaying
-        self.status = status
-        self.isWaitingForConnection = isWaitingForConnection
-        self.isWaitingForServer = isWaitingForServer
-        self.serverWaitDetail = serverWaitDetail
-        self.canGoNext = canGoNext
-        self.isInline = isInline
-        self.onTogglePlayPause = onTogglePlayPause
-        self.onNext = onNext
-        self.rows = rows
-        self.lyricsTimeline = lyricsTimeline
-        self.lyricsClock = lyricsClock
-        self.transitionNamespace = transitionNamespace
-        self.sourceProvider = sourceProvider
-        self.onPrevious = onPrevious
-        self.showsLyricsButton = showsLyricsButton
-        self.onOpenPage = onOpenPage
-        self.onOpen = onOpen
-    }
-
     var body: some View {
-        let _ = DebugBodyCount.tick("MiniPlayerContent")
-        HStack(spacing: usesTabletLayout ? 12 : 10) {
-            Button(action: onOpen) {
-                HStack(spacing: usesTabletLayout ? 12 : 10) {
-                    artwork
-                    Group {
-                        if isWaitingForConnection {
-                            // The song holds its place until the connection, or the server's source, returns.
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(MediaTitleFormatting.song(track.title))
-                                    .font(.subheadline.weight(.semibold))
-                                Text(waitingLabel)
-                                    .font(.subheadline)
-                                    .miniPlayerWords(isProminent: false, quiet: quietColor)
-                            }
-                            .transition(.opacity)
-                        } else if rows.needsLyrics, let lyricsTimeline, lyricsTimeline.timing != .plain {
-                            MiniPlayerLyricsLabel(
-                                track: track, rows: rows, timeline: lyricsTimeline,
-                                clock: lyricsClock, isPlaying: isPlaying
-                            )
-                            .transition(.opacity)
-                        } else {
-                            MiniPlayerTrackLabel(track: track, rows: rows)
-                                .transition(.opacity)
+        Button(action: onOpen) {
+            HStack(spacing: measures.spacing) {
+                artwork
+                Group {
+                    if isWaitingForConnection {
+                        // The song holds its place until the connection, or the server's source, returns.
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(MediaTitleFormatting.song(track.title))
+                                .font(.subheadline.weight(.semibold))
+                            Text(waitingLabel)
+                                .font(.subheadline)
+                                .miniPlayerWords(isProminent: false, quiet: quietColor)
                         }
+                        .transition(.opacity)
+                    } else if rows.needsLyrics, let lyricsTimeline, lyricsTimeline.timing != .plain {
+                        MiniPlayerLyricsLabel(
+                            track: track, rows: rows, timeline: lyricsTimeline,
+                            clock: lyricsClock, isPlaying: isPlaying
+                        )
+                        .transition(.opacity)
+                    } else {
+                        MiniPlayerTrackLabel(track: track, rows: rows)
+                            .transition(.opacity)
                     }
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true)
-                    // The bar keeps its height at every text size, as the tab bar under it does: text larger than
-                    // two lines of it have room for showed only the middle of a title.
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .animation(SongbirdMotion.quick, value: rows)
-                    .animation(SongbirdMotion.quick, value: isWaitingForConnection)
-                    .animation(SongbirdMotion.quick, value: lyricsTimeline?.timing)
                 }
-                .offset(x: swipeOffset)
-                .opacity(1 - min(1, abs(swipeOffset) / Self.swipeDistance))
-                // The source's badge hangs over the cover's lower edge, inside what is clipped.
-                .frame(maxWidth: .infinity, minHeight: usesTabletLayout ? 60 : 44, alignment: .leading)
-                .clipped()
-                .contentShape(.rect)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+                .dynamicTypeSize(...measures.largestText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .animation(SongbirdMotion.quick, value: rows)
+                .animation(SongbirdMotion.quick, value: isWaitingForConnection)
+                .animation(SongbirdMotion.quick, value: lyricsTimeline?.timing)
             }
-            .highPriorityGesture(swipeGesture)
-            .accessibilityLabel(
-                "\(MediaTitleFormatting.song(track.title)), \(MediaTitleFormatting.artist(track.artist))"
-            )
-            .accessibilityHint("Shows Now Playing")
-            .accessibilityValue(
-                isWaitingForConnection
-                    ? waitingLabel
-                    : sourceProvider.map { String(localized: "Plays from \($0.name)") } ?? ""
-            )
-            .accessibilityAction(named: Text("Next")) { if canGoNext { onNext() } }
-            .accessibilityAction(named: Text("Previous")) { onPrevious() }
-            .hoverEffect(.highlight)
-
-            HStack(spacing: 4) {
-                playPauseButton
-                if usesTabletLayout {
-                    TransportSkipButton(direction: .next, size: 22, width: 44, height: 44, action: onNext)
-                        .hoverEffect(.highlight)
-                        .disabled(!canGoNext)
-                        .opacity(canGoNext ? 1 : 0.4)
-                    if showsLyricsButton { pageButton("Lyrics", symbol: "quote.bubble", mode: .lyrics) }
-                    pageButton("Up Next", symbol: "list.bullet", mode: .queue)
-                }
-            }
+            .offset(x: swipeOffset)
+            .opacity(1 - min(1, abs(swipeOffset) / Self.swipeDistance))
+            // The source's badge hangs over the cover's lower edge, inside what is clipped.
+            .frame(maxWidth: .infinity, minHeight: measures.minHeight, alignment: .leading)
+            .clipped()
+            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .environment(\.miniPlayerQuietColor, quietColor)
-        .padding(.leading, 14)
-        .padding(.trailing, usesTabletLayout ? 10 : 8)
-        .padding(.vertical, isInline ? 0 : (usesTabletLayout ? 2 : 1.5))
-        .frame(minHeight: isInline ? 44 : (usesTabletLayout ? 64 : 47))
-        .frame(maxWidth: usesTabletLayout ? 460 : .infinity)
-        .background {
-            Button(action: onOpen) {
-                Color.clear.contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Show Now Playing")
-            .accessibilityHidden(true)
-        }
-        .background {
-            HStack {
-                Button("Previous", action: onPrevious)
-                    .keyboardShortcut(.leftArrow, modifiers: .command)
-                Button("Next", action: onNext)
-                    .keyboardShortcut(.rightArrow, modifiers: .command)
-                    .disabled(!canGoNext)
-            }
-            .hidden()
-            .accessibilityHidden(true)
-        }
-        .accessibilityElement(children: .contain)
-        .sensoryFeedback(.impact(weight: .light), trigger: playPauseFeedback)
+        .highPriorityGesture(swipeGesture)
+        .accessibilityLabel(
+            "\(MediaTitleFormatting.song(track.title)), \(MediaTitleFormatting.artist(track.artist))"
+        )
+        .accessibilityHint("Shows Now Playing")
+        .accessibilityValue(
+            isWaitingForConnection
+                ? waitingLabel
+                : sourceProvider.map { String(localized: "Plays from \($0.name)") } ?? ""
+        )
+        .accessibilityAction(named: Text("Next")) { if canGoNext { onNext() } }
+        .accessibilityAction(named: Text("Previous")) { onPrevious() }
+        .hoverEffect(.highlight)
         .sensoryFeedback(.selection, trigger: skipFeedback)
     }
 
@@ -454,74 +385,35 @@ private struct MiniPlayerContent: View {
         }
     }
 
-    /// A wide window's bar has the room to go straight to the player's lyrics or Up Next.
-    private func pageButton(_ title: LocalizedStringKey, symbol: String, mode: NowPlayingMode) -> some View {
-        Button {
-            onOpenPage(mode)
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 19, weight: .medium))
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
-        }
-        .accessibilityLabel(title)
-        .hoverEffect(.highlight)
-    }
-
-    private var playPauseButton: some View {
-        Button {
-            onTogglePlayPause()
-            playPauseFeedback.toggle()
-        } label: {
-            PlayPauseGlyph(isPlaying: isPlaying, size: 26)
-                .waitingRing(isWaitingForAudio)
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(TransportButtonStyle(pressedScale: 0.9))
-        .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
-        .keyboardShortcut(.space, modifiers: [])
-        .hoverEffect(.highlight)
-    }
-
     private var artwork: some View {
         Group {
             if let transitionNamespace {
                 ArtworkImage(url: track.artworkURL, item: track.coverItem, cornerRadius: artworkCornerRadius)
-                    .frame(width: artworkSide, height: artworkSide)
+                    .frame(width: measures.artwork, height: measures.artwork)
                     .matchedTransitionSource(id: NowPlayingTransition.coverID, in: transitionNamespace)
             } else {
                 ArtworkImage(url: track.artworkURL, item: track.coverItem, cornerRadius: artworkCornerRadius)
-                    .frame(width: artworkSide, height: artworkSide)
+                    .frame(width: measures.artwork, height: measures.artwork)
             }
         }
         .overlay(alignment: .bottomTrailing) {
             if let sourceProvider, sourceProvider.glyphURL != nil || sourceProvider.iconURL != nil {
-                SongProviderIcon(provider: sourceProvider, size: sourceBadgeSize)
-                    .frame(width: sourceBadgeSize, height: sourceBadgeSize)
+                SongProviderIcon(provider: sourceProvider, size: measures.badge)
+                    .frame(width: measures.badge, height: measures.badge)
                     .padding(1.5)
                     // The same rounded square as the badge, one ring wider, rather than a circle around it.
                     .background(
                         .regularMaterial,
-                        in: RoundedRectangle(cornerRadius: sourceBadgeSize * 0.225 + 1.5, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: measures.badge * 0.225 + 1.5, style: .continuous)
                     )
-                    .offset(x: sourceBadgeSize / 2 + 1.5 - 2, y: sourceBadgeSize / 2 + 1.5 - 2)
+                    .offset(x: measures.badge / 2 + 1.5 - 2, y: measures.badge / 2 + 1.5 - 2)
                     .allowsHitTesting(false)
             }
         }
         .accessibilityHidden(true)
     }
 
-    private var artworkSide: CGFloat { isInline ? 26 : usesTabletLayout ? 46 : 30 }
-    private var artworkCornerRadius: CGFloat { artworkSide / 5 }
-    private var sourceBadgeSize: CGFloat { isInline ? 11 : 13 }
-
-    private var isWaitingForAudio: Bool {
-        switch status {
-        case .loading, .buffering: true
-        default: false
-        }
-    }
+    private var artworkCornerRadius: CGFloat { measures.artwork / 5 }
 }
 
 /// The chosen rows when neither is a lyric; with a lyric row and no line to sing, the title over the artist.
@@ -1042,56 +934,40 @@ private struct MiniPlayerInterludeDots: View {
     }
 }
 
+extension MiniPlayerSong {
+    fileprivate static func preview(
+        isPlaying: Bool = true, canGoNext: Bool = true, rows: MiniPlayerRows = .standard, lyrics: Lyrics? = nil,
+        clock: LyricsClock = LyricsClock(), measures: Measures = .accessory
+    ) -> MiniPlayerSong {
+        MiniPlayerSong(
+            track: PlayableTrack(
+                id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", album: "Lakeshore"),
+            isPlaying: isPlaying, canGoNext: canGoNext, rows: rows,
+            lyricsTimeline: lyrics.map { MiniPlayerLyricsTimeline(lyrics: $0) }, lyricsClock: clock,
+            measures: measures)
+    }
+}
+
 #Preview("Expanded") {
-    MiniPlayerContent(
-        track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        isPlaying: true,
-        status: .playing,
-        canGoNext: true,
-        isInline: false,
-        onTogglePlayPause: {},
-        onNext: {}
-    )
-    .glassEffect(in: .capsule)
-    .padding(.horizontal, 12)
+    MiniPlayerContent(song: .preview(), status: .playing, isInline: false)
+        .glassEffect(in: .capsule)
+        .padding(.horizontal, 12)
 }
 
 #Preview("Inline") {
     MiniPlayerContent(
-        track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        isPlaying: false,
-        status: .paused,
-        canGoNext: false,
-        isInline: true,
-        onTogglePlayPause: {},
-        onNext: {}
+        song: .preview(isPlaying: false, canGoNext: false, measures: .inline), status: .paused, isInline: true
     )
     .frame(width: 240)
     .glassEffect(in: .capsule)
     .preferredColorScheme(.dark)
 }
 
-#Preview("iPad") {
-    MiniPlayerContent(
-        track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        isPlaying: true, status: .playing, canGoNext: true, isInline: false,
-        onTogglePlayPause: {}, onNext: {}
-    )
-    .environment(\.usesTabletLayout, true)
-    .glassEffect(in: .capsule)
-    .frame(width: 420)
-    .padding(24)
-}
-
 #Preview("Inline · Accessibility") {
-    MiniPlayerContent(
-        track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        isPlaying: true, status: .playing, canGoNext: true, isInline: true,
-        onTogglePlayPause: {}, onNext: {}
-    )
-    .frame(width: 240)
-    .glassEffect(in: .capsule)
-    .dynamicTypeSize(.accessibility5)
+    MiniPlayerContent(song: .preview(measures: .inline), status: .playing, isInline: true)
+        .frame(width: 240)
+        .glassEffect(in: .capsule)
+        .dynamicTypeSize(.accessibility5)
 }
 
 #Preview("Lyrics · Current line") {
@@ -1110,11 +986,10 @@ private struct MiniPlayerInterludeDots: View {
             LyricLine(id: 2, start: 12, end: 18, text: "Watch the evening turn to gold"),
         ])
     MiniPlayerContent(
-        track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        isPlaying: false, status: .paused, canGoNext: true, isInline: false,
-        onTogglePlayPause: {}, onNext: {}, rows: MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist),
-        lyricsTimeline: MiniPlayerLyricsTimeline(lyrics: lyrics),
-        lyricsClock: LyricsClock(anchor: PlaybackTimingAnchor(position: 5), perceptualLead: 0)
+        song: .preview(
+            isPlaying: false, rows: MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist), lyrics: lyrics,
+            clock: LyricsClock(anchor: PlaybackTimingAnchor(position: 5), perceptualLead: 0)),
+        status: .paused, isInline: false
     )
     .glassEffect(in: .capsule)
     .padding(.horizontal, 12)
@@ -1128,11 +1003,10 @@ private struct MiniPlayerInterludeDots: View {
             LyricLine(id: 2, start: 5, end: 10, text: "Watch the evening turn to gold"),
         ])
     MiniPlayerContent(
-        track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        isPlaying: false, status: .paused, canGoNext: true, isInline: false,
-        onTogglePlayPause: {}, onNext: {}, rows: MiniPlayerRows(top: .title, bottom: .currentLyric),
-        lyricsTimeline: MiniPlayerLyricsTimeline(lyrics: lyrics),
-        lyricsClock: LyricsClock(anchor: PlaybackTimingAnchor(position: 2), perceptualLead: 0)
+        song: .preview(
+            isPlaying: false, rows: MiniPlayerRows(top: .title, bottom: .currentLyric), lyrics: lyrics,
+            clock: LyricsClock(anchor: PlaybackTimingAnchor(position: 2), perceptualLead: 0)),
+        status: .paused, isInline: false
     )
     .glassEffect(in: .capsule)
     .padding(.horizontal, 12)
@@ -1140,11 +1014,7 @@ private struct MiniPlayerInterludeDots: View {
 
 #Preview("Rows · Artist over album") {
     MiniPlayerContent(
-        track: PlayableTrack(
-            id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", album: "Lakeshore"
-        ),
-        isPlaying: true, status: .playing, canGoNext: true, isInline: false,
-        onTogglePlayPause: {}, onNext: {}, rows: MiniPlayerRows(top: .artist, bottom: .album)
+        song: .preview(rows: MiniPlayerRows(top: .artist, bottom: .album)), status: .playing, isInline: false
     )
     .glassEffect(in: .capsule)
     .padding(.horizontal, 12)
@@ -1159,32 +1029,29 @@ private struct MiniPlayerInterludeDots: View {
             LyricLine(id: 3, start: 10, end: 15, text: "We can take the long way home"),
         ])
     MiniPlayerContent(
-        track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        isPlaying: true, status: .playing, canGoNext: true, isInline: false,
-        onTogglePlayPause: {}, onNext: {}, rows: MiniPlayerRows(top: .currentLyric, bottom: .nextLyric),
-        lyricsTimeline: MiniPlayerLyricsTimeline(lyrics: lyrics),
-        lyricsClock: LyricsClock(
-            anchor: PlaybackTimingAnchor(
-                hostTime: PlaybackTimingAnchor.currentHostTime, rate: 1
-            ), perceptualLead: 0)
+        song: .preview(
+            rows: MiniPlayerRows(top: .currentLyric, bottom: .nextLyric), lyrics: lyrics,
+            clock: LyricsClock(
+                anchor: PlaybackTimingAnchor(hostTime: PlaybackTimingAnchor.currentHostTime, rate: 1),
+                perceptualLead: 0)),
+        status: .playing, isInline: false
     )
     .glassEffect(in: .capsule)
     .padding(.horizontal, 12)
 }
 
 #Preview("Lyrics · Inline accessibility") {
+    let lyrics = Lyrics(
+        timing: .line,
+        lines: [
+            LyricLine(id: 1, start: 0, end: 5, text: "Meet me by the river"),
+            LyricLine(id: 2, start: 5, end: 10, text: "Watch the evening turn to gold"),
+        ])
     MiniPlayerContent(
-        track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        isPlaying: false, status: .paused, canGoNext: true, isInline: true,
-        onTogglePlayPause: {}, onNext: {}, rows: MiniPlayerRows(top: .currentLyric, bottom: .nextLyric),
-        lyricsTimeline: MiniPlayerLyricsTimeline(
-            lyrics: Lyrics(
-                timing: .line,
-                lines: [
-                    LyricLine(id: 1, start: 0, end: 5, text: "Meet me by the river"),
-                    LyricLine(id: 2, start: 5, end: 10, text: "Watch the evening turn to gold"),
-                ])),
-        lyricsClock: LyricsClock(anchor: PlaybackTimingAnchor(position: 2), perceptualLead: 0)
+        song: .preview(
+            isPlaying: false, rows: MiniPlayerRows(top: .currentLyric, bottom: .nextLyric), lyrics: lyrics,
+            clock: LyricsClock(anchor: PlaybackTimingAnchor(position: 2), perceptualLead: 0), measures: .inline),
+        status: .paused, isInline: true
     )
     .frame(width: 240)
     .glassEffect(in: .capsule)

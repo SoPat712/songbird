@@ -61,8 +61,8 @@ struct WidePage: Equatable, Sendable {
     /// A song's row, and with the gap under it a small card beside one.
     static let rowHeight: CGFloat = 60
 
-    /// How many rows two sections beside each other have under one row of cards: as many as reach the player in the
-    /// window's corner, and as both can fill, so that they end on one line. `tiles` stand two to a row.
+    /// How many rows two sections beside each other have under one row of cards: as many as reach the player's
+    /// bar, and as both can fill, so that they end on one line. `tiles` stand two to a row.
     func pairedRows(underCards cardHeight: CGFloat, songs: Int, tiles: Int) -> Int {
         // The bar with the page's title, two rows of section names with their gaps, and the player's own height.
         let room = Int((height - cardHeight - 262) / Self.rowHeight)

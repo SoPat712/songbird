@@ -626,10 +626,13 @@ enum UITestSupport {
                 guard !session.isFinished else { return }
                 // What happens at the end of a song: `-SongbirdDebugRepeat off|one|all`, `-SongbirdDebugCrossfade on|off`
                 // (both are remembered between launches), and `-SongbirdDebugEndIn <seconds>`, which jumps to that
-                // long before the playing song's end.
+                // long before the playing song's end. `-SongbirdDebugShuffle on|off` turns the button on or off.
                 let arguments = ProcessInfo.processInfo.arguments
                 if let flag = arguments.firstIndex(of: "-SongbirdDebugRepeat"), arguments.indices.contains(flag + 1) {
                     player.setRepeat(["all": .all, "one": .one][arguments[flag + 1]] ?? .off)
+                }
+                if let flag = arguments.firstIndex(of: "-SongbirdDebugShuffle"), arguments.indices.contains(flag + 1) {
+                    player.setShuffle(arguments[flag + 1] == "on")
                 }
                 if let flag = arguments.firstIndex(of: "-SongbirdDebugCrossfade"), arguments.indices.contains(flag + 1)
                 {
