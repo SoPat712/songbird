@@ -141,6 +141,7 @@ struct ArtistMatchSheet: View {
     /// Picked as the sheet opens; only test builds' screenshots use it.
     var initialSelection: Set<String> = []
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selected: Set<String> = []
     @State private var failure: String?
 
@@ -342,7 +343,11 @@ struct ArtistMatchSheet: View {
 
     /// The two answers, kept at the bottom of the sheet, for the picked artists.
     private var answers: some View {
-        HStack(spacing: 10) {
+        // Side by side, large words broke in the middle; one above the other they'd cover the artists at full size.
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             Button {
                 send(same: false)
             } label: {
@@ -364,6 +369,7 @@ struct ArtistMatchSheet: View {
         }
         .controlSize(.large)
         .font(.body.weight(.semibold))
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .disabled(picked.isEmpty || isChanging)
         .padding(.horizontal, 16)
         .padding(.top, 10)

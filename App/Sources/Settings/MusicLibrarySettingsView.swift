@@ -172,8 +172,11 @@ struct MusicLibraryChoiceSheet: View {
     let libraries: [MusicLibrary]
     let choose: ([MusicLibrary]) -> Void
     @State private var selection: [MusicLibrary] = []
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // Held at the lower edge the button covered a good part of the large words.
+        let buttonFollowsContent = dynamicTypeSize.isAccessibilitySize
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Which music should Songbird show?")
@@ -195,26 +198,31 @@ struct MusicLibraryChoiceSheet: View {
             .padding(.top, 28)
             .padding(.bottom, 16)
             .phoneLandscapeReadingWidth()
+            if buttonFollowsContent { continueButton }
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
-            Button {
-                choose(selection)
-            } label: {
-                Text("Continue")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
-            .tint(SongbirdColor.accent)
-            .foregroundStyle(SongbirdColor.onAccent)
-            .padButtonWidth()
-            .padding(.horizontal, 24)
-            .padding(.bottom, ThisDevice.isPad ? 24 : 8)
-            .phoneLandscapeReadingWidth()
+            if !buttonFollowsContent { continueButton }
         }
         .reportsSheetHeight()
         .sheetShape(phone: [.large], pad: .fitted(about: 460))
+    }
+
+    private var continueButton: some View {
+        Button {
+            choose(selection)
+        } label: {
+            Text("Continue")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glassProminent)
+        .controlSize(.large)
+        .tint(SongbirdColor.accent)
+        .foregroundStyle(SongbirdColor.onAccent)
+        .padButtonWidth()
+        .padding(.horizontal, 24)
+        .padding(.bottom, ThisDevice.isPad ? 24 : 8)
+        .phoneLandscapeReadingWidth()
     }
 
     private func choice(_ library: MusicLibrary?) -> some View {

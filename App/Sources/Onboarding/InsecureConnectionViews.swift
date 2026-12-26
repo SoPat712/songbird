@@ -82,10 +82,16 @@ struct InsecureAddressWarning: View {
 struct InsecureSignInBanner: View {
     /// Only a server that has Quick Connect may be told about it.
     var offersQuickConnect = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var detailSize: CGFloat = 14
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        // Beside the lock large words had too little room and broke in the middle.
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
             Image(systemName: "lock.open")
                 .font(.title3)
                 .foregroundStyle(InsecureConnectionStyle.red)
