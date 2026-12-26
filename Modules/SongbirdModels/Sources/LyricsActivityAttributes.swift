@@ -42,8 +42,10 @@ public enum LyricsActivityFiles {
     private static let lock = NSLock()
 
     /// One line to `lyrics-activity.log`, from the app or the widget, never with the lyrics' words: what was sent,
-    /// what was drawn, and what failed, to read after something looked wrong on the phone.
+    /// what was drawn, and what failed, to read after something looked wrong on the phone. Only in test builds: nobody
+    /// reads it in the App Store's, and it would be written with every line sung.
     public static func log(_ line: String, from origin: String) {
+        #if DEBUG
         guard let folder else { return }
         let stamp = ISO8601DateFormatter.string(
             from: .now, timeZone: .current, formatOptions: [.withFullTime, .withFractionalSeconds])
@@ -64,6 +66,7 @@ public enum LyricsActivityFiles {
         } else {
             try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
+        #endif
     }
 }
 

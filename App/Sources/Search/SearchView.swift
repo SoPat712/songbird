@@ -311,7 +311,7 @@ private struct SearchAccountView: View {
         let saved = [entry] + recent.filter { $0.identity != entry.identity }
         recentJSON = SearchRecent.encode(saved)
         searchLog.notice(
-            "recent saved kind=\(entry.kind.rawValue, privacy: .public) id=\(entry.id, privacy: .public) count=\(SearchRecent.decode(recentJSON).count, privacy: .public)"
+            "recent saved kind=\(entry.kind.rawValue, privacy: .public) count=\(SearchRecent.decode(recentJSON).count, privacy: .public)"
         )
     }
 
