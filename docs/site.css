@@ -139,9 +139,9 @@ th:last-child, td:last-child { padding-right: 0; }
 
 /* The player's drawing. Its lengths are the app's own points: the screen is 402 of them wide. */
 .demo { width: clamp(290px, 27vw, 352px); }
-.demo-note { margin-top: 14px; color: rgb(255 255 255 / .82); font-size: .8125rem; text-align: center; }
+.demo-note { margin-top: 14px; text-wrap: balance; color: rgb(255 255 255 / .82); font-size: .8125rem; text-align: center; }
 .phone { container-type: inline-size; padding: 9px; border-radius: 58px; background: #000; box-shadow: 0 0 0 1.5px rgb(255 255 255 / .28), 0 40px 80px -20px rgb(0 0 0 / .55); }
-.screen { --pt: calc(100cqw / 402); --in: calc(24 * var(--pt)); position: relative; height: calc(858 * var(--pt)); overflow: hidden; border-radius: 49px; background: var(--art) center / 190% 170%; transition: opacity .3s; }
+.screen { --pt: calc(100cqw / 402); --in: calc(24 * var(--pt)); position: relative; height: calc(874 * var(--pt)); overflow: hidden; border-radius: 49px; background: var(--art) center / 190% 170%; transition: opacity .3s; }
 .screen::before { content: ""; position: absolute; z-index: 2; left: 50%; top: calc(13 * var(--pt)); width: calc(122 * var(--pt)); height: calc(36 * var(--pt)); translate: -50% 0; border-radius: 99px; background: #000; }
 [data-song="paper-moons"] .screen { --art: url(images/covers/paper-moons-field.webp); }
 [data-song="northern-lights"] .screen { --art: url(images/covers/northern-lights-field.webp); }
@@ -150,20 +150,23 @@ th:last-child, td:last-child { padding-right: 0; }
 .status svg { width: calc(76 * var(--pt)); }
 .grabber { position: absolute; left: 50%; top: calc(62 * var(--pt)); width: calc(44 * var(--pt)); height: calc(5 * var(--pt)); translate: -50% 0; border-radius: 9px; background: rgb(255 255 255 / .45); }
 .song header { position: absolute; inset: calc(82 * var(--pt)) var(--in) auto; display: flex; align-items: center; gap: calc(14 * var(--pt)); }
-.song header img { width: calc(64 * var(--pt)); height: auto; border-radius: calc(10 * var(--pt)); box-shadow: 0 calc(4 * var(--pt)) calc(14 * var(--pt)) rgb(0 0 0 / .3); }
-.song header p { font-size: calc(17 * var(--pt)); line-height: 1.3; }
-.song header b { display: block; font-weight: 600; }
+.song header img { width: calc(60 * var(--pt)); height: auto; border-radius: calc(10 * var(--pt)); box-shadow: 0 calc(4 * var(--pt)) calc(14 * var(--pt)) rgb(0 0 0 / .3); }
+.song header p { flex: 1; min-width: 0; font-size: calc(15 * var(--pt)); line-height: 1.3; }
+.song header :is(b, span) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song header svg { flex: none; width: calc(28 * var(--pt)); }
+.song header svg + svg { width: calc(22 * var(--pt)); margin-left: calc(10 * var(--pt)); }
+.song header b { font-size: calc(17 * var(--pt)); font-weight: 600; }
 .song header span { color: rgb(255 255 255 / .78); }
-.lines { position: absolute; inset: calc(164 * var(--pt)) 0 calc(196 * var(--pt)); overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 9%, #000 78%, transparent); mask: linear-gradient(transparent, #000 9%, #000 78%, transparent); }
+.lines { position: absolute; inset: calc(156 * var(--pt)) 0 calc(206 * var(--pt)); overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 9%, #000 82%, transparent); mask: linear-gradient(transparent, #000 9%, #000 82%, transparent); }
 .lines p {
-  width: calc(322 * var(--pt)); margin: 0 var(--in) calc(26 * var(--pt)); font-size: calc(34 * var(--pt)); font-weight: 700; line-height: 1.2; letter-spacing: -.018em;
+  width: calc(322 * var(--pt)); margin: 0 var(--in) calc(26 * var(--pt)); font-size: calc(35 * var(--pt)); font-weight: 800; line-height: 1.2; letter-spacing: -.018em;
   opacity: .65; color: rgb(255 255 255 / .4); transform-origin: 0 50%; cursor: pointer;
   transform: translateY(var(--y, 0)) scale(.97); filter: blur(calc(var(--far, 1) * .8 * var(--pt)));
   transition: transform .62s cubic-bezier(.3, .85, .3, 1) var(--wait, 0s), opacity .4s, filter .4s;
 }
 .lines p:first-child { padding-top: calc(28 * var(--pt)); }
 .lines .right { margin-left: auto; text-align: right; transform-origin: 100% 50%; }
-.lines .back { margin-top: calc(-18 * var(--pt)); font-size: calc(21 * var(--pt)); letter-spacing: 0; }
+.lines .back { margin-top: calc(-18 * var(--pt)); font-size: calc(20 * var(--pt)); font-weight: 700; letter-spacing: 0; }
 .lines .on { opacity: 1; filter: none; transform: translateY(var(--y, 0)); color: #fff; }
 .lines .sung { opacity: .26; }
 .lines span {
@@ -173,21 +176,25 @@ th:last-child, td:last-child { padding-right: 0; }
 }
 .lines .right span { white-space: pre-wrap; }
 .snap .lines p { transition: none; }
-.panel { position: absolute; inset: auto var(--in) calc(46 * var(--pt)); }
+/* The glass bar with the controls, as it floats over the app's lyrics */
+.panel { position: absolute; inset: auto calc(14 * var(--pt)) calc(29 * var(--pt)); padding: calc(8 * var(--pt)) calc(16 * var(--pt)) calc(18 * var(--pt)); border-radius: calc(36 * var(--pt)); background: rgb(255 255 255 / .14); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), 0 calc(8 * var(--pt)) calc(28 * var(--pt)) rgb(0 0 0 / .16); }
+.panel::before { content: ""; position: absolute; left: 50%; top: calc(7 * var(--pt)); width: calc(36 * var(--pt)); height: calc(4 * var(--pt)); translate: -50% 0; border-radius: 9px; background: rgb(255 255 255 / .45); }
 .panel input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: calc(28 * var(--pt)); margin: 0; background: none; cursor: pointer; border-radius: 6px; }
-.panel input::-webkit-slider-runnable-track { height: calc(7 * var(--pt)); border-radius: 9px; background: linear-gradient(90deg, #fff var(--at, 0%), rgb(255 255 255 / .3) var(--at, 0%)); }
-.panel input::-moz-range-track { height: calc(7 * var(--pt)); border-radius: 9px; background: linear-gradient(90deg, #fff var(--at, 0%), rgb(255 255 255 / .3) var(--at, 0%)); }
-.panel input::-webkit-slider-thumb { -webkit-appearance: none; width: 1px; height: calc(7 * var(--pt)); opacity: 0; }
+.panel input::-webkit-slider-runnable-track { height: calc(6 * var(--pt)); border-radius: 9px; background: linear-gradient(90deg, #fff var(--at, 0%), rgb(255 255 255 / .3) var(--at, 0%)); }
+.panel input::-moz-range-track { height: calc(6 * var(--pt)); border-radius: 9px; background: linear-gradient(90deg, #fff var(--at, 0%), rgb(255 255 255 / .3) var(--at, 0%)); }
+.panel input::-webkit-slider-thumb { -webkit-appearance: none; width: 1px; height: calc(6 * var(--pt)); opacity: 0; }
 .panel input::-moz-range-thumb { width: 1px; height: 1px; border: 0; opacity: 0; }
-.times { display: flex; justify-content: space-between; font-size: calc(12.5 * var(--pt)); font-weight: 500; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .85); }
-.buttons { display: flex; align-items: center; justify-content: space-between; margin-top: calc(14 * var(--pt)); }
-.buttons svg { display: block; width: calc(24 * var(--pt)); overflow: visible; }
-.buttons > svg { opacity: .9; }
-.buttons > .lit { box-sizing: content-box; margin: calc(-10 * var(--pt)); padding: calc(10 * var(--pt)); border-radius: 50%; background: rgb(255 255 255 / .2); }
-.buttons button { display: grid; place-items: center; width: max(44px, calc(60 * var(--pt))); height: max(44px, calc(52 * var(--pt))); padding: 0; border: 0; border-radius: 14px; background: none; color: #fff; cursor: pointer; }
+.times { display: flex; justify-content: space-between; margin-top: calc(-6 * var(--pt)); font-size: calc(11.5 * var(--pt)); font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .92); }
+.buttons { display: grid; grid-template-columns: 1fr repeat(3, calc(75 * var(--pt))) 1fr; align-items: center; justify-items: center; margin-top: calc(22 * var(--pt)); }
+.buttons svg, .small svg { display: block; overflow: visible; }
+.buttons > svg { justify-self: end; width: calc(28 * var(--pt)); margin-right: calc(9 * var(--pt)); }
+.buttons > .lit { justify-self: start; box-sizing: content-box; width: calc(24 * var(--pt)); margin: 0; padding: calc(10 * var(--pt)); border-radius: 50%; background: rgb(255 255 255 / .2); }
+.buttons button { display: grid; place-items: center; width: max(44px, calc(62 * var(--pt))); height: max(44px, calc(52 * var(--pt))); padding: 0; border: 0; border-radius: 14px; background: none; color: #fff; cursor: pointer; }
 .buttons button:hover { background: rgb(255 255 255 / .14); }
-.buttons button svg { width: calc(40 * var(--pt)); fill: currentColor; }
-.buttons [data-play] svg { width: calc(34 * var(--pt)); }
+.buttons button svg { width: calc(44 * var(--pt)); fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.buttons [data-play] svg { width: calc(35 * var(--pt)); }
+.small { display: flex; align-items: center; justify-content: space-between; margin-top: calc(14 * var(--pt)); padding: 0 calc(12 * var(--pt)); font-size: calc(12 * var(--pt)); font-weight: 600; line-height: 1.5; }
+.small svg { width: calc(20 * var(--pt)); }
 .hero.playing .to-play, .hero:not(.playing) .to-pause { display: none; }
 
 /* Sections */
@@ -265,13 +272,13 @@ pre { margin-top: 12px; padding: 18px 20px; border-radius: 16px; background: var
 @media (max-width: 700px) {
   .hero .wide { display: block; min-height: 0; padding-top: 16px; padding-bottom: 32px; }
   .demo { width: auto; margin: 44px -20px 0; }
+  .demo-note { padding: 0 20px; }
   .phone { padding: 0; border-radius: 0; background: none; box-shadow: none; }
-  .screen { --in: 20px; height: calc(690 * var(--pt)); border-radius: 0; background: none; }
+  .screen { --in: 20px; height: calc(700 * var(--pt)); border-radius: 0; background: none; }
   .screen::before, .status, .grabber { display: none; }
   .song header { top: 0; }
-  .lines { top: calc(82 * var(--pt)); }
-  .panel { bottom: calc(16 * var(--pt)); }
-  .lines { bottom: calc(166 * var(--pt)); }
+  .lines { top: calc(74 * var(--pt)); bottom: calc(190 * var(--pt)); }
+  .panel { bottom: calc(12 * var(--pt)); }
   .extra { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .extra > div { padding: 32px 0 0; }
   .extra .device { margin: 0 auto; }
