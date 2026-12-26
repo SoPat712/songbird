@@ -7,7 +7,8 @@ import SwiftUI
 struct AlbumTrackRow: View {
     let track: LibraryTrack
     let number: Int
-    let isCurrent: Bool
+    /// The page itself says the song is the one playing. Without it the row asks the player.
+    let marksCurrent: Bool
     /// Nil follows the player; only the current row reads it.
     var isPlaying: Bool? = nil
     /// The album mixes the listener's songs with streamed ones, so the listener's carry the server's mark.
@@ -56,7 +57,12 @@ struct AlbumTrackRow: View {
     /// A wide page has the length in a column at the right, as its other song rows (`SongRowLabel`).
     private var hasLengthColumn: Bool { wideSongRow != nil && !dynamicTypeSize.isAccessibilitySize }
 
+    private var isCurrent: Bool {
+        marksCurrent || CurrentSong.isCurrent(track.track, player: player, facts: factsStore)
+    }
+
     private var button: some View {
+        let isCurrent = isCurrent
         let isPlaying = isCurrent && (self.isPlaying ?? player?.isPlaying ?? false)
         return Button(action: play) {
             HStack(spacing: 12) {

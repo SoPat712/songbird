@@ -37,7 +37,7 @@ struct TranscodeDownloadTests {
             #expect(ChunkedServer.requests(path).count == 1)
             withExtendedLifetime(source) {}
         }
-        #expect(try storedFiles(in: directory).isEmpty)
+        #expect(try storedFilesGo(from: directory))
     }
 
     @Test func seeksInsideTheDownloadPlayFromTheFile() async throws {
@@ -194,7 +194,7 @@ struct TranscodeDownloadTests {
         expectTone(try #require(try second?.read(maxFrames: 512)), at: 110_250)
         #expect(try storedFiles(in: directory).count == 1)
         second = nil
-        #expect(try storedFiles(in: directory).isEmpty)
+        #expect(try storedFilesGo(from: directory))
     }
 
     @Test func aFeederSeekInsideTheDownloadMakesNoRequest() async throws {
@@ -283,7 +283,7 @@ struct TranscodeDownloadTests {
         #expect(frame >= from + 4 * 44_100)
         #expect(ChunkedServer.requests(path).count == 2)
         decoder = nil
-        #expect(try storedFiles(in: directory).isEmpty)
+        #expect(try storedFilesGo(from: directory))
     }
 
     @Test func eachConversionIsNamedByItsPlayItsStartAndItsBitrate() {
@@ -366,7 +366,7 @@ struct TranscodeDownloadTests {
             "Only the complete later stretch may be flushed, before and after the seek")
         #expect(ControlledStreamServer.requests(path).count == 2)
         decoder = nil
-        #expect(try storedFiles(in: directory).isEmpty)
+        #expect(try storedFilesGo(from: directory))
     }
 
     @Test func theLoadedRangesGrowFromTheStartAsItDownloads() async throws {
@@ -450,6 +450,17 @@ struct TranscodeDownloadTests {
         let url = FileManager.default.temporaryDirectory.appending(path: "Transcode downloads \(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
+    }
+
+    /// Whether the directory empties. A file goes with the last reference to its download, which the network's thread can
+    /// hold a moment longer than the test does.
+    private func storedFilesGo(from directory: URL) throws -> Bool {
+        let deadline = ContinuousClock.now + .seconds(10 * TestPatience.minutes)
+        while try !storedFiles(in: directory).isEmpty {
+            guard ContinuousClock.now < deadline else { return false }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        return true
     }
 
     private func storedFiles(in directory: URL) throws -> [URL] {

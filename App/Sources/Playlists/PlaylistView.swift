@@ -1128,7 +1128,7 @@ private struct PlaylistSongRow: View, Equatable {
         .foregroundStyle(.primary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.accessibilityLabel)
-        .saysWhilePlaying(song.id)
+        .saysWhilePlaying(song.track)
         .accessibilityHint("Play from this song")
     }
 }
