@@ -549,15 +549,17 @@ private struct PlaylistContent: View {
                             .equatable()
                             // The skeleton row can't outlive the list's diff, so each song covers its own placeholder row.
                             .revealSlot(row.index, over: row.index < 6 ? ShimmerSkeletonRow(index: row.index) : nil)
-                            // Beside the header the first song's cover starts level with the playlist's.
-                            .padding(.top, row.index > 0 ? 0 : showsSideColumn ? 4 : 6)
                             .disabled(isEditing || !isOrderReady)
                             .modifier(LovedSongMark(song: row.entry.song, gutterWidth: pageMargin))
                             // The trailing side is the list's delete only while editing; otherwise the row swipes
                             // both ways, as an album's rows do.
                             .songContextMenu(
                                 row.entry.song, swipes: isEditing ? [.leading] : [.leading, .trailing],
-                                swipeGutter: pageMargin, moreInset: 0)
+                                swipeGutter: pageMargin, moreInset: 0
+                            )
+                            // Outside the star and the … button, which stand in the middle of what they are given.
+                            // Beside the header the first song's cover starts level with the playlist's.
+                            .padding(.top, row.index > 0 ? 0 : showsSideColumn ? 4 : 6)
                     }
                     .deleteDisabled(!canEditEntries)
                     .moveDisabled(!canEditEntries)
