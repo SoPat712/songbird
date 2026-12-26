@@ -221,6 +221,7 @@ struct HomeRecentSongRow: View {
         .accessibilityLabel(
             "\(MediaTitleFormatting.song(recent.song.track.title)), \(recent.song.isExplicit == true ? String(localized: "Explicit, ", comment: "Explicit-content prefix before the artist in an accessibility description.") : "")\(SongRowFormatting.subtitle(MediaTitleFormatting.artist(recent.song.track.artist), duration: recent.song.track.duration)), \(timeOfDay ?? relativeTime(compact: false))"
         )
+        .saysWhilePlaying(recent.song.id)
         .accessibilityHint("Play song. Touch and hold for song actions.")
     }
 

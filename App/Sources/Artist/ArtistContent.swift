@@ -614,6 +614,7 @@ private struct ArtistSongRow: View {
             ]
             .compactMap { $0 }.joined(separator: ", ")
         )
+        .saysWhilePlaying(song.id)
         .accessibilityHint("Play this song from the artist's top songs")
     }
 }

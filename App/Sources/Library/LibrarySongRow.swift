@@ -1,4 +1,5 @@
 import DesignSystem
+import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
@@ -22,7 +23,7 @@ struct SongRowLabel: View {
     let song: LibraryTrack
     /// The second line before the length: the artist, or what the list says instead.
     let subtitle: String
-    /// The song is the one playing, in a list that says so.
+    /// The list itself says the song is the one playing. Without it the row asks the player.
     var isCurrent = false
     /// Off where the second line says something else in the length's place, such as when the song was played.
     var showsLength = true
@@ -64,9 +65,7 @@ struct SongRowLabel: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(MediaTitleFormatting.song(song.track.title))
-                        .font(.system(size: titleSize, weight: isCurrent ? .semibold : .medium))
-                        .foregroundStyle(isCurrent ? SongbirdColor.accent : Color.primary)
+                    SongRowTitle(song: song, isCurrent: isCurrent, size: titleSize)
                         .lineLimit(oneLine ? 1 : nil)
                     SongTitleExplicitMark(itemId: song.id, isExplicit: song.isExplicit)
                 }
@@ -115,6 +114,42 @@ struct SongRowLabel: View {
             image
         }
     }
+}
+
+/// A song's title in a list, in the accent color while the song plays. A view of its own, so another song starting
+/// draws the titles again and not the rows.
+private struct SongRowTitle: View {
+    let song: LibraryTrack
+    let isCurrent: Bool
+    let size: CGFloat
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    var body: some View {
+        let isPlaying = isCurrent || player?.currentTrack?.id == song.id
+        Text(MediaTitleFormatting.song(song.track.title))
+            .font(.system(size: size, weight: isPlaying ? .semibold : .medium))
+            .foregroundStyle(isPlaying ? SongbirdColor.accent : Color.primary)
+    }
+}
+
+/// Says with VoiceOver what the title's color shows: that this row's song is the one playing, or paused.
+private struct PlayingSongValue: ViewModifier {
+    let id: String
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    private var value: String {
+        guard let player, player.currentTrack?.id == id else { return "" }
+        return player.isPlaying ? String(localized: "Now playing") : String(localized: "Paused")
+    }
+
+    func body(content: Content) -> some View {
+        content.accessibilityValue(value)
+    }
+}
+
+extension View {
+    /// For a song row that puts its own words together for VoiceOver.
+    func saysWhilePlaying(_ id: String) -> some View { modifier(PlayingSongValue(id: id)) }
 }
 
 /// A song's length in the column wide rows have for it, right-aligned so the minutes stand under each other.
@@ -195,6 +230,7 @@ struct LibrarySongRow: View {
                 AlbumFormatting.trackDuration(song.track.duration),
             ].compactMap { $0 }.joined(separator: ", ")
         )
+        .saysWhilePlaying(song.id)
         .accessibilityHint("Play song")
     }
 }
