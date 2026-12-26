@@ -61,16 +61,35 @@ public struct AllstarrSearchStream: Sendable {
         }
     }
 
+    /// Whether this term can be looked for on chosen services alone.
+    public func searchesSources(for term: String, capabilities: AllstarrCapabilities?) -> Bool {
+        streamsServices(for: term, capabilities: capabilities) && capabilities?.supports(.searchSources) == true
+    }
+
+    /// Searches these services alone, by the IDs their hits name, and delivers their snapshots until the last one has
+    /// come or the deadline passes. The connected library can be one of them.
+    public func search(
+        _ term: String, sources: [String], limit: Int, capabilities: AllstarrCapabilities?,
+        receive: @escaping @Sendable (RankedSearchSnapshot) async -> Void
+    ) async throws {
+        guard !sources.isEmpty, searchesSources(for: term, capabilities: capabilities) else { return }
+        let library = SearchResultSource.library(connection: connection, capabilities: capabilities)
+        try await read(term, limit: limit, sources: sources, library: library) { update in
+            if case .snapshot(let snapshot) = update { await receive(snapshot) }
+        }
+    }
+
     private func supportsStream(_ capabilities: AllstarrCapabilities?) -> Bool {
         connection.isAllstarr && capabilities?.supports(.search) == true
     }
 
     private func read(
-        _ term: String, limit: Int, library: SearchResultSource?, receive: @escaping @Sendable (Update) async -> Void
+        _ term: String, limit: Int, sources: [String] = [], library: SearchResultSource?,
+        receive: @escaping @Sendable (Update) async -> Void
     ) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
-                try await readLines(term, limit: limit, librarySource: library, receive: receive)
+                try await readLines(term, limit: limit, sources: sources, librarySource: library, receive: receive)
             }
             group.addTask {
                 try await Task.sleep(for: streamDuration)
@@ -82,10 +101,10 @@ public struct AllstarrSearchStream: Sendable {
     }
 
     private func readLines(
-        _ term: String, limit: Int, librarySource: SearchResultSource?,
+        _ term: String, limit: Int, sources: [String], librarySource: SearchResultSource?,
         receive: @escaping @Sendable (Update) async -> Void
     ) async throws {
-        let request = try AllstarrSearch.request(term: term, limit: limit, connection: connection)
+        let request = try AllstarrSearch.request(term: term, limit: limit, sources: sources, connection: connection)
         let (bytes, response) = try await connection.securityPolicy.bytes(for: request, session: session)
         defer { bytes.task.cancel() }
         // The policy's task delegate records API metrics when this stream completes or is cancelled.

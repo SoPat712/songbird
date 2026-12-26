@@ -148,6 +148,8 @@ final class GenreCovers {
 struct DecadeTile: View {
     let decade: Decade
     let color: BrowseTileColor
+    /// The row has room for all of them and shares its width out, instead of scrolling.
+    var fillsRow = false
     @ScaledMetric(relativeTo: .title2) private var titleSize = 22
 
     var body: some View {
@@ -155,9 +157,9 @@ struct DecadeTile: View {
             .font(.system(size: titleSize, weight: .heavy))
             .foregroundStyle(.white)
             .fixedSize()
-            .padding(.horizontal, 17)
+            .padding(.horizontal, fillsRow ? 10 : 17)
             .padding(.vertical, 8)
-            .frame(minHeight: 52)
+            .frame(maxWidth: fillsRow ? .infinity : nil, minHeight: 52)
             .background { color.gradient }
             .clipShape(.rect(cornerRadius: 14))
             .contentShape(.rect(cornerRadius: 14))

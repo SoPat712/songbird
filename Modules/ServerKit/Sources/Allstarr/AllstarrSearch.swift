@@ -6,14 +6,19 @@ import SongbirdModels
 /// each, like every linked copy, names the id its page opens by: `libraryId` when it is in the listener's library, else
 /// its older `ext-` id in `aliases` (Allstarr e77710ed).
 enum AllstarrSearch {
-    static func request(term: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
+    /// `sources` names the services to ask by their provider IDs, all of them when it is empty; only for a server with
+    /// `searchSources`.
+    static func request(
+        term: String, limit: Int, sources: [String] = [], connection: JellyfinConnection
+    ) throws -> URLRequest {
         var request = URLRequest(
             url: try connection.url(
                 path: ["allstarr", "v1", "search"],
                 query: [
                     URLQueryItem(name: "q", value: term), URLQueryItem(name: "limit", value: String(limit)),
                     URLQueryItem(name: "types", value: "songs,albums,artists,playlists"),
-                ]), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+                ] + (sources.isEmpty ? [] : [URLQueryItem(name: "sources", value: sources.joined(separator: ","))])),
+            cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
         return request
@@ -29,6 +34,8 @@ enum AllstarrSearch {
             try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
         }
         let line = try decoder.decode(Line.self, from: line)
+        // A service can be counted here without a hit in the lists that would name it.
+        for (id, name) in line.sourceNames?.value ?? [:] { ServiceNames.shared.remember(name, for: id) }
         var sources: [String: SearchResultSource] = [:]
         func hit(_ entry: Lossy<Hit>) -> SearchHit? {
             guard let entry = entry.value, let found = entry.hit(connection: connection) else { return nil }
@@ -59,7 +66,7 @@ enum AllstarrSearch {
         )
         return RankedSearchSnapshot(
             revision: line.revision, done: line.done ?? false, providers: line.providers ?? [], late: line.late ?? [],
-            top: top, items: items, sections: sections, sources: sources
+            top: top, items: items, sections: sections, sources: sources, matches: line.matches?.value ?? [:]
         )
     }
 
@@ -91,6 +98,8 @@ enum AllstarrSearch {
         let top: Lossy<Hit>?
         let items: [Lossy<Hit>]?
         let sections: Sections?
+        let matches: Lossy<[String: RankedSearchMatches]>?
+        let sourceNames: Lossy<[String: String]>?
     }
 
     private struct Sections: Decodable {

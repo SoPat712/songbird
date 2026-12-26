@@ -13,6 +13,13 @@ struct PlayerQueueStorage: Sendable {
     let database: AppDatabase
 
     func restore(accountId: UUID) -> PlayerSavedQueue? {
+        #if DEBUG
+        if let queue = debugQueueFile(accountId: accountId) { return queue }
+        #endif
+        return stored(accountId: accountId)
+    }
+
+    private func stored(accountId: UUID) -> PlayerSavedQueue? {
         guard let stored = try? database.setting(StoredQueue.self, forKey: "queue.\(accountId.uuidString)") else {
             return nil
         }
@@ -33,6 +40,43 @@ struct PlayerQueueStorage: Sendable {
     func saveCheckpoint(_ checkpoint: PlayerQueueCheckpoint, accountId: UUID) throws {
         try database.setSetting(checkpoint, forKey: "queuePosition.\(accountId.uuidString)")
     }
+
+    #if DEBUG
+    /// `-SongbirdDebugQueueFile keep` writes the listener's queue to a file as the app starts, and
+    /// `-SongbirdDebugQueueFile restore` puts it back and removes the file, so a test on someone's own device can play
+    /// other songs in between.
+    private func debugQueueFile(accountId: UUID) -> PlayerSavedQueue? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "-SongbirdDebugQueueFile"), arguments.indices.contains(flag + 1)
+        else { return nil }
+        let file = URL.cachesDirectory.appending(path: "DebugQueue.json")
+        switch arguments[flag + 1] {
+        case "keep":
+            guard let saved = stored(accountId: accountId) else { return nil }
+            let copy = StoredQueue(
+                queue: saved.queue, contextTracks: saved.contextTracks, position: saved.position,
+                hasEnded: saved.hasEnded)
+            try? JSONEncoder().encode(copy).write(to: file, options: .atomic)
+            return saved
+        case "restore":
+            guard let data = try? Data(contentsOf: file),
+                let copy = try? JSONDecoder().decode(StoredQueue.self, from: data)
+            else { return nil }
+            let saved = PlayerSavedQueue(
+                queue: copy.queue, position: copy.position ?? 0, contextTracks: copy.contextTracks,
+                hasEnded: copy.hasEnded ?? false)
+            let checkpoint = PlayerQueueCheckpoint(
+                entryId: saved.queue.current?.id, position: saved.position, hasEnded: saved.hasEnded)
+            do {
+                try saveStructure(saved, accountId: accountId)
+                try saveCheckpoint(checkpoint, accountId: accountId)
+                try FileManager.default.removeItem(at: file)
+            } catch { return nil }
+            return saved
+        default: return nil
+        }
+    }
+    #endif
 
     private struct StoredQueue: Codable {
         let queue: PlayQueue

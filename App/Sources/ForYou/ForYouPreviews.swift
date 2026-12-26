@@ -93,7 +93,14 @@ enum ForYouPreviewData {
 
 /// `fixture-for-you`: For You with made-up mixes and releases and no server.
 struct ForYouFixtureScreen: View {
-    var body: some View { ForYouPreview() }
+    var body: some View {
+        // With covers it stands for a page in daily use: no mixes still being built, and no feeds from services, whose
+        // marks only a server has.
+        ForYouPreview(
+            mixes: ForYouPreviewData.mixes.filter {
+                !SampleCovers.areShown || ($0.isReady && !$0.isFromYourServices)
+            })
+    }
 }
 
 private struct ForYouPreview: View {

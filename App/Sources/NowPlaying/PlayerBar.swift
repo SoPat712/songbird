@@ -305,8 +305,16 @@ private struct PlayerBarSurface: ViewModifier {
 
     private func bar(_ content: Content, colors: ArtworkPalette) -> some View {
         content.background {
-            wash(colors: colors)
-                .animation(SongbirdMotion.quick, value: artworkURL)
+            // As wide as the bar can get, and cut off by it.
+            Color.clear
+                .overlay(alignment: .trailing) {
+                    PlayerBarWash(
+                        look: .init(
+                            artworkURL: artworkURL, colors: colors, isDark: isDark,
+                            reduceTransparency: reduceTransparency)
+                    )
+                    .frame(width: PlayerBarPieces.widest)
+                }
                 .overlay(alignment: .bottom) {
                     Group {
                         if let fixedPosition {
@@ -323,26 +331,6 @@ private struct PlayerBarSurface: ViewModifier {
         }
     }
 
-    /// The colors are strong on a dark page. On a light one they are a hint, since the full colors were the darkest
-    /// thing there.
-    @ViewBuilder private func wash(colors: ArtworkPalette) -> some View {
-        // As wide as the bar can get, and cut off by it. Drawn to the bar's own width it was a frame late when the bar
-        // grew beside a closing sidebar, and the colors ended short of its edge.
-        let card = Color.clear.overlay(alignment: .trailing) {
-            SongTintedCard(artworkURL: artworkURL, palette: colors).frame(width: PlayerBarPieces.widest)
-        }
-        if reduceTransparency {
-            ZStack {
-                Rectangle().fill(Color(.systemBackground))
-                card.saturation(isDark ? 1 : 1.6).opacity(isDark ? 1 : 0.18)
-            }
-        } else if isDark {
-            card.opacity(0.65)
-        } else {
-            card.saturation(1.6).opacity(0.22)
-        }
-    }
-
     /// Under a plain shape of its own: the bar's own shadow would be worked out again as the page scrolls. The shape
     /// itself is cut out, or the glass would show it instead of the page.
     private var shadow: some View {
@@ -352,6 +340,56 @@ private struct PlayerBarSurface: ViewModifier {
             .compositingGroup()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// The bar's colors, in a view of its own that never changes its size, so they are drawn once for a cover and only moved
+/// after that. In the bar's own drawing they were drawn anew for the part to be seen and came a frame late: a bar that
+/// grew beside a closing sidebar had a bare end.
+private struct PlayerBarWash: UIViewControllerRepresentable {
+    struct Look: Equatable {
+        let artworkURL: URL?
+        let colors: ArtworkPalette
+        let isDark: Bool
+        let reduceTransparency: Bool
+    }
+
+    let look: Look
+
+    func makeUIViewController(context: Context) -> UIHostingController<Field> {
+        let host = UIHostingController(rootView: Field(look: look))
+        host.view.backgroundColor = .clear
+        host.view.isUserInteractionEnabled = false
+        host.safeAreaRegions = []
+        return host
+    }
+
+    func updateUIViewController(_ host: UIHostingController<Field>, context: Context) {
+        if host.rootView.look != look { host.rootView = Field(look: look) }
+    }
+
+    /// The colors are strong on a dark page. On a light one they are a hint, since the full colors were the darkest
+    /// thing there.
+    struct Field: View {
+        let look: Look
+
+        var body: some View {
+            let card = SongTintedCard(artworkURL: look.artworkURL, palette: look.colors)
+            Group {
+                if look.reduceTransparency {
+                    ZStack {
+                        Rectangle().fill(Color(.systemBackground))
+                        card.saturation(look.isDark ? 1 : 1.6).opacity(look.isDark ? 1 : 0.18)
+                    }
+                } else if look.isDark {
+                    card.opacity(0.65)
+                } else {
+                    card.saturation(1.6).opacity(0.22)
+                }
+            }
+            .environment(\.colorScheme, look.isDark ? .dark : .light)
+            .animation(SongbirdMotion.quick, value: look.artworkURL)
+        }
     }
 }
 

@@ -47,6 +47,47 @@ final class SearchModel {
     /// screen (no flashing placeholders while typing) and is replaced by the first new one.
     private var resultsRequest: UUID?
     @ObservationIgnored private var snapshotCoalescer: RankedSearchCoalescer?
+    /// What the chosen place alone has for the search on screen, on a server that can search one.
+    private(set) var placeAnswer: SearchPlaceAnswer?
+    private(set) var isSearchingPlace = false
+    @ObservationIgnored private var placeRequest = UUID()
+
+    /// Searches one of the places the results come from. Until its first hits are here, and also when it has none or
+    /// can't be asked, the page lists what the search of everything found there.
+    func search(
+        in place: SearchPlace?, query: String, source: LibrarySourceID, connection: MusicAccountConnection?,
+        capabilities: AllstarrCapabilities?
+    ) async {
+        guard !Task.isCancelled else { return }
+        let request = UUID()
+        placeRequest = request
+        isSearchingPlace = false
+        placeAnswer = nil
+        guard let place, !place.sourceIDs.isEmpty, let connection, connection.isAllstarr,
+            let jellyfin = connection.jellyfin, !OfflinePages.isOffline(accountID: source.accountID)
+        else { return }
+        let search = AllstarrSearchStream(connection: jellyfin)
+        guard search.searchesSources(for: query, capabilities: capabilities) else { return }
+        isSearchingPlace = true
+        defer { if placeRequest == request { isSearchingPlace = false } }
+        // More than the search of everything takes: here nothing else shares the list.
+        try? await search.search(query, sources: place.sourceIDs.sorted(), limit: 100, capabilities: capabilities) {
+            [weak self] snapshot in
+            await self?.receive(snapshot, of: place, query: query, source: source, request: request)
+        }
+    }
+
+    private func receive(
+        _ snapshot: RankedSearchSnapshot, of place: SearchPlace, query: String, source: LibrarySourceID, request: UUID
+    ) {
+        guard placeRequest == request, !Task.isCancelled else { return }
+        var ranked = RankedSearchResults()
+        ranked.receive(snapshot)
+        let answer = SearchPlaceAnswer(
+            place: place, query: query, source: source, results: ranked.results, sections: snapshot.sections)
+        guard !searchDisplayHits(results: answer.results, sections: answer.sections).isEmpty else { return }
+        placeAnswer = answer
+    }
 
     func search(
         query: String, source: LibrarySourceID, connection: MusicAccountConnection?,

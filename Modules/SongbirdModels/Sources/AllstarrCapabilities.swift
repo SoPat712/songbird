@@ -246,5 +246,8 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         case artistPages
         /// A pasted streaming-service link searches for the song, album or artist it names.
         case searchLinks
+        /// A search can name the services to ask (`sources` on `GET /allstarr/v1/search`), and each of its snapshots
+        /// says how many hits every service had before the limit cut them (`matches`).
+        case searchSources
     }
 }

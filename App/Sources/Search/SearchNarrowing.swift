@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 import SongbirdModels
 
 /// Where a search's results are: the listener's library, or one service. A service reached two ways (its own account and a
@@ -9,15 +10,21 @@ struct SearchPlace: Identifiable, Sendable {
     let name: String
     /// What its mark is drawn from, nil where the server describes none.
     let provider: AllstarrProvider?
+    /// The ids the server knows it by, to search it alone.
+    private(set) var sourceIDs: Set<String> = []
 
     private static let libraryID = "library"
 
     static func library(_ provider: AllstarrProvider? = nil) -> SearchPlace {
-        SearchPlace(id: libraryID, name: String(localized: "Your library"), provider: provider)
+        SearchPlace(
+            id: libraryID, name: String(localized: "Your library"), provider: provider,
+            sourceIDs: provider.map { [$0.id] } ?? [])
     }
 
-    static func service(named name: String, provider: AllstarrProvider? = nil) -> SearchPlace {
-        SearchPlace(id: serviceID(named: name), name: name, provider: provider)
+    static func service(
+        named name: String, provider: AllstarrProvider? = nil, sourceIDs: Set<String> = []
+    ) -> SearchPlace {
+        SearchPlace(id: serviceID(named: name), name: name, provider: provider, sourceIDs: sourceIDs)
     }
 
     private static func serviceID(named name: String) -> String { "service \(name.lowercased())" }
@@ -38,19 +45,21 @@ struct SearchPlace: Identifiable, Sendable {
     }
 
     /// Every place a search's results are, each once: the library first, then the services by name, so the order
-    /// stays while more of them answer. Playlists are listed on no tab and add none.
+    /// stays while more of them answer. Playlists are listed on no tab and add none. `matches` counts what each service
+    /// found, which names the ones whose results are all behind the others' and didn't make the list.
     static func places(
         of hits: [SearchHit], lyrics: [LyricSearchHit] = [], sources: [String: SearchResultSource],
-        library: AllstarrProvider?
+        matches: [String: RankedSearchMatches] = [:], library: AllstarrProvider?
     ) -> [SearchPlace] {
         var found: [String: SearchPlace] = [:]
         func add(isLibrary: Bool, source: SearchResultSource?) {
-            guard let id = id(isLibrary: isLibrary, source: source), found[id] == nil else { return }
-            if isLibrary {
+            guard let id = id(isLibrary: isLibrary, source: source) else { return }
+            if found[id] == nil, isLibrary {
                 found[id] = .library(library)
-            } else if let source {
+            } else if found[id] == nil, let source {
                 found[id] = .service(named: source.searchName, provider: source.searchProvider(library: library))
             }
+            if !isLibrary, let source { found[id]?.sourceIDs.insert(source.id) }
         }
         func addAll(isLibrary: Bool, source: SearchResultSource?) {
             add(isLibrary: isLibrary, source: source)
@@ -58,11 +67,30 @@ struct SearchPlace: Identifiable, Sendable {
         }
         for hit in hits where !hit.isPlaylist { addAll(isLibrary: hit.searchIsLibrary, source: sources[hit.id]) }
         for hit in lyrics { addAll(isLibrary: !hit.isExternal, source: sources[hit.songHitID]) }
+        // In the ids' order, so a service with two of them keeps its mark from one answer to the next.
+        for (id, count) in matches.sorted(by: { $0.key < $1.key }) where count.listed > 0 {
+            add(isLibrary: id == library?.id, source: SearchResultSource(id: id))
+        }
         return found.values.sorted { first, second in
             if (first.id == libraryID) != (second.id == libraryID) { return first.id == libraryID }
             return first.name.localizedStandardCompare(second.name) == .orderedAscending
         }
     }
+}
+
+extension RankedSearchMatches {
+    /// The hits that a tab can list.
+    fileprivate var listed: Int { (songs ?? 0) + (albums ?? 0) + (artists ?? 0) }
+}
+
+/// What one place alone has for a search. The first results of everything hold only a few of each service's, and none
+/// of one that ranks behind the others.
+struct SearchPlaceAnswer: Equatable {
+    let place: SearchPlace
+    let query: String
+    let source: LibrarySourceID
+    let results: SearchResults
+    let sections: RankedSearchSections
 }
 
 extension SearchPlace: Hashable {
