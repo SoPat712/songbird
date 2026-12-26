@@ -114,7 +114,7 @@ struct SavedItemsView: View {
                         } else if visibleItems.isEmpty {
                             // In the middle of the page, as on Songs, Artists and Albums.
                             ContentUnavailableView("No favorites yet", systemImage: "star")
-                                .frame(maxWidth: .infinity, minHeight: max(0, height - 60))
+                                .fillsLibraryPage(height: height)
                                 .revealSlot(0)
                                 .transition(.opacity)
                         }

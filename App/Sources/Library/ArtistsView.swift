@@ -100,10 +100,7 @@ struct ArtistsContent: View {
                         PlaceholderReveal(isPlaceholder: artists.isEmpty && isLoading, spacing: 8) {
                             if artists.isEmpty {
                                 firstPageState
-                                    .frame(
-                                        maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60),
-                                        alignment: .top
-                                    )
+                                    .fillsLibraryPage(height: geometry.size.height, alignment: .top)
                                     .revealSlot(0)
                             } else {
                                 artistRows

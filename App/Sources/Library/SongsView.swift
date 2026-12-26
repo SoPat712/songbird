@@ -230,10 +230,7 @@ struct SongsContent: View {
                         PlaceholderReveal(isPlaceholder: songs.isEmpty && isLoading, spacing: 8) {
                             if songs.isEmpty {
                                 emptyState
-                                    .frame(
-                                        maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60),
-                                        alignment: .top
-                                    )
+                                    .fillsLibraryPage(height: geometry.size.height, alignment: .top)
                                     .revealSlot(0)
                             } else {
                                 let slots = revealSlots
