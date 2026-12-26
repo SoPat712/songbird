@@ -246,7 +246,7 @@ private struct MixContent: View {
         guard !showsSideColumn, !isPhoneLandscape, coverIsUnderStatusBar else { return nil }
         if widePage != nil { return CoverTint(shownPalette).colorScheme }
         guard loadedArtworkRequest == artworkRequest, let palette else { return nil }
-        return palette.isDark ? .dark : .light
+        return palette.isTopDark ? .dark : .light
     }
 
     /// Opened with nothing saved, the mix has no count to give until its songs come.
