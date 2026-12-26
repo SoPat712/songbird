@@ -626,13 +626,13 @@ private struct HomeSectionMove: ViewModifier {
     func body(content: Content) -> some View {
         if usesTabletLayout {
             content
-                .transaction(value: isPaired) { $0.animation = nil }
                 .geometryGroup()
                 .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : isPaired) { section, opacity in
                     section.opacity(opacity)
                 } keyframes: { _ in
                     LinearKeyframe(0, duration: 0.1)
-                    LinearKeyframe(0, duration: 0.15)
+                    // Until the tiles are nearly in their new columns.
+                    LinearKeyframe(0, duration: 0.2)
                     LinearKeyframe(1, duration: 0.2)
                 }
         } else {
