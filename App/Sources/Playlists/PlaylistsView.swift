@@ -262,14 +262,14 @@ private struct PlaylistsContent: View {
     }
 
     private func page(height: CGFloat) -> some View {
-        ScrollView {
+        let header = LibraryPageHeader(
+            // No count over empty places: offline with nothing saved, "0" said the listener had none.
+            title: String(localized: "Playlists"),
+            count: (isLoading || hasNothingSaved) && allPlaylists.isEmpty ? nil : allPlaylists.count,
+            spokenCount: PlaylistFormatting.playlists(allPlaylists.count))
+        return ScrollView {
             VStack(spacing: 0) {
-                LibraryPageHeader(
-                    // No count over empty places: offline with nothing saved, "0" said the listener had none.
-                    title: String(localized: "Playlists"),
-                    count: (isLoading || hasNothingSaved) && allPlaylists.isEmpty ? nil : allPlaylists.count,
-                    spokenCount: PlaylistFormatting.playlists(allPlaylists.count)
-                )
+                header
                 PinnedPlaylistsGrid()
                 if !pins.pins.isEmpty, !playlists.isEmpty {
                     sectionTitle(String(localized: "All playlists"))
@@ -329,6 +329,7 @@ private struct PlaylistsContent: View {
             .phoneLandscapeReadingWidth()
             .frame(maxWidth: .infinity)
         }
+        .libraryTitleInBar(header)
     }
 
     private func section(_ title: String, _ playlists: [PlaylistSummary]) -> some View {
