@@ -16,6 +16,8 @@ struct AlbumTrackRow: View {
     /// Some songs of the album carry a mark. On a wide page the others keep its place, so the lengths stand under
     /// each other.
     var keepsMarkPlace = false
+    /// The server can't be asked. What the phone keeps of a downloaded song says nothing of its plays.
+    var isOffline = false
     let play: @MainActor () -> Void
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -134,7 +136,10 @@ struct AlbumTrackRow: View {
         .accessibilityHint("Play this song from the album")
     }
 
-    private var shownPlayCount: Int? { track.shownPlayCount(factsStore) }
+    private var shownPlayCount: Int? {
+        let count = track.shownPlayCount(factsStore)
+        return isOffline && count == 0 ? nil : count
+    }
 
     private var isDownloaded: Bool {
         guard let accountId = accounts?.currentAccountId else { return false }
