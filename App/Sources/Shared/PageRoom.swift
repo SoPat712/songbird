@@ -7,6 +7,12 @@ extension SongbirdMotion {
     static let sidebar = Animation.smooth(duration: 0.45)
 }
 
+extension EnvironmentValues {
+    /// What a page leaves free at its foot, above the home indicator, for the player's bar over it: 0 without the bar.
+    /// The tabs' own safe area says nothing of the bar to the pages in them, and it covered every list's last row.
+    @Entry var playerBarRoom: CGFloat = 0
+}
+
 /// Where a page lies in its window, as `measuresWidePage` finds it.
 struct PagePlace: Equatable, Sendable {
     /// What the sidebar covers at the page's leading edge; the page goes on under it.

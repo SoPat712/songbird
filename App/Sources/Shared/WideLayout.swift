@@ -71,6 +71,7 @@ private struct WidePageMeasuring: ViewModifier {
     @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PageRoom.self) private var room: PageRoom?
+    @Environment(\.playerBarRoom) private var playerBarRoom
     @State private var place: PagePlace?
     /// Measured since it was last on screen, so `place` is where the page lies now.
     @State private var isMeasuredAnew = false
@@ -99,6 +100,7 @@ private struct WidePageMeasuring: ViewModifier {
             #endif
             .opacity(isFadedOut ? 0 : 1)
             .safeAreaPadding(.leading, sidebarWidth ?? 0)
+            .safeAreaPadding(.bottom, playerBarRoom)
             .ignoresSafeArea(.container, edges: sidebarWidth == nil ? [] : .leading)
             .onGeometryChange(for: PagePlace?.self) { geometry in
                 guard isPadDevice, geometry.size.width > 0 else { return nil }
