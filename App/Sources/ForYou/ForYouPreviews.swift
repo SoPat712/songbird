@@ -23,15 +23,18 @@ enum ForYouPreviewData {
     static let releases: [AllstarrRelease] = [
         AllstarrRelease(
             id: "nightshift", title: "Nightshift", kind: "album", date: "2026-11-01",
-            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "nightshift", coverURL: nil
+            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "nightshift",
+            coverURL: SampleCovers.url("Nightshift")
         ),
         AllstarrRelease(
             id: "salt-static", title: "Salt & Static", kind: "single", date: "2026-10-31",
-            artist: .init(artistId: "paper-harbor", name: "Paper Harbor"), albumId: "salt-static", coverURL: nil
+            artist: .init(artistId: "paper-harbor", name: "Paper Harbor"), albumId: "salt-static",
+            coverURL: SampleCovers.url("Salt & Static")
         ),
         AllstarrRelease(
             id: "tidewater", title: "Tidewater", kind: "ep", date: "2026-10-24",
-            artist: .init(artistId: "tidelines", name: "The Tidelines"), albumId: "tidewater", coverURL: nil
+            artist: .init(artistId: "tidelines", name: "The Tidelines"), albumId: "tidewater",
+            coverURL: SampleCovers.url("Tidewater")
         ),
     ]
     static let unavailableMixes = [

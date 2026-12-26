@@ -25,6 +25,15 @@ struct MixArtwork: View {
             .placeholderReveal(isPlaceholder: summary.state == .ready && covers == nil)
             .accessibilityHidden(true)
             .task(id: request) {
+                #if DEBUG
+                // `-SongbirdDebugCovers`: the sample mixes are on no server that could be asked for their songs.
+                if let samples = SampleCovers.mix(id: summary.id) {
+                    coverURLs = samples
+                    loadedRequest = request
+                    palette?.wrappedValue = await MixArtworkCache.palette(for: samples)
+                    return
+                }
+                #endif
                 // A color found before is there at once.
                 palette?.wrappedValue = MixArtworkCache.knownPalette(for: covers ?? [])
                 guard let accounts, let connection = accounts.currentConnection,

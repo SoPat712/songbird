@@ -6,10 +6,18 @@ import SwiftUI
 private enum HomePreviewData {
     static let now = Date(timeIntervalSince1970: 1_793_635_200)
     static let tracks = [
-        PlayableTrack(id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes", duration: 252),
-        PlayableTrack(id: "northern-lights", title: "Northern Lights", artist: "Ada Mirren", duration: 211),
-        PlayableTrack(id: "ember-season", title: "Ember Season", artist: "The Lantern Choir", duration: 224),
-        PlayableTrack(id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", duration: 177),
+        PlayableTrack(
+            id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes", duration: 252,
+            artworkURL: SampleCovers.url("Two Moons Over Ohio")),
+        PlayableTrack(
+            id: "northern-lights", title: "Northern Lights", artist: "Ada Mirren", duration: 211,
+            artworkURL: SampleCovers.url("Northern Lights")),
+        PlayableTrack(
+            id: "ember-season", title: "Ember Season", artist: "The Lantern Choir", duration: 224,
+            artworkURL: SampleCovers.url("Ember Season")),
+        PlayableTrack(
+            id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", duration: 177,
+            artworkURL: SampleCovers.url("Slow Weather")),
     ]
     static let storedMixes: [HomeStoredMix] = [
         storedMix(
@@ -23,16 +31,20 @@ private enum HomePreviewData {
     static let releases: [AllstarrRelease] = [
         AllstarrRelease(
             id: "halcyon", title: "Halcyon Days", kind: "album", date: "2026-11-02",
-            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "halcyon", coverURL: nil),
+            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "halcyon",
+            coverURL: SampleCovers.url("Halcyon Days")),
         AllstarrRelease(
             id: "night-drive", title: "Night Drive", kind: "single", date: "2026-11-01",
-            artist: .init(artistId: "paper-harbor", name: "Paper Harbor"), albumId: "night-drive", coverURL: nil),
+            artist: .init(artistId: "paper-harbor", name: "Paper Harbor"), albumId: "night-drive",
+            coverURL: SampleCovers.url("Night Drive")),
         AllstarrRelease(
             id: "paper-moons", title: "Paper Moons", kind: "album", date: "2026-10-30",
-            artist: .init(artistId: "juno", name: "Juno Reyes"), albumId: "paper-moons", coverURL: nil),
+            artist: .init(artistId: "juno", name: "Juno Reyes"), albumId: "paper-moons",
+            coverURL: SampleCovers.url("Paper Moons")),
         AllstarrRelease(
             id: "northern-lights", title: "Northern Lights", kind: "single", date: "2026-10-28",
-            artist: .init(artistId: "ada", name: "Ada Mirren"), albumId: "northern-lights", coverURL: nil),
+            artist: .init(artistId: "ada", name: "Ada Mirren"), albumId: "northern-lights",
+            coverURL: SampleCovers.url("Northern Lights")),
     ]
 
     private static func storedMix(
@@ -56,7 +68,8 @@ private enum HomePreviewData {
                 tracks: (0..<50).map { index in
                     PlayableTrack(
                         id: "rotation-\(index)", title: tracks[index % tracks.count].title,
-                        artist: tracks[index % tracks.count].artist, duration: 230.4)
+                        artist: tracks[index % tracks.count].artist, duration: 230.4,
+                        artworkURL: tracks[index % tracks.count].artworkURL)
                 },
                 coverURLs: []
             ),
@@ -67,29 +80,41 @@ private enum HomePreviewData {
                 tracks: (0..<38).map { index in
                     PlayableTrack(
                         id: "lost-\(index)", title: tracks[index % tracks.count].title,
-                        artist: tracks[index % tracks.count].artist, duration: 231)
+                        artist: tracks[index % tracks.count].artist, duration: 231,
+                        artworkURL: tracks[index % tracks.count].artworkURL)
                 },
                 coverURLs: []
             ),
         ],
         jumpBackIn: [
             .album(
-                AlbumSummary(id: "halcyon-days", title: "Halcyon Days", artist: "Marlowe Kane"),
+                AlbumSummary(
+                    id: "halcyon-days", title: "Halcyon Days", artist: "Marlowe Kane",
+                    artworkURL: SampleCovers.url("Halcyon Days")),
                 playedAt: now.addingTimeInterval(-7_200)),
             .album(
-                AlbumSummary(id: "ember-season", title: "Ember Season", artist: "The Lantern Choir"),
+                AlbumSummary(
+                    id: "ember-season", title: "Ember Season", artist: "The Lantern Choir",
+                    artworkURL: SampleCovers.url("Ember Season")),
                 playedAt: now.addingTimeInterval(-86_400)),
             .playlist(
-                PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_200),
+                PlaylistSummary(
+                    id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_200,
+                    artworkURL: SampleCovers.url("Night Drives")),
                 playedAt: now.addingTimeInterval(-90_000)),
             .album(
-                AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes"),
+                AlbumSummary(
+                    id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes",
+                    artworkURL: SampleCovers.url("Paper Moons")),
                 playedAt: now.addingTimeInterval(-172_800)),
             .album(
-                AlbumSummary(id: "low-tide-songs", title: "Low Tide Songs", artist: "Paper Harbor"),
+                AlbumSummary(
+                    id: "low-tide-songs", title: "Low Tide Songs", artist: "Paper Harbor",
+                    artworkURL: SampleCovers.url("Low Tide Songs")),
                 playedAt: now.addingTimeInterval(-604_000)),
             .artist(
-                ArtistSummary(id: "faint-machinery", name: "Faint Machinery"),
+                ArtistSummary(
+                    id: "faint-machinery", name: "Faint Machinery", artworkURL: SampleCovers.url("Faint Machinery")),
                 playedAt: now.addingTimeInterval(-200_000)),
         ],
         recentlyPlayed: tracks.enumerated().map { index, track in
