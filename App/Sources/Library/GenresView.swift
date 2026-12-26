@@ -10,15 +10,10 @@ struct GenresView: View {
     @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var genres: [Entry] = []
+    @State private var genres: [LibraryGenre] = []
     @State private var loadedSource: LibrarySourceID?
     @State private var isLoading = true
     @State private var hasError = false
-
-    private struct Entry: Hashable {
-        let genre: MusicGenre
-        let look: GenreTileLook
-    }
 
     /// Two columns on a phone, four on its side; on a tablet four as in Search, and five where the page is wider still. At
     /// the largest text sizes half as many.
@@ -43,9 +38,10 @@ struct GenresView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 header
                 LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(shown, id: \.self) { entry in
-                        NavigationLink(value: AnyHashable(entry.genre)) {
-                            LibraryGenreTile(genre: entry.genre, look: entry.look)
+                    ForEach(shown, id: \.name) { tile in
+                        let genre = MusicGenre(name: tile.name)
+                        NavigationLink(value: AnyHashable(genre)) {
+                            LibraryGenreTile(genre: genre, look: tile.look)
                         }
                         .buttonStyle(.plain)
                     }
@@ -104,12 +100,7 @@ struct GenresView: View {
         do {
             let names = try await connection.musicLibrary.musicGenres(matching: "", limit: 1_000)
             guard !Task.isCancelled else { return }
-            // One row per name, however the server's libraries spell it twice.
-            var seen: Set<String> = []
-            let sorted = names.map(MusicGenre.init(name:))
-                .filter { seen.insert($0.title.lowercased()).inserted }
-                .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-            genres = zip(sorted, GenreArt.looks(for: sorted.map(\.title))).map(Entry.init)
+            genres = GenreArt.tiles(for: names)
             loadedSource = source
         } catch {
             guard !Task.isCancelled else { return }
