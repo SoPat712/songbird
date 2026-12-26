@@ -30,7 +30,7 @@ struct GenreArtTests {
     @Test(arguments: [
         ("hip hop", "Hip-Hop"), ("Hip-Hop/Rap", "Rap"), ("Contemporary R&B", "R&B"), ("Rhythm and Blues", "R&B"),
         ("Drum & Bass", "Drum and Bass"), ("Rock & Roll", "Rock"), ("Música Mexicana", "musica mexicana"),
-        ("lo-fi", "Lofi"),
+        ("lo-fi", "Lofi"), ("Merseybeat", "Rock"),
     ])
     func spellingsOfAGenreGetTheSameInstrument(spelling: String, genre: String) {
         #expect(first(spelling) != nil)
