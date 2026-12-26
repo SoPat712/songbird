@@ -114,6 +114,14 @@ struct SearchStartFixtureScreen: View {
     let query: String
 
     var body: some View {
+        if query == "results" {
+            SearchTabPreview(filter: .all, narrowing: SearchNarrowing(isOpen: true))
+        } else {
+            start
+        }
+    }
+
+    private var start: some View {
         NavigationStack {
             SearchStartContent(
                 recent: query == "tiles" ? [] : SearchPreviewData.recent,
