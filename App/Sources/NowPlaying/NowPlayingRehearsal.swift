@@ -40,7 +40,6 @@ private enum NowPlayingRehearsalRun {
         // `-SongbirdDebugSkip rehearsal` leaves it all to the first opening, for comparing.
         guard !hasBegun, !NowPlayingDebugSkip.skips("rehearsal") else { return }
         hasBegun = true
-        let place = UserDefaults.standard.string(forKey: "SongbirdDebugRehearsal") ?? "hidden"
         let parts = NowPlayingRehearsalParts(track: track, queue: queue)
         let builds: [(name: String, size: CGSize, view: () -> AnyView)] = [
             ("cover", CGSize(width: 340, height: 340), parts.cover),
@@ -48,39 +47,34 @@ private enum NowPlayingRehearsalRun {
             ("controls", CGSize(width: 370, height: 110), parts.controls),
             ("small buttons", CGSize(width: 370, height: 44), parts.smallButtons),
             ("lyrics", CGSize(width: 370, height: 600), parts.lyrics),
-            ("queue", CGSize(width: 370, height: 600), parts.upNext),
+            ("queue buttons", CGSize(width: 370, height: 44), parts.upNextButtons),
+            // Room for a row or two: a full page of them held the app for a seventh of a second.
+            ("queue", CGSize(width: 370, height: 130), parts.upNext),
             ("page", CGSize(width: 402, height: 874), page),
         ]
         for build in builds {
             await quietTurn()
             // Opened meanwhile, the player builds them itself.
             guard !NowPlayingPresence.shared.coversPages else { return }
-            guard
-                let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene })
-                    .first(where: { $0.activationState == .foregroundActive })
-            else { return }
+            guard let window = Self.window else { return }
             let start = ContinuousClock.now
             let host = UIHostingController(rootView: AnyView(build.view().environment(\.self, environment)))
             host.view.frame = CGRect(origin: .zero, size: build.size)
-            // Without a window SwiftUI puts its work off, and nothing would be built here.
-            let window = scene.keyWindow
-            if place == "under", let window {
-                window.insertSubview(host.view, at: 0)
-                host.view.layoutIfNeeded()
-                host.view.removeFromSuperview()
-            } else {
-                let hidden = UIWindow(windowScene: scene)
-                hidden.frame = host.view.frame
-                hidden.rootViewController = host
-                hidden.layoutIfNeeded()
-                host.view.layoutIfNeeded()
-                hidden.rootViewController = nil
-            }
+            // SwiftUI builds nothing for a view without a window, and next to nothing for one in a hidden window. Under
+            // the app's own pages it does, and the view is gone again before the next frame is drawn.
+            window.insertSubview(host.view, at: 0)
+            host.view.layoutIfNeeded()
+            host.view.removeFromSuperview()
             #if DEBUG
             DebugProbeLine.write("REHEARSAL \(build.name) \(start.duration(to: .now))")
             #endif
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
         }
+    }
+
+    private static var window: UIWindow? {
+        UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }?.keyWindow
     }
 
     /// The next turn in which nothing is scrolled.
@@ -143,6 +137,13 @@ private struct NowPlayingRehearsalParts {
             NowPlayingLyricsContent(
                 lyrics: nil, position: 0, isLoading: true, color: palette.primaryText, onSeek: { _ in },
                 onEmptySpaceTap: {}, controlsOverlayHeight: 0))
+    }
+
+    func upNextButtons() -> AnyView {
+        dressed(
+            QueueButtons(
+                queue: queue, color: palette.primaryText, onShuffle: { _ in }, onRepeat: { _ in }, onAutoplay: { _ in })
+        )
     }
 
     func upNext() -> AnyView {

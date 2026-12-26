@@ -75,6 +75,9 @@ struct WelcomeView: View {
 
             Text("Songbird")
                 .font(.system(size: isShort ? titleSize * 0.8 : titleSize, weight: .heavy))
+                // On a narrow phone with the largest text the name broke in two.
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .padding(.top, isShort ? SongbirdSpacing.s : SongbirdSpacing.l)
             Text("Your music, from your own server, beautifully played.")
                 .font(.body)
