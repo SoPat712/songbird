@@ -13,7 +13,7 @@ final class SearchStartShelves {
 
     /// The account and music libraries the lists below belong to.
     private(set) var scopeKey: LibrarySourceID?
-    private(set) var genres: [String] = []
+    private(set) var genres: [LibraryGenre] = []
     /// The first years of the decades with albums in the library, the newest first.
     private(set) var decades: [Int] = []
     private(set) var albums: [AlbumSummary] = []
@@ -63,7 +63,8 @@ final class SearchStartShelves {
             generation == request
         else { return }
         var generator = SystemRandomNumberGenerator()
-        genres = GenreArt.picks(from: names, count: SearchStartSampling.genreCount, using: &generator)
+        genres = GenreArt.picks(
+            from: GenreArt.tiles(for: names), count: SearchStartSampling.genreCount, using: &generator)
         loaded.insert(.genres)
         #if DEBUG
         // `-SongbirdDebugGenreTrace`: asks for a song of every genre, so the trace says which genres no song carries.

@@ -12,9 +12,7 @@ struct MusicGenre: Hashable, Sendable {
     let name: String
 
     /// The name to show, with capitals.
-    var title: String {
-        MediaTitleFormatting.capitalizedGenre(MediaTitleFormatting.genre(name))
-    }
+    var title: String { LibraryGenre.title(of: name) }
 }
 
 /// Songs in a genre, with playback across them.

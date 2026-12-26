@@ -226,7 +226,9 @@ struct HomeSections: View {
             if !feed.jumpBackIn.isEmpty { jumpBackIn.transition(.opacity) }
         case .albums:
             VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
-                albumRow(String(localized: "Recently added"), albums: feed.albums.recentlyAdded, slot: 0)
+                albumRow(String(localized: "Recently added"), albums: feed.albums.recentlyAdded, slot: 0) {
+                    router?.show(LibraryChipPage(selection: .albums, visitAlbumSort: .recentlyAdded))
+                }
                 albumRow(String(localized: "Most played"), albums: feed.albums.mostPlayed, slot: 4)
             }
             .transition(.opacity)
@@ -480,10 +482,12 @@ struct HomeSections: View {
     }
 
     @ViewBuilder
-    private func albumRow(_ title: String, albums: [AlbumSummary], slot: Int) -> some View {
+    private func albumRow(
+        _ title: String, albums: [AlbumSummary], slot: Int, opens: (@MainActor () -> Void)? = nil
+    ) -> some View {
         if !albums.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                sectionTitle(title)
+                SectionHeading(title: title, opens: opens)
                     .padding(.horizontal, pageMargin)
                     .revealSlot(Self.firstSlot(.albums) + slot)
                 ScrollView(.horizontal) {
@@ -557,10 +561,6 @@ struct HomeSections: View {
             // Beside other rows, all of them stand on the same lines.
             keepsToOneLine: widePage != nil
         )
-    }
-
-    private func sectionTitle(_ title: String) -> some View {
-        SectionHeading(title: title)
     }
 }
 

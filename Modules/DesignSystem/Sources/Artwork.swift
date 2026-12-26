@@ -258,13 +258,23 @@ public struct ArtworkPalette: Equatable, Sendable {
     public var secondaryText: Color
     /// Whether `background` is dark (pick light status bar and controls).
     public var isDark: Bool
+    /// Whether the artwork's upper edge is dark, for a status bar that lies on the artwork itself.
+    public var isTopDark: Bool
 
     /// Creates a palette with text colors suited to its background.
     public init(background: Color, primaryText: Color, secondaryText: Color, isDark: Bool) {
+        self.init(
+            background: background, primaryText: primaryText, secondaryText: secondaryText, isDark: isDark,
+            isTopDark: isDark)
+    }
+
+    /// Creates the palette of artwork whose upper edge can differ from its dominant color.
+    public init(background: Color, primaryText: Color, secondaryText: Color, isDark: Bool, isTopDark: Bool) {
         self.background = background
         self.primaryText = primaryText
         self.secondaryText = secondaryText
         self.isDark = isDark
+        self.isTopDark = isTopDark
     }
 
     /// Loads (from the same cache as ArtworkImage) and samples the artwork; nil without art.

@@ -10,7 +10,7 @@ struct SearchStartContent: View {
     /// downloads keep no year to list by.
     var decades: [Int] = []
     /// Random picks from the library; an empty list leaves its section out.
-    var genres: [String] = []
+    var genres: [LibraryGenre] = []
     var albums: [AlbumSummary] = []
     var artists: [ArtistSummary] = []
     let supportsLyricsSearch: Bool
@@ -291,14 +291,13 @@ struct SearchStartContent: View {
                 .padding(.bottom, genres.isEmpty ? 0 : 2)
             }
             if !genres.isEmpty {
-                let looks = GenreArt.looks(for: genres)
                 BrowseTileGrid(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize) {
-                    ForEach(Array(zip(genres, looks)), id: \.0) { name, look in
-                        let genre = MusicGenre(name: name)
+                    ForEach(genres, id: \.name) { tile in
+                        let genre = MusicGenre(name: tile.name)
                         Button {
                             openGenre(genre)
                         } label: {
-                            LibraryGenreTile(genre: genre, look: look)
+                            LibraryGenreTile(genre: genre, look: tile.look)
                         }
                         .buttonStyle(.plain)
                         .hoverEffect(.highlight, isEnabled: usesTabletLayout)

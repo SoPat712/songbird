@@ -114,6 +114,8 @@ struct ArtistView: View {
                             .frame(minWidth: 44, minHeight: 44)
                             .accessibilityHidden(true)
                     }
+                    // The page's accent would color the dots; a bar button takes its color from the photo under it.
+                    .tint(nil)
                     .accessibilityLabel("More artist actions")
                 }
             }
