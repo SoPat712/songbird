@@ -464,6 +464,7 @@ private struct PlaylistContent: View {
                 header(width: geometry.size.width, topInset: 0)
             } content: {
                 content(width: geometry.size.width, topInset: geometry.safeAreaInsets.top)
+                    .scrollBarBelowTopBar(usesTabletLayout || isPhoneLandscape ? 0 : geometry.safeAreaInsets.top)
                     .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
                     // No system haze over the cover: the bar follows the art instead, and the haze returns
                     // once the page has scrolled past the cover.

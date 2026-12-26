@@ -273,6 +273,7 @@ private struct MixContent: View {
             } content: {
                 content(width: geometry.size.width, topInset: geometry.safeAreaInsets.top)
                     .contentMargins(.top, 0, for: .scrollContent)
+                    .scrollBarBelowTopBar(usesTabletLayout || isPhoneLandscape ? 0 : geometry.safeAreaInsets.top)
                     .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
                     .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
                         !isPhoneLandscape

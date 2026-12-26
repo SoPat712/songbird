@@ -172,6 +172,7 @@ struct ArtistContent: View {
             }
             .padding(.bottom, 20)
         }
+        .scrollBarBelowTopBar(isPhoneLandscape ? 0 : topInset)
         .ignoresSafeArea(edges: isPhoneLandscape ? [] : .top)
         // No system haze over the photo, as on playlist pages: it blurs a head at the top of the photo.
         // The haze returns once the page has scrolled past the photo.
