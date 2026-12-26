@@ -204,6 +204,61 @@ struct RankedSearchSnapshotTests {
         #expect(await probe.libraries == 1)
     }
 
+    @Test func aChosenServiceIsAskedAlone() async throws {
+        let probe = RankedSearchProbe()
+        let body = """
+            {"revision":1,"done":true,"items":[\(Self.artist("only"))],"matches":{"faint":{"artists":31}}}
+            """ + "\n"
+        let server = ServerTestSession.streaming { request in
+            await probe.record(request)
+            let url = try #require(request.url)
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            #expect(url.path(percentEncoded: false) == "/allstarr/v1/search")
+            #expect(query.contains(URLQueryItem(name: "sources", value: "faint,faint-relay")))
+            #expect(query.contains(URLQueryItem(name: "limit", value: "100")))
+            return try rankedTestReply(request, body: body)
+        }
+        defer { withExtendedLifetime(server) {} }
+        let search = AllstarrSearchStream(connection: rankedTestConnection(server), session: server.session)
+        let sources = ["faint", "faint-relay"]
+        // A server that doesn't know the parameter would search everything and call it this service's.
+        try await search.search("moon", sources: sources, limit: 100, capabilities: Self.capabilities) {
+            await probe.receive(.snapshot($0))
+        }
+        #expect(await probe.snapshots.isEmpty)
+        let newer = AllstarrCapabilities(
+            serverVersion: "test", apiVersion: 2, features: ["search": true, "searchSources": true])
+        try await search.search("moon", sources: sources, limit: 100, capabilities: newer) {
+            await probe.receive(.snapshot($0))
+        }
+        #expect(await probe.snapshots.map { $0.items.map(\.id) } == [["artist-ext-only"]])
+        #expect(await probe.snapshots.first?.matches == ["faint": RankedSearchMatches(artists: 31)])
+    }
+
+    /// A service whose hits were all cut off has no row that would say its name.
+    @Test func snapshotsCountAndNameTheServices() async throws {
+        let probe = RankedSearchProbe()
+        let body = #"""
+            {"revision":1,"matches":{"quietgrid":{"songs":3},"faint":{"songs":120,"albums":14}},"sourceNames":{"quietgrid":"QuietGrid"}}
+            {"revision":2,"matches":"many","sourceNames":7}
+            {"revision":3,"done":true}
+            """# + "\n"
+        let server = ServerTestSession { request in
+            let responseBody = request.url?.path(percentEncoded: false) == "/Items" ? #"{"Items":[]}"# : body
+            return (try rankedTestResponse(request), Data(responseBody.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        await AllstarrSearchStream(connection: rankedTestConnection(server), session: server.session)
+            .search("moon", capabilities: Self.capabilities) { await probe.receive($0) }
+        let snapshots = await probe.snapshots
+        #expect(
+            snapshots.map(\.matches) == [
+                ["quietgrid": RankedSearchMatches(songs: 3), "faint": RankedSearchMatches(songs: 120, albums: 14)],
+                [:], [:],
+            ])
+        #expect(ServiceNames.shared.name(for: "quietgrid") == "QuietGrid")
+    }
+
     private static let capabilities = AllstarrCapabilities(
         serverVersion: "test", apiVersion: 2, features: ["search": true])
 

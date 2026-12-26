@@ -18,12 +18,14 @@ public struct RankedSearchSnapshot: Sendable, Equatable {
     public var sections: RankedSearchSections
     /// Where each match comes from, keyed by `SearchHit.id`.
     public var sources: [String: SearchResultSource]
+    /// How many hits each service had before the limit cut them, by provider ID. Empty on servers that don't count.
+    public var matches: [String: RankedSearchMatches]
 
     /// Creates a complete replacement snapshot; omitted collections are empty.
     public init(
         revision: Int, done: Bool = false, providers: [String] = [], late: [String] = [],
         top: SearchHit? = nil, items: [SearchHit] = [], sections: RankedSearchSections = .init(),
-        sources: [String: SearchResultSource] = [:]
+        sources: [String: SearchResultSource] = [:], matches: [String: RankedSearchMatches] = [:]
     ) {
         self.revision = revision
         self.done = done
@@ -33,6 +35,27 @@ public struct RankedSearchSnapshot: Sendable, Equatable {
         self.items = items
         self.sections = sections
         self.sources = sources
+        self.matches = matches
+    }
+}
+
+/// One service's number of hits in each search category; a category the server leaves out has none.
+public struct RankedSearchMatches: Sendable, Equatable, Decodable {
+    /// The service's songs.
+    public var songs: Int?
+    /// The service's albums.
+    public var albums: Int?
+    /// The service's artists.
+    public var artists: Int?
+    /// The service's playlists.
+    public var playlists: Int?
+
+    /// Creates a service's counts, defaulting each category to none.
+    public init(songs: Int? = nil, albums: Int? = nil, artists: Int? = nil, playlists: Int? = nil) {
+        self.songs = songs
+        self.albums = albums
+        self.artists = artists
+        self.playlists = playlists
     }
 }
 

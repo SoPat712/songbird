@@ -54,6 +54,9 @@ struct SearchResultsContent: View {
     var serviceLyrics = ServiceLyricGroup()
     var isSearchingServices = false
     var rankedSnapshot: RankedSearchSnapshot?
+    /// The chosen source's own results, which then stand for those the search of everything found there.
+    var placeAnswer: SearchPlaceAnswer?
+    var isSearchingPlace = false
     /// Nil on plain Jellyfin, where search has no service marks.
     var libraryProvider: AllstarrProvider?
     /// Ways to finish what is being typed, as chips under the filters (not on the Lyrics tab, where a line is typed).
@@ -75,14 +78,15 @@ struct SearchResultsContent: View {
     /// Kept here, over the tabs, so going from one to another doesn't split the same names again.
     @State private var names = SearchNameIndex()
 
+    private var shownResults: SearchResults? { placeAnswer?.results ?? results }
     private var displayHits: [SearchHit] {
-        searchDisplayHits(results: results, sections: rankedSnapshot?.sections)
+        searchDisplayHits(results: shownResults, sections: placeAnswer?.sections ?? rankedSnapshot?.sections)
     }
 
     private var hits: [SearchHit] { displayHits.filter(filter.includes) }
 
     private var top: SearchHit? {
-        filter == .all ? searchTopResult(query: query, proposed: results?.top, hits: displayHits) : nil
+        filter == .all ? searchTopResult(query: query, proposed: shownResults?.top, hits: displayHits) : nil
     }
     private var resultIDs: [String] { [top?.id].compactMap { $0 } + hits.map(\.id) }
     /// What stands at the top of All as things are now; the rows show it once the list rests at the top.
@@ -99,27 +103,36 @@ struct SearchResultsContent: View {
     /// when the library answered with nothing, and "Searching your services…" then stood alone at the top until
     /// the services' results pushed it to the bottom.
     private var awaitsFirstResults: Bool {
-        (isLoading || isSearchingServices || (filter == .all && awaitsAllLyrics)) && !hasResults && !hasError
+        ((isLoading || isSearchingServices || (filter == .all && awaitsAllLyrics)) && !hasResults && !hasError)
+            || awaitsPlace
+    }
+    /// The chosen source is being searched, and the search of everything found nothing there.
+    private var awaitsPlace: Bool {
+        guard isSearchingPlace, placeAnswer == nil, let place = narrowing.place else { return false }
+        let sources = results?.sources ?? [:]
+        return !hits.contains { place.holds(isLibrary: $0.searchIsLibrary, source: sources[$0.id]) }
     }
     /// Everything asked for this tab has answered.
     private var isOver: Bool {
-        !isLoading && !isSearchingServices && !(filter == .all && awaitsAllLyrics)
+        !isLoading && !isSearchingServices && !isSearchingPlace && !(filter == .all && awaitsAllLyrics)
     }
     /// The line under the results that says more are being looked for. Only once a search has run for a while, so
     /// typing never shifts or flashes what is already on screen, and only under results: it has
     /// one place, the end of the list.
-    private var showsProgressLine: Bool { isSlow && hasResults && (isSearchingServices || isLoading) }
+    private var showsProgressLine: Bool { isSlow && hasResults && isSearching }
+    private var isSearching: Bool { isLoading || isSearchingServices || isSearchingPlace }
 
     /// The Lyrics tab lists what lines say, by library and lyrics service, and has no use for the filter.
     private var showsFilterRow: Bool { narrowing.isOpen && filter != .lyrics }
     /// Of all the results, whichever tab is open, so a source chosen on one tab is still there on the next.
     private var places: [SearchPlace] {
         SearchPlace.places(
-            of: displayHits, lyrics: allLyrics, sources: results?.sources ?? [:], library: libraryProvider)
+            of: searchDisplayHits(results: results, sections: rankedSnapshot?.sections), lyrics: allLyrics,
+            sources: results?.sources ?? [:], matches: rankedSnapshot?.matches ?? [:], library: libraryProvider)
     }
 
     private func provider(for hit: SearchHit) -> SearchResultOrigin? {
-        guard let source = results?.sources[hit.id] else { return nil }
+        guard let source = shownResults?.sources[hit.id] else { return nil }
         return SearchResultOrigin(
             provider: source.searchProvider(library: libraryProvider),
             alsoOn: source.alsoOn.map { $0.searchProvider(library: libraryProvider) }, source: source
@@ -168,9 +181,12 @@ struct SearchResultsContent: View {
                         if showsProgressLine {
                             HStack(spacing: 8) {
                                 LoadingDots(size: .small, color: .secondary).accessibilityHidden(true)
-                                Text(isSearchingServices ? "Searching your services…" : "Searching…")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(
+                                    isSearchingServices || isSearchingPlace
+                                        ? "Searching your services…" : "Searching…"
+                                )
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                             }
                             .padding(.horizontal, pageMargin)
                             .padding(.vertical, 8)
@@ -220,8 +236,8 @@ struct SearchResultsContent: View {
             .onChange(of: narrowing.words) { scrollPosition.scrollTo(edge: .top) }
             .onChange(of: narrowing.place) { scrollPosition.scrollTo(edge: .top) }
             .environment(\.searchRefresh, retry)
-            .task(id: isLoading || isSearchingServices) {
-                guard isLoading || isSearchingServices else {
+            .task(id: isSearching) {
+                guard isSearching else {
                     isSlow = false
                     return
                 }
@@ -255,7 +271,8 @@ struct SearchResultsContent: View {
             lyrics: filter == .all && supportsLyricsSearch ? allLyrics : [], lyricArtworkURLs: allLyricArtworkURLs,
             awaitsLyrics: filter == .all && supportsLyricsSearch && awaitsAllLyrics,
             lyricPlayingID: lyricPlayingID, playLyric: playLyric,
-            narrowing: narrowing, sources: results?.sources ?? [:], names: names, isOver: isOver,
+            narrowing: narrowing, sources: shownResults?.sources ?? [:], names: names, isOver: isOver,
+            listsWholePlace: placeAnswer != nil,
             searchEverywhere: searchEverywhere
         )
         .id("\(query)-\(filter.rawValue)")
@@ -330,6 +347,8 @@ private struct RankedSearchRows: View {
     let names: SearchNameIndex
     /// Nothing more is on its way for this tab, so what the filter leaves is all it can.
     let isOver: Bool
+    /// The list is the chosen source's own, so without words nothing is left out of it.
+    let listsWholePlace: Bool
     let searchEverywhere: @MainActor (String) -> Void
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.widePage) private var widePage
@@ -354,6 +373,7 @@ private struct RankedSearchRows: View {
         lyricPlayingID: String? = nil,
         playLyric: @escaping @MainActor (LyricSearchHit, Bool) -> Void = { _, _ in },
         narrowing: SearchNarrowing, sources: [String: SearchResultSource], names: SearchNameIndex, isOver: Bool,
+        listsWholePlace: Bool,
         searchEverywhere: @escaping @MainActor (String) -> Void
     ) {
         self.query = query
@@ -378,6 +398,7 @@ private struct RankedSearchRows: View {
         self.sources = sources
         self.names = names
         self.isOver = isOver
+        self.listsWholePlace = listsWholePlace
         self.searchEverywhere = searchEverywhere
         _shown = State(initialValue: hits)
         _shownTop = State(initialValue: top)
@@ -400,7 +421,7 @@ private struct RankedSearchRows: View {
         let listing = listing
         let listed = listing?.hits ?? shown
         LazyVStack(spacing: 0) {
-            if let listing, listing.found > 0 {
+            if let listing, listing.found > 0, narrowing.hasWords || !listsWholePlace {
                 Text(
                     "\(listing.shown) of \(listing.found)", comment: "How many of a search's results the filter leaves."
                 )
