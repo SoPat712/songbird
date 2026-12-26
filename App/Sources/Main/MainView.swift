@@ -493,6 +493,10 @@ struct MainView: View {
     private var tabsWithPlayer: some View {
         // On the tabs alone: the pages opened from the player lie over it and follow the phone.
         let tabs = self.tabs.environment(pagesUnderPlayer)
+            .environment(
+                \.playerBarRoom,
+                usesTabletLayout && player.currentTrack != nil ? PlayerBarPieces.height + PlayerBarPieces.margin : 0
+            )
             .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { cornerPlayer }
             .environment(pageRoom)
             .modifier(
