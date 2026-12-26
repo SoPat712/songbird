@@ -96,14 +96,17 @@ enum GenreArt {
     static func picks(from names: [String], count: Int, using generator: inout some RandomNumberGenerator) -> [String] {
         let all = SearchStartSampling.pick(names, count: names.count, using: &generator)
         let main = all.filter { isMain($0) }
-        let special = all.filter { !isMain($0) }
+        // A tag that lists several genres ("Rap, US Rap, Alternative") is too long for a tile. It takes one only when
+        // the page would have a gap without it.
+        let lists = all.filter { $0.contains(where: { ",;".contains($0) }) }
+        let special = all.filter { !isMain($0) && !lists.contains($0) }
         let mostMain = max(count - special.count, count * 5 / 8)
         var used: Set<GenreInstrument> = []
         var picked = different(main, count: mostMain, used: &used)
         picked += different(special, count: count - picked.count, used: &used)
         // A library of one kind of music has more genres than pictures for them.
         let chosen = Set(picked)
-        picked += (main + special).filter { !chosen.contains($0) }.prefix(count - picked.count)
+        picked += (main + special + lists).filter { !chosen.contains($0) }.prefix(count - picked.count)
         return picked
     }
 

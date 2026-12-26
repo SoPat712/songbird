@@ -87,10 +87,11 @@ struct GenreTile: View {
                         .flipsForRightToLeftLayoutDirection(true)
                 } else if let cover {
                     ArtworkImage(url: cover, cornerRadius: SongbirdRadius.chip, placeholder: .album)
-                        .frame(width: 84, height: 84)
+                        // Its upper corner stays below the name's first line.
+                        .frame(width: 72, height: 72)
                         .shadow(color: .black.opacity(0.35), radius: 4, x: -2, y: 4)
                         .rotationEffect(.degrees(16))
-                        .offset(x: 12, y: 14)
+                        .offset(x: 10, y: 12)
                         .transition(.opacity)
                 }
             }
