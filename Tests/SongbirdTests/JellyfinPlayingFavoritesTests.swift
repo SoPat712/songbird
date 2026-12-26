@@ -218,7 +218,7 @@ private final class ReportServer: Sendable {
     }
 
     func close() {
-        session.invalidateAndCancel()
+        session.endRequests()
         _ = ReportProtocol.handlers.withLock { $0.removeValue(forKey: address.host() ?? "") }
     }
 

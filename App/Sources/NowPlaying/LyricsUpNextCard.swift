@@ -39,6 +39,8 @@ struct LyricsUpNextCard: View {
 
     /// Within the last seconds of the song.
     @State private var isNearEnd = false
+    /// A little before that, when the coming song's colors are made ready, so that the card slides in with them.
+    @State private var isAlmostNearEnd = false
     /// The song the card was up for has just ended: the coming song's colors still need to know where it was.
     @State private var hasJustSwitched = false
     /// The song the listener swiped the card away for; it stays away until that song's turn comes.
@@ -113,9 +115,18 @@ struct LyricsUpNextCard: View {
                     0, anchor.position(at: PlaybackTimingAnchor.currentHostTime) - anchor.outputLatency)
                 let remaining = duration.flatMap { $0.isFinite && $0 > 0 ? $0 - position : nil }
                 let near = remaining.map { $0 > 0 && $0 <= Self.leadTime(of: duration ?? 0) } ?? false
+                let almost = remaining.map { $0 > 0 && $0 <= Self.leadTime(of: duration ?? 0) + 5 } ?? false
+                if isAlmostNearEnd != almost { isAlmostNearEnd = almost }
                 if isNearEnd != near { isNearEnd = near }
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             } while !Task.isCancelled
+        }
+        .task(id: isAlmostNearEnd ? next.map { player.coverWhenPlaying($0.track) } : nil) {
+            guard isAlmostNearEnd, let next else { return }
+            let cover = player.coverWhenPlaying(next.track)
+            if ArtworkPalette.cached(for: cover) == nil { _ = await ArtworkPalette.load(from: cover) }
+            guard !Task.isCancelled else { return }
+            _ = await AmbientWindow.prepare(artworkURL: cover)
         }
         .onDisappear { releasePlace() }
     }
@@ -168,8 +179,12 @@ struct LyricsUpNextCard: View {
         .frame(width: dynamicTypeSize.isAccessibilitySize ? 340 : 262, alignment: .leading)
         .frame(minHeight: 58)
         .clipped()
-        .glassEffect(.regular.tint((colors?.background ?? .black).opacity(0.45)), in: .rect(cornerRadius: 20))
-        // Before a song of the same album the glass has the page's own color.
+        // The coming song's colors, as on Up Next's card. The glass alone, tinted with the cover's main color, was one
+        // more gray on a gray page. It stays for a song without a cover.
+        .background {
+            NextSongBackdrop(cover: player.coverWhenPlaying(entry.track), cornerRadius: 20, colors: $colors)
+        }
+        .glassEffect(.regular.tint(.black.opacity(0.45)), in: .rect(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
                 .allowsHitTesting(false)
@@ -208,16 +223,6 @@ struct LyricsUpNextCard: View {
         }
         .onChange(of: entry.id) {
             if let frame { claimPlace(for: entry, frame: frame) }
-        }
-        // The newest version of the cover, so a cover found while the card shows brings its colors.
-        .task(id: ArtworkPipeline.shared.currentCover(player.coverWhenPlaying(entry.track))) {
-            // The colors, and the field the page will grow out of the card, are made before the switch.
-            let cover = player.coverWhenPlaying(entry.track)
-            var loaded = ArtworkPalette.cached(for: cover)
-            if loaded == nil { loaded = await ArtworkPalette.load(from: cover) }
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.3)) { colors = loaded?.nowPlaying }
-            _ = await AmbientWindow.prepare(artworkURL: cover)
         }
         .padding(.top, Self.topPadding)
         .padding(.trailing, 14)
