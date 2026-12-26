@@ -68,7 +68,9 @@ private struct SearchAccountView: View {
                 _narrowing = State(
                     initialValue: SearchNarrowing(
                         isOpen: true, words: words ?? "",
-                        place: source.map { $0 == "library" ? .library() : .service(named: $0) }))
+                        place: source.map {
+                            $0 == "library" ? .library() : .service(named: $0, sourceIDs: [$0.lowercased()])
+                        }))
             }
         }
         #endif
@@ -86,6 +88,13 @@ private struct SearchAccountView: View {
     private var isLyrics: Bool { supportsLyricsSearch && filter == .lyrics }
     private var results: SearchResults? {
         model.source == source && searchResultsCanStay(from: model.resultsQuery, for: term) ? model.results : nil
+    }
+    /// The chosen place's own results, once they are for the words on screen.
+    private var placeAnswer: SearchPlaceAnswer? {
+        guard let answer = model.placeAnswer, answer.source == source, answer.query == term,
+            answer.place == narrowing.place
+        else { return nil }
+        return answer
     }
     /// The last suggestions found for what is being typed. A keystroke with none keeps the row as it was, so the
     /// results under it don't jump up and down while typing; the row goes when the field is cleared.
@@ -172,6 +181,8 @@ private struct SearchAccountView: View {
                     ),
                     isSearchingServices: model.source == source && model.query == term && model.isSearchingServices,
                     rankedSnapshot: model.source == source && model.query == term ? model.rankedSnapshot : nil,
+                    placeAnswer: placeAnswer,
+                    isSearchingPlace: narrowing.place != nil && model.isSearchingPlace,
                     libraryProvider: connection?.isAllstarr == true ? capabilities?.library?.provider : nil,
                     completions: shownCompletions,
                     complete: { completion in
@@ -252,6 +263,17 @@ private struct SearchAccountView: View {
                 UITestRouteSession.shared.loaded(route.name)
             }
             #endif
+        }
+        .task(
+            id: SearchPlaceRequest(
+                search: SearchRequest(
+                    source: source, query: term, isLyrics: isLyrics, capabilities: capabilities,
+                    isOffline: OfflinePages.isOffline(accounts: accounts), retryID: retryID),
+                place: narrowing.place)
+        ) {
+            await model.search(
+                in: isLyrics ? nil : narrowing.place, query: term, source: source, connection: connection,
+                capabilities: capabilities)
         }
         .task(id: SearchActionRequest(source: source, action: pendingAction, retryID: actionRetryID)) {
             guard let action = pendingAction else { return }
@@ -589,6 +611,11 @@ private struct SearchRequest: Hashable {
     /// Offline only this iPhone is searched, so the same words are looked for again when the server is back.
     let isOffline: Bool
     let retryID: Int
+}
+
+private struct SearchPlaceRequest: Hashable {
+    let search: SearchRequest
+    let place: SearchPlace?
 }
 
 private struct LyricPlaybackAction: Hashable {

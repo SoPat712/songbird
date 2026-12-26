@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 import SongbirdModels
 import Testing
 
@@ -193,6 +194,36 @@ struct SearchNarrowingTests {
         let listed = narrowing.listing(
             of: Self.hits, top: Self.hits[0], sources: Self.sources, names: SearchNameIndex())
         #expect(listed.shown == 2 && listed.found == 5)
+    }
+
+    /// ArtistGrid's songs rank behind two hundred others: the count is all that says it has some.
+    @Test func aServiceWithoutAListedResultIsAPlaceByItsCount() throws {
+        ServiceNames.shared.remember("QuietGrid", for: "quietgrid")
+        let library = AllstarrProvider(id: "jellyfin", name: "Jellyfin", iconURL: nil, glyphURL: nil)
+        let places = SearchPlace.places(
+            of: Self.hits, sources: Self.sources,
+            matches: [
+                "quietgrid": .init(songs: 3), "tidal": .init(songs: 9), "jellyfin": .init(songs: 1),
+                "deezer-relay": .init(songs: 2), "allstarr": .init(songs: 40),
+                "mute": .init(songs: 0, playlists: 5),
+            ],
+            library: library)
+        #expect(places.map(\.name).contains("QuietGrid"))
+        #expect(!places.contains { $0.name.lowercased().contains("mute") || $0.name.lowercased() == "allstarr" })
+        #expect(places.filter { $0 == .library() }.count == 1)
+        let grid = try #require(places.first { $0.name == "QuietGrid" })
+        #expect(grid.sourceIDs == ["quietgrid"])
+        #expect(places.first { $0.name == "Tidal" }?.sourceIDs == ["tidal"])
+        #expect(places.first { $0 == .library() }?.sourceIDs == ["jellyfin"])
+    }
+
+    /// One service under two ids is one place, and searching it asks both.
+    @Test func aServiceReachedTwoWaysIsOnePlaceWithBothIDs() {
+        ServiceNames.shared.remember("Tidal", for: "tidal-relay")
+        let places = SearchPlace.places(
+            of: Self.hits, sources: Self.sources, matches: ["tidal-relay": .init(songs: 2), "tidal": .init(songs: 1)],
+            library: nil)
+        #expect(places.filter { $0.name == "Tidal" }.map(\.sourceIDs) == [["tidal", "tidal-relay"]])
     }
 
     @Test func onlyWordsOrAPlaceNarrow() {
