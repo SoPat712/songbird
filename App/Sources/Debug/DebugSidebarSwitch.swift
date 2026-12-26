@@ -90,10 +90,15 @@ final class DebugSidebarSwitch: NSObject {
     @objc private func sample() {
         let after = Int((CACurrentMediaTime() - pressed) * 1000)
         let sidebar = sidebarView().map { Self.frameOnScreen($0) }
-        let page = DebugPageEdge.views.allObjects.first { $0.window != nil && !$0.isHidden }.map(Self.frameOnScreen)
+        func edges(_ views: NSHashTable<UIView>) -> String {
+            guard let view = views.allObjects.first(where: { $0.window != nil && !$0.isHidden }) else { return "-" }
+            let frame = Self.frameOnScreen(view)
+            return String(format: "%.0f to %.0f, top %.0f", frame.minX, frame.maxX, frame.minY)
+        }
         samples.append(
-            "EDGE +\(after) ms sidebar \(sidebar.map { String(format: "%.0f", $0.maxX) } ?? "-") page "
-                + (page.map { String(format: "%.0f to %.0f, top %.0f", $0.minX, $0.maxX, $0.minY) } ?? "-"))
+            "EDGE +\(after) ms sidebar \(sidebar.map { String(format: "%.0f", $0.maxX) } ?? "-")"
+                + (tabs.sidebar.isHidden ? " leaving" : "")
+                + " page \(edges(DebugPageEdge.pages)) bar \(edges(DebugPageEdge.bars))")
         if !hasDescribed, after > 40 {
             hasDescribed = true
             describeAnimations()
@@ -198,14 +203,18 @@ final class DebugSidebarSwitch: NSObject {
     }
 }
 
-/// An unseen line across the top of a page, from its leading edge to its trailing one, for `DebugSidebarSwitch`.
+/// An unseen line across the top of a page or of the player's bar, from its leading edge to its trailing one, for
+/// `DebugSidebarSwitch`.
 struct DebugPageEdge: UIViewRepresentable {
-    @MainActor static let views = NSHashTable<UIView>.weakObjects()
+    @MainActor static let pages = NSHashTable<UIView>.weakObjects()
+    @MainActor static let bars = NSHashTable<UIView>.weakObjects()
+
+    var isBar = false
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
-        Self.views.add(view)
+        (isBar ? Self.bars : Self.pages).add(view)
         return view
     }
 

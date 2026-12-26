@@ -61,7 +61,7 @@ struct PlayerBar: View {
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         // The system's gray was hard to read on the glass, which has a hint of the cover's colors and shows the page.
-        .environment(\.miniPlayerQuietColor, colorScheme == .light ? .black.opacity(0.65) : .white.opacity(0.75))
+        .environment(\.miniPlayerQuietColor, colorScheme == .light ? .black.opacity(0.74) : .white.opacity(0.75))
         .padding(.horizontal, PlayerBarPieces.end)
         .frame(maxWidth: .infinity)
         .frame(height: PlayerBarPieces.height)
