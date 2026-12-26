@@ -205,6 +205,7 @@ enum GenreArt {
         ("a capella", "acappella"), ("doo wop", "doowop"), ("hi nrg", "hinrg"), ("old time", "bluegrass"),
         ("spoken word", "spoken"), ("easy listening", "easylistening"), ("middle eastern", "arabic"),
         ("video game", "game"), ("8 bit", "chiptune"), ("16 bit", "chiptune"), ("beat music", "rock"),
+        ("merseybeat", "rock"),
         ("honky tonk", "honkytonk"), ("tin pan alley", "standards"), ("music hall", "standards"),
         ("sound effects", "sounds"), ("native american", "tribal"), ("boom bap", "hiphop"), ("top 40", "charts"),
         ("coupe decale", "afro"), ("uk garage", "bassline"), ("speed garage", "bassline"),
