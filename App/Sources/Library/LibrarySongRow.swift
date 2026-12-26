@@ -116,25 +116,12 @@ struct SongRowLabel: View {
     }
 }
 
-/// Which row of a list holds the song that plays.
-enum CurrentSong {
+extension CurrentSong {
     /// By its id, or by the recording the server matched both to: Home can list a song by the library's id while it
     /// plays by a service's.
     @MainActor
     static func isCurrent(_ track: PlayableTrack, player: PlayerController?, facts: ItemFactsStore?) -> Bool {
         isSame(track, as: player?.currentTrack) { facts?.facts(for: $0)?.canonicalRecordingId }
-    }
-
-    /// `recording` is asked only for songs of the same title, so a list doesn't follow the facts of all its songs.
-    static func isSame(
-        _ track: PlayableTrack, as current: PlayableTrack?, recording: (String) -> String?
-    ) -> Bool {
-        guard let current else { return false }
-        if track.id == current.id { return true }
-        guard track.title.caseInsensitiveCompare(current.title) == .orderedSame,
-            let its = recording(track.id)
-        else { return false }
-        return its == recording(current.id)
     }
 }
 
