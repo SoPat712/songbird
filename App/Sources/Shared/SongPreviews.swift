@@ -12,6 +12,8 @@ enum SampleCovers {
         "Tidewater", "Lanterns", "Slow Tide", "Low Tide Songs", "Cartographer", "Fields", "Kindling",
     ]
 
+    static var areShown: Bool { url("") != nil }
+
     static func url(_ name: String) -> URL? {
         #if DEBUG
         guard let address = UserDefaults.standard.string(forKey: "SongbirdDebugCovers") else { return nil }
@@ -22,9 +24,10 @@ enum SampleCovers {
         #endif
     }
 
-    /// Four different covers, as a mix drawn from its songs has, and other ones for mixes whose ids are neighbors.
+    /// Four different covers, as a mix drawn from its songs has. Mixes numbered in a row share none, and the factor keeps
+    /// the other sample mixes from starting with the same album.
     static func mix(id: String) -> [URL]? {
-        let start = id.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        let start = Int(id.unicodeScalars.reduce(UInt32(0)) { $0 &* 117 &+ $1.value } % UInt32(albums.count))
         let covers = (0..<4).compactMap { url(albums[(start + $0 * 3) % albums.count]) }
         return covers.isEmpty ? nil : covers
     }
