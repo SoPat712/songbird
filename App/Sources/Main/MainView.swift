@@ -580,6 +580,13 @@ struct MainView: View {
 
     private var tabs: some View {
         TabView(selection: tabSelection) {
+            if usesTabletLayout {
+                // First in the sidebar, last in the bar over the page, where the search role puts it. A tab hidden from
+                // the sidebar, for a row of the app's own there, was missing from the bar too.
+                Tab(value: MainDestination.tab(.search), role: .search) { searchPage }
+                    .customizationID("search")
+                    .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+            }
             Tab("Home", systemImage: "house", value: MainDestination.tab(.home)) {
                 NavigationStack(path: $homeRouter.path) {
                     HomeView(model: home)
@@ -652,14 +659,7 @@ struct MainView: View {
                     forYouTab
                 }
             }
-            if usesTabletLayout {
-                // The search role keeps its place at the end of the bar over the page: a plain tab hidden in the
-                // sidebar was missing from the bar too, and Search took opening the sidebar first.
-                Tab(value: MainDestination.tab(.search), role: .search) { searchPage }
-                    .defaultVisibility(.hidden, for: .sidebar)
-                    .customizationID("search")
-                    .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-            } else {
+            if !usesTabletLayout {
                 // A plain tab rather than the search role, so a minimized tab bar shows only the current tab and
                 // leaves the mini player the room.
                 Tab("Search", systemImage: "magnifyingglass", value: MainDestination.tab(.search)) { searchPage }
@@ -675,11 +675,7 @@ struct MainView: View {
         .onChange(of: accounts.currentAccountId) {
             forYouRouter.path = []
         }
-        .tabViewSidebarHeader {
-            SidebarSearchRow(isSelected: selectedDestination == .tab(.search), edge: sidebarEdge) {
-                selectedDestination = .tab(.search)
-            }
-        }
+        .tabViewSidebarHeader { SidebarEdgeMark(edge: sidebarEdge) }
         .tabViewSidebarBottomBar {
             VStack(spacing: 0) {
                 SidebarDownloadsRow { selectedDestination = .section(.onDevice) }
@@ -1085,38 +1081,20 @@ private struct EditableSidebar: ViewModifier {
     func body(content: Content) -> some View { content.tabViewCustomization($customization) }
 }
 
-/// Search above the sidebar's rows: as wide as a chosen row, with its icon and its name in their columns.
-private struct SidebarSearchRow: View {
-    let isSelected: Bool
+/// Stands above the sidebar's rows without being seen, to learn where they start.
+private struct SidebarEdgeMark: View {
     let edge: SidebarEdge
-    let action: @MainActor () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: SidebarEdge.iconSpacing) {
-                Image(systemName: "magnifyingglass")
-                    .imageScale(.large)
-                    .foregroundStyle(SongbirdColor.accent)
-                    .frame(minWidth: SidebarEdge.iconWidth)
-                Text("Search")
-                    .fontWeight(isSelected ? .semibold : .regular)
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: 0)
+            .accessibilityHidden(true)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).minX
+            } action: {
+                edge.note($0)
             }
-            .font(.body)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, SidebarEdge.capsule)
-            // Only when chosen, like the rows below it: with a fill of its own it looked chosen beside the page's row.
-            .background(isSelected ? Color(.secondarySystemFill) : .clear, in: .capsule)
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, -SidebarEdge.capsule)
-        .accessibilityLabel("Search")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .onGeometryChange(for: CGFloat.self) {
-            $0.frame(in: .global).minX
-        } action: {
-            edge.note($0)
-        }
     }
 }
 
