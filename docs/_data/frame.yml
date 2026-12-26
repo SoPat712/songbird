@@ -1,0 +1,10 @@
+# The words around every page: the menu, the foot and the link preview.
+name: "Songbird"
+guides: "Guides"
+support: "Support"
+privacy: "Privacy"
+source: "Source"
+skip: "Skip to the text"
+foot: "Songbird is open source under the AGPL-3.0. Questions: [songbird@joshpatra.me](mailto:songbird@joshpatra.me)"
+other_guides: "Other guides"
+preview_picture: "Songbird's player on an iPhone, with a song's lyrics over the colors of its cover."

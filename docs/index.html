@@ -1,28 +1,149 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Songbird</title>
-<meta name="description" content="A music player for your own Jellyfin or OpenSubsonic server.">
-<link rel="stylesheet" href="site.css">
-</head>
-<body>
-<main>
-<header><a class="name" href="./">Songbird</a><nav><a href="privacy/">Privacy</a><a href="support/">Support</a><a href="https://github.com/SoPat712/songbird">Source</a></nav></header>
+---
+layout: default
+stage: true
+title: "Songbird: a music player for your Jellyfin or Navidrome server"
+description: "Songbird is a native iPhone and iPad player for the music on your own Jellyfin, Navidrome or other OpenSubsonic server, with word-by-word lyrics, downloads, CarPlay and an Apple Watch app."
+---
+{%- assign home = site.data.home -%}
+<main id="main">
+<section class="hero" data-song="paper-moons">
+  <div class="field" aria-hidden="true">
+    <div class="clouds paper-moons"><i></i><i></i><i></i></div>
+    <div class="clouds northern-lights"><i></i><i></i><i></i></div>
+    <div class="clouds ember-season"><i></i><i></i><i></i></div>
+  </div>
+  <div class="wide">
+    <div class="pitch">
+      <h1><span>{{ home.hero.headline | smartify }}</span></h1>
+      <p class="lede">{{ home.hero.opening | smartify }}</p>
+      <p class="actions"><a class="button white" href="#get-it">{{ home.hero.button | smartify }}</a><a class="button clear" href="{{ '/guides/connect/' | relative_url }}">{{ home.hero.second_button | smartify }}</a></p>
+      <p class="state">{{ home.hero.state | smartify }}</p>
+    </div>
+    {% include player.html %}
+  </div>
+</section>
 
-<h1>Your music server, beautifully.</h1>
-<p class="lede">Songbird plays the music on your own Jellyfin or OpenSubsonic server, on iPhone, iPad, Apple Watch and CarPlay.</p>
-<ul>
-  <li>Lyrics that follow along word by word</li>
-  <li>Gapless playback, crossfade and a 10-band equalizer</li>
-  <li>Downloads for offline listening</li>
-  <li>Lock Screen, Dynamic Island, CarPlay, Siri, widgets, AirPlay and Cast</li>
-</ul>
-<p>Songbird plays music you already have on a server you run. It doesn't include or sell any music, and it collects no data.</p>
-<p><a href="privacy/">Privacy policy</a> · <a href="support/">Support</a> · <a href="https://github.com/SoPat712/songbird">Source code</a></p>
+<section class="wide split" aria-labelledby="lyrics">
+  <div>
+    <h2 id="lyrics">{{ home.lyrics.heading | smartify }}</h2>
+    {% include text.html t=home.lyrics.text %}
+    {% include text.html t=home.lyrics.more %}
+  </div>
+  <figure class="out">
+    {% include shot.html device="ipad-side" name="ipad-player" shows="Now Playing on iPad, sideways, with the cover and the lyrics" alt=home.lyrics.picture %}
+  </figure>
+</section>
 
-<footer>Songbird is open source under the AGPL-3.0. Questions: <a href="mailto:songbird@joshpatra.me">songbird@joshpatra.me</a></footer>
+<section class="band" aria-labelledby="player">
+  <div class="field" aria-hidden="true"><div class="clouds northern-lights"><i></i><i></i><i></i></div></div>
+  <div class="wide pair">
+    <div class="pair-head">
+      <h2 id="player">{{ home.player.heading | smartify }}</h2>
+      <p class="lede">{% include text.html t=home.player.text inline=true %}</p>
+    </div>
+    <figure class="pair-upright">
+      {% include shot.html device="iphone" name="player-upright" shows="Now Playing on iPhone, upright, with the big cover" alt=home.player.upright_picture %}
+      <figcaption>{% include text.html t=home.player.upright inline=true %}</figcaption>
+    </figure>
+    <div class="pair-side">
+      <figure>
+        {% include shot.html device="iphone-side" name="player-sideways" shows="Now Playing on iPhone, sideways" alt=home.player.sideways_picture %}
+        <figcaption>{% include text.html t=home.player.sideways inline=true %}</figcaption>
+      </figure>
+      <p class="aside">{% include text.html t=home.player.behind inline=true %}</p>
+    </div>
+  </div>
+</section>
+
+<section class="wide split wide-end" aria-labelledby="offline">
+  <figure>
+    {% include shot.html device="iphone" name="on-this-iphone" shows="On this iPhone, the page of downloaded songs, in light and dark" alt=home.offline.picture %}
+  </figure>
+  <div>
+    <h2 id="offline">{{ home.offline.heading | smartify }}</h2>
+    {% include text.html t=home.offline.text %}
+    {% include text.html t=home.offline.more %}
+    <p><a href="{{ '/guides/offline/' | relative_url }}">{{ home.offline.link | smartify }}</a></p>
+    <h3>{{ home.sound.heading | smartify }}</h3>
+    <dl class="rows">
+      {%- for row in home.sound.rows %}
+      <div><dt>{{ row.name | smartify }}</dt><dd>{{ row.text | smartify }}</dd></div>
+      {%- endfor %}
+    </dl>
+  </div>
+</section>
+
+<section class="wide" aria-labelledby="everywhere">
+  <h2 id="everywhere">{{ home.everywhere.heading | smartify }}</h2>
+  <div class="shelf">
+    <figure>
+      {% include shot.html device="carplay" name="carplay" shows="CarPlay, Home" alt=home.everywhere.carplay_picture %}
+      <figcaption>{% include text.html t=home.everywhere.carplay inline=true %}</figcaption>
+    </figure>
+    <figure>
+      {% include shot.html device="watch" name="watch" shows="Apple Watch, lyrics" alt=home.everywhere.watch_picture %}
+      <figcaption>{% include text.html t=home.everywhere.watch inline=true %}</figcaption>
+    </figure>
+    <ul class="also">
+      {%- for item in home.everywhere.also %}
+      <li>{{ item | smartify }}</li>
+      {%- endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="wide" aria-labelledby="servers">
+  <h2 id="servers">{{ home.servers.heading | smartify }}</h2>
+  {% include text.html t=home.servers.text %}
+  <table class="servers">
+    <thead><tr><td></td><th scope="col">{{ home.servers.jellyfin | smartify }}</th><th scope="col">{{ home.servers.opensubsonic | smartify }}</th></tr></thead>
+    <tbody>
+      {%- for row in home.servers.rows %}
+      <tr><th scope="row">{{ row.name | smartify }}</th><td>{{ row.jellyfin | smartify }}</td><td>{{ row.opensubsonic | smartify }}</td></tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  <div class="extra">
+    <div>
+      <h3>{{ home.allstarr.heading | smartify }}</h3>
+      {% include text.html t=home.allstarr.text %}
+      <p>{% include text.html t=home.allstarr.more inline=true %} <a href="{{ '/guides/allstarr/' | relative_url }}">{{ home.allstarr.link | smartify }}</a></p>
+    </div>
+    <figure>
+      {% include shot.html device="iphone" name="for-you" shows="For You with sample mixes, in light and dark" alt=home.allstarr.picture %}
+    </figure>
+  </div>
+</section>
+
+<section class="wide get" id="get-it" aria-labelledby="get-it-title">
+  <div>
+    <h2 id="get-it-title">{{ home.get.heading | smartify }}</h2>
+    {% include text.html t=home.get.text %}
+    {% include text.html t=home.get.more %}
+  </div>
+  <ol>
+    {%- for step in home.get.steps %}
+    <li>{% include text.html t=step inline=true %}
+      {%- if forloop.first %}
+<pre tabindex="0"><code>git clone https://github.com/SoPat712/songbird.git
+cd songbird
+mise install
+mise exec -- tuist install
+mise exec -- tuist generate</code></pre>
+      {%- endif %}</li>
+    {%- endfor %}
+  </ol>
+</section>
+
+<section class="wide last" aria-labelledby="guides">
+  <div>
+    <h2 id="guides">{{ home.guides.heading | smartify }}</h2>
+    {% include guides.html %}
+  </div>
+  <div>
+    <h2>{{ home.privacy.heading | smartify }}</h2>
+    {% include text.html t=home.privacy.text %}
+    {% include text.html t=home.privacy.more %}
+  </div>
+</section>
 </main>
-</body>
-</html>

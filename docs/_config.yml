@@ -1,0 +1,9 @@
+# The website at https://projects.joshpatra.me/songbird/. GitHub Pages builds it from this folder with Jekyll.
+title: Songbird
+url: https://projects.joshpatra.me
+baseurl: /songbird
+repository: SoPat712/songbird
+exclude:
+  - ARCHITECTURE.md
+kramdown:
+  toc_levels: [2]

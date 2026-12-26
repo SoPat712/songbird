@@ -1,0 +1,8 @@
+<ul class="guides">
+{%- assign guides = site.pages | where_exp: "guide", "guide.order" | sort: "order" %}
+{%- for guide in guides %}
+{%- unless guide.url == page.url %}
+  <li><a href="{{ guide.url | relative_url }}">{{ guide.heading | smartify }}</a><span>{{ guide.lede | smartify }}</span></li>
+{%- endunless %}
+{%- endfor %}
+</ul>

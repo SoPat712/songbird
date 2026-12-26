@@ -1,0 +1,14 @@
+---
+layout: default
+---
+<main id="main" class="page">
+<h1>{{ page.heading | smartify }}</h1>
+<p class="lede">{{ page.lede | smartify }}</p>
+{{ content }}
+{%- if page.url contains '/guides/' and page.url != '/guides/' %}
+<nav class="more" aria-labelledby="other-guides">
+<h2 id="other-guides">{{ site.data.frame.other_guides }}</h2>
+{% include guides.html %}
+</nav>
+{%- endif %}
+</main>
