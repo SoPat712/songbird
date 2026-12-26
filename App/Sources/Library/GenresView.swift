@@ -84,6 +84,9 @@ struct GenresView: View {
         .refreshesItself { await load(source) }
         .task(id: source) { await load(source) }
         .tint(SongbirdColor.accent)
+        #if DEBUG
+        .debugRouteLoaded("genres", when: isCurrent && !isLoading)
+        #endif
     }
 
     private func load(_ source: LibrarySourceID) async {
