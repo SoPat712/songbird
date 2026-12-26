@@ -13,6 +13,10 @@ enum TestPatience {
         let asked = ProcessInfo.processInfo.environment["SONGBIRD_TEST_MINUTES"].flatMap { Int($0) } ?? 1
         return max(1, min(asked, 60))
     }()
+
+    /// How long a test waits for something that comes within moments when nothing holds the process up: ten seconds
+    /// for each minute it may take. With a fixed ten, a run held up for longer gave up the moment it went on.
+    static let wait = Duration.seconds(10 * minutes)
 }
 
 extension Trait where Self == TimeLimitTrait {
