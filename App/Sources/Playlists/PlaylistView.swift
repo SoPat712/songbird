@@ -455,14 +455,52 @@ private struct PlaylistContent: View {
     }
 
     var body: some View {
-        let columns = self.columns(width:topInset:)
-        let isWide = widePage != nil
         GeometryReader { geometry in
-            // A wide page goes by neither. It has another width in every frame while the sidebar moves, and with it here the
-            // whole page was built again each time, its list and the header in it included.
-            PlaylistColumns(
-                width: isWide ? 0 : geometry.size.width, topInset: isWide ? 0 : geometry.safeAreaInsets.top,
-                columns: columns)
+            // How far the page scrolls until its songs reach the bar.
+            let headerEnd =
+                widePage.map(\.detailCoverSize)
+                ?? PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width) - geometry.safeAreaInsets.top
+            WideDetailColumns(tint: CoverTint(shownPalette).background) {
+                header(width: geometry.size.width, topInset: 0)
+            } content: {
+                content(width: geometry.size.width, topInset: geometry.safeAreaInsets.top)
+                    .scrollBarBelowTopBar(usesTabletLayout || isPhoneLandscape ? 0 : geometry.safeAreaInsets.top)
+                    .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
+                    // No system haze over the cover: the bar follows the art instead, and the haze returns
+                    // once the page has scrolled past the cover.
+                    .scrollEdgeEffectHidden(coverIsUnderBar, for: .top)
+                    .onScrollGeometryChange(for: Bool.self) { [isWide = widePage != nil] scrollGeometry in
+                        // Only the phone's cover changes the bar, so a wide page needn't be drawn again for it.
+                        guard !isWide else { return true }
+                        return !isPhoneLandscape
+                            && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
+                    } action: { _, isUnderStatusBar in
+                        // The buttons over the cover change from its colors to the page's: eased, they turned black
+                        // in one frame.
+                        withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
+                            coverIsUnderStatusBar = isUnderStatusBar
+                        }
+                    }
+                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                        max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+                    } action: { _, distance in
+                        headerScroll.pullDown = distance
+                    }
+                    .onScrollGeometryChange(for: CGFloat.self) { [isWide = widePage != nil] geometry in
+                        isWide ? max(-headerEnd, -(geometry.contentOffset.y + geometry.contentInsets.top)) : 0
+                    } action: { _, top in
+                        headerScroll.top = top
+                    }
+                    .background(alignment: .top) {
+                        if widePage != nil, !showsSideColumn {
+                            PlaylistHeaderBand(scroll: headerScroll, tint: CoverTint(shownPalette).background)
+                        }
+                    }
+            }
+            .navigationTitle(summary.name)
+            .hiddenNavigationTitle()
+            .toolbar { navigationControls }
+            .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
         }
         .background(Color(.systemBackground))
         .task(id: coverURLs.first) {
@@ -471,55 +509,6 @@ private struct PlaylistContent: View {
             guard !Task.isCancelled else { return }
             palette = loaded
         }
-    }
-
-    @ViewBuilder
-    private func columns(width: CGFloat, topInset: CGFloat) -> some View {
-        // How far the page scrolls until its songs reach the bar.
-        let headerEnd =
-            widePage.map(\.detailCoverSize)
-            ?? PlaylistCoverHeader.portraitCoverHeight(for: width) - topInset
-        WideDetailColumns(tint: CoverTint(shownPalette).background) {
-            header(width: width, topInset: 0)
-        } content: {
-            content(width: width, topInset: topInset)
-                .scrollBarBelowTopBar(usesTabletLayout || isPhoneLandscape ? 0 : topInset)
-                .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
-                // No system haze over the cover: the bar follows the art instead, and the haze returns
-                // once the page has scrolled past the cover.
-                .scrollEdgeEffectHidden(coverIsUnderBar, for: .top)
-                .onScrollGeometryChange(for: Bool.self) { [isWide = widePage != nil] scrollGeometry in
-                    // Only the phone's cover changes the bar, so a wide page needn't be drawn again for it.
-                    guard !isWide else { return true }
-                    return !isPhoneLandscape
-                        && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
-                } action: { _, isUnderStatusBar in
-                    // The buttons over the cover change from its colors to the page's: eased, they turned black
-                    // in one frame.
-                    withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
-                        coverIsUnderStatusBar = isUnderStatusBar
-                    }
-                }
-                .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                    max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
-                } action: { _, distance in
-                    headerScroll.pullDown = distance
-                }
-                .onScrollGeometryChange(for: CGFloat.self) { [isWide = widePage != nil] geometry in
-                    isWide ? max(-headerEnd, -(geometry.contentOffset.y + geometry.contentInsets.top)) : 0
-                } action: { _, top in
-                    headerScroll.top = top
-                }
-                .background(alignment: .top) {
-                    if widePage != nil, !showsSideColumn {
-                        PlaylistHeaderBand(scroll: headerScroll, tint: CoverTint(shownPalette).background)
-                    }
-                }
-        }
-        .navigationTitle(summary.name)
-        .hiddenNavigationTitle()
-        .toolbar { navigationControls }
-        .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
     }
 
     private func header(width: CGFloat, topInset: CGFloat) -> some View {
@@ -721,15 +710,6 @@ private struct PlaylistContent: View {
             .foregroundStyle(.primary)
             .accessibilityHidden(true)
     }
-}
-
-/// The page for one width: a view of its own, so that it is left alone as long as the width it is given stays the same.
-private struct PlaylistColumns<Columns: View>: View {
-    let width: CGFloat
-    let topInset: CGFloat
-    let columns: (CGFloat, CGFloat) -> Columns
-
-    var body: some View { columns(width, topInset) }
 }
 
 @MainActor
