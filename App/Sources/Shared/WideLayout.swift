@@ -76,6 +76,8 @@ private struct WidePageMeasuring: ViewModifier {
     /// Measured since it was last on screen, so `place` is where the page lies now.
     @State private var isMeasuredAnew = false
     @State private var isOnScreen = false
+    /// The last new place was the sidebar's doing, and the page is moving to it.
+    @State private var isSliding = false
     @State private var isFadedOut = false
 
     func body(content: Content) -> some View {
@@ -99,7 +101,16 @@ private struct WidePageMeasuring: ViewModifier {
         .overlay(alignment: .top) { if isPadDevice, DebugSidebarSwitch.isRequested { DebugPageEdge() } }
             #endif
             .opacity(isFadedOut ? 0 : 1)
+            // The page is laid out once, in its new width, and what is in it moves there. With the room itself in the
+            // animation the page had another width in every frame and was laid out as often, which Home and a playlist
+            // couldn't do in time.
+            .transaction(value: sidebarWidth) {
+                if isSliding, !PageSlide.laysOutEveryFrame { $0.animation = SongbirdMotion.sidebar }
+            }
             .safeAreaPadding(.leading, sidebarWidth ?? 0)
+            .transaction(value: sidebarWidth) {
+                if isSliding, !PageSlide.laysOutEveryFrame { $0.animation = nil }
+            }
             .safeAreaPadding(.bottom, playerBarRoom)
             .ignoresSafeArea(.container, edges: sidebarWidth == nil ? [] : .leading)
             .onGeometryChange(for: PagePlace?.self) { geometry in
@@ -139,16 +150,19 @@ private struct WidePageMeasuring: ViewModifier {
             && room.map { $0.isSettled && $0.sidebarWidth != new.sidebarWidth } == true
             && place.map { abs($0.sidebarWidth + $0.width - new.sidebarWidth - new.width) < 1 } == true
         guard slides else {
+            isSliding = false
             place = new
             if isOnScreen { room?.note(new) }
             return
         }
         guard !reduceMotion else {
+            isSliding = false
             place = new
             room?.note(new)
             isFadedOut = true
             return
         }
+        isSliding = true
         withAnimation(SongbirdMotion.sidebar) {
             place = new
             room?.note(new)
@@ -156,9 +170,11 @@ private struct WidePageMeasuring: ViewModifier {
     }
 }
 
-/// For comparing on a device: `-SongbirdDebugSkip pageSlide` lets a page jump to its new room as it did.
+/// For comparing on a device: `-SongbirdDebugSkip pageSlide` lets a page jump to its new room as it did, and
+/// `-SongbirdDebugSkip pageOneLayout` lays it out in every frame of the way.
 private enum PageSlide {
     static let isOff = NowPlayingDebugSkip.skips("pageSlide")
+    static let laysOutEveryFrame = NowPlayingDebugSkip.skips("pageOneLayout")
 }
 
 private struct SongListMargins: ViewModifier {
