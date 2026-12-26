@@ -334,6 +334,8 @@ struct SongProviderIcon: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loadedIcon: LoadedIcon?
+    /// The request that ended without any mark.
+    @State private var unavailable: IconRequest?
 
     enum Style {
         case neutral
@@ -374,6 +376,7 @@ struct SongProviderIcon: View {
             iconKey: provider.flatMap { factsStore?.providerIconCacheKey($0, glyph: false, pixelSize: pixelSize) }
         )
         let icon = resolvedIcon(for: request)
+        let initial = unavailable == request ? provider?.name.first.map { String($0).uppercased() } : nil
         // A service's colored mark is already an app icon, so it is the badge itself; a frame around it read as a
         // box inside a box. Monochrome glyphs keep the glass bubble.
         let isColoredIcon = icon.map { !$0.isGlyph } ?? false
@@ -434,12 +437,16 @@ struct SongProviderIcon: View {
                 )
                 .id(icon.id)
                 .transition(.opacity)
+            } else if let initial {
+                Text(initial)
+                    .font(.system(size: markSize, weight: .semibold, design: .rounded))
+                    .foregroundStyle(markColor)
             }
         }
         .frame(width: size, height: size)
         // The badge keeps its place but stays invisible until its mark is ready, then fades in: an empty frame
-        // read as a missing icon.
-        .opacity(icon == nil ? 0 : 1)
+        // read as a missing icon. A mark that can't be had leaves the service's initial, not a gap in the row.
+        .opacity(icon == nil && initial == nil ? 0 : 1)
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: icon?.id)
         .accessibilityHidden(true)
         .task(id: request) {
@@ -457,6 +464,8 @@ struct SongProviderIcon: View {
             }
             guard !Task.isCancelled, request.generation == factsStore.generation else { return }
             guard let key = request.iconKey else { return }
+            // A letter beats a gap only once the mark is known to be missing, not while it is on its way.
+            defer { if loadedIcon?.request != request, !Task.isCancelled { unavailable = request } }
             let image = await SongProviderIconCache.shared.image(
                 for: key, pixelSize: request.pixelSize,
                 load: {
