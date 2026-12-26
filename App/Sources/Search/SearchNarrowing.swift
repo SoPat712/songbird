@@ -45,6 +45,13 @@ struct SearchPlace: Identifiable, Sendable {
         return source?.alsoOn.contains { Self.id(isLibrary: $0.isLibraryCopy, source: $0) == id } ?? false
     }
 
+    /// The same place with every id that `places` knows it by. A service's second one can answer after it was chosen.
+    func joining(_ places: [SearchPlace]) -> SearchPlace {
+        var place = self
+        for other in places where other == self { place.sourceIDs.formUnion(other.sourceIDs) }
+        return place
+    }
+
     /// Every place a search's results are, each once: the library first, then the services by name, so the order
     /// stays while more of them answer. Playlists are listed on no tab and add none. `matches` counts what each service
     /// found, which names the ones whose results are all behind the others' and didn't make the list.
@@ -92,6 +99,18 @@ struct SearchPlaceAnswer: Equatable {
     let source: LibrarySourceID
     let results: SearchResults
     let sections: RankedSearchSections
+    /// Every service asked has answered in time.
+    var isWhole = false
+
+    var count: Int { searchDisplayHits(results: results, sections: sections).count }
+
+    /// Whether it belongs to this question, also where the place has been found to have one more id since.
+    func isAbout(_ place: SearchPlace, query: String, source: LibrarySourceID) -> Bool {
+        self.place == place && self.query == query && self.source == source
+    }
+
+    /// Whether there is nothing left to ask this place.
+    func covers(_ place: SearchPlace) -> Bool { isWhole && self.place.sourceIDs.isSuperset(of: place.sourceIDs) }
 }
 
 extension SearchPlace: Hashable {

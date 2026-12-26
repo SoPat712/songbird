@@ -51,9 +51,12 @@ final class SearchModel {
     private(set) var placeAnswer: SearchPlaceAnswer?
     private(set) var isSearchingPlace = false
     @ObservationIgnored private var placeRequest = UUID()
+    /// The request that `placeAnswer` came with.
+    @ObservationIgnored private var placeAnswerRequest: UUID?
 
     /// Searches one of the places the results come from. Until its first hits are here, and also when it has none or
-    /// can't be asked, the page lists what the search of everything found there.
+    /// can't be asked, the page lists what the search of everything found there. Coming back to the page asks the same
+    /// again: the list stays as it was left, and nothing is asked when it was whole.
     func search(
         in place: SearchPlace?, query: String, source: LibrarySourceID, connection: MusicAccountConnection?,
         capabilities: AllstarrCapabilities?
@@ -62,10 +65,16 @@ final class SearchModel {
         let request = UUID()
         placeRequest = request
         isSearchingPlace = false
-        placeAnswer = nil
+        if let answer = placeAnswer, place.map({ answer.isAbout($0, query: query, source: source) }) != true {
+            placeAnswer = nil
+        }
         guard let place, !place.sourceIDs.isEmpty, let connection, connection.isAllstarr,
             let jellyfin = connection.jellyfin, !OfflinePages.isOffline(accountID: source.accountID)
-        else { return }
+        else {
+            placeAnswer = nil
+            return
+        }
+        if placeAnswer?.covers(place) == true { return }
         let search = AllstarrSearchStream(connection: jellyfin)
         guard search.searchesSources(for: query, capabilities: capabilities) else { return }
         isSearchingPlace = true
@@ -84,9 +93,14 @@ final class SearchModel {
         var ranked = RankedSearchResults()
         ranked.receive(snapshot)
         let answer = SearchPlaceAnswer(
-            place: place, query: query, source: source, results: ranked.results, sections: snapshot.sections)
-        guard !searchDisplayHits(results: answer.results, sections: answer.sections).isEmpty else { return }
+            place: place, query: query, source: source, results: ranked.results, sections: snapshot.sections,
+            isWhole: snapshot.done && snapshot.late.isEmpty)
+        let count = answer.count
+        guard count > 0 else { return }
+        // The list left on the page stays until this one has as much: its first hits alone would shorten it.
+        if placeAnswerRequest != request, !answer.isWhole, let left = placeAnswer, count < left.count { return }
         placeAnswer = answer
+        placeAnswerRequest = request
     }
 
     func search(
