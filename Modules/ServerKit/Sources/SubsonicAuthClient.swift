@@ -7,25 +7,34 @@ import SubsonicAPI
 public struct SubsonicAuthClient: ServerAuthenticating {
     private let transport: (any HTTPTransport)?
     private let securityPolicy: TransportSecurityPolicy
+    /// The headers the listener entered for a server behind a protected address, sent before an account exists.
+    private let customHeaders: CustomHeaders
 
     /// Creates an authenticator using the native API transport or an injected test transport.
     public init(
         transport: (any HTTPTransport)? = nil,
-        securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy()
+        securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy(),
+        customHeaders: CustomHeaders = CustomHeaders()
     ) {
         self.transport = transport
         self.securityPolicy = securityPolicy
+        self.customHeaders = customHeaders
     }
 
     /// Restricts authentication and redirects to the permissions confirmed during sign-in.
     public func withTransportSecurityPolicy(_ policy: TransportSecurityPolicy) -> any ServerAuthenticating {
-        SubsonicAuthClient(transport: transport, securityPolicy: policy)
+        SubsonicAuthClient(transport: transport, securityPolicy: policy, customHeaders: customHeaders)
+    }
+
+    /// Copies this client sending the listener's own headers with each sign-in request.
+    public func withCustomHeaders(_ headers: CustomHeaders) -> any ServerAuthenticating {
+        SubsonicAuthClient(transport: transport, securityPolicy: securityPolicy, customHeaders: headers)
     }
 
     /// Verifies a native signed ping before returning credentials for secure account storage.
     public func signIn(at address: URL, username: String, password: String) async throws -> SignInResult {
         let connection = try await authenticate(at: address, username: username, credentials: .password(password))
-        let summary = try await SubsonicServerProbe(transport: transport).summary(
+        let summary = try await SubsonicServerProbe(transport: transport, customHeaders: customHeaders).summary(
             at: address, securityPolicy: securityPolicy)
         return SignInResult(
             serverId: summary.id, userId: connection.username, userName: connection.username,
@@ -43,7 +52,7 @@ public struct SubsonicAuthClient: ServerAuthenticating {
         let underlying = transport ?? SubsonicSessionTransport(session: .api, securityPolicy: securityPolicy)
         let connection = SubsonicConnection(
             baseURL: address, username: username, credentials: credentials, securityPolicy: securityPolicy,
-            transport: AccountSubsonicTransport(underlying: underlying)
+            customHeaders: customHeaders, transport: AccountSubsonicTransport(underlying: underlying)
         )
         do {
             _ = try await connection.loadCapabilities()

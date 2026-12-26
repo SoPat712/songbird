@@ -57,7 +57,7 @@ extension ServerAuthenticating {
         TransportSecureAuthentication(auth: self, policy: policy)
     }
 
-    /// Implementations that make no Jellyfin requests of their own, such as previews and Subsonic's, send none.
+    /// Implementations that make no requests of their own, such as previews, send none.
     public func withCustomHeaders(_ headers: CustomHeaders) -> any ServerAuthenticating { self }
 
     /// Servers without a public user directory do not offer user tiles.

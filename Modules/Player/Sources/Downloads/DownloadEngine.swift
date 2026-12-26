@@ -1532,7 +1532,7 @@ actor DownloadEngine {
     static func request(link url: URL, connection: MusicAccountConnection, allowsCellular: Bool) throws -> URLRequest {
         try connection.securityPolicy.validate(url)
         var request = URLRequest(url: url)
-        for (name, value) in connection.jellyfin?.customHeaderFields(for: url) ?? [:] {
+        for (name, value) in connection.customHeaderFields(for: url) {
             request.setValue(value, forHTTPHeaderField: name)
         }
         request.allowsCellularAccess = allowsCellular

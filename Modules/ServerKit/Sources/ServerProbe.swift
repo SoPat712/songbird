@@ -4,7 +4,7 @@ import SongbirdModels
 /// Unauthenticated discovery for Jellyfin, allstarr and native Subsonic servers.
 public struct ServerProbe: ServerProbing {
     private let session: URLSession
-    /// The listener's own headers, sent with the Jellyfin and allstarr checks of a server behind a protected address.
+    /// The listener's own headers, sent with every check of a server behind a protected address.
     private let customHeaders: CustomHeaders
 
     public init(session: URLSession = .api, customHeaders: CustomHeaders = CustomHeaders()) {
@@ -215,7 +215,9 @@ public struct ServerProbe: ServerProbing {
     }
 
     private func subsonicProbe(securityPolicy: TransportSecurityPolicy) -> SubsonicServerProbe {
-        SubsonicServerProbe(transport: SubsonicSessionTransport(session: session, securityPolicy: securityPolicy))
+        SubsonicServerProbe(
+            transport: SubsonicSessionTransport(session: session, securityPolicy: securityPolicy),
+            customHeaders: customHeaders)
     }
 
     private func requestJellyfin(
@@ -269,6 +271,7 @@ public struct ServerProbe: ServerProbing {
         guard let url = components.url else { return false }
         var request = URLRequest(url: url)
         request.timeoutInterval = max(1, timeout)
+        customHeaders.apply(to: &request)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         guard
             let (data, response) = try? await SubsonicSessionTransport(session: session, securityPolicy: securityPolicy)
