@@ -254,12 +254,20 @@ struct SongColumns<Item, ID: Hashable, Row: View>: View {
         let columns = WidePage.songColumns(in: available, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
         let items: [Numbered] = items.enumerated().map { ($0.offset, $0.element) }
         let numberedID = (\Numbered.element).appending(path: id)
-        let rows = ForEach(items, id: numberedID) { row($0.offset, $0.element) }
         if let widePage, columns > 1 || !isLazy {
-            SongColumnsLayout(columns: columns, gap: widePage.songColumnGap) { rows }
-                .songRowWidth(WidePage.columnWidth(in: available, columns: columns, spacing: widePage.songColumnGap))
-                .songListMargins()
+            SongColumnsLayout(columns: columns, gap: widePage.songColumnGap) {
+                // A row goes to its new place as it will be there. Its words went on their own, and a title that got
+                // more room on the way stood beside its place until it arrived.
+                ForEach(items, id: numberedID) {
+                    row($0.offset, $0.element)
+                        .transaction(value: columns) { $0.animation = nil }
+                        .geometryGroup()
+                }
+            }
+            .songRowWidth(WidePage.columnWidth(in: available, columns: columns, spacing: widePage.songColumnGap))
+            .songListMargins()
         } else {
+            let rows = ForEach(items, id: numberedID) { row($0.offset, $0.element) }
             Group {
                 if isLazy { LazyVStack(spacing: 0) { rows } } else { VStack(spacing: 0) { rows } }
             }
