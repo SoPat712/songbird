@@ -226,7 +226,8 @@ private struct RootTabTitleText: View {
             .foregroundStyle(.primary)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             .minimumScaleFactor(room == nil ? 1 : 0.6)
-            .frame(maxWidth: room, alignment: .leading)
+            // Not only a largest width: the bar then gave the title next to nothing, and it was cut to its dots.
+            .frame(width: room, alignment: .leading)
             // Only toolbar titles need their intrinsic width; the separate large-text row wraps.
             .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize && room == nil, vertical: true)
             .accessibilityAddTraits(.isHeader)
