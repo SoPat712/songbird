@@ -86,7 +86,9 @@ final class SearchStartShelves {
                     return (year, page.map { max($0.total, $0.albums.count) })
                 }
             }
-            return await group.reduce(into: [Int: Int]()) { $0[$1.year] = $1.albums }
+            var counts: [Int: Int] = [:]
+            for await answer in group { counts[answer.year] = answer.albums }
+            return counts
         }
         guard generation == request else { return }
         decades = years.filter { counts[$0, default: 0] > 0 }
