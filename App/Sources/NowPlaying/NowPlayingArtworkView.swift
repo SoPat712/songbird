@@ -228,7 +228,10 @@ struct NowPlayingSongArtwork: View {
             // Taken off the screen before this began, nothing would let the covers go again.
             guard !Task.isCancelled, side >= Self.holdsFrom else { return }
             heldTracks = heldCovers
-            NowPlayingCoverSize.lastPixels = Int((side * displayScale).rounded(.up))
+            // Not the one that is built ahead out of sight, which is smaller (`NowPlayingRehearsal`).
+            if NowPlayingPresence.shared.coversPages {
+                NowPlayingCoverSize.lastPixels = Int((side * displayScale).rounded(.up))
+            }
             ArtworkPipeline.shared.hold(
                 heldCovers.map { (url: $0.artworkURL, item: $0.coverItem) }, size: CGSize(width: side, height: side),
                 scale: displayScale)
