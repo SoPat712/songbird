@@ -66,6 +66,16 @@ struct AmbientMotionTests {
         #expect(motion.phase(at: 1_000) == hidden)
     }
 
+    @Test func theFieldRestsInLowPowerModeAndOnAHotDevice() {
+        for state in [ProcessInfo.ThermalState.nominal, .fair] {
+            #expect(!AmbientEconomy.isNeeded(isLowPowerMode: false, thermalState: state))
+            #expect(AmbientEconomy.isNeeded(isLowPowerMode: true, thermalState: state))
+        }
+        for state in [ProcessInfo.ThermalState.serious, .critical] {
+            #expect(AmbientEconomy.isNeeded(isLowPowerMode: false, thermalState: state))
+        }
+    }
+
     @Test(arguments: [CGSize(width: 320, height: 568), CGSize(width: 700, height: 300)])
     func theBaseCropCoversEveryCornerThroughoutTheWiderOrbit(size: CGSize) {
         let layer = AmbientFieldMotion.layers[0]

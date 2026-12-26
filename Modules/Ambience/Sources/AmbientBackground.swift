@@ -28,7 +28,7 @@ public struct AmbientBackground: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isVisible = false
-    @State private var isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var savesPower = AmbientEconomy.isNeededNow
     @State private var motion = AmbientMotion()
     @State private var isAdvancing = false
     @State private var isCrossFading = false
@@ -56,7 +56,8 @@ public struct AmbientBackground: View {
     ///   - dimming: Global shading, capped at 0.15; stronger contrast stays in the text region.
     ///   - legibilityRegion: A unit-coordinate rectangle containing the lyrics, queue or metadata.
     ///     Extra contrast fades in around this region without obscuring the rest of the cover.
-    ///   - motionEnabled: Whether to animate; Reduce Motion and Low Power Mode also stop motion.
+    ///   - motionEnabled: Whether to animate; Reduce Motion, Low Power Mode and a device that has
+    ///     become too warm also stop motion.
     ///   - levels: The playing audio, which the field swells and quickens with. Nil keeps the usual motion.
     ///   - place: Where this field tells cards in front of it how big it is and where (`AmbientWindow`). Only
     ///     the one field behind Now Playing has one.
@@ -125,7 +126,7 @@ public struct AmbientBackground: View {
         )
         let loadRequest = AmbientLoadRequest(source: source, isActive: isActive)
         let motionRequest = AmbientMotionRequest(
-            allowsMotion: isActive && motionEnabled && !reduceMotion && !isLowPowerMode,
+            allowsMotion: isActive && motionEnabled && !reduceMotion && !savesPower,
             isPlaying: isPlaying
         )
         let respondsToBeat = isActive && canRespondToBeat
@@ -185,7 +186,7 @@ public struct AmbientBackground: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
-            isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+            savesPower = AmbientEconomy.isNeededNow
             if scenePhase == .active { stillFrame = nil }
             isVisible = true
         }
@@ -195,7 +196,7 @@ public struct AmbientBackground: View {
         }
         .onChange(of: scenePhase) {
             if scenePhase == .active {
-                isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+                savesPower = AmbientEconomy.isNeededNow
                 stillFrame = nil
             } else {
                 pause(appearance: appearance)
@@ -227,8 +228,15 @@ public struct AmbientBackground: View {
         .onReceive(
             NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)
         ) { _ in
-            isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+            savesPower = AmbientEconomy.isNeededNow
         }
+        .onReceive(
+            NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
+                .receive(on: RunLoop.main)
+        ) { _ in
+            savesPower = AmbientEconomy.isNeededNow
+        }
+        .onChange(of: isAdvancing, initial: true) { place?.fieldIsMoving = isAdvancing }
         .task(id: loadRequest) {
             await load(loadRequest, appearance: sceneAppearance)
         }
@@ -294,7 +302,7 @@ public struct AmbientBackground: View {
 
     /// Reduce Motion, Low Power Mode and a still field get no beat response at all.
     private var canRespondToBeat: Bool {
-        levels != nil && motionEnabled && !reduceMotion && !isLowPowerMode
+        levels != nil && motionEnabled && !reduceMotion && !savesPower
     }
 
     /// Advances the shared beat response for this frame. Fields that can't respond keep its phase, unswollen and
@@ -302,7 +310,11 @@ public struct AmbientBackground: View {
     private func beatFrame(at time: TimeInterval, responds: Bool) -> (phaseOffset: TimeInterval, look: AmbientBeatLook)
     {
         let beat = AmbientMemo.beat
-        guard responds, let levels else { return (beat.phaseOffset, .still) }
+        guard responds, let levels else {
+            // Saving power begins in the middle of a song: the field stops as it is, without a jump in its colors.
+            let holds = savesPower && levels != nil && motionEnabled && !reduceMotion
+            return (beat.phaseOffset, holds ? beat.look(colors: beatColors ?? AmbientBeatColors.current) : .still)
+        }
         beat.advance(levels.ambientLevels(at: time), at: time, motionSpeed: motion.speed(at: time))
         return (beat.phaseOffset, beat.look(colors: beatColors ?? AmbientBeatColors.current))
     }

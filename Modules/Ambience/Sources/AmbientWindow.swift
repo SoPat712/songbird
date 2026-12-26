@@ -60,6 +60,8 @@ public final class AmbientPlace {
     @ObservationIgnored public var cardFrameNow: (@MainActor () -> CGRect?)?
     /// The field on screen, in global points.
     public internal(set) var fieldFrame = CGRect.zero
+    /// Whether that field moves right now. The card in front of it stands still with it.
+    public internal(set) var fieldIsMoving = false
 
     public init() {}
 }
@@ -112,8 +114,11 @@ public struct AmbientWindow: View {
         let size = field.size
         // At the field's own rate: at twelve pictures a second the piece moved in steps beside the page's field
         // (on a phone, the card's own gradient stuttered).
-        TimelineView(.animation(minimumInterval: 1 / AmbientFieldMotion.framesPerSecond, paused: scenePhase != .active))
-        { _ in
+        TimelineView(
+            .animation(
+                minimumInterval: 1 / AmbientFieldMotion.framesPerSecond,
+                paused: scenePhase != .active || !place.fieldIsMoving)
+        ) { _ in
             let now = ProcessInfo.processInfo.systemUptime
             let phase = (AmbientMemo.motion?.phase(at: now) ?? 6) + AmbientMemo.beat.phaseOffset
             Canvas(opaque: false, colorMode: .extendedLinear, rendersAsynchronously: true) { @Sendable context, _ in

@@ -50,16 +50,17 @@ struct AmbientRenderer: View {
 
     private static let turnReduction: CGFloat = 4
 
-    /// An iPad's page has more pixels than a phone's, and many iPads a slower chip: while the player opened, every
-    /// frame waited for the field. Drawn smaller and enlarged, its soft colors look the same.
-    /// `-SongbirdDebugFieldReduction 1` draws them all, for comparing.
+    /// Drawn at a third of the size and enlarged, the field's soft colors look the same and show no more bands. Drawn
+    /// whole, it was the most expensive thing on the page: on an iPad it kept the graphics chip 71 percent busy
+    /// instead of 44, at 34 frames a second instead of 60, and held 110 MB more.
+    /// `-SongbirdDebugFieldReduction 1` draws every pixel, for comparing.
     @MainActor private static let pageReduction: CGFloat = {
         #if DEBUG
         let asked = UserDefaults.standard.double(forKey: "SongbirdDebugFieldReduction")
         if asked >= 1 { return asked }
         #endif
         #if os(iOS)
-        return UIDevice.current.userInterfaceIdiom == .pad ? 3 : 1
+        return 3
         #else
         return 1
         #endif
