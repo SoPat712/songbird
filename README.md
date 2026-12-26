@@ -8,6 +8,8 @@
 
 Jellyfin · OpenSubsonic (Navidrome and friends) · [allstarr](https://github.com/SoPat712/allstarr)
 
+[Website](https://projects.joshpatra.me/songbird/) · [Guides](https://projects.joshpatra.me/songbird/guides/) · [Support](https://projects.joshpatra.me/songbird/support/)
+
 ![iOS 26+](https://img.shields.io/badge/iOS-26%2B-000000?logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-5B3FE0)](LICENSE)
