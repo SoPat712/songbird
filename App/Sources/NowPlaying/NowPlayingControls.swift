@@ -837,6 +837,8 @@ struct NowPlayingScrubber: View {
     var sourcePill: SongPlaybackPillState? = nil
     /// The times at the bar's two ends instead of under it, for a row with the width but not the height.
     var isInline = false
+    /// What stands between the times has a place of its own on the page, away from the bar.
+    var labelIsApart = false
     /// Hidden times still show while the position is being dragged.
     var showsTimes = true
     /// Without it the place between the times is for a wait, an error or the device playing.
@@ -902,7 +904,7 @@ struct NowPlayingScrubber: View {
                                         elapsedLabel
                                         remainingLabel
                                     }
-                                } else {
+                                } else if !labelIsApart {
                                     timeMiddle(isStacked: true)
                                 }
                             }
@@ -913,7 +915,9 @@ struct NowPlayingScrubber: View {
                     if showsTimes { remainingLabel }
                 }
                 .modifier(NowPlayingTimeStyle(isTabletLayout: isTabletLayout, color: color))
-                .frame(minHeight: 44)
+                // At one height in any text size, for the page to place, and high enough up that a touch on it scrubs.
+                .frame(height: labelIsApart ? NowPlayingStageBarPlan.lineHeight : nil)
+                .frame(minHeight: 44, alignment: labelIsApart ? .top : .center)
             } else {
                 VStack(spacing: isTabletLayout ? 6 : 5) {
                     // With nothing to say most of the time, the row keeps no height: what comes up lies over the

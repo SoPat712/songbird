@@ -332,7 +332,13 @@ private struct NowPlayingArrangementPicture: View {
             line(pane.minX, y, pane.width * widths[index % widths.count], step * 0.42, index == 1 ? 1 : 0.34)
         }
         let controls = placement.controls.frame
-        if placement.controls.isOneLine {
+        if let plan = placement.controls.plan {
+            line(controls.minX + plan.line.minX, controls.minY + plan.line.minY + 5, plan.line.width, 10, 1)
+            let large = [-plan.spacing, 0, plan.spacing].map { CGPoint(x: plan.play.x + $0, y: plan.play.y) }
+            for middle in large + [plan.lyrics, plan.queue].compactMap(\.self) {
+                line(controls.minX + middle.x - 12, controls.minY + middle.y - 12, 24, 24, 1)
+            }
+        } else if placement.controls.isOneLine {
             dots(
                 CGRect(x: controls.minX, y: 0, width: 150, height: 0), y: controls.midY, count: 3, side: 22, 1)
             line(controls.minX + 170, controls.midY - 5, controls.width - 270, 10, 1)

@@ -57,6 +57,8 @@ struct NowPlayingView: View {
     @State private var stageLook = NowPlayingStageLook()
     @State private var stagePaneButtons = LyricsPaneButtonsSlot()
     @State private var stageNameHeight: CGFloat = 51
+    /// Known once an iPad's bar has shown a name.
+    @State private var stageNameWidth: CGFloat?
     @State private var stageControlsHeight: CGFloat = 104
     @State private var showsPlayOn = false
     @State private var showsDrivingMode = false
@@ -621,7 +623,8 @@ struct NowPlayingView: View {
             isSideways: stageLiesSideways, nameHeight: stageNameHeight, controlsHeight: stageControlsHeight,
             smallButtonCount: stageSmallButtons(isSideways: stageLiesSideways).count,
             noteHeight: stageSaysNoLyrics ? 26 : 0, sidewaysLayout: sideways.layout,
-            isTablet: stageIsTablet(width: size.width)
+            isTablet: stageIsTablet(width: size.width), nameWidth: stageNameWidth, hasLyricsButton: supportsLyrics,
+            sleepTimerRuns: isPadDevice && player.sleepTimer != nil
         )
     }
 
@@ -716,6 +719,9 @@ struct NowPlayingView: View {
     private func stageHost(_ track: PlayableTrack, geometry: NowPlayingStageGeometry) -> some View {
         let headerTrack = queueIsOnScreen ? queueHeaderTrack ?? track : track
         let onFullScreen = stageSize == .half ? fillStage : nil
+        let hasBar = geometry.isTablet && !geometry.isStacked
+        var onNameWidth: (@MainActor (CGFloat) -> Void)?
+        if hasBar { onNameWidth = { stageNameWidth = $0 } }
         let cover = NowPlayingStageCover(
             track: track, detail: detail, lyrics: lyrics, isLoading: detailIsLoading, palette: palette,
             showsNotes: showsNotes, isSmall: stageSize == .full, side: geometry.coverSide, look: stageLook,
@@ -729,7 +735,8 @@ struct NowPlayingView: View {
             entryID: queueIsOnScreen ? queuePresentation.queue?.current?.id : player.queue.current?.id,
             presentation: queuePresentation, detail: detail, color: foreground,
             artistMenu: stageArtistMenu(headerTrack), isWithQueue: queueIsOnScreen,
-            onFullScreen: onFullScreen, onHeightChange: { stageNameHeight = $0 }
+            onFullScreen: onFullScreen, onWidthChange: onNameWidth,
+            onHeightChange: { stageNameHeight = $0 }
         )
         let controls = stageControls
         return NowPlayingStageHost(
@@ -753,7 +760,7 @@ struct NowPlayingView: View {
             name: NowPlayingStagePiece(key: StagePieceKey(piece: name, size: stageSize)) {
                 name.equatable().simultaneousGesture(stageDismiss)
             },
-            buttons: stageButtons(headerTrack),
+            buttons: stageButtons(headerTrack, followsName: hasBar),
             lyrics: stageLyrics(geometry),
             queue: stageQueue,
             followButton: NowPlayingStagePiece(key: foreground) {
@@ -844,20 +851,22 @@ struct NowPlayingView: View {
         let size: NowPlayingStageSize
         let liesSideways: Bool
         let putAway: [NowPlayingSmallButton]
+        let followsName: Bool
     }
 
-    private func stageButtons(_ track: PlayableTrack) -> some View & Equatable {
+    private func stageButtons(_ track: PlayableTrack, followsName: Bool) -> some View & Equatable {
         let menu = songMenu(for: track)
         return NowPlayingStagePiece(
             key: StageButtonsKey(
                 menu: menu, isFavorite: isFavorite, palette: palette, showsNotes: showsNotes, showsLyrics: showsLyrics,
                 size: stageSize, liesSideways: stageLiesSideways,
-                putAway: stageLiesSideways ? stageSmallButtons(isSideways: false).filter(sideways.hides) : [])
+                putAway: stageLiesSideways ? stageSmallButtons(isSideways: false).filter(sideways.hides) : [],
+                followsName: followsName)
         ) {
             NowPlayingStageButtons(
                 title: track.title, isFavorite: isFavorite, favoriteLabel: menu.favoriteLabel,
                 favoriteIsUpdating: menu.favoriteIsUpdating, keep: menu.keep, palette: palette,
-                onFavorite: toggleFavorite
+                followsName: followsName, onFavorite: toggleFavorite
             ) {
                 // The song's own menu first, in the order it has on every row; the page's rows follow.
                 songMenuItems(menu)
