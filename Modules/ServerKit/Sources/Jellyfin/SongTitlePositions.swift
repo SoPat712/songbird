@@ -18,7 +18,7 @@ struct SongTitlePositions: Sendable {
 
     init(total: Int, titles: [Int: String] = [:]) {
         self.total = total
-        self.titles = titles
+        self.titles = titles.filter { $0.key < total }
     }
 
     enum Step: Equatable, Sendable {
@@ -30,14 +30,34 @@ struct SongTitlePositions: Sendable {
     }
 
     mutating func note(_ found: [Int: String]) {
-        titles.merge(found) { _, new in new }
+        // While the server's library is being read, a title can come from past the count sent with it.
+        titles.merge(found.filter { $0.key < total }) { _, new in new }
     }
 
     /// What to do next to find the first song whose title doesn't sort before `boundary`, a capital letter or
     /// `afterLetters`.
     func nextStep(to boundary: String) -> Step {
         guard total > 0 else { return .found(0) }
-        let range = place(of: boundary)
+        let known = titles.sorted { $0.key < $1.key }
+        let ranges = SongTitleOrder.fitting([known.map(\.value)]).map { place(of: boundary, in: $0, known: known) }
+        guard let first = ranges.first else { return .found(0) }
+        // Few titles can fit several orders that put the letter in different places: a list that begins with "'Til Dawn"
+        // begins at T on one server and before A on another. What lies between tells them apart.
+        let all = ranges.reduce(first) { min($0.lowerBound, $1.lowerBound)..<max($0.upperBound, $1.upperBound) }
+        let step = step(in: all)
+        if all != first, looksAtMore(step) { return step }
+        return self.step(in: first)
+    }
+
+    private func looksAtMore(_ step: Step) -> Bool {
+        switch step {
+        case .found: false
+        case .look(let places): places.contains { titles[$0] == nil }
+        case .read(let range): range.contains { titles[$0] == nil }
+        }
+    }
+
+    private func step(in range: Range<Int>) -> Step {
         guard !range.isEmpty else { return .found(range.lowerBound) }
         if range.count <= Self.readAtOnce { return .read(range) }
         let parts = Self.probesPerRound + 1
@@ -49,9 +69,9 @@ struct SongTitlePositions: Sendable {
 
     /// Between which places the boundary lies. A title can stand far from where its first letter says, one with a letter
     /// the server spells another way for instance, so the split is where the fewest known titles are on the wrong side.
-    private func place(of boundary: String) -> Range<Int> {
-        let known = titles.sorted { $0.key < $1.key }
-        let order = SongTitleOrder.of([known.map(\.value)])
+    private func place(
+        of boundary: String, in order: SongTitleOrder, known: [(key: Int, value: String)]
+    ) -> Range<Int> {
         let limit = Array((order == .bytes ? boundary : boundary.lowercased()).utf8)
         let isBefore = known.map { order.key($0.value).utf8.lexicographicallyPrecedes(limit) }
         var misplaced = isBefore.count { $0 }
