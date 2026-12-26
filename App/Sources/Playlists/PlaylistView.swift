@@ -451,7 +451,7 @@ private struct PlaylistContent: View {
 
     private var navigationColorScheme: ColorScheme? {
         guard coverIsUnderBar, let palette else { return nil }
-        return palette.isDark ? .dark : .light
+        return palette.isTopDark ? .dark : .light
     }
 
     var body: some View {

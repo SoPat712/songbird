@@ -70,6 +70,19 @@ struct GenreTileLook: Hashable, Sendable {
     let color: BrowseTileColor
 }
 
+/// One of the library's genres with the look it has on every page.
+struct LibraryGenre: Hashable, Sendable {
+    /// As the server spells it, which is what its songs are asked for by.
+    let name: String
+    let title: String
+    let look: GenreTileLook
+
+    /// The name to show, with capitals.
+    static func title(of name: String) -> String {
+        MediaTitleFormatting.capitalizedGenre(MediaTitleFormatting.genre(name))
+    }
+}
+
 /// Finds an instrument for a genre by the words in its name. Servers send whatever the files are tagged with, so there
 /// is no fixed list of genres to draw pictures for: "Melodic Death Metal" and "Metalcore" are both metal.
 enum GenreArt {
@@ -91,22 +104,46 @@ enum GenreArt {
         }
     }
 
-    /// Up to `count` of `names` for Search's page: mostly the big genres people look for, a few of the library's
-    /// special ones, and as many different pictures as there are.
-    static func picks(from names: [String], count: Int, using generator: inout some RandomNumberGenerator) -> [String] {
-        let all = SearchStartSampling.pick(names, count: names.count, using: &generator)
-        let main = all.filter { isMain($0) }
+    /// The library's genres from A to Z, each once and with its look, as the Genres page lists them. Search takes its
+    /// tiles from here too, so a genre has one picture and one color wherever it stands.
+    static func tiles(for names: [String]) -> [LibraryGenre] {
+        // The server's libraries can spell one genre in two ways.
+        var seen: Set<String> = []
+        let genres = names.map { (name: $0, title: LibraryGenre.title(of: $0)) }
+            .filter { seen.insert($0.title.lowercased()).inserted }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return zip(genres, looks(for: genres.map(\.title))).map {
+            LibraryGenre(name: $0.name, title: $0.title, look: $1)
+        }
+    }
+
+    /// Up to `count` of the library's `tiles` for Search's page: mostly the big genres people look for, a few of the
+    /// library's special ones, and as many different pictures and colors as there are.
+    static func picks(
+        from tiles: [LibraryGenre], count: Int, using generator: inout some RandomNumberGenerator
+    ) -> [LibraryGenre] {
+        let all = tiles.filter { MediaTitleFormatting.knownGenre($0.name) != nil }.shuffled(using: &generator)
+        let main = all.filter { isMain($0.title) }
         // A tag that lists several genres ("Rap, US Rap, Alternative") is too long for a tile. It takes one only when
         // the page would have a gap without it.
-        let lists = all.filter { $0.contains(where: { ",;".contains($0) }) }
-        let special = all.filter { !isMain($0) && !lists.contains($0) }
+        let lists = all.filter { $0.title.contains(where: { ",;".contains($0) }) }
+        let special = all.filter { !isMain($0.title) && !lists.contains($0) }
         let mostMain = max(count - special.count, count * 5 / 8)
-        var used: Set<GenreInstrument> = []
-        var picked = different(main, count: mostMain, used: &used)
-        picked += different(special, count: count - picked.count, used: &used)
+        var picked: [LibraryGenre] = []
+        func add(_ tiles: [LibraryGenre], upTo limit: Int, where fits: (LibraryGenre) -> Bool) {
+            for tile in tiles where picked.count < limit && !picked.contains(tile) && fits(tile) { picked.append(tile) }
+        }
+        func hasNewPicture(_ tile: LibraryGenre) -> Bool {
+            tile.look.instrument != nil && !picked.contains { $0.look.instrument == tile.look.instrument }
+        }
+        func hasNewColor(_ tile: LibraryGenre) -> Bool { !picked.contains { $0.look.color == tile.look.color } }
+        add(main, upTo: mostMain) { hasNewPicture($0) && hasNewColor($0) }
+        add(special, upTo: count) { hasNewPicture($0) && hasNewColor($0) }
         // A library of one kind of music has more genres than pictures for them.
-        let chosen = Set(picked)
-        picked += (main + special + lists).filter { !chosen.contains($0) }.prefix(count - picked.count)
+        let others = main + special + lists
+        add(others, upTo: count) { hasNewPicture($0) && !lists.contains($0) }
+        add(others, upTo: count) { hasNewColor($0) && !lists.contains($0) }
+        add(others, upTo: count) { _ in true }
         return picked
     }
 
@@ -128,18 +165,6 @@ enum GenreArt {
     /// One of the genres a record shop has a shelf for, and not a style within one.
     private static func isMain(_ title: String) -> Bool {
         mainGenres.contains(words(in: title).joined(separator: " "))
-    }
-
-    private static func different(
-        _ names: [String], count: Int, used: inout Set<GenreInstrument>
-    ) -> [String] {
-        var picked: [String] = []
-        for name in names where picked.count < count {
-            guard let instrument = instruments(for: name).first(where: { !used.contains($0) }) else { continue }
-            used.insert(instrument)
-            picked.append(name)
-        }
-        return picked
     }
 
     private static func leastRecent<Item: Hashable>(_ items: [Item], last: [Item: Int], index: Int) -> Item? {

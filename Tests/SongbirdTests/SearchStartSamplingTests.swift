@@ -44,39 +44,6 @@ struct SearchStartSamplingTests {
         #expect(SearchStartSampling.decades(until: 2030).first == 2030)
     }
 
-    @Test func genresThatSayNothingAreLeftOut() {
-        var generator = SamplingGenerator(seed: 3)
-        #expect(SearchStartSampling.pick(["<Unknown>", "Folk"], count: 12, using: &generator) == ["Folk"])
-    }
-
-    @Test func genresAreTrimmedAndListedOnce() {
-        var generator = SamplingGenerator(seed: 3)
-        let picked = SearchStartSampling.pick(
-            ["  Ambient ", "ambient", "", "   ", "Folk", "FOLK", "Soundtrack\n"], count: 12, using: &generator
-        )
-        #expect(picked.sorted() == ["Ambient", "Folk", "Soundtrack"])
-    }
-
-    @Test func noMoreGenresThanAskedFor() {
-        let names = (1...30).map { "Genre \($0)" }
-        var generator = SamplingGenerator(seed: 5)
-        let picked = SearchStartSampling.pick(names, count: 12, using: &generator)
-        #expect(picked.count == 12)
-        #expect(Set(picked).count == 12)
-        #expect(Set(picked).isSubset(of: Set(names)))
-        #expect(SearchStartSampling.pick(names, count: 0, using: &generator).isEmpty)
-    }
-
-    @Test func genresAreDrawnAtRandom() {
-        let names = (1...30).map { "Genre \($0)" }
-        let draws = Set(
-            (1...20).map { seed -> [String] in
-                var generator = SamplingGenerator(seed: UInt64(seed))
-                return SearchStartSampling.pick(names, count: 12, using: &generator)
-            })
-        #expect(draws.count > 1)
-    }
-
     @Test func aSmallLibraryIsShownWhole() async throws {
         let calls = SamplingCalls()
         let exact = try await SearchStartSampling.items(

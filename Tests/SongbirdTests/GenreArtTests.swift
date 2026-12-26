@@ -8,6 +8,12 @@ struct GenreArtTests {
 
     private func first(_ genre: String) -> GenreInstrument? { GenreArt.instruments(for: genre).first }
 
+    private static func picks(
+        from names: [String], using generator: inout some RandomNumberGenerator
+    ) -> [LibraryGenre] {
+        GenreArt.picks(from: GenreArt.tiles(for: names), count: 8, using: &generator)
+    }
+
     @Test func bigGenresHaveAnInstrumentOfTheirOwn() {
         #expect(first("Rock") == .electricGuitar)
         #expect(first("Electronic") == .synthesizer)
@@ -65,20 +71,32 @@ struct GenreArtTests {
     @Test func aPageOfTilesHasNoPictureOrColorTwice() {
         for seed in 1...200 {
             var generator = SamplingGenerator(seed: UInt64(seed))
-            let picked = GenreArt.picks(from: Self.library, count: 8, using: &generator)
-            let looks = GenreArt.looks(for: picked)
+            let picked = Self.picks(from: Self.library, using: &generator)
+            let looks = picked.map(\.look)
             #expect(Set(picked).count == 8)
             #expect(Set(looks.compactMap(\.instrument)).count == 8)
             #expect(Set(looks.map(\.color)).count == 8)
         }
     }
 
+    @Test func aGenreThatSaysNothingGetsNoTile() {
+        var generator = SamplingGenerator(seed: 3)
+        #expect(Self.picks(from: ["<Unknown>", "Folk"], using: &generator).map(\.name) == ["Folk"])
+    }
+
+    @Test func thePageIsDrawnAtRandom() {
+        let draws = (1...20).map { seed -> [String] in
+            var generator = SamplingGenerator(seed: UInt64(seed))
+            return Self.picks(from: Self.library, using: &generator).map(\.name)
+        }
+        #expect(Set(draws).count > 1)
+    }
+
     @Test func mostOfThePageIsGenresEveryoneKnows() {
         var generator = SamplingGenerator(seed: 4)
         let niche = (1...300).map { "Regional Style \($0)" }
-        let picked = GenreArt.picks(
-            from: ["Rock", "Jazz", "Folk", "Pop", "Blues", "Soul"] + niche, count: 8, using: &generator)
-        #expect(picked.filter { !$0.hasPrefix("Regional") }.count >= 5)
+        let picked = Self.picks(from: ["Rock", "Jazz", "Folk", "Pop", "Blues", "Soul"] + niche, using: &generator)
+        #expect(picked.filter { !$0.name.hasPrefix("Regional") }.count >= 5)
         #expect(picked.count == 8)
     }
 
@@ -86,20 +104,29 @@ struct GenreArtTests {
         var generator = SamplingGenerator(seed: 2)
         let list = "Rap, US Rap, Alternative"
         for _ in 0..<50 {
-            #expect(!GenreArt.picks(from: Self.library + [list], count: 8, using: &generator).contains(list))
+            #expect(!Self.picks(from: Self.library + [list], using: &generator).contains { $0.name == list })
         }
-        #expect(Set(GenreArt.picks(from: ["Rock", list], count: 8, using: &generator)) == ["Rock", list])
+        #expect(Set(Self.picks(from: ["Rock", list], using: &generator).map(\.name)) == ["Rock", list])
     }
 
     @Test func aLibraryOfOneKindOfMusicStillFillsThePage() {
         var generator = SamplingGenerator(seed: 9)
         let rock = ["Hard", "Punk", "Art", "Glam", "Surf", "Soft", "Garage", "Classic", "Space"].map { "\($0) Rock" }
-        let picked = GenreArt.picks(from: rock, count: 8, using: &generator)
+        let picked = Self.picks(from: rock, using: &generator)
         #expect(Set(picked).count == 8)
-        let looks = GenreArt.looks(for: picked)
-        #expect(zip(looks, looks.dropFirst()).allSatisfy { $0 != $1 })
-        #expect(GenreArt.picks(from: ["Rock"], count: 8, using: &generator) == ["Rock"])
-        #expect(GenreArt.picks(from: [], count: 8, using: &generator).isEmpty)
+        #expect(Set(picked.map(\.look.color)).count == 8)
+        #expect(Self.picks(from: ["Rock"], using: &generator).map(\.name) == ["Rock"])
+        #expect(Self.picks(from: [], using: &generator).isEmpty)
+    }
+
+    /// The tile a listener remembers from Search is the one they look for among all genres.
+    @Test func searchShowsAGenreAsTheGenresPageDoes() {
+        let listed = GenreArt.tiles(for: Self.library + ["hip hop", "HIP-HOP"])
+        #expect(Set(listed.map { $0.title.lowercased() }).count == listed.count)
+        for seed in 1...50 {
+            var generator = SamplingGenerator(seed: UInt64(seed))
+            #expect(GenreArt.picks(from: listed, count: 8, using: &generator).allSatisfy(listed.contains))
+        }
     }
 
     @Test func tilesNextToEachOtherDifferInTheWholeList() {

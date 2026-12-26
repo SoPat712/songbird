@@ -118,7 +118,7 @@ struct SearchStartFixtureScreen: View {
             SearchStartContent(
                 recent: query == "tiles" ? [] : SearchPreviewData.recent,
                 decades: SearchStartSampling.decades(until: 2026),
-                genres: genres,
+                genres: GenreArt.tiles(for: genres),
                 albums: SearchPreviewData.shelfAlbums,
                 artists: SearchPreviewData.shelfArtists,
                 supportsLyricsSearch: query == "tip",
@@ -161,7 +161,7 @@ struct SearchStartFixtureScreen: View {
         SearchStartContent(
             recent: SearchPreviewData.recent,
             decades: [2020, 2010, 2000, 1990, 1980],
-            genres: SearchPreviewData.genres,
+            genres: GenreArt.tiles(for: SearchPreviewData.genres),
             albums: SearchPreviewData.shelfAlbums,
             artists: SearchPreviewData.shelfArtists,
             supportsLyricsSearch: false,
@@ -182,7 +182,7 @@ struct SearchStartFixtureScreen: View {
         SearchStartContent(
             recent: [],
             decades: [2020, 2010, 2000, 1990, 1980],
-            genres: SearchPreviewData.genres,
+            genres: GenreArt.tiles(for: SearchPreviewData.genres),
             albums: SearchPreviewData.shelfAlbums,
             artists: SearchPreviewData.shelfArtists,
             supportsLyricsSearch: false,
