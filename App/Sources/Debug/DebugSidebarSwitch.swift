@@ -139,7 +139,9 @@ final class DebugSidebarSwitch: NSObject {
         views(under: tabs.view.window ?? tabs.view) { view in
             guard view is UIControl, !view.isHidden, view.bounds.width < 80 else { return false }
             let words = [view.accessibilityIdentifier, view.accessibilityLabel, symbols(in: view)]
-            return words.compactMap(\.self).joined(separator: " ").localizedCaseInsensitiveContains("sidebar")
+            let all = words.compactMap(\.self).joined(separator: " ")
+            // The second is the open sidebar's own button, which turns it into the bar at the top.
+            return all.localizedCaseInsensitiveContains("sidebar") || all.contains("inset.top")
         }.first as? UIControl
     }
 
@@ -156,6 +158,7 @@ final class DebugSidebarSwitch: NSObject {
                 "SIDEBAR control \(type(of: view)) at \(Int(frame.midX)),\(Int(frame.midY)) \(view.accessibilityIdentifier ?? "") \(symbols(in: view).prefix(120))"
             )
         }
+        describeTouches()
         for view in views(under: tabs.view, where: { String(describing: type(of: $0)).contains("Sidebar") }).prefix(12)
         {
             print("SIDEBAR view \(type(of: view)) \(Self.frameOnScreen(view))")
@@ -164,6 +167,16 @@ final class DebugSidebarSwitch: NSObject {
             print(
                 "SIDEBAR scroll view \(String(describing: type(of: scroll)).prefix(40)) \(Self.frameOnScreen(scroll)) insets \(scroll.contentInset) adjusted \(scroll.adjustedContentInset) offset \(scroll.contentOffset) content \(scroll.contentSize)"
             )
+        }
+    }
+
+    /// What a touch at the height of the player's bar would reach, from one side of the window to the other: beside the
+    /// bar it has to be the page.
+    private func describeTouches() {
+        guard let window = tabs.view.window else { return }
+        for x in stride(from: 4, to: window.bounds.width, by: 40) {
+            let hit = window.hitTest(CGPoint(x: x, y: window.bounds.height - 50), with: nil)
+            print("SIDEBAR touch at \(Int(x)) \(hit.map { String(describing: type(of: $0)).prefix(60) } ?? "nothing")")
         }
     }
 
