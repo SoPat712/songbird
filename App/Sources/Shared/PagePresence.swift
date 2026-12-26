@@ -12,8 +12,24 @@ final class PagePresence {
     /// Where the page lies, once that is known since it came on screen. A tab left while the sidebar moved still holds
     /// the room it had then.
     var freshPlace: PagePlace?
+    /// Stays true for a moment after the page has left the window. As the sidebar opens or closes, the system takes the
+    /// page out and puts it back at once; taken for a page that is new on screen, it jumped to its new place.
+    private(set) var isOnScreen = false
 
-    var isOnScreen: Bool { view?.window != nil }
+    fileprivate func windowChanged(_ changed: @escaping (Bool) -> Void) {
+        if view?.window != nil {
+            guard !isOnScreen else { return }
+            isOnScreen = true
+            changed(true)
+        } else {
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard isOnScreen, view?.window == nil else { return }
+                isOnScreen = false
+                changed(false)
+            }
+        }
+    }
 }
 
 /// The empty view behind a page that `PagePresence` asks. It also tells the window's `PageRoom` whether the sidebar is
@@ -55,16 +71,16 @@ private struct PresenceView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: Probe, context: Context) {
-        view.changed = changed
+        view.moved = { [presence, changed] in presence.windowChanged(changed) }
         presence.view = view
     }
 
     final class Probe: UIView {
-        var changed: (Bool) -> Void = { _ in }
+        var moved: () -> Void = {}
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            changed(window != nil)
+            moved()
         }
     }
 }
