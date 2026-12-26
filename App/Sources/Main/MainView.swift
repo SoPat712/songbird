@@ -491,7 +491,7 @@ struct MainView: View {
             .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { cornerPlayer }
             .modifier(
                 NewPlaylistPrompt(isPresented: $asksForNewPlaylist, isCreating: $isCreatingPlaylist) { playlist in
-                    selectedDestination = .section(.playlists)
+                    selectedDestination = usesTabletLayout ? .section(.playlists) : .tab(.library)
                     libraryRouter.path = []
                     libraryRouter.show(playlist)
                     PlaylistListChanges.shared.changed()
@@ -680,8 +680,12 @@ struct MainView: View {
         .tabViewSidebarHeader { SidebarEdgeMark(edge: sidebarEdge) }
         .tabViewSidebarBottomBar {
             VStack(spacing: 0) {
-                SidebarDownloadsRow { selectedDestination = .section(.onDevice) }
-                    .padding(.horizontal, sidebarEdge.leading)
+                SidebarDownloadsRow {
+                    // Set here rather than by the sidebar, which clears it: an open album stayed on top of the page.
+                    libraryRouter.path = []
+                    selectedDestination = .section(.onDevice)
+                }
+                .padding(.horizontal, sidebarEdge.leading)
                 SidebarProfileRow(accounts: accounts, edge: sidebarEdge) { showsYou = true }
             }
             // The bar only softens the rows that pass under it, and a pin's name showed through beside the account's.
