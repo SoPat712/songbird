@@ -307,6 +307,7 @@ struct ForYouReleasesContent: View {
     }
 
     private var emptyTitle: String {
+        if followedArtistCount == 0 { return String(localized: "Follow your favorite artists") }
         if releases.isEmpty { return String(localized: "You're all caught up") }
         return filter == .albums ? String(localized: "No albums") : String(localized: "No singles or EPs")
     }

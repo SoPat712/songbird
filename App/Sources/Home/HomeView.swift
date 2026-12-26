@@ -315,16 +315,9 @@ struct HomeContent: View {
                             .transition(.opacity)
                     } else if failedSections.isEmpty {
                         // Where the server lists its newest albums, none of them means there is nothing to play yet.
-                        let hasNoMusic = visibleSections?.contains(.albums) == true
-                        ContentUnavailableView {
-                            Label(
-                                hasNoMusic ? "No music yet" : "Play something and it'll show up here",
-                                systemImage: "music.note")
-                        } description: {
-                            if hasNoMusic { Text("Add music to your server and it'll show up here.") }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
-                        .transition(.opacity)
+                        HomeEmptyMessage(listsNoAlbums: visibleSections?.contains(.albums) == true)
+                            .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
+                            .transition(.opacity)
                     }
                     if !isLoading, hasContent || !hasError {
                         ForEach(failedSections, id: \.self) { section in
@@ -404,5 +397,30 @@ struct HomeContent: View {
                     ? UIColor(red: 11 / 255, green: 11 / 255, blue: 13 / 255, alpha: 1)
                     : .systemBackground
             })
+    }
+}
+
+/// Home with nothing to show: nothing was played yet, or there is no music on the server that could be.
+private struct HomeEmptyMessage: View {
+    /// The server lists its newest albums on Home, and there are none.
+    let listsNoAlbums: Bool
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    /// Asked for on servers without such a list, where an empty Home doesn't say which of the two it is.
+    @State private var countsNoSongs = false
+
+    var body: some View {
+        let hasNoMusic = listsNoAlbums || countsNoSongs
+        ContentUnavailableView {
+            Label(hasNoMusic ? "No music yet" : "Play something and it'll show up here", systemImage: "music.note")
+        } description: {
+            if hasNoMusic { Text("Add music to your server and it'll show up here.") }
+        }
+        .task(id: accounts?.currentAccountId) {
+            countsNoSongs = false
+            guard !listsNoAlbums, let library = accounts?.currentMusicConnection?.musicLibrary else { return }
+            let counts = try? await library.libraryCounts()
+            guard !Task.isCancelled else { return }
+            countsNoSongs = counts?.songs == 0
+        }
     }
 }

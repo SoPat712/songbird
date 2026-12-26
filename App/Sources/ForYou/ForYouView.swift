@@ -41,6 +41,7 @@ struct ForYouView: View {
             isLoadingReleases: !isCurrent || model.isInitialLoadingReleases,
             mixesFailed: isCurrent && model.mixesFailed,
             releasesFailed: isCurrent && model.releasesFailed,
+            followsNobody: isCurrent && model.didLoadReleases && model.followedArtists.isEmpty,
             openingMixID: isCurrent ? model.openingMixID : nil,
             resolvingReleaseID: releaseActions.resolvingID,
             listening: source.supportsListening
@@ -185,6 +186,8 @@ struct ForYouContent: View {
     var isLoadingReleases: Bool?
     var mixesFailed = false
     var releasesFailed = false
+    /// "All caught up" is for someone who follows artists.
+    var followsNobody = false
     var openingMixID: String?
     var resolvingReleaseID: String?
     /// The listener's stats, Recap and taste; nil when the server offers none of them.
@@ -331,7 +334,10 @@ struct ForYouContent: View {
     private func emptyNotes(_ sections: [EmptySection]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(sections, id: \.self) { section in
-                Text("\(Text(section.title).fontWeight(.semibold).foregroundStyle(.primary)) · \(section.detail)")
+                let detail =
+                    section == .releases && followsNobody
+                    ? String(localized: "Follow artists to see their new releases here.") : section.detail
+                Text("\(Text(section.title).fontWeight(.semibold).foregroundStyle(.primary)) · \(detail)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
