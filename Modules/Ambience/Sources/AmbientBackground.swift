@@ -237,6 +237,14 @@ public struct AmbientBackground: View {
             savesPower = AmbientEconomy.isNeededNow
         }
         .onChange(of: isAdvancing, initial: true) { place?.fieldIsMoving = isAdvancing }
+        .onChange(of: answersBeat, initial: true) { place?.fieldAnswersBeat = answersBeat }
+        .onChange(of: artworkURL == nil || loadedSource == source, initial: true) { _, hasItsColors in
+            place?.fieldHasItsColors = hasItsColors
+        }
+        .onChange(of: AmbientShading(dimming: dimming, region: legibilityRegion), initial: true) { _, shading in
+            place?.dimming = shading.dimming
+            place?.legibilityRegion = shading.region
+        }
         .task(id: loadRequest) {
             await load(loadRequest, appearance: sceneAppearance)
         }
@@ -302,8 +310,11 @@ public struct AmbientBackground: View {
 
     /// Reduce Motion, Low Power Mode and a still field get no beat response at all.
     private var canRespondToBeat: Bool {
-        levels != nil && motionEnabled && !reduceMotion && !savesPower
+        answersBeat && !savesPower
     }
+
+    /// While the field rests to save power it keeps the shape the last beat gave it.
+    private var answersBeat: Bool { levels != nil && motionEnabled && !reduceMotion }
 
     /// Advances the shared beat response for this frame. Fields that can't respond keep its phase, unswollen and
     /// in their usual colors, so every backdrop for the song stays in step.
@@ -312,8 +323,10 @@ public struct AmbientBackground: View {
         let beat = AmbientMemo.beat
         guard responds, let levels else {
             // Saving power begins in the middle of a song: the field stops as it is, without a jump in its colors.
-            let holds = savesPower && levels != nil && motionEnabled && !reduceMotion
-            return (beat.phaseOffset, holds ? beat.look(colors: beatColors ?? AmbientBeatColors.current) : .still)
+            return (
+                beat.phaseOffset,
+                savesPower && answersBeat ? beat.look(colors: beatColors ?? AmbientBeatColors.current) : .still
+            )
         }
         beat.advance(levels.ambientLevels(at: time), at: time, motionSpeed: motion.speed(at: time))
         return (beat.phaseOffset, beat.look(colors: beatColors ?? AmbientBeatColors.current))
@@ -586,8 +599,13 @@ enum AmbientMemo {
         guard source.url != nil else { return }
         textures.removeAll { $0.source == source }
         textures.insert((source, texture), at: 0)
-        if textures.count > 3 { textures.removeLast() }
+        if textures.count > 4 { textures.removeLast() }
     }
+}
+
+private struct AmbientShading: Equatable {
+    let dimming: Double
+    let region: CGRect
 }
 
 private struct AmbientLoadRequest: Hashable {

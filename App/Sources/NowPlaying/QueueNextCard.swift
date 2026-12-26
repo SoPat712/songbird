@@ -99,6 +99,7 @@ struct QueueNextCard: View {
     /// page through both halves of the fade, so it flickered, and came late.
     private func showWindow(onto cover: URL?) async {
         guard windows.last?.cover != cover || windows.isEmpty else { return }
+        let pageIsWaiting = windows.isEmpty && !AmbientPlace.shared.fieldHasItsColors
         // As the player's page takes them (`nowPlaying`), or the window would be shaded for other words than the
         // page's and come out paler than the field the page turns into.
         let colors: ArtworkPalette?
@@ -112,8 +113,15 @@ struct QueueNextCard: View {
             if colors == nil, !Task.isCancelled { withAnimation(.easeInOut(duration: 0.3)) { windows = [] } }
             return
         }
+        if pageIsWaiting {
+            // On the first opening the page is one plain color for a moment. The card's colors come in with the page's
+            // own: earlier, they stood on it like a mistake.
+            for _ in 0..<60 where !AmbientPlace.shared.fieldHasItsColors {
+                do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
+            }
+        }
         let window = Window(cover: cover, colors: colors)
-        let fade = reduceMotion ? 0.2 : (windows.isEmpty ? 0.6 : Self.turn)
+        let fade = reduceMotion ? 0.2 : (windows.isEmpty && !pageIsWaiting ? 0.6 : Self.turn)
         withAnimation(.easeInOut(duration: fade)) {
             // Skips faster than a fade leave at most the one being covered and the one covering it underneath.
             if windows.count > 2 { windows.removeFirst(windows.count - 2) }
@@ -127,6 +135,15 @@ struct QueueNextCard: View {
         withTransaction(quiet) {
             if let place = windows.lastIndex(of: window), place > 0 { windows.removeFirst(place) }
         }
+    }
+
+    /// The window from the card's first frame, when the page behind it has its colors and this cover's are ready.
+    private func showReadyWindow() {
+        let cover = playingCover
+        guard windows.isEmpty, AmbientPlace.shared.fieldHasItsColors, AmbientWindow.isPrepared(artworkURL: cover),
+            let colors = ArtworkPalette.cached(for: cover)?.nowPlaying
+        else { return }
+        windows = [Window(cover: cover, colors: colors)]
     }
 
     /// Reads the colors and makes the field of the song after this one ahead of time, so its window can begin to
@@ -157,8 +174,9 @@ struct QueueNextCard: View {
                     Text(countdownLabel)
                         .font(.system(size: labelSize, weight: .heavy))
                         .tracking(0.8)
+                        // Purple only for a song without a cover: one with a cover began in purple and turned white.
                         .foregroundStyle(
-                            coverColors == nil ? AnyShapeStyle(SongbirdColor.accent) : AnyShapeStyle(ink.opacity(0.9))
+                            playingCover == nil ? AnyShapeStyle(SongbirdColor.accent) : AnyShapeStyle(ink.opacity(0.9))
                         )
                         .lineLimit(1)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -227,6 +245,7 @@ struct QueueNextCard: View {
                 // Only its own word: the card for the song after may already have said where it is.
                 if AmbientPlace.shared.card?.id == entry.id { AmbientPlace.shared.card = nil }
             }
+            .onAppear { showReadyWindow() }
             .task(id: playingCover) { await showWindow(onto: playingCover) }
             .task(id: followingCover) { await prepareFollowing(followingCover) }
         }

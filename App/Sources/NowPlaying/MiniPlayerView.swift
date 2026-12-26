@@ -1,3 +1,4 @@
+import Ambience
 import DesignSystem
 import LyricsKit
 import PlaybackEngine
@@ -72,6 +73,28 @@ struct MiniPlayerView: View {
                 onOpenPage: onOpen,
                 onOpen: { onOpen(nil) }
             )
+            .modifier(
+                PlayerColorsAhead(covers: [
+                    track.artworkURL, player.queue.peekNext().flatMap { player.coverWhenPlaying($0) },
+                ]))
+        }
+    }
+}
+
+/// Makes the colors of the playing song and the next one ready while the player is closed. It opened on one plain color
+/// and took a second to turn to the cover's, with the next song's card ahead of it.
+private struct PlayerColorsAhead: ViewModifier {
+    let covers: [URL?]
+
+    func body(content: Content) -> some View {
+        content.task(id: covers, priority: .utility) {
+            for cover in covers {
+                // The open player makes its own.
+                guard cover != nil, !Task.isCancelled, !NowPlayingPresence.shared.coversPages else { continue }
+                if ArtworkPalette.cached(for: cover) == nil { _ = await ArtworkPalette.load(from: cover) }
+                guard !Task.isCancelled else { return }
+                _ = await AmbientWindow.prepare(artworkURL: cover)
+            }
         }
     }
 }
