@@ -1614,8 +1614,26 @@ public final class AccountManager {
         }
     }
 
-    private nonisolated static func launchProbe(
+    /// iOS can put the app to sleep in the middle of the check. It wakes with the time long up and the request cut off,
+    /// which says nothing about the server, so a check that took far longer than it may is made once more.
+    nonisolated static func launchProbe(
         _ probe: any ServerProbing, addresses: [URL], securityPolicy: TransportSecurityPolicy, serverId: String,
+        limit: TimeInterval
+    ) async -> ServerSummary? {
+        for _ in 0..<2 {
+            let start = ContinuousClock.now
+            if let summary = await answer(
+                from: probe, addresses: addresses, securityPolicy: securityPolicy, serverId: serverId, limit: limit)
+            {
+                return summary
+            }
+            guard !Task.isCancelled, start.duration(to: .now) > .seconds(limit * 1.5) else { return nil }
+        }
+        return nil
+    }
+
+    private nonisolated static func answer(
+        from probe: any ServerProbing, addresses: [URL], securityPolicy: TransportSecurityPolicy, serverId: String,
         limit: TimeInterval
     ) async -> ServerSummary? {
         await withTaskGroup(of: ServerSummary?.self) { group in
