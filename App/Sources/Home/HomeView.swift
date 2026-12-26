@@ -261,6 +261,8 @@ struct HomeContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
     @Environment(ItemFactsStore.self) private var itemFacts: ItemFactsStore?
+    /// What is in view between the bars, which a message in place of the sections fills.
+    @State private var pageHeight: CGFloat = 0
 
     var body: some View {
         let visibleFeed = HomeFeed(
@@ -287,58 +289,62 @@ struct HomeContent: View {
             !(visibleStoredMixes?.isEmpty ?? visibleFeed.madeForYou.isEmpty)
             || !visibleFeed.jumpBackIn.isEmpty || !visibleFeed.recentlyPlayed.isEmpty || !visibleReleases.isEmpty
             || !visibleFeed.albums.isEmpty
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(alignment: .leading, spacing: usesTabletLayout ? 22 : 24) {
-                    if hasContent || !visibleLoadingSections.isEmpty || !visibleEmptySections.isEmpty {
-                        HomeSections(
-                            feed: visibleFeed,
-                            now: now,
-                            playMix: playMix,
-                            playSong: playSong,
-                            showsSongContextMenus: showsSongContextMenus,
-                            storedMixes: visibleStoredMixes,
-                            releases: visibleReleases,
-                            followedArtistCount: followedArtistCount,
-                            loadingMixID: loadingMixID,
-                            openStoredMix: openStoredMix,
-                            playStoredMix: playStoredMix,
-                            openReleases: openReleases,
-                            loadingSections: visibleLoadingSections,
-                            emptySections: visibleEmptySections,
-                            savedMixSongs: savedMixSongs
-                        )
-                    } else if hasError {
-                        errorState
-                            .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
+        ScrollView {
+            VStack(alignment: .leading, spacing: usesTabletLayout ? 22 : 24) {
+                if hasContent || !visibleLoadingSections.isEmpty || !visibleEmptySections.isEmpty {
+                    HomeSections(
+                        feed: visibleFeed,
+                        now: now,
+                        playMix: playMix,
+                        playSong: playSong,
+                        showsSongContextMenus: showsSongContextMenus,
+                        storedMixes: visibleStoredMixes,
+                        releases: visibleReleases,
+                        followedArtistCount: followedArtistCount,
+                        loadingMixID: loadingMixID,
+                        openStoredMix: openStoredMix,
+                        playStoredMix: playStoredMix,
+                        openReleases: openReleases,
+                        loadingSections: visibleLoadingSections,
+                        emptySections: visibleEmptySections,
+                        savedMixSongs: savedMixSongs
+                    )
+                } else if hasError {
+                    errorState
+                        .frame(maxWidth: .infinity, minHeight: max(0, pageHeight - 100))
+                        .transition(.opacity)
+                } else if failedSections.isEmpty {
+                    // Where the server lists its newest albums, none of them means there is nothing to play yet.
+                    HomeEmptyMessage(listsNoAlbums: visibleSections?.contains(.albums) == true)
+                        .frame(maxWidth: .infinity, minHeight: max(0, pageHeight - 100))
+                        .transition(.opacity)
+                }
+                if !isLoading, hasContent || !hasError {
+                    ForEach(failedSections, id: \.self) { section in
+                        sectionError(section)
+                            .padding(.horizontal, pageMargin)
                             .transition(.opacity)
-                    } else if failedSections.isEmpty {
-                        // Where the server lists its newest albums, none of them means there is nothing to play yet.
-                        HomeEmptyMessage(listsNoAlbums: visibleSections?.contains(.albums) == true)
-                            .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
-                            .transition(.opacity)
-                    }
-                    if !isLoading, hasContent || !hasError {
-                        ForEach(failedSections, id: \.self) { section in
-                            sectionError(section)
-                                .padding(.horizontal, pageMargin)
-                                .transition(.opacity)
-                        }
                     }
                 }
-                // Error and empty states fade in and out instead of replacing the sections at once.
-                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: hasError)
-                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: failedSections)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-                .phoneLandscapeReadingWidth()
             }
-            .modifier(RootTabTitle(title: "Home"))
-            #if DEBUG
-            .modifier(DebugHomeScrolled(isLoading: isLoading))
-            #endif
-            .refreshesItself { await refresh() }
+            // Error and empty states fade in and out instead of replacing the sections at once.
+            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: hasError)
+            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: failedSections)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .phoneLandscapeReadingWidth()
         }
+        .modifier(RootTabTitle(title: "Home"))
+        #if DEBUG
+        .modifier(DebugHomeScrolled(isLoading: isLoading))
+        #endif
+        // Not in a reader around the page: that built the whole page again for each width it has while the sidebar moves.
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            pageHeight = $0
+        }
+        .refreshesItself { await refresh() }
         .background(background)
         .navigationTitle("Home")
         .hiddenNavigationTitle()

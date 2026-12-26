@@ -730,6 +730,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func followName(_ state: NowPlayingStageState) {
         let target = rest(state)
         guard target.controls.plan != nil else { return }
+        // After a skip a longer name is there at once, and the star stood over its last letters until it had made room.
+        let makesRoom = placement.map { target.name.width > $0.name.width } ?? false
         placement = target
         // Only a name that ends at its buttons, with the cover at the other side, moves as well.
         UIView.performWithoutAnimation {
@@ -741,7 +743,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         guard !state.reduceMotion else { return UIView.performWithoutAnimation(place) }
         UIView.animate(
-            springDuration: 0.45, bounce: 0, initialSpringVelocity: 0, delay: 0,
+            springDuration: makesRoom ? 0.2 : 0.45, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState], animations: place)
     }
 

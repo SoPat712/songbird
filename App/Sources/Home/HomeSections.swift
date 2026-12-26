@@ -113,7 +113,6 @@ struct HomeSections: View {
                 VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) { eachSection }
             }
         }
-        .scrollTargetLayout()
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: loadingSections)
         #if DEBUG
