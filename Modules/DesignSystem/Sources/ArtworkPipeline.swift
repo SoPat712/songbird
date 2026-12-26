@@ -190,6 +190,9 @@ public final class ArtworkPipeline {
     /// Decodes a cover into memory ahead of time, such as the next song's for the lock screen and a Bluetooth car
     /// stereo, so `cachedDecodedImage` has it the moment the song starts.
     public func warm(_ url: URL, pixelSize: Int) {
+        #if DEBUG
+        ArtworkWaitDebug.note("ahead \(url.absoluteString.suffix(70)) px \(pixelSize)", pixels: pixelSize)
+        #endif
         Task(priority: .utility) { _ = try? await self.image(for: url, pixelSize: max(1, pixelSize)) }
     }
 

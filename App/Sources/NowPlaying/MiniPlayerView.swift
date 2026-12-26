@@ -74,9 +74,11 @@ struct MiniPlayerView: View {
                 onOpen: { onOpen(nil) }
             )
             .modifier(
-                PlayerColorsAhead(covers: [
-                    track.artworkURL, player.queue.peekNext().flatMap { player.coverWhenPlaying($0) },
-                ]))
+                PlayerColorsAhead(
+                    item: track.coverItem,
+                    covers: [
+                        track.artworkURL, player.queue.peekNext().flatMap { player.coverWhenPlaying($0) },
+                    ]))
         }
     }
 }
@@ -84,6 +86,9 @@ struct MiniPlayerView: View {
 /// Makes the player's cover and its colors, and the next song's colors, ready while the player is closed. It opened on
 /// an empty tile over one plain color and took a second to turn to the cover's, with the next song's card ahead of it.
 private struct PlayerColorsAhead: ViewModifier {
+    /// What the playing song's cover belongs to: the player shows that item's newest cover, which can have another
+    /// address than the one the song came with.
+    let item: String?
     /// The playing song's cover, then the next one's.
     let covers: [URL?]
 
@@ -106,7 +111,7 @@ private struct PlayerColorsAhead: ViewModifier {
                 _ = await AmbientWindow.prepare(artworkURL: cover)
                 guard !Task.isCancelled else { return }
             }
-            if let playing = covers.first ?? nil {
+            if let playing = ArtworkPipeline.shared.currentCover(covers.first ?? nil, item: item) {
                 ArtworkPipeline.shared.warm(playing, pixelSize: NowPlayingCoverSize.lastPixels)
             }
         }
