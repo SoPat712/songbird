@@ -72,6 +72,15 @@ struct SongRowsTests {
         #expect(!rows.hasEarlier)
         #expect(rows.hasMore)
         #expect(titles(rows) == ["About", "Bad Idea"])
+        // What plays from here goes on with the ones before the letters, as the page lists them.
+        #expect(rows.missingOpening == .init(loaded: 0, count: 260))
+        rows.appendOpening(songs(["1 Thing", "2 Things"]), of: 260)
+        #expect(rows.missingOpening == .init(loaded: 2, count: 260))
+        rows.appendOpening([], of: 260)
+        #expect(rows.missingOpening == nil)
+        #expect(SongRows(isByTitle: true, start: 500).missingOpening == .init(loaded: 0, count: nil))
+        #expect(SongRows(isByTitle: true).missingOpening == nil)
+        #expect(SongRows(isByTitle: false, start: 500).missingOpening == nil)
     }
 
     @Test func aPageWithoutLettersAfterOnesWithThemIsTheEnd() {

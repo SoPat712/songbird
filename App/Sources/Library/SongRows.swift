@@ -76,6 +76,15 @@ struct SongRows: Equatable {
     var hasEarlier: Bool { start > (openingCount ?? 0) }
     private var lacksOpening: Bool { isByTitle && start > 0 && openingLoaded < (openingCount ?? .max) }
 
+    /// The songs before the letters that aren't loaded: from which place on, and to which, nil where that was never asked.
+    struct Opening: Equatable {
+        let loaded: Int
+        let count: Int?
+    }
+    var missingOpening: Opening? {
+        lacksOpening ? Opening(loaded: openingLoaded, count: openingCount) : nil
+    }
+
     /// The loaded songs whose rows wait for the letters.
     var waiting: [LibraryTrack] {
         isByTitle && listed.count < songs.count ? grouped["#"] ?? [] : []

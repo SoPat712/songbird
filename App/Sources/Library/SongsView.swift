@@ -28,7 +28,7 @@ struct SongsView: View {
         let connection = accounts.currentMusicConnection
         let request = SongsRequest(source: currentSource, sort: sort.wrappedValue)
         let isCurrent =
-            model.request?.source.accountID == request.source.accountID && model.request?.sort == request.sort
+            model.request?.source.library == request.source.library && model.request?.sort == request.sort
         // Offline mode, or a server that doesn't answer: the list is what it last saved, and a song that isn't on
         // the phone keeps its row, dimmed, with its cover greyed.
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
@@ -133,6 +133,7 @@ struct SongsView: View {
         let loadedOffset = model.rows.end
         let loadedTotal = model.rows.total
         let loadedLast = model.rows.waiting.map(\.track)
+        let missingOpening = model.rows.missingOpening
         playbackTask = Task {
             defer { if playbackRequest == operation { isPreparingPlayback = false } }
             do {
@@ -145,6 +146,7 @@ struct SongsView: View {
                 let total: Int
                 let seen: Set<String>
                 var last: [PlayableTrack] = []
+                var opening: SongRows.Opening?
                 if let song, let index = loaded.firstIndex(where: { $0.id == song.id }) {
                     player.play([song.track], context: context, requestToken: requestToken)
                     player.appendToContext(loaded.dropFirst(index + 1).map(\.track))
@@ -152,6 +154,7 @@ struct SongsView: View {
                     total = loadedTotal ?? offset
                     seen = Set(loaded.map(\.id))
                     last = loadedLast
+                    opening = missingOpening
                 } else {
                     let first = try await library.shuffleStart(sort: request.sort)
                     try Task.checkCancellation()
@@ -168,7 +171,8 @@ struct SongsView: View {
                 isPreparingPlayback = false
                 playbackCoordinator.continueLoading(
                     library: library, sort: request.sort, offset: offset, total: total, last: last,
-                    seen: seen, context: context, accounts: accounts, player: player, requestToken: requestToken
+                    opening: opening, seen: seen, context: context, accounts: accounts, player: player,
+                    requestToken: requestToken
                 ) {
                     guard request.source.library == currentSource.library, playbackRequest == operation,
                         player.playbackRequestToken == requestToken
@@ -640,8 +644,9 @@ private final class SongsModel {
         pageTask = nil
         let requestID = UUID()
         generation = requestID
+        // Other music libraries are another list: where this one was left says nothing about it.
         let sameRequest =
-            self.request?.source.accountID == request.source.accountID && self.request?.sort == request.sort
+            self.request?.source.library == request.source.library && self.request?.sort == request.sort
         self.request = request
         self.isOffline = isOffline
         // Offline the model holds no way to the server, so nothing in it can ask.
@@ -682,16 +687,24 @@ private final class SongsModel {
                 isByTitle: isByTitle, start: sameRequest ? old.start : 0,
                 openingCount: sameRequest ? old.openingCount : nil)
             var first = try await library.songs(sort: request.sort, startIndex: fresh.start, limit: 200)
+            if first.songs.isEmpty, fresh.start > 0 {
+                // The list has become shorter than the place it was left at.
+                fresh = SongRows(isByTitle: isByTitle)
+                first = try await library.songs(sort: request.sort, startIndex: 0, limit: 200)
+            }
             try Task.checkCancellation()
             guard generation == requestID else { return }
             // A list that begins with more than a page of titles without a letter starts at its letters.
             if isByTitle, fresh.start == 0, !first.songs.isEmpty, first.songs.count < first.total,
                 SongLetterSection.group(first.songs).map(\.id) == ["#"]
             {
-                let opening = try await Self.openingCount(library)
-                if opening > 0, opening < first.total {
+                // Where that can't be asked, the page that is here is shown.
+                let opening = (try? await Self.openingCount(library)) ?? 0
+                if opening > 0, opening < first.total,
+                    let letters = try? await library.songs(sort: .title, startIndex: opening, limit: 200)
+                {
                     fresh = SongRows(isByTitle: true, start: opening, openingCount: opening)
-                    first = try await library.songs(sort: .title, startIndex: opening, limit: 200)
+                    first = letters
                 }
                 try Task.checkCancellation()
                 guard generation == requestID else { return }
@@ -880,14 +893,17 @@ private final class SongsModel {
             }
         }
         if letter == "#" { return sectionTarget(for: letter, backwards: backwards) }
-        if rows.start > 0 {
+        // What is loaded can only lack the letter behind it, unless it was begun in the middle.
+        if rows.hasEarlier {
             pageTask?.cancel()
             pageTask = nil
             generation = UUID()
             isJumping = false
             isLoading = false
             hasError = false
-            rows = SongRows(isByTitle: true, total: rows.total)
+            // From the letters on, where their place is known: the titles before them are listed last.
+            rows = SongRows(
+                isByTitle: true, start: rows.openingCount ?? 0, openingCount: rows.openingCount, total: rows.total)
         }
         let generation = generation
         while rows.hasMore, !hasError, !Task.isCancelled, self.generation == generation {

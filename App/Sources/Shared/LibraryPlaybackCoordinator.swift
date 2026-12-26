@@ -32,12 +32,12 @@ final class LibraryPlaybackCoordinator {
     func continueLoading(
         library: any MusicLibraryClient, sort: SongSort = .title, artistID: String? = nil, playlistID: String? = nil,
         offset: Int, total: Int, skipping loadedRange: Range<Int>? = nil, last: [PlayableTrack] = [],
-        seen: Set<String>, context: QueueContext, accounts: AccountManager,
+        opening: SongRows.Opening? = nil, seen: Set<String>, context: QueueContext, accounts: AccountManager,
         player: PlayerController, requestToken: UUID, onFailure: @escaping @MainActor () -> Void
     ) {
         guard player.playbackRequestToken == requestToken else { return }
         cancel()
-        guard offset < total || !last.isEmpty else { return }
+        guard offset < total || !last.isEmpty || opening != nil else { return }
         let request = Request(
             accountID: accounts.currentAccountId, context: context, playGeneration: player.playGeneration,
             player: player)
@@ -106,6 +106,29 @@ final class LibraryPlaybackCoordinator {
                 let ending = last.filter { seen.insert($0.id).inserted }
                 if !ending.isEmpty, self?.isCurrent(request, accounts: accounts, player: player) == true {
                     player.appendToContext(ending)
+                }
+                // Then those before the letters, which Songs lists at the end too.
+                guard let opening else { return }
+                offset = opening.loaded
+                total =
+                    if let count = opening.count {
+                        count
+                    } else {
+                        try await Self.persisting {
+                            do {
+                                return try await current().musicLibrarySongCount(before: "A", atOrAfter: nil)
+                            } catch SongOffsetError.unavailable { return 0 }
+                        }
+                    }
+                while offset < total {
+                    let page = try await Self.persisting {
+                        try await current().songs(sort: sort, startIndex: offset, limit: min(200, total - offset))
+                    }
+                    try Task.checkCancellation()
+                    guard self?.isCurrent(request, accounts: accounts, player: player) == true, !page.songs.isEmpty
+                    else { return }
+                    player.appendToContext(page.songs.map(\.track).filter { seen.insert($0.id).inserted })
+                    offset += page.songs.count
                 }
             } catch {
                 guard !Task.isCancelled,
