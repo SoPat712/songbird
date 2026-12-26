@@ -117,6 +117,11 @@ enum GenreArt {
         }
     }
 
+    /// How many `tiles` there are for these names, without making them.
+    static func count(of names: [String]) -> Int {
+        Set(names.map { LibraryGenre.title(of: $0).lowercased() }).count
+    }
+
     /// Up to `count` of the library's `tiles` for Search's page: mostly the big genres people look for, a few of the
     /// library's special ones, and as many different pictures and colors as there are.
     static func picks(

@@ -182,14 +182,18 @@ private struct SearchPlaceList: View {
         ScrollView {
             VStack(spacing: 0) {
                 row(Self.everywhere, isChosen: chosen == nil, choice: nil) {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: Self.markSize * 0.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    symbol("square.grid.2x2.fill")
                 }
                 ForEach(places) { place in
                     row(place.name, isChosen: place == chosen, choice: place) {
-                        if let provider = place.provider {
-                            SongProviderIcon(provider: provider, size: Self.markSize)
+                        // Without a mark of its own a place still fills the column, or its name would stand out of line.
+                        if place.isLibrary, place.provider == nil {
+                            symbol("books.vertical.fill")
+                        } else {
+                            SongProviderIcon(
+                                provider: place.provider
+                                    ?? AllstarrProvider(id: place.id, name: place.name, iconURL: nil),
+                                size: Self.markSize)
                         }
                     }
                 }
@@ -206,6 +210,12 @@ private struct SearchPlaceList: View {
         .frame(idealHeight: height, maxHeight: height)
         .presentationSizing(.fitted)
         .presentationCompactAdaptation(.popover)
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: Self.markSize * 0.5, weight: .semibold))
+            .foregroundStyle(.secondary)
     }
 
     private func row(
