@@ -6,7 +6,7 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// One of the library's genres, as Search's Genres chips open it.
+/// One of the library's genres, as its tile opens it.
 struct MusicGenre: Hashable, Sendable {
     /// The genre as the server spells it, which is what its songs are asked for by.
     let name: String

@@ -1,0 +1,183 @@
+import DesignSystem
+import ServerKit
+import SongbirdModels
+import SwiftUI
+
+/// Tiles of equal width in as many columns as the page has room for: two on a phone, four on its side and on a tablet.
+/// Each row is as tall as its tallest tile, which grows with the text.
+struct BrowseTileGrid: Layout {
+    /// One column holds what two would break into single letters at the largest text sizes.
+    let isAccessibilitySize: Bool
+    var spacing: CGFloat = 12
+
+    /// Even, so that Search's eight tiles always fill their rows.
+    static func columns(in width: CGFloat, isAccessibilitySize: Bool) -> Int {
+        let wide = width >= 600
+        return isAccessibilitySize ? (wide ? 2 : 1) : (wide ? 4 : 2)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 360, height: 0)).width
+        let heights = rowHeights(in: width, subviews: subviews)
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let columns = Self.columns(in: bounds.width, isAccessibilitySize: isAccessibilitySize)
+        let width = tileWidth(in: bounds.width, columns: columns)
+        var top = bounds.minY
+        for (row, height) in rowHeights(in: bounds.width, subviews: subviews).enumerated() {
+            for column in 0..<columns where row * columns + column < subviews.count {
+                subviews[row * columns + column].place(
+                    at: CGPoint(x: bounds.minX + CGFloat(column) * (width + spacing), y: top),
+                    proposal: ProposedViewSize(width: width, height: height))
+            }
+            top += height + spacing
+        }
+    }
+
+    private func tileWidth(in width: CGFloat, columns: Int) -> CGFloat {
+        max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+    }
+
+    private func rowHeights(in width: CGFloat, subviews: Subviews) -> [CGFloat] {
+        let columns = Self.columns(in: width, isAccessibilitySize: isAccessibilitySize)
+        let proposal = ProposedViewSize(width: tileWidth(in: width, columns: columns), height: nil)
+        return stride(from: 0, to: subviews.count, by: columns).map { start in
+            subviews[start..<min(start + columns, subviews.count)].map { $0.sizeThatFits(proposal).height }.max() ?? 0
+        }
+    }
+}
+
+/// A genre in its color with its instrument, or with a cover from the library where its name fits none.
+struct GenreTile: View {
+    let genre: MusicGenre
+    let look: GenreTileLook
+    var cover: URL?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .headline) private var titleSize = 18
+
+    var body: some View {
+        Text(genre.title)
+            .font(.system(size: titleSize, weight: .heavy))
+            .foregroundStyle(.white)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            .minimumScaleFactor(0.75)
+            .multilineTextAlignment(.leading)
+            .padding(.leading, 14)
+            // Where a long name's lines end; the picture stands behind their ends at the most.
+            .padding(.trailing, 40)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 100, maxHeight: .infinity, alignment: .topLeading)
+            .background { background }
+            .clipShape(.rect(cornerRadius: SongbirdRadius.card))
+            .contentShape(.rect(cornerRadius: SongbirdRadius.card))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(genre.title)
+            .accessibilityHint("Browse songs in this genre")
+    }
+
+    private var background: some View {
+        look.color.gradient
+            .overlay(alignment: .bottomTrailing) {
+                if let instrument = look.instrument {
+                    // The picture has its tilt and its shadow in it and ends at the tile's corner, so that a page of
+                    // tiles is only pictures to draw.
+                    Image("Instruments/\(instrument.rawValue)")
+                        .flipsForRightToLeftLayoutDirection(true)
+                } else if let cover {
+                    ArtworkImage(url: cover, cornerRadius: SongbirdRadius.chip, placeholder: .album)
+                        .frame(width: 84, height: 84)
+                        .shadow(color: .black.opacity(0.35), radius: 4, x: -2, y: 4)
+                        .rotationEffect(.degrees(16))
+                        .offset(x: 12, y: 14)
+                        .transition(.opacity)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A genre's tile that finds its cover itself, for the few that need one.
+struct LibraryGenreTile: View {
+    let genre: MusicGenre
+    let look: GenreTileLook
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var cover: URL?
+
+    var body: some View {
+        GenreTile(genre: genre, look: look, cover: cover)
+            .task(id: accounts?.currentLibrarySource) {
+                guard look.instrument == nil, let accounts, let connection = accounts.currentMusicConnection else {
+                    return
+                }
+                let found = await GenreCovers.shared.cover(
+                    of: genre, library: connection.musicLibrary, source: accounts.currentLibrarySource)
+                guard !Task.isCancelled, cover != found else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { cover = found }
+            }
+    }
+}
+
+/// The covers of genres without an instrument, each asked for once while the app runs: a genre's songs come in a new
+/// random order every time, and its tile should stay the same.
+@MainActor
+final class GenreCovers {
+    static let shared = GenreCovers()
+
+    private struct Key: Hashable {
+        let source: LibrarySourceID
+        let genre: MusicGenre
+    }
+    private var covers: [Key: URL] = [:]
+
+    func cover(of genre: MusicGenre, library: any MusicLibraryBrowsing, source: LibrarySourceID) async -> URL? {
+        let key = Key(source: source, genre: genre)
+        if let cover = covers[key] { return cover }
+        // A few, since a song doesn't have to have a cover.
+        let songs = try? await library.genreSongs(named: genre.name, limit: 5)
+        let cover = songs?.lazy.compactMap(\.track.artworkURL).first
+        covers[key] = cover
+        return cover
+    }
+}
+
+/// A decade in the row over the genres.
+struct DecadeTile: View {
+    let decade: Decade
+    let color: BrowseTileColor
+    @ScaledMetric(relativeTo: .title2) private var titleSize = 22
+
+    var body: some View {
+        Text(decade.title)
+            .font(.system(size: titleSize, weight: .heavy))
+            .foregroundStyle(.white)
+            .fixedSize()
+            .padding(.horizontal, 17)
+            .padding(.vertical, 8)
+            .frame(minHeight: 52)
+            .background { color.gradient }
+            .clipShape(.rect(cornerRadius: 14))
+            .contentShape(.rect(cornerRadius: 14))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(decade.startYear.formatted(.number.grouping(.never)))s")
+            .accessibilityHint("Browse albums from this decade")
+    }
+}
+
+extension BrowseTileColor {
+    /// The decades' colors in the order of the row, the newest first.
+    static let decades: [Self] = [.indigo, .emerald, .crimson, .orange, .pink, .teal, .violet, .gold]
+
+    var gradient: LinearGradient {
+        LinearGradient(
+            stops: [.init(color: Self.color(start), location: 0.48), .init(color: Self.color(end), location: 1)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    private static func color(_ rgb: UInt32) -> Color {
+        Color(
+            red: Double(rgb >> 16 & 0xFF) / 255, green: Double(rgb >> 8 & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+    }
+}

@@ -3,16 +3,32 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// Every genre in the library, A to Z, each opening its songs. Search keeps its own handful of genre chips; this
-/// is the whole list, from Library.
+/// Every genre in the library, A to Z, as the tiles Search shows a handful of, each opening its songs. From Library and
+/// from Search's "All genres".
 struct GenresView: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
-    @State private var genres: [MusicGenre] = []
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var genres: [Entry] = []
     @State private var loadedSource: LibrarySourceID?
     @State private var isLoading = true
     @State private var hasError = false
+
+    private struct Entry: Hashable {
+        let genre: MusicGenre
+        let look: GenreTileLook
+    }
+
+    /// Two columns on a phone, four on its side; a tablet's are a little wider. At the largest text sizes half as many.
+    private var columns: [GridItem] {
+        let smallest: CGFloat = widePage == nil ? 138 : 190
+        return [
+            GridItem(
+                .adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? smallest * 2 : smallest), spacing: 12,
+                alignment: .top)
+        ]
+    }
 
     var body: some View {
         let source = accounts.currentLibrarySource
@@ -25,16 +41,16 @@ struct GenresView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 header
-                let margin = widePage == nil ? pageMargin : 0
-                OpeningRows {
-                    ForEach(shown, id: \.self) { genre in
-                        NavigationLink(value: AnyHashable(genre)) {
-                            GenreRow(title: genre.title, margin: margin)
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(shown, id: \.self) { entry in
+                        NavigationLink(value: AnyHashable(entry.genre)) {
+                            LibraryGenreTile(genre: entry.genre, look: entry.look)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, pageMargin - margin)
+                .padding(.top, 4)
+                .padding(.horizontal, pageMargin)
                 if hasError, !shown.isEmpty {
                     InlineLoadError(
                         message: String(localized: "Couldn't load genres"),
@@ -86,39 +102,15 @@ struct GenresView: View {
             guard !Task.isCancelled else { return }
             // One row per name, however the server's libraries spell it twice.
             var seen: Set<String> = []
-            genres = names.map(MusicGenre.init(name:))
+            let sorted = names.map(MusicGenre.init(name:))
                 .filter { seen.insert($0.title.lowercased()).inserted }
                 .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            genres = zip(sorted, GenreArt.looks(for: sorted.map(\.title))).map(Entry.init)
             loadedSource = source
         } catch {
             guard !Task.isCancelled else { return }
             loadedSource = source
             hasError = true
         }
-    }
-}
-
-/// One genre in the list: its name, a chevron, and a divider that starts at the name, as in Library's list.
-private struct GenreRow: View {
-    let title: String
-    /// The page's margin, where the row reaches the page's edges; none in a wide page's columns.
-    let margin: CGFloat
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                RowChevron()
-            }
-            .padding(.vertical, 13)
-            .padding(.trailing, margin)
-            Divider()
-        }
-        .padding(.leading, margin)
-        .contentShape(.rect)
     }
 }
