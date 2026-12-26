@@ -35,9 +35,13 @@ extension View {
                     .toolbarBackground(.hidden, for: .navigationBar)
                     .scrollEdgeEffectStyle(.soft, for: .top)
                     .keepsLayoutUnderPlayer()
-                    .measuresWidePage()
-                    .environment(\.isPushedPage, true)
+                    .measuresPushedPage()
             }
+    }
+
+    /// `measuresWidePage` for a page opened from another one, whose title stands under its back button.
+    func measuresPushedPage() -> some View {
+        measuresWidePage().environment(\.isPushedPage, true)
     }
 }
 
