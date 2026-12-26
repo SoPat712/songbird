@@ -145,8 +145,10 @@ extension View {
 }
 
 private struct LibraryTitleInBar: ViewModifier {
-    /// About what the tabs take in the middle of the bar while the sidebar is closed, with a gap at both ends.
-    private static let tabsWidth: CGFloat = 472
+    /// What the tabs take in the middle of the bar while the sidebar is closed, 455 points, with the gap the bar keeps
+    /// at both ends. A title a few points too wide for it isn't cut: the bar leaves it out and folds the page's buttons
+    /// into a menu.
+    private static let tabsWidth: CGFloat = 520
 
     let header: LibraryPageHeader
     @Environment(\.titleStandsInBar) private var isInBar
