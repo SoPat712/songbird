@@ -261,7 +261,6 @@ struct HomeContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
     @Environment(ItemFactsStore.self) private var itemFacts: ItemFactsStore?
-    @State private var scrollPosition = ScrollPosition(edge: .top)
 
     var body: some View {
         let visibleFeed = HomeFeed(
@@ -335,14 +334,8 @@ struct HomeContent: View {
                 .phoneLandscapeReadingWidth()
             }
             .modifier(RootTabTitle(title: "Home"))
-            .scrollPosition($scrollPosition)
             #if DEBUG
-            .onChange(of: isLoading, initial: true) {
-                if !isLoading, UITestSupport.route?.name == "home-scrolled" {
-                    scrollPosition.scrollTo(edge: .bottom)
-                    UITestRouteSession.shared.loaded("home-scrolled")
-                }
-            }
+            .modifier(DebugHomeScrolled(isLoading: isLoading))
             #endif
             .refreshesItself { await refresh() }
         }
@@ -399,6 +392,29 @@ struct HomeContent: View {
             })
     }
 }
+
+#if DEBUG
+/// The route `home-scrolled`: Home at its end. Only there is the page given a position to hold. A page that is given one
+/// goes back to it when its layout changes, where one that isn't stays where it was scrolled to.
+private struct DebugHomeScrolled: ViewModifier {
+    let isLoading: Bool
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        if UITestSupport.route?.name == "home-scrolled" {
+            content
+                .scrollPosition($position)
+                .onChange(of: isLoading, initial: true) {
+                    guard !isLoading else { return }
+                    position.scrollTo(edge: .bottom)
+                    UITestRouteSession.shared.loaded("home-scrolled")
+                }
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// Home with nothing to show: nothing was played yet, or there is no music on the server that could be.
 private struct HomeEmptyMessage: View {
