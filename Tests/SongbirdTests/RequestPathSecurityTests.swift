@@ -243,7 +243,7 @@ private final class RequestSecuritySession: Sendable {
     }
 
     func close() {
-        session.invalidateAndCancel()
+        session.endRequests()
         _ = RequestSecurityProtocol.handlers.withLock { $0.removeValue(forKey: address.host(percentEncoded: false)!) }
         try? FileManager.default.removeItem(at: directory)
     }

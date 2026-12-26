@@ -374,7 +374,7 @@ final class ArtworkTestServer: Sendable {
     }
 
     func close() {
-        session.invalidateAndCancel()
+        session.endRequests()
         ArtworkTestProtocol.handlers.withLock {
             $0[host] = nil
             $0[cdnHost] = nil

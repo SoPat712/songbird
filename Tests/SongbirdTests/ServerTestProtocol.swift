@@ -38,9 +38,16 @@ final class ServerTestSession: Sendable {
 
     deinit {
         ServerTestProtocol.unregister(address.host()!)
-        // Not invalidated: a check that outlives its test, such as the one for an expired sign-in, may still ask on this
-        // session, and a request on an invalidated one ends the whole test run. This way it gets an error.
-        session.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
+        session.endRequests()
+    }
+}
+
+extension URLSession {
+    /// Ends a test's requests and leaves the session itself. A check that outlives its test, such as the one for an
+    /// expired sign-in, may still ask on it, and a request on an invalidated session ends the whole test run; this
+    /// way it gets an error.
+    func endRequests() {
+        getAllTasks { tasks in tasks.forEach { $0.cancel() } }
     }
 }
 

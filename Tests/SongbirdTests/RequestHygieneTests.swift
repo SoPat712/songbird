@@ -543,7 +543,7 @@ private final class HygieneEventServer: Sendable {
     }
 
     deinit {
-        session.invalidateAndCancel()
+        session.endRequests()
         HygieneStreamProtocol.unregister(address.host()!)
     }
 
