@@ -96,7 +96,9 @@ struct HomeSections: View {
             .onGeometryChange(for: CGFloat.self) { geometry in
                 geometry.size.width
             } action: { width in
-                measuredWidth = width
+                // Where the page says how wide it is this isn't used, and it changed with every frame the page took to
+                // make room for the sidebar: all the sections were built again each time.
+                if widePageWidth == nil { measuredWidth = width }
             }
     }
 
