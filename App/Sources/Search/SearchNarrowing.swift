@@ -1,7 +1,7 @@
 import Foundation
 import SongbirdModels
 
-/// Where a search result is: the listener's library, or one service. A service reached two ways (its own account and a
+/// Where a search's results are: the listener's library, or one service. A service reached two ways (its own account and a
 /// relay) has two ids and one name, and is one place to the listener.
 struct SearchPlace: Identifiable, Sendable {
     let id: String
@@ -30,7 +30,14 @@ struct SearchPlace: Identifiable, Sendable {
         return serviceID(named: source.searchName)
     }
 
-    /// Every place a search's results come from, each once: the library first, then the services by name, so the order
+    /// Whether a result is found here. The server joins a song's proven copies into one result, which is in each of
+    /// their places: the listener's own copy leads, and the song is on the services it is linked to all the same.
+    func holds(isLibrary: Bool, source: SearchResultSource?) -> Bool {
+        if Self.id(isLibrary: isLibrary, source: source) == id { return true }
+        return source?.alsoOn.contains { Self.id(isLibrary: $0.isLibraryCopy, source: $0) == id } ?? false
+    }
+
+    /// Every place a search's results are, each once: the library first, then the services by name, so the order
     /// stays while more of them answer. Playlists are listed on no tab and add none.
     static func places(
         of hits: [SearchHit], lyrics: [LyricSearchHit] = [], sources: [String: SearchResultSource],
@@ -45,8 +52,12 @@ struct SearchPlace: Identifiable, Sendable {
                 found[id] = .service(named: source.searchName, provider: source.searchProvider(library: library))
             }
         }
-        for hit in hits where !hit.isPlaylist { add(isLibrary: hit.searchIsLibrary, source: sources[hit.id]) }
-        for hit in lyrics { add(isLibrary: !hit.isExternal, source: sources[hit.songHitID]) }
+        func addAll(isLibrary: Bool, source: SearchResultSource?) {
+            add(isLibrary: isLibrary, source: source)
+            for copy in source?.alsoOn ?? [] { add(isLibrary: copy.isLibraryCopy, source: copy) }
+        }
+        for hit in hits where !hit.isPlaylist { addAll(isLibrary: hit.searchIsLibrary, source: sources[hit.id]) }
+        for hit in lyrics { addAll(isLibrary: !hit.isExternal, source: sources[hit.songHitID]) }
         return found.values.sorted { first, second in
             if (first.id == libraryID) != (second.id == libraryID) { return first.id == libraryID }
             return first.name.localizedStandardCompare(second.name) == .orderedAscending
@@ -98,7 +109,7 @@ struct SearchNarrowing: Equatable, Sendable {
         let all = top.map { top in hits.contains { $0.id == top.id } ? hits : [top] + hits } ?? hits
         let typed = searchWords(words)
         func isLeft(_ name: SearchNameIndex.Names, isLibrary: Bool, source: SearchResultSource?) -> Bool {
-            if let place, SearchPlace.id(isLibrary: isLibrary, source: source) != place.id { return false }
+            if let place, !place.holds(isLibrary: isLibrary, source: source) { return false }
             return typed.allSatisfy(name.contains)
         }
         let left = all.filter {
@@ -189,6 +200,9 @@ extension SearchHit {
 }
 
 extension SearchResultSource {
+    /// Of a joined result's copies, the one in the listener's library; a service's copy has a service's id.
+    fileprivate var isLibraryCopy: Bool { itemID.map { !$0.hasPrefix("ext-") } ?? false }
+
     /// The name the server gave, else the one the app knows the service by.
     var searchName: String { name ?? ForYouFormatting.serviceProvider(id)?.name ?? id }
 

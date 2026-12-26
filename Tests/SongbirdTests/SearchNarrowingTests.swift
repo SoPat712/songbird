@@ -94,6 +94,38 @@ struct SearchNarrowingTests {
         #expect(places.dropFirst().map(\.provider?.id) == ["deezer", "tidal-relay"])
     }
 
+    /// The server lists a song's copies as one result, the listener's own first. Narrowed to a service the song is on
+    /// too, it has to stay.
+    @Test func aJoinedResultIsInThePlacesOfAllItsCopies() {
+        var sources = Self.sources
+        sources["song-own-1"] = SearchResultSource(
+            id: "jellyfin", name: "Jellyfin",
+            alsoOn: [
+                .init(id: "deezer", name: "Deezer", itemID: "ext-deezer-song-9"),
+                .init(id: "comet", name: "Comet", itemID: "ext-comet-song-9"),
+            ])
+        // An artist that allstarr put together names the library's own among the parts.
+        sources["artist-ext-deezer-artist-5"] = SearchResultSource(
+            id: "allstarr", name: "allstarr",
+            alsoOn: [
+                .init(id: "jellyfin", name: "Jellyfin", itemID: "own-5"),
+                .init(id: "tidal", name: "Tidal", itemID: "ext-tidal-artist-5"),
+            ])
+        #expect(
+            SearchPlace.places(of: Self.hits, sources: sources, library: nil).map(\.id)
+                == [SearchPlace.library().id, "service comet", "service deezer", "service tidal"])
+        func listed(from place: SearchPlace) -> [String] {
+            SearchNarrowing(isOpen: true, place: place)
+                .listing(of: Self.hits, sources: sources, names: SearchNameIndex()).hits.map(\.id)
+        }
+        #expect(listed(from: .library()) == ["song-own-1", "artist-ext-deezer-artist-5"])
+        #expect(listed(from: .service(named: "Comet")) == ["song-own-1"])
+        #expect(listed(from: .service(named: "Deezer")) == ["song-own-1", "song-ext-deezer-song-3"])
+        #expect(
+            listed(from: .service(named: "Tidal"))
+                == ["song-ext-tidal-song-2", "album-ext-tidal-album-4", "artist-ext-deezer-artist-5"])
+    }
+
     @Test func aServerWithoutServicesHasOnePlace() {
         let hits = [Self.song("1", "Undertow", by: "Marlowe Kane"), Self.album("2", "Weather Reports", by: "Kane")]
         #expect(SearchPlace.places(of: hits, sources: [:], library: nil) == [.library()])
