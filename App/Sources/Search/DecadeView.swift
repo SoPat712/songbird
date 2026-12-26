@@ -445,7 +445,8 @@ private struct DecadePreview: View {
                 decade: Decade(startYear: 1990),
                 albums: [
                     AlbumSummary(id: "harbor-lights", title: "Harbor Lights", artist: "Harbor & Vale", year: 1998),
-                    AlbumSummary(id: "static-bloom", title: "Static Bloom", artist: "Static Bloom", year: 1996),
+                    AlbumSummary(
+                        id: "faint-machinery", title: "Faint Machinery", artist: "Faint Machinery", year: 1996),
                     AlbumSummary(id: "long-distance", title: "Long Distance", artist: "The Tidelines", year: 1994),
                     AlbumSummary(id: "velvet-hours", title: "Velvet Hours", artist: "Marlowe Kane", year: 1991),
                 ],

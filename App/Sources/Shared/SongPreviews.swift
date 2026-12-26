@@ -2,6 +2,34 @@ import DesignSystem
 import SongbirdModels
 import SwiftUI
 
+/// Covers for the samples on the debug screens. `-SongbirdDebugCovers <address>` gives every sample album, song and artist
+/// the picture `<address>/<its name in lowercase, with hyphens>.jpg`, to see those pages with artwork and no server. Without
+/// the argument they have none.
+enum SampleCovers {
+    /// Albums whose covers the sample mixes are made of.
+    private static let albums = [
+        "Paper Moons", "Northern Lights", "Ember Season", "Nightshift", "Halcyon Days", "Salt & Static", "Night Drive",
+        "Tidewater", "Lanterns", "Slow Tide", "Low Tide Songs", "Cartographer", "Fields", "Kindling",
+    ]
+
+    static func url(_ name: String) -> URL? {
+        #if DEBUG
+        guard let address = UserDefaults.standard.string(forKey: "SongbirdDebugCovers") else { return nil }
+        let words = name.lowercased().split { !($0.isLetter || $0.isNumber) }
+        return URL(string: address)?.appending(path: words.joined(separator: "-") + ".jpg")
+        #else
+        return nil
+        #endif
+    }
+
+    /// Four different covers, as a mix drawn from its songs has, and other ones for mixes whose ids are neighbors.
+    static func mix(id: String) -> [URL]? {
+        let start = id.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        let covers = (0..<4).compactMap { url(albums[(start + $0 * 3) % albums.count]) }
+        return covers.isEmpty ? nil : covers
+    }
+}
+
 private enum SongPreviewData {
     static let song = LibraryTrack(
         track: PlayableTrack(
