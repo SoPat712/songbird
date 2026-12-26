@@ -35,6 +35,7 @@ struct LibraryView: View {
 
         LibraryLandingContent(
             counts: isCurrent ? model.counts : LibraryCategoryCounts(),
+            genres: isCurrent ? model.genres : nil,
             downloadedSongs: onDeviceCount(accountID: source.accountID),
             pins: accounts.musicFeatures.showsPlaylistPins ? pins.pins : [],
             isFavoritesPinned: pins.isFavoritesPinned,
@@ -76,6 +77,7 @@ private struct LibraryLoad: Hashable {
 
 struct LibraryLandingContent: View {
     let counts: LibraryCategoryCounts
+    var genres: Int? = nil
     let downloadedSongs: Int?
     let pins: [PlaylistPin]
     var isFavoritesPinned = false
@@ -151,9 +153,10 @@ struct LibraryLandingContent: View {
             if onPhone == nil {
                 NavigationLink(value: AnyHashable(LibraryListPage.genres)) {
                     LibraryCategoryRow(
-                        title: String(localized: "Genres"), symbol: "guitars", count: nil, isLoading: false)
+                        title: String(localized: "Genres"), symbol: "guitars", count: genres,
+                        isLoading: genres == nil && isLoadingCounts)
                 }
-                .accessibilityLabel("Genres")
+                .accessibilityLabel(categoryLabel(String(localized: "Genres"), count: genres))
             }
             NavigationLink(value: AnyHashable(LibraryListPage.favorites)) {
                 LibraryCategoryRow(
@@ -392,6 +395,8 @@ private struct LibraryRecentAlbumTile: View {
 final class LibraryLandingModel {
     private(set) var source: LibrarySourceID?
     private(set) var counts = LibraryCategoryCounts()
+    /// How many genres the Genres page lists.
+    private(set) var genres: Int?
     private(set) var recentlyAdded: [AlbumSummary] = []
     private(set) var isLoading = true
     private(set) var hasError = false
@@ -427,6 +432,7 @@ final class LibraryLandingModel {
             hasAlbumsError = false
             if previous == nil || previous?.accountID != source.accountID {
                 counts = LibraryCategoryCounts()
+                genres = nil
                 recentlyAdded = []
                 cached = LibraryOverviewSnapshot()
                 hasPresentedContent = false
@@ -481,6 +487,7 @@ final class LibraryLandingModel {
         let library = connection.musicLibrary
         // Tab changes leave the refresh running; a source change invalidates its result.
         let task = Task {
+            async let genreNames = try? library.musicGenres(matching: "", limit: 1_000)
             let result = await library.libraryOverview()
             guard self.requestID == request, self.source == source, !Task.isCancelled else { return }
             if let songs = result.counts.songs { self.cached.songs = songs }
@@ -492,17 +499,28 @@ final class LibraryLandingModel {
             self.applySnapshot()
             self.hasAlbumsError = result.recentlyAdded == nil && self.cached.recentlyAdded == nil
             self.hasError = !result.hasLoadedSection && !self.hasCachedSnapshot
-            if result.hasLoadedSection, let accountID = source.accountID {
-                let saved = self.cached
-                try? await ResponseCache.shared.save(saved, accountID: accountID, key: "library")
-                await SavedPages.saveSnapshot(
-                    saved, accountID: accountID, key: SavedPages.key("library", libraries: source.musicLibraryIDs)
-                )
-            }
+            if result.hasLoadedSection { await self.save(source: source) }
             SiriVocabulary.librarySizeLoaded(result.counts.songs)
+            // Last, because no other part of the page waits for the names.
+            guard let names = await genreNames else { return }
+            let genres = await Task.detached { GenreArt.count(of: names) }.value
+            guard self.requestID == request, self.source == source, !Task.isCancelled, self.cached.genres != genres
+            else { return }
+            self.cached.genres = genres
+            self.genres = genres
+            await self.save(source: source)
         }
         fetchTask = task
         await task.value
+    }
+
+    private func save(source: LibrarySourceID) async {
+        guard let accountID = source.accountID else { return }
+        let saved = cached
+        try? await ResponseCache.shared.save(saved, accountID: accountID, key: "library")
+        await SavedPages.saveSnapshot(
+            saved, accountID: accountID, key: SavedPages.key("library", libraries: source.musicLibraryIDs)
+        )
     }
 
     /// Draws the Library from what its last successful load saved and asks the server nothing: how it is shown in
@@ -539,6 +557,7 @@ final class LibraryLandingModel {
             songs: cached.songs, albums: cached.albums, playlists: cached.playlists,
             artists: cached.artists, savedSongs: cached.savedSongs
         )
+        genres = cached.genres
         if counts.hasLoadedCount { hasPresentedCounts = true }
         if let albums = cached.recentlyAdded {
             let latest = [AlbumSummary](snapshot: albums)
@@ -555,6 +574,7 @@ private struct LibraryOverviewSnapshot: Codable, Sendable {
     var playlists: Int?
     var artists: Int?
     var savedSongs: Int?
+    var genres: Int?
     var recentlyAdded: [CachedAlbum]?
 }
 
@@ -564,6 +584,7 @@ private struct LibraryLandingPreview: View {
             LibraryLandingContent(
                 counts: LibraryCategoryCounts(
                     songs: 7_209, albums: 1_111, playlists: 78, artists: 312, savedSongs: 240),
+                genres: 48,
                 downloadedSongs: 56,
                 pins: [
                     .favorites,

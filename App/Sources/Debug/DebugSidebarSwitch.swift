@@ -98,11 +98,25 @@ final class DebugSidebarSwitch: NSObject {
         samples.append(
             "EDGE +\(after) ms sidebar \(sidebar.map { String(format: "%.0f", $0.maxX) } ?? "-")"
                 + (tabs.sidebar.isHidden ? " leaving" : "")
-                + " page \(edges(DebugPageEdge.pages)) bar \(edges(DebugPageEdge.bars))")
+                + " page \(edges(DebugPageEdge.pages)) bar \(edges(DebugPageEdge.bars)) \(scrolled())")
         if !hasDescribed, after > 40 {
             hasDescribed = true
             describeAnimations()
         }
+    }
+
+    /// How far the page is scrolled, and how far it could be: a page that gets shorter has to stay at its new end.
+    private func scrolled() -> String {
+        let pages = views(under: tabs.view) { view in
+            guard let scroll = view as? UIScrollView, scroll.window != nil else { return false }
+            return scroll.bounds.height > 500 && !String(describing: type(of: scroll)).contains("Sidebar")
+        }
+        guard let page = pages.first as? UIScrollView else { return "no scroll view" }
+        let inset = page.adjustedContentInset
+        let end = page.contentSize.height + inset.bottom - page.bounds.height
+        return String(
+            format: "scrolled %.0f of %.0f, content %.0f x %.0f", page.contentOffset.y + inset.top, end + inset.top,
+            page.contentSize.width, page.contentSize.height)
     }
 
     private static func frameOnScreen(_ view: UIView) -> CGRect {

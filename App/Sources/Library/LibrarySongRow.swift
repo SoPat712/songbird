@@ -36,6 +36,9 @@ struct SongRowLabel: View {
     /// The listener's own songs carry the library server's mark. Off in a list that is the listener's alone
     /// (Songs, On this iPhone), where the same mark on every row would say nothing.
     var marksOwnSongs = true
+    /// Keeps a mark's room on a wide page although the listener's own songs carry none: the list also holds streamed ones,
+    /// whose mark pushed their album and length out of the columns.
+    var keepsMarkRoom = false
     /// The second line once the album has a column of its own; nil in a list that has no use for that column.
     var besideAlbum: String? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -94,7 +97,9 @@ struct SongRowLabel: View {
                 Color.clear.frame(height: 1).unlessSkipped("rowMarks") { _ in
                     SongRowAccessories(itemId: song.id, song: song, marksOwnSongs: marksOwnSongs)
                 }
-                .frame(minWidth: marksOwnSongs && factsStore?.isEnabled == true ? 26 : nil, alignment: .trailing)
+                .frame(
+                    minWidth: (marksOwnSongs || keepsMarkRoom) && factsStore?.isEnabled == true ? 26 : nil,
+                    alignment: .trailing)
             } else if let accessoryWidth {
                 SongRowAccessories(itemId: song.id, song: song, marksOwnSongs: marksOwnSongs)
                     .frame(width: accessoryWidth, height: 44, alignment: .trailing)

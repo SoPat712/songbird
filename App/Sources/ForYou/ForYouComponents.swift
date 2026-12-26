@@ -53,8 +53,8 @@ struct ForYouDailyMixCard: View {
     }
 }
 
-/// An even Made for you tile: the cover runs down the tile's left edge, the title gets two
-/// lines and the subtitle one short one, so every row lines up.
+/// An even Made for you tile: the cover runs down the tile's left edge, and the title and subtitle share three lines, so
+/// every row lines up.
 struct ForYouMixTile: View {
     static let baseHeight: CGFloat = 60
 
@@ -72,7 +72,7 @@ struct ForYouMixTile: View {
                 // Large text wraps freely, so the tile grows instead of cutting titles short.
                 HStack(spacing: 10) {
                     ForYouMixArtwork(mix: mix, size: 44, cornerRadius: SongbirdRadius.coverRow, isLoading: isLoading)
-                    labels
+                    labels(subtitleLines: nil)
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -81,7 +81,11 @@ struct ForYouMixTile: View {
             } else {
                 HStack(spacing: 10) {
                     ForYouMixArtwork(mix: mix, size: height, cornerRadius: 0, isLoading: isLoading)
-                    labels
+                    // Three lines fit: a name of one line leaves two to the line under it.
+                    ViewThatFits(in: .vertical) {
+                        labels(subtitleLines: 2)
+                        labels(subtitleLines: 1)
+                    }
                 }
                 .padding(.trailing, 8)
                 .frame(
@@ -103,7 +107,7 @@ struct ForYouMixTile: View {
         .accessibilityHint(mix.isReady ? String(localized: "Open mix") : "")
     }
 
-    private var labels: some View {
+    private func labels(subtitleLines: Int?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(mix.summary.name)
                 .font(.system(size: titleSize, weight: .semibold))
@@ -133,7 +137,7 @@ struct ForYouMixTile: View {
                     Text(subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .lineLimit(subtitleLines)
                 }
             }
         }

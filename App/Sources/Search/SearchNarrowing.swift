@@ -14,6 +14,7 @@ struct SearchPlace: Identifiable, Sendable {
     private(set) var sourceIDs: Set<String> = []
 
     private static let libraryID = "library"
+    var isLibrary: Bool { id == Self.libraryID }
 
     static func library(_ provider: AllstarrProvider? = nil) -> SearchPlace {
         SearchPlace(
