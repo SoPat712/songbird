@@ -104,9 +104,7 @@ struct HomeSections: View {
 
     private var sections: some View {
         Group {
-            if usesTabletLayout, NowPlayingDebugSkip.skips("oneLayout") {
-                stackedSections
-            } else if usesTabletLayout {
+            if usesTabletLayout {
                 HomeSectionStack(
                     spacing: usesGrid ? 22 : 24, margin: pageMargin,
                     pairs: rowsOfPair == nil && pairedRows != nil
@@ -158,31 +156,6 @@ struct HomeSections: View {
             UITestRouteSession.shared.loaded("home-recently-played")
         }
         #endif
-    }
-
-    /// For comparing on a device: `-SongbirdDebugSkip oneLayout` moves the sections and songs from stack to stack.
-    private var stackedSections: some View {
-        VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
-            let pairs = rowsOfPair == nil && pairedRows != nil
-            ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) {
-                section in
-                if pairs, section == .recentlyPlayed {
-                    HStack(alignment: .top, spacing: 0) {
-                        sectionContent(.recentlyPlayed)
-                            .frame(
-                                width: WidePage.columnWidth(
-                                    in: availableWidth - 2 * pageMargin, columns: 2, spacing: pageMargin)
-                                    + 2 * pageMargin)
-                        // Each half brings its own margins, which would stand between them twice.
-                        sectionContent(.jumpBackIn).padding(.leading, -pageMargin)
-                    }
-                    .id(section)
-                } else if !pairs || section != .jumpBackIn {
-                    sectionContent(section)
-                        .id(section)
-                }
-            }
-        }
     }
 
     private var eachSection: some View {
