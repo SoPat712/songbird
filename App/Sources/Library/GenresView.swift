@@ -18,14 +18,13 @@ struct GenresView: View {
         let source = accounts.currentLibrarySource
         let isCurrent = loadedSource != nil && loadedSource?.accountID == source.accountID
         let shown = isCurrent ? genres : []
+        let header = LibraryPageHeader(
+            title: String(localized: "Genres"),
+            count: isCurrent && !(shown.isEmpty && (isLoading || hasError)) ? shown.count : nil,
+            spokenCount: String(AttributedString(localized: "^[\(shown.count) genre](inflect: true)").characters))
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                LibraryPageHeader(
-                    title: String(localized: "Genres"),
-                    count: isCurrent && !(shown.isEmpty && (isLoading || hasError)) ? shown.count : nil,
-                    spokenCount: String(
-                        AttributedString(localized: "^[\(shown.count) genre](inflect: true)").characters)
-                )
+                header
                 let margin = widePage == nil ? pageMargin : 0
                 OpeningRows {
                     ForEach(shown, id: \.self) { genre in
@@ -48,6 +47,7 @@ struct GenresView: View {
             .padding(.bottom, 20)
             .pageReadingWidth()
         }
+        .libraryTitleInBar(header)
         .overlay {
             if shown.isEmpty {
                 if !isCurrent || isLoading {

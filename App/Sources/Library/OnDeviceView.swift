@@ -106,6 +106,7 @@ private struct OnDeviceContent<Row: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.widePage) private var widePage
+    @Environment(\.titleStandsInBar) private var titleStandsInBar
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
@@ -126,17 +127,17 @@ private struct OnDeviceContent<Row: View>: View {
         let rowInsets = EdgeInsets(
             top: 0, leading: pageMargin, bottom: 0, trailing: showsIndex ? max(32, pageMargin) : pageMargin)
 
+        let header = LibraryPageHeader(
+            title: isPadDevice ? String(localized: "On this iPad") : String(localized: "On this iPhone"),
+            count: isReady && presentedAccountId == accountId ? tracks.count : nil,
+            spokenCount: HomeFormatting.songCount(tracks.count), isBesideLetters: showsIndex)
+        let headerHeight = LibraryPageHeader.height(titleStandsInBar: titleStandsInBar)
+
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 List {
-                    LibraryPageHeader(
-                        title: isPadDevice ? String(localized: "On this iPad") : String(localized: "On this iPhone"),
-                        count: isReady && presentedAccountId == accountId ? tracks.count : nil,
-                        spokenCount: HomeFormatting.songCount(tracks.count),
-                        isBesideLetters: showsIndex
-                    )
-                    .onGeometryChange(for: CGFloat.self) { header in
-                        max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
+                    header.onGeometryChange(for: CGFloat.self) { header in
+                        max(headerHeight, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
                     } action: {
                         indexInset.top = $0
                     }
@@ -232,6 +233,7 @@ private struct OnDeviceContent<Row: View>: View {
                 .scrollContentBackground(.hidden)
                 .background(Color(.systemBackground))
                 .tint(SongbirdColor.accent)
+                .libraryTitleInBar(header)
                 .toolbar {
                     // Sort and Shuffle in the top bar's pill, as on Songs and Albums, so every list page has the same
                     // top: the page's own large Play and Shuffle buttons are gone. A song's row plays from there.

@@ -73,6 +73,7 @@ struct ArtistsContent: View {
     let refresh: @MainActor @Sendable () async -> Void
     let retry: @MainActor @Sendable () async -> Void
     @Environment(\.widePage) private var widePage
+    @Environment(\.titleStandsInBar) private var titleStandsInBar
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -83,16 +84,15 @@ struct ArtistsContent: View {
     private var sections: [ArtistLetterSection] { cachedSections ?? preparedSections }
 
     var body: some View {
+        let header = LibraryPageHeader(
+            title: String(localized: "Artists"), count: total, spokenCount: spokenCount, isBesideLetters: sort == .name)
+        let headerHeight = LibraryPageHeader.height(titleStandsInBar: titleStandsInBar)
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        LibraryPageHeader(
-                            title: String(localized: "Artists"), count: total, spokenCount: spokenCount,
-                            isBesideLetters: sort == .name
-                        )
-                        .onGeometryChange(for: CGFloat.self) { header in
-                            max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
+                        header.onGeometryChange(for: CGFloat.self) { header in
+                            max(headerHeight, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
                         } action: {
                             indexInset.top = $0
                         }
@@ -139,6 +139,7 @@ struct ArtistsContent: View {
                     .padding(.bottom, 20)
                     .pageReadingWidth()
                 }
+                .libraryTitleInBar(header)
                 .refreshesItself(automatically: artists.count <= QuietRefreshRule.longestListReloaded) {
                     await refresh()
                 }
