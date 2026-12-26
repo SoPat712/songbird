@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import Testing
 
 /// An isolated URLSession whose requests are answered in memory, without a network connection.
 final class ServerTestSession: Sendable {
@@ -36,8 +37,20 @@ final class ServerTestSession: Sendable {
     }
 
     deinit {
-        session.invalidateAndCancel()
         ServerTestProtocol.unregister(address.host()!)
+        // Not invalidated: a check that outlives its test, such as the one for an expired sign-in, may still ask on this
+        // session, and a request on an invalidated one ends the whole test run. This way it gets an error.
+        session.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
+    }
+}
+
+struct ServerTestSessionTests {
+    @Test func aRequestAfterTheServerIsGoneFailsLikeAnyOther() async throws {
+        var server: ServerTestSession? = ServerTestSession { _ in throw URLError(.badServerResponse) }
+        let session = try #require(server?.session)
+        let address = try #require(server?.address)
+        server = nil
+        await #expect(throws: URLError.self) { _ = try await session.data(from: address) }
     }
 }
 
