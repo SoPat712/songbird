@@ -520,7 +520,8 @@ struct AlbumContent: View {
                     marksCurrent: currentTrackID == track.id,
                     isPlaying: isPlaying,
                     marksOwnSongs: mixesSources,
-                    keepsMarkPlace: hasServiceSongs
+                    keepsMarkPlace: hasServiceSongs,
+                    isOffline: isOffline
                 ) {
                     play(index, false)
                 }
