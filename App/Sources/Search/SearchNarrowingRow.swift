@@ -120,21 +120,30 @@ private struct SearchPlaceMenu: View {
     var body: some View {
         let choices = choices
         Menu {
-            Picker("Source", selection: $chosen) {
-                Text("All sources").tag(SearchPlace?.none)
-                ForEach(choices.map { MarkedPlace(place: $0, mark: marks[$0.id]) }) { choice in
-                    Group {
-                        if let mark = choice.mark {
-                            Label {
-                                Text(verbatim: choice.place.name)
-                            } icon: {
-                                Image(uiImage: mark)
-                            }
-                        } else {
+            // Buttons instead of a picker: a menu keeps a column for a picker's checkmark beside the column of the
+            // marks, which left a wide empty edge. The checkmark takes the chosen row's mark's place, as in the
+            // album's list of sources.
+            Button {
+                chosen = nil
+            } label: {
+                Label("All sources", systemImage: chosen == nil ? "checkmark" : "square.grid.2x2")
+            }
+            .id(chosen == nil)
+            ForEach(choices.map { MarkedPlace(place: $0, mark: marks[$0.id], isChosen: $0 == chosen) }) { choice in
+                Button {
+                    chosen = choice.place
+                } label: {
+                    if choice.isChosen {
+                        Label(choice.place.name, systemImage: "checkmark")
+                    } else if let mark = choice.mark {
+                        Label {
                             Text(verbatim: choice.place.name)
+                        } icon: {
+                            Image(uiImage: mark)
                         }
+                    } else {
+                        Text(verbatim: choice.place.name)
                     }
-                    .tag(SearchPlace?.some(choice.place))
                 }
             }
         } label: {
@@ -168,12 +177,13 @@ private struct SearchPlaceMenu: View {
         }
     }
 
-    /// A row of the menu. With its mark it is another row: the menu keeps the rows it knows as they are, and marks
-    /// that came after it was made never showed.
+    /// A row of the menu. With its mark, or as the chosen one, it is another row: the menu keeps the rows it knows as
+    /// they are, and marks that came after it was made never showed.
     private struct MarkedPlace: Identifiable {
         let place: SearchPlace
         let mark: UIImage?
-        var id: String { mark == nil ? place.id : "\(place.id) marked" }
+        let isChosen: Bool
+        var id: String { isChosen ? "\(place.id) chosen" : mark == nil ? place.id : "\(place.id) marked" }
     }
 
     private struct MarksRequest: Hashable {
