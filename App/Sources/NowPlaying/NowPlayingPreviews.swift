@@ -1282,6 +1282,7 @@ struct DebugFixtureScreen: View {
                 if route.query == "jump" { DebugJumpBackInScreen() } else { DebugAlbumsScreen() }
             case "fixture-queue-skips": DebugQueueSkipsScreen()
             case "fixture-queue-card": DebugQueueSkipsScreen(followsCover: true)
+            case "fixture-player-bar": DebugPlayerBarScreen(query: route.query)
             case "fixture-open": DebugOpeningNowPlayingScreen(position: position)
             case "fixture-loading": DebugDrivingLoadingScreen()
             case "fixture-driving": DebugDrivingScreen(query: route.query)
