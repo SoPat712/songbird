@@ -185,14 +185,25 @@ extension SubsonicLibrary {
     /// Reports that Subsonic has no server-side title offset lookup.
     public func songOffset(before letter: String) async throws -> Int { throw SongOffsetError.unavailable }
 
-    /// Counts songs in title bounds within the selected music folders.
+    /// Counts songs in title bounds within the selected music folders. "[" stands for what comes after the letters, as in
+    /// a server's order; in this one it comes before them itself.
     public func musicLibrarySongCount(before: String?, atOrAfter: String?) async throws -> Int {
         try await prepare()
         return try await allSongs().filter { song in
             let title = song.sortName ?? song.title
-            return (before.map { title.localizedStandardCompare($0) == .orderedAscending } ?? true)
-                && (atOrAfter.map { title.localizedStandardCompare($0) != .orderedAscending } ?? true)
+            return (before.map { Self.isTitle(title, before: $0) } ?? true)
+                && (atOrAfter.map { $0 == "[" ? Self.isAfterLetters(title) : !Self.isTitle(title, before: $0) } ?? true)
         }.count
+    }
+
+    private static func isTitle(_ title: String, before bound: String) -> Bool {
+        title.localizedStandardCompare(bound) == .orderedAscending
+    }
+
+    static func isAfterLetters(_ title: String) -> Bool {
+        guard !isTitle(title, before: "Z"), let first = title.first else { return false }
+        let letter = String(first).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        return !("a"..."z").contains(letter.prefix(1))
     }
 
     /// Returns matching genre names, restricting them to selected folders when necessary.

@@ -22,6 +22,15 @@ struct SubsonicServerDifferencesTests {
         #expect(abs(created.timeIntervalSince1970 - seconds) < 0.001)
     }
 
+    /// What Songs lists under "#" from the end of the list, which is none of the titles under Z.
+    @Test(arguments: [
+        ("夜に駆ける", true), ("Zoom", false), ("zebra", false), ("Žal", false), ("About", false), ("[Intro]", false),
+        ("99 Problems", false), ("", false),
+    ])
+    func titlesAfterTheLetters(title: String, isAfter: Bool) {
+        #expect(SubsonicLibrary.isAfterLetters(title) == isAfter)
+    }
+
     @Test func numbersForTextAndMissingCountsDoNotFailTheAnswer() async throws {
         let server = StubSubsonicServer { _ in
             .payload(

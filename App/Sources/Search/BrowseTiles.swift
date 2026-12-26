@@ -79,23 +79,31 @@ struct GenreTile: View {
 
     private var background: some View {
         look.color.gradient
-            .overlay(alignment: .bottomTrailing) {
-                if let instrument = look.instrument {
-                    // The picture has its tilt and its shadow in it and ends at the tile's corner, so that a page of
-                    // tiles is only pictures to draw.
-                    Image("Instruments/\(instrument.rawValue)")
-                        .flipsForRightToLeftLayoutDirection(true)
-                } else if let cover {
-                    ArtworkImage(url: cover, cornerRadius: SongbirdRadius.chip, placeholder: .album)
-                        // Its upper corner stays below the name's first line.
-                        .frame(width: 72, height: 72)
-                        .shadow(color: .black.opacity(0.35), radius: 4, x: -2, y: 4)
-                        .rotationEffect(.degrees(16))
-                        .offset(x: 10, y: 12)
-                        .transition(.opacity)
-                }
+            .overlay(alignment: .bottomLeading) {
+                // On a tile narrower than the pictures were made for, a little of the picture goes past the edge
+                // instead of under the name's second line.
+                picture.frame(minWidth: 180, maxWidth: .infinity, alignment: .trailing)
             }
             .accessibilityHidden(true)
+    }
+
+    private var picture: some View {
+        Group {
+            if let instrument = look.instrument {
+                // The picture has its tilt and its shadow in it and ends at the tile's corner, so that a page of
+                // tiles is only pictures to draw.
+                Image("Instruments/\(instrument.rawValue)")
+                    .flipsForRightToLeftLayoutDirection(true)
+            } else if let cover {
+                ArtworkImage(url: cover, cornerRadius: SongbirdRadius.chip, placeholder: .album)
+                    // Its upper corner stays below the name's first line.
+                    .frame(width: 72, height: 72)
+                    .shadow(color: .black.opacity(0.35), radius: 4, x: -2, y: 4)
+                    .rotationEffect(.degrees(16))
+                    .offset(x: 10, y: 12)
+                    .transition(.opacity)
+            }
+        }
     }
 }
 

@@ -96,6 +96,15 @@ private struct SearchAccountView: View {
         else { return nil }
         return answer
     }
+    /// The chosen place with every id its service has answered by so far.
+    private var searchedPlace: SearchPlace? {
+        guard let place = narrowing.place, !isLyrics else { return nil }
+        guard model.source == source, model.query == term, let snapshot = model.rankedSnapshot else { return place }
+        return place.joining(
+            SearchPlace.places(
+                of: snapshot.items, sources: snapshot.sources, matches: snapshot.matches,
+                library: capabilities?.library?.provider))
+    }
     /// The last suggestions found for what is being typed. A keystroke with none keeps the row as it was, so the
     /// results under it don't jump up and down while typing; the row goes when the field is cleared.
     @State private var shownCompletions: [String] = []
@@ -244,9 +253,10 @@ private struct SearchAccountView: View {
             }
         }
         #endif
-        .task(id: source) {
-            // The start page's genres, albums and artists: drawn once for this account and its music libraries.
-            guard let connection, source == currentSource else { return }
+        .task(id: StartRequest(source: source, isOffline: OfflinePages.isOffline(accounts: accounts))) {
+            // The start page's genres, albums and artists: drawn once for this account and its music libraries, and
+            // asked for as soon as a server that was gone is back.
+            guard let connection, source == currentSource, !OfflinePages.isOffline(accounts: accounts) else { return }
             await shelves.load(library: connection.musicLibrary, scopeKey: source)
         }
         .task(
@@ -269,11 +279,10 @@ private struct SearchAccountView: View {
                 search: SearchRequest(
                     source: source, query: term, isLyrics: isLyrics, capabilities: capabilities,
                     isOffline: OfflinePages.isOffline(accounts: accounts), retryID: retryID),
-                place: narrowing.place)
+                place: searchedPlace, sourceIDs: searchedPlace?.sourceIDs ?? [])
         ) {
             await model.search(
-                in: isLyrics ? nil : narrowing.place, query: term, source: source, connection: connection,
-                capabilities: capabilities)
+                in: searchedPlace, query: term, source: source, connection: connection, capabilities: capabilities)
         }
         .task(id: SearchActionRequest(source: source, action: pendingAction, retryID: actionRetryID)) {
             guard let action = pendingAction else { return }
@@ -387,7 +396,9 @@ private struct SearchAccountView: View {
 
     private func navigate(_ hit: SearchHit?) {
         guard source.accountID == accounts.currentAccountId, let hit else { return }
-        if connection?.isAllstarr == true, let origin = model.results?.sources[hit.id] {
+        if connection?.isAllstarr == true,
+            let origin = placeAnswer?.results.sources[hit.id] ?? model.results?.sources[hit.id]
+        {
             switch hit {
             case .album, .artist:
                 router.show(SearchDetailDestination(hit: hit, origin: origin, source: source))
@@ -613,9 +624,16 @@ private struct SearchRequest: Hashable {
     let retryID: Int
 }
 
+private struct StartRequest: Hashable {
+    let source: LibrarySourceID
+    let isOffline: Bool
+}
+
 private struct SearchPlaceRequest: Hashable {
     let search: SearchRequest
     let place: SearchPlace?
+    /// Two places are the same by their service alone; one more id is a reason to ask again.
+    let sourceIDs: Set<String>
 }
 
 private struct LyricPlaybackAction: Hashable {

@@ -20,19 +20,19 @@ enum SongTitleOrder: CaseIterable, Sendable {
     }
 
     /// The order these titles are in: the one with the fewest out of place. The newest, where they don't tell.
-    static func of(_ runs: [[String]]) -> Self {
+    static func of(_ runs: [[String]]) -> Self { fitting(runs).first ?? .words }
+
+    /// Every order these titles can be in, the newest first: those with the fewest out of place.
+    static func fitting(_ runs: [[String]]) -> [Self] {
         func misplaced(_ order: Self) -> Int {
             runs.reduce(0) { count, titles in
                 let keys = titles.map(order.key)
                 return count + zip(keys, keys.dropFirst()).count { $1.utf8.lexicographicallyPrecedes($0.utf8) }
             }
         }
-        var best: (order: Self, misplaced: Int)?
-        for order in allCases {
-            let misplaced = misplaced(order)
-            if misplaced < best?.misplaced ?? .max { best = (order, misplaced) }
-        }
-        return best?.order ?? .words
+        let counts = allCases.map { (order: $0, misplaced: misplaced($0)) }
+        let fewest = counts.map(\.misplaced).min()
+        return counts.filter { $0.misplaced == fewest }.map(\.order)
     }
 
     static func withoutCase(_ value: String) -> String {
