@@ -1,3 +1,5 @@
+import SwiftUI
+
 /// `-SongbirdDebugSkip lyrics,background,controls`: leaves those parts out of Now Playing, so device runs can measure
 /// what each costs to build. Always false outside debug builds.
 enum NowPlayingDebugSkip {
@@ -55,7 +57,6 @@ enum DebugBodyCount {
 import OSLog
 import Player
 import QuartzCore
-import SwiftUI
 import UIKit
 
 /// `-SongbirdDebugLayerDraws`: which of SwiftUI's own drawn layers (`RBLayer`: text, shapes, gradients, shadows and

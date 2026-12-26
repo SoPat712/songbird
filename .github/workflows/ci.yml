@@ -35,8 +35,13 @@ jobs:
       - run: scripts/test-mac.sh
 
   build:
-    name: Build for iOS
+    name: Build for iOS (${{ matrix.configuration }})
     runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        # Release leaves out everything under `#if DEBUG`, so code that compiles in one may not in the other.
+        configuration: [Debug, Release]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
@@ -45,5 +50,6 @@ jobs:
       # The app with its widgets and Watch app, for the simulator, unsigned: CI holds no signing secrets.
       - run: >
           xcodebuild build -workspace Songbird.xcworkspace -scheme Songbird
+          -configuration ${{ matrix.configuration }}
           -destination 'generic/platform=iOS Simulator' -jobs "$SONGBIRD_JOBS"
           CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
