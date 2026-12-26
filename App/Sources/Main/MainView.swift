@@ -35,6 +35,7 @@ struct MainView: View {
     @State private var subsonicLyricsLoader = SubsonicLyricsLoader()
     @State private var playbackCoordinator = LibraryPlaybackCoordinator()
     @State private var pagesUnderPlayer = PagesUnderPlayer()
+    @State private var pageRoom = PageRoom()
     @State private var sidebarEdge = SidebarEdge()
     @State private var asksForNewPlaylist = false
     @State private var isCreatingPlaylist = false
@@ -489,6 +490,7 @@ struct MainView: View {
         // On the tabs alone: the pages opened from the player lie over it and follow the phone.
         let tabs = self.tabs.environment(pagesUnderPlayer)
             .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { cornerPlayer }
+            .environment(pageRoom)
             .modifier(
                 NewPlaylistPrompt(isPresented: $asksForNewPlaylist, isCreating: $isCreatingPlaylist) { playlist in
                     selectedDestination = usesTabletLayout ? .section(.playlists) : .tab(.library)
