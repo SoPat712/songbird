@@ -697,7 +697,7 @@ struct MainView: View {
         .onChange(of: accounts.currentAccountId) {
             forYouRouter.path = []
         }
-        .tabViewSidebarHeader { SidebarEdgeMark(edge: sidebarEdge) }
+        .tabViewSidebarHeader { SidebarEdgeMark(edge: sidebarEdge, room: pageRoom) }
         .tabViewSidebarBottomBar {
             VStack(spacing: 0) {
                 SidebarDownloadsRow {
@@ -1107,14 +1107,16 @@ private struct EditableSidebar: ViewModifier {
     func body(content: Content) -> some View { content.tabViewCustomization($customization) }
 }
 
-/// Stands above the sidebar's rows without being seen, to learn where they start.
+/// Stands above the sidebar's rows without being seen, to learn where they start and how wide the sidebar is.
 private struct SidebarEdgeMark: View {
     let edge: SidebarEdge
+    let room: PageRoom
 
     var body: some View {
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: 0)
+            .background { SidebarSpanProbe { room.note(sidebarSpan: $0) } }
             .accessibilityHidden(true)
             .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .global).minX
