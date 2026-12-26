@@ -95,6 +95,7 @@ extension View {
 /// Cards two to a row, both as tall as the taller one; one left over has the whole row.
 struct PairedCards: Layout {
     let spacing: CGFloat
+    var columns = 2
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
@@ -105,8 +106,8 @@ struct PairedCards: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for (row, height) in rowHeights(width: bounds.width, subviews: subviews).enumerated() {
-            let first = row * 2
-            for index in first..<min(first + 2, subviews.count) {
+            let first = row * columns
+            for index in first..<min(first + columns, subviews.count) {
                 let width = cardWidth(index, in: bounds.width, count: subviews.count)
                 subviews[index].place(
                     at: CGPoint(x: bounds.minX + CGFloat(index - first) * (width + spacing), y: y),
@@ -117,8 +118,8 @@ struct PairedCards: Layout {
     }
 
     private func rowHeights(width: CGFloat, subviews: Subviews) -> [CGFloat] {
-        stride(from: 0, to: subviews.count, by: 2).map { first in
-            (first..<min(first + 2, subviews.count)).map { index in
+        stride(from: 0, to: subviews.count, by: columns).map { first in
+            (first..<min(first + columns, subviews.count)).map { index in
                 let width = cardWidth(index, in: width, count: subviews.count)
                 return subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
             }.max() ?? 0
@@ -126,8 +127,8 @@ struct PairedCards: Layout {
     }
 
     private func cardWidth(_ index: Int, in width: CGFloat, count: Int) -> CGFloat {
-        let isAlone = index == count - 1 && index.isMultiple(of: 2)
-        return isAlone ? width : max(0, (width - spacing) / 2)
+        let isAlone = index == count - 1 && index.isMultiple(of: columns)
+        return isAlone ? width : max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
     }
 }
 
@@ -201,18 +202,10 @@ struct ListeningTileGrid: View {
     var body: some View {
         let columns =
             dynamicTypeSize.isAccessibilitySize ? 1 : widePage == nil ? 2 : WidePage.tileColumns(count: tiles.count)
-        let rows = stride(from: 0, to: tiles.count, by: columns).map {
-            Array(tiles[$0..<min($0 + columns, tiles.count)])
-        }
-        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                GridRow {
-                    ForEach(row) { tile in
-                        ListeningStatTile(tile: tile)
-                            .gridCellColumns(row.count < columns ? columns : 1)
-                    }
-                }
-            }
+        // Measured at the width each tile gets. In a `Grid` two tiles with a line under their numbers came out almost
+        // twice as tall as their words.
+        PairedCards(spacing: 12, columns: columns) {
+            ForEach(tiles) { ListeningStatTile(tile: $0) }
         }
     }
 }

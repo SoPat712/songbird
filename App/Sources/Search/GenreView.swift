@@ -109,7 +109,7 @@ private struct GenreContent: View {
                     .padding(.horizontal, pageMargin)
                     trailingState
                 } placeholder: {
-                    ShimmerSkeleton(showsTitle: false)
+                    ShimmerSkeleton(showsTitle: false, wideCount: 12)
                         .padding(.horizontal, pageMargin)
                         .accessibilityLabel("Loading songs")
                 }

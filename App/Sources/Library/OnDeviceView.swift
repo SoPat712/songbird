@@ -162,7 +162,7 @@ private struct OnDeviceContent<Row: View>: View {
                             description: Text("Download an album or playlist from its ••• menu to listen offline.")
                         )
                         // In the middle of the page, as on Songs, Artists and Albums.
-                        .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60))
+                        .fillsLibraryPage(height: geometry.size.height)
                         .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)

@@ -277,6 +277,25 @@ struct LibraryPageHeader: View {
     }
 }
 
+extension View {
+    /// What stands alone under a Library page's header, such as the message of an empty list, as tall as the rest of
+    /// a page of this height: the message comes to its middle.
+    func fillsLibraryPage(height: CGFloat, alignment: Alignment = .center) -> some View {
+        modifier(FillsLibraryPage(pageHeight: height, alignment: alignment))
+    }
+}
+
+private struct FillsLibraryPage: ViewModifier {
+    let pageHeight: CGFloat
+    let alignment: Alignment
+    @Environment(\.titleStandsInBar) private var titleStandsInBar
+
+    func body(content: Content) -> some View {
+        let header = LibraryPageHeader.height(titleStandsInBar: titleStandsInBar)
+        content.frame(maxWidth: .infinity, minHeight: max(0, pageHeight - header - 8), alignment: alignment)
+    }
+}
+
 /// The number beside a Library page's title.
 struct LibraryPageCount: View {
     let count: Int?

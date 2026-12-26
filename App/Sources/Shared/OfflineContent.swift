@@ -114,7 +114,7 @@ private struct OfflineContentModifier: ViewModifier {
                 VStack(alignment: .leading, spacing: 18) {
                     OfflineBanner(songCount: 0, isRetrying: isRetrying, waitsForServer: true, retry: retry)
                         .padding(.horizontal, pageMargin)
-                    ShimmerSkeleton(layout: .rows, count: 8)
+                    ShimmerSkeleton(layout: .rows, count: 8, wideCount: 14)
                         .padding(.horizontal, pageMargin)
                 }
                 .padding(.top, 8)

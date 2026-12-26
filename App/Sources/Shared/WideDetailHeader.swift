@@ -97,7 +97,7 @@ struct WideDetailTitle: View {
 
 /// The cover, title, facts and buttons of an album, a playlist or a mix on a wide page, on the cover's wash: under
 /// each other in the column beside the songs, or, on an upright page, the cover at the left and the rest beside it,
-/// ending at the same height.
+/// ending at the same height where the rest isn't taller.
 struct WideDetailHeader<Artwork: View, Details: View, Actions: View>: View {
     let tint: Color
     @ViewBuilder let artwork: Artwork
@@ -120,14 +120,18 @@ struct WideDetailHeader<Artwork: View, Details: View, Actions: View>: View {
                 let layout =
                     dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
-                    : AnyLayout(HStackLayout(alignment: .bottom, spacing: page.margin))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: page.margin))
                 layout {
                     cover(page.detailCoverSize)
                     VStack(alignment: .leading, spacing: 20) {
                         details
                         actions.wideButtons()
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Words taller than the cover end below it: on every page the cover stands at the same height.
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: dynamicTypeSize.isAccessibilitySize ? nil : page.detailCoverSize,
+                        alignment: .bottomLeading)
                 }
             }
         }

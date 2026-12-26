@@ -311,7 +311,7 @@ private struct PlaylistsContent: View {
                     } else if allPlaylists.isEmpty, !isLoading {
                         // In the middle of the page, as on Songs, Artists and Albums.
                         emptyState
-                            .frame(maxWidth: .infinity, minHeight: max(0, height - 60))
+                            .fillsLibraryPage(height: height)
                             .revealSlot(0)
                             .transition(.opacity)
                     }
