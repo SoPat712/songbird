@@ -92,11 +92,11 @@ struct AlbumsContent: View {
 
     private func page(size: CGSize) -> some View {
         let width = size.width - 2 * pageMargin
+        let header = LibraryPageHeader(
+            title: String(localized: "Albums"), count: total, spokenCount: total.map(AlbumFormatting.albumCount))
         return ScrollView {
             VStack(spacing: 0) {
-                LibraryPageHeader(
-                    title: String(localized: "Albums"), count: total,
-                    spokenCount: total.map(AlbumFormatting.albumCount))
+                header
 
                 PlaceholderReveal(isPlaceholder: albums.isEmpty && isLoading, spacing: 8) {
                     if albums.isEmpty {
@@ -152,6 +152,7 @@ struct AlbumsContent: View {
             }
             .padding(.bottom, 20)
         }
+        .libraryTitleInBar(header)
         .refreshesItself(automatically: albums.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
     }
 

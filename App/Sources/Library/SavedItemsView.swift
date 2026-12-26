@@ -71,12 +71,13 @@ struct SavedItemsView: View {
         // Offline with no list ever saved there's no count to give: "0" beside the empty rows said there were none.
         let knowsCount = isCurrent && (hasSnapshot || !isLoading) && !(isOffline && !hasSnapshot && items.isEmpty)
 
+        let header = LibraryPageHeader(
+            title: title, count: knowsCount ? total - unfavorited.count : nil,
+            spokenCount: songsOnly ? HomeFormatting.songCount(total - unfavorited.count) : nil)
+
         ScrollView {
             VStack(spacing: 0) {
-                LibraryPageHeader(
-                    title: title, count: knowsCount ? total - unfavorited.count : nil,
-                    spokenCount: songsOnly ? HomeFormatting.songCount(total - unfavorited.count) : nil
-                )
+                header
                 PlaceholderReveal(isPlaceholder: showsPlaceholder) {
                     LazyVStack(spacing: 0) {
                         if isCurrent {
@@ -129,6 +130,7 @@ struct SavedItemsView: View {
             .padding(.bottom, 20)
             .pageReadingWidth()
         }
+        .libraryTitleInBar(header)
         .background(Color(.systemBackground))
         .background {
             UnfavoritedWatch(items: items, unfavorited: $unfavorited) {

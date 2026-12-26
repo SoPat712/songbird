@@ -30,6 +30,7 @@ struct HomeSections: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.usesWideContent) private var usesWideContent
     @Environment(\.widePage) private var widePage
+    @Environment(\.widePageWidth) private var widePageWidth
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
@@ -40,7 +41,7 @@ struct HomeSections: View {
     @State private var pairedRowHeight = WidePage.rowHeight
 
     /// Until it has measured itself, a tablet's page is about as wide as the one before it.
-    private var availableWidth: CGFloat { measuredWidth ?? widePage?.width ?? 390 }
+    private var availableWidth: CGFloat { widePageWidth ?? measuredWidth ?? widePage?.width ?? 390 }
     private var usesGrid: Bool { usesWideContent }
     /// A phone on its side shows every mix in its grid; an upright phone and a tablet show the first few.
     private var usesMixGrid: Bool { usesGrid && !usesTabletLayout }

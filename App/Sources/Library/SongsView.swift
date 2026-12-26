@@ -204,6 +204,7 @@ struct SongsContent: View {
     var showsSongContextMenus = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.titleStandsInBar) private var titleStandsInBar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var indexedLetter = "A"
     @State private var indexInset = LetterIndexInset()
@@ -213,17 +214,16 @@ struct SongsContent: View {
     @State private var isScrollingByHand = false
 
     var body: some View {
+        let header = LibraryPageHeader(
+            title: String(localized: "Songs"), count: total, spokenCount: total.map { HomeFormatting.songCount($0) },
+            isBesideLetters: sort == .title)
+        let headerHeight = LibraryPageHeader.height(titleStandsInBar: titleStandsInBar)
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        LibraryPageHeader(
-                            title: String(localized: "Songs"), count: total,
-                            spokenCount: total.map { HomeFormatting.songCount($0) },
-                            isBesideLetters: sort == .title
-                        )
-                        .onGeometryChange(for: CGFloat.self) { header in
-                            max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
+                        header.onGeometryChange(for: CGFloat.self) { header in
+                            max(headerHeight, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
                         } action: {
                             indexInset.top = $0
                         }
@@ -291,6 +291,7 @@ struct SongsContent: View {
                     .phoneLandscapeReadingWidth()
                     .frame(maxWidth: .infinity)
                 }
+                .libraryTitleInBar(header)
                 .refreshesItself(automatically: songs.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {

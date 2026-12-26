@@ -11,6 +11,15 @@ extension EnvironmentValues {
         usesTabletLayout ? measuredWidePage : nil
     }
 
+    /// The page's width to the point, for what has to end exactly at its margin.
+    @Entry fileprivate var measuredPageWidth: CGFloat?
+
+    /// That width in the tablet's wide layout, once the page has been measured. It changes in one step with `widePage`,
+    /// where a view that measured itself would follow a moment later and outside the page's own animation.
+    var widePageWidth: CGFloat? {
+        usesTabletLayout ? measuredPageWidth : nil
+    }
+
     /// The space at both sides of a page's content.
     var pageMargin: CGFloat { widePage?.margin ?? SongbirdSpacing.page }
 
@@ -33,7 +42,7 @@ extension View {
 
     /// Keeps the phone's layout for a page shown in a sheet, which inherits the measures of the page under it.
     func keepsPhoneLayout() -> some View {
-        environment(\.measuredWidePage, nil)
+        environment(\.measuredWidePage, nil).environment(\.measuredPageWidth, nil)
     }
 
     /// The width of the song rows inside, for a list that doesn't have the whole page.
@@ -59,15 +68,23 @@ extension View {
 }
 
 private struct WidePageMeasuring: ViewModifier {
-    /// The last page measured, which the next one starts from: its first frame is then already the right one.
-    @MainActor private static var last: WidePage?
     @Environment(\.isPadDevice) private var isPadDevice
-    @State private var page: WidePage? = Self.last
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(PageRoom.self) private var room: PageRoom?
+    @State private var place: PagePlace?
+    @State private var isOnScreen = false
+    @State private var isFadedOut = false
 
     func body(content: Content) -> some View {
         let isPadDevice = isPadDevice
+        // The system moves the sidebar over some frames, but tells the page beside it its new room at once, and the
+        // page jumped there. So the page doesn't follow that itself: it reaches under the sidebar at all times and
+        // keeps clear of it by a width of its own, which changes together with everything else measured here, in one
+        // animation (`move`). Until it has been measured it goes by the system's.
+        let sidebarWidth = PageSlide.isOff ? nil : place?.sidebarWidth
         content
-            .environment(\.measuredWidePage, isPadDevice ? page ?? .standard : nil)
+            .environment(\.measuredWidePage, isPadDevice ? place?.page ?? room?.lastPage ?? .standard : nil)
+            .environment(\.measuredPageWidth, isPadDevice ? place?.width : nil)
             // The room the page is given, whatever its content takes. A page that scrolls is as wide as what is in it,
             // and that is laid out by this very number: a row a little too wide changed the number, which changed the
             // row, and so on without end.
@@ -75,16 +92,65 @@ private struct WidePageMeasuring: ViewModifier {
                 minWidth: isPadDevice ? 0 : nil, maxWidth: isPadDevice ? .infinity : nil,
                 minHeight: isPadDevice ? 0 : nil, maxHeight: isPadDevice ? .infinity : nil, alignment: .topLeading
             )
-            .onGeometryChange(for: WidePage?.self) { geometry in
+            #if DEBUG
+        .overlay(alignment: .top) { if isPadDevice, DebugSidebarSwitch.isRequested { DebugPageEdge() } }
+            #endif
+            .opacity(isFadedOut ? 0 : 1)
+            .safeAreaPadding(.leading, PageSlide.isClipped ? 0 : sidebarWidth ?? 0)
+            .padding(.leading, PageSlide.isClipped ? sidebarWidth ?? 0 : 0)
+            .ignoresSafeArea(.container, edges: sidebarWidth == nil ? [] : .leading)
+            .onGeometryChange(for: PagePlace?.self) { geometry in
                 guard isPadDevice, geometry.size.width > 0 else { return nil }
                 let insets = geometry.safeAreaInsets
-                return WidePage(width: geometry.size.width, height: geometry.size.height + insets.top + insets.bottom)
+                return PagePlace(
+                    sidebarWidth: insets.leading, width: geometry.size.width,
+                    page: WidePage(
+                        width: geometry.size.width, height: geometry.size.height + insets.top + insets.bottom))
             } action: { measured in
-                guard let measured else { return }
-                page = measured
-                Self.last = measured
+                if let measured { move(to: measured) }
+            }
+            .onAppear {
+                isOnScreen = true
+                // Only for the first page of all. A tab shown again still holds the room it had when it was left, until
+                // it is laid out a moment later.
+                if let room, room.lastPage == nil, let place { room.note(place) }
+            }
+            .onDisappear { isOnScreen = false }
+            // A step later than the new layout: set in the same one, the page would never have been faded out.
+            .onChange(of: isFadedOut) {
+                if isFadedOut { withAnimation(SongbirdMotion.quickOut) { isFadedOut = false } }
             }
     }
+
+    private func move(to new: PagePlace) {
+        // Only the sidebar's own opening and closing: a window that is turned or resized has another width in all, and
+        // a tab shown again after the sidebar moved without it is late, not moving.
+        let slides =
+            !PageSlide.isOff && isOnScreen && room.map { $0.sidebarWidth != new.sidebarWidth } == true
+            && place.map { abs($0.sidebarWidth + $0.width - new.sidebarWidth - new.width) < 1 } == true
+        guard slides else {
+            place = new
+            if isOnScreen { room?.note(new) }
+            return
+        }
+        guard !reduceMotion else {
+            place = new
+            room?.note(new)
+            isFadedOut = true
+            return
+        }
+        withAnimation(SongbirdMotion.sidebar) {
+            place = new
+            room?.note(new)
+        }
+    }
+}
+
+/// For comparing on a device: `-SongbirdDebugSkip pageSlide` lets a page jump to its new room as it did, and
+/// `-SongbirdDebugSkip pageUnderSidebar` ends it at the sidebar's edge in place of going on under it.
+private enum PageSlide {
+    static let isOff = NowPlayingDebugSkip.skips("pageSlide")
+    static let isClipped = NowPlayingDebugSkip.skips("pageUnderSidebar")
 }
 
 private struct SongListMargins: ViewModifier {
