@@ -26,8 +26,11 @@ enum DebugAutoScroll {
             print("AUTOSCROLL content \(Int(scrollView.contentSize.height)) pt")
             DebugHitchProbe.mark("scroll down")
             await scroll(scrollView, speed: speed, seconds: seconds)
-            DebugHitchProbe.mark("scroll up")
-            await scroll(scrollView, speed: -speed, seconds: seconds)
+            // `-SongbirdDebugAutoScrollStay`: only down, to see whether the page keeps its place in what comes after.
+            if !ProcessInfo.processInfo.arguments.contains("-SongbirdDebugAutoScrollStay") {
+                DebugHitchProbe.mark("scroll up")
+                await scroll(scrollView, speed: -speed, seconds: seconds)
+            }
             DebugHitchProbe.mark("scroll done")
             print("AUTOSCROLL done")
         }
