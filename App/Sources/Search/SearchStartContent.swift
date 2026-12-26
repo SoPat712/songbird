@@ -276,18 +276,16 @@ struct SearchStartContent: View {
                 }
             }
             if !decades.isEmpty {
-                sideways(spacing: 10) {
-                    ForEach(Array(decades.enumerated()), id: \.element) { index, year in
-                        let decade = Decade(startYear: year)
-                        Button {
-                            openDecade(decade)
-                        } label: {
-                            DecadeTile(
-                                decade: decade,
-                                color: BrowseTileColor.decades[index % BrowseTileColor.decades.count])
+                // On a wide page they all fit, and end where the tiles under them do. One or two would be bars.
+                Group {
+                    if decades.count > 2 {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) { decadeTiles(fillRow: true) }
+                                .padding(.horizontal, pageMargin)
+                            sideways(spacing: 10) { decadeTiles(fillRow: false) }
                         }
-                        .buttonStyle(.plain)
-                        .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+                    } else {
+                        sideways(spacing: 10) { decadeTiles(fillRow: false) }
                     }
                 }
                 .padding(.bottom, genres.isEmpty ? 0 : 2)
@@ -319,6 +317,21 @@ struct SearchStartContent: View {
             action()
         }
         .padding(.horizontal, pageMargin)
+    }
+
+    private func decadeTiles(fillRow: Bool) -> some View {
+        ForEach(Array(decades.enumerated()), id: \.element) { index, year in
+            let decade = Decade(startYear: year)
+            Button {
+                openDecade(decade)
+            } label: {
+                DecadeTile(
+                    decade: decade, color: BrowseTileColor.decades[index % BrowseTileColor.decades.count],
+                    fillsRow: fillRow)
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+        }
     }
 
     /// A titled row that scrolls sideways: the album and artist tiles.
