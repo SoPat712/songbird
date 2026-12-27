@@ -413,12 +413,14 @@ struct NowPlayingStageGeometryTests {
         #expect(!NowPlayingStageDrag.begins(velocity: CGPoint(x: 100, y: 300), startX: 120))
     }
 
-    @Test func downIsLeftToTheSwipeThatClosesThePlayerFromEveryPage() {
+    @Test func downClosesThePlayerExceptFromTheSmallCover() {
         #expect(NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: -300), size: .half))
         #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: 300), size: .half))
         #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: 300), size: .full))
         #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: -300), size: .full))
         #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 300, y: 10), size: .full))
+        #expect(NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: 300), size: .full, isOnSmallCover: true))
+        #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 300, y: 10), size: .full, isOnSmallCover: true))
     }
 
     /// Let go on the way there, a pull keeps its speed; thrown back, it doesn't start off the wrong way.

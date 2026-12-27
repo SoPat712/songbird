@@ -593,6 +593,10 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     /// name and the handle at the row's end the eye lost its line.
     func queueInset(_ pane: CGRect) -> CGFloat { isTablet ? max(0, (pane.width - Self.widestQueue) / 2) : 0 }
 
+    /// Whether the small cover, on a page full of lyrics or of Up next, is pulled down into the big one. In an iPad's bar
+    /// it lies at the foot of the page, with nowhere to go.
+    var pullsSmallCoverDown: Bool { !isSideways && !isTablet }
+
     /// How far the finger travels between two sizes.
     func travel(isUpright: Bool) -> CGFloat {
         isSideways ? (isUpright ? 170 : 330) : isUpright ? 280 : 260
@@ -1210,9 +1214,10 @@ enum NowPlayingStageDrag {
         drop > barDistance ? velocity > -flickSpeed : drop > barDistance / 3 && velocity > flickSpeed
     }
 
-    /// A drag that begins upright and changes the size: up, for the lyrics to take the page. Down closes the player
-    /// from every page, so it is left to the swipe that does.
-    static func beginsUpright(velocity: CGPoint, size: NowPlayingStageSize) -> Bool {
-        velocity.y < 0 && abs(velocity.y) > abs(velocity.x) && size == .half
+    /// A drag that begins upright and changes the size: up, for the lyrics to take the page, and down from the small
+    /// cover, for the big one to come back. Every other way down is left to the swipe that closes the player.
+    static func beginsUpright(velocity: CGPoint, size: NowPlayingStageSize, isOnSmallCover: Bool = false) -> Bool {
+        guard abs(velocity.y) > abs(velocity.x) else { return false }
+        return velocity.y < 0 ? size == .half : size == .full && isOnSmallCover
     }
 }
