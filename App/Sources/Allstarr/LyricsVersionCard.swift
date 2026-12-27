@@ -26,6 +26,8 @@ struct LyricsVersionCard: View {
     var isSelected = true
     /// The shown song is the one playing, so the lyrics follow the player's clock.
     var isCurrentSong = false
+    /// Which of the versions this is, spoken with its name.
+    var pageLabel = ""
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.allstarrSheetPalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
@@ -46,8 +48,8 @@ struct LyricsVersionCard: View {
         .padding(.horizontal, 16)
         // Flat, not glass: the cards sit over the song's moving colors and redraw while it plays.
         .allstarrGlassCard(cornerRadius: SongbirdRadius.cardLarge, usesGlass: false)
+        // No name for the card as a whole: that hid its badges and its lyrics from VoiceOver.
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(title)
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
     }
@@ -184,6 +186,7 @@ struct LyricsVersionCard: View {
                 .lineLimit(1)
                 .foregroundStyle(palette.primaryText.dimmed(0.7))
                 .accessibilityLabel(title)
+                .accessibilityValue(pageLabel)
                 .accessibilityAddTraits(.isHeader)
             if !version.detail.isEmpty {
                 Text(version.detail)

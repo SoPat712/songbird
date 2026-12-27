@@ -689,13 +689,13 @@ struct WrongLyricsContent: View {
                             isInUse: version.id == snapshot?.chosenId, position: position,
                             load: loadState(of: version),
                             isSelected: version.id == selectedID,
-                            isCurrentSong: isCurrentSong
+                            isCurrentSong: isCurrentSong,
+                            pageLabel: pager.pageLabel(at: index) ?? ""
                         )
                         .frame(width: cardWidth)
                         .frame(height: height)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
                         .id(version.id)
-                        .accessibilityValue(pager.pageLabel(at: index) ?? "")
                     }
                 }
                 .scrollTargetLayout()
