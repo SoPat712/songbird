@@ -8,6 +8,13 @@ enum AlbumFormatting {
         }
     }
 
+    /// Singles, EPs and albums together.
+    static func releaseCount(_ count: Int) -> String {
+        CachedFormatting.count(count, noun: "release") {
+            String(AttributedString(localized: "^[\($0) release](inflect: true)").characters)
+        }
+    }
+
     static func artistAndYear(_ album: AlbumSummary) -> String {
         [MediaTitleFormatting.artist(album.artist), album.year.map { $0.formatted(.number.grouping(.never)) }]
             .compactMap { $0 }

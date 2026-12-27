@@ -3,8 +3,38 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
+/// The artist page's rows of covers. The name of each opens all of them on a page of their own.
+enum ArtistShelf: Hashable {
+    case albums, singles, appearsOn
+
+    var title: String {
+        switch self {
+        case .albums: String(localized: "Albums")
+        case .singles: String(localized: "Singles & EPs")
+        case .appearsOn: String(localized: "Appears on")
+        }
+    }
+
+    func pageTitle(_ artist: ArtistSummary) -> String {
+        let name = MediaTitleFormatting.artist(artist.name)
+        return switch self {
+        case .albums: String(localized: "\(name) · Albums")
+        case .singles: String(localized: "\(name) · Singles & EPs")
+        case .appearsOn: String(localized: "\(name) · Appears on")
+        }
+    }
+
+    func spokenCount(_ count: Int) -> String {
+        switch self {
+        case .albums: AlbumFormatting.albumCount(count)
+        case .singles, .appearsOn: AlbumFormatting.releaseCount(count)
+        }
+    }
+}
+
 struct ArtistAlbumsPage: Hashable {
     let artist: ArtistSummary
+    let shelf: ArtistShelf
     let albums: [AlbumSummary]
     let source: LibrarySourceID
 }
@@ -16,7 +46,7 @@ struct ArtistAlbumsView: View {
 
     var body: some View {
         let source = accounts.currentLibrarySource
-        ArtistAlbumsContent(artist: page.artist, albums: page.albums)
+        ArtistAlbumsContent(artist: page.artist, shelf: page.shelf, albums: page.albums)
             .environment(
                 \.onPhoneIndex,
                 OfflinePages.isOffline(accounts: accounts)
@@ -31,6 +61,7 @@ struct ArtistAlbumsView: View {
 
 struct ArtistAlbumsContent: View {
     let artist: ArtistSummary
+    var shelf = ArtistShelf.albums
     let albums: [AlbumSummary]
     /// The same choice as on Albums: these are its covers, for one artist.
     @AppStorage(CoverLayout.albumsKey) private var chosenLayout = CoverLayout.large
@@ -55,7 +86,7 @@ struct ArtistAlbumsContent: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { CoverLayoutMenu("View", layout: $chosenLayout) }
         }
-        .navigationTitle("\(MediaTitleFormatting.artist(artist.name)) · Albums")
+        .navigationTitle(shelf.pageTitle(artist))
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
     }
@@ -64,8 +95,8 @@ struct ArtistAlbumsContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 LibraryPageHeader(
-                    title: String(localized: "\(MediaTitleFormatting.artist(artist.name)) · Albums"),
-                    count: albums.count, spokenCount: AlbumFormatting.albumCount(albums.count))
+                    title: shelf.pageTitle(artist), count: albums.count,
+                    spokenCount: shelf.spokenCount(albums.count))
                 LazyVGrid(
                     columns: layout.columns(
                         width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize),
