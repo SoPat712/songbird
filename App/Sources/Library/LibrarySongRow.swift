@@ -79,6 +79,8 @@ struct SongRowLabel: View {
                     .lineLimit(oneLine ? 1 : nil)
             }
             .fixedSize(horizontal: false, vertical: true)
+            // A title that needs a line more or fewer than before stays with its row while the sidebar moves.
+            .unlessSkipped("rowTitleGroup") { $0.geometryGroup() }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let albumWidth {
                 Text(MediaTitleFormatting.knownAlbum(song.track.album) ?? "")
@@ -86,10 +88,14 @@ struct SongRowLabel: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(oneLine ? 1 : 2)
                     .frame(width: albumWidth, alignment: .leading)
-                    // While the sidebar moves, the name takes its new width at once and only its place glides: at every
-                    // width between it broke into other lines, which slid over each other.
+                    // While the sidebar moves, the name breaks into its new lines at once: at every width between it
+                    // broke into others, which slid over each other.
                     .transaction(value: albumWidth) { $0.animation = nil }
                     .geometryGroup()
+                    // The column around it grows and shrinks with the row. When it took its new width at once too, the
+                    // title was left too little room for a moment and slid out of its row.
+                    .frame(width: albumWidth, alignment: .leading)
+                    .clipped()
             }
             if rowWidth != nil {
                 if let searchedOrigin {
