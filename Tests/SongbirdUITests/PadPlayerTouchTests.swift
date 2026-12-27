@@ -31,19 +31,33 @@ final class PadPlayerTouchTests: XCTestCase {
         sleep(3)
     }
 
+    private struct Found {
+        let label: String
+        let frame: CGRect
+    }
+
+    /// Every button there is, read in one go: asked one by one, a page behind the player took minutes.
+    private func buttons() -> [Found] {
+        var found: [Found] = []
+        func look(_ element: any XCUIElementSnapshot) {
+            if element.elementType == .button, !element.frame.isEmpty {
+                found.append(Found(label: element.label, frame: element.frame))
+            }
+            element.children.forEach(look)
+        }
+        if let page = try? app.snapshot() { look(page) }
+        return found
+    }
+
     /// The player's own button of that name. The small player under it has some of the same names, with smaller buttons.
-    private func button(_ name: String) -> XCUIElement? {
-        app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+    private func button(_ name: String, in found: [Found]? = nil) -> Found? {
+        (found ?? buttons()).filter { $0.label == name }
             .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
-    /// Every button there is, with where it is and whether something lies over it.
-    private func list(_ stage: String) {
-        for button in app.buttons.allElementsBoundByIndex where !button.frame.isEmpty {
-            let frame = button.frame
-            let place = [frame.minX, frame.minY, frame.width, frame.height].map { String(Int($0)) }
-            note("  \(stage): \(button.label.prefix(40)) [\(place.joined(separator: " "))] \(button.isHittable)")
-        }
+    private func tap(_ button: Found) {
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: button.frame.midX, dy: button.frame.midY)).tap()
     }
 
     /// Presses in the middle of a button, whatever lies over it, and says whether the page answered with another one.
@@ -53,22 +67,27 @@ final class PadPlayerTouchTests: XCTestCase {
             note("\(stage): \(name) isn't there")
             return false
         }
-        let hittable = target.isHittable
-        let frame = target.frame
-        target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tap(target)
         var answered = false
-        for _ in 0..<8 where !answered {
-            usleep(250_000)
+        for _ in 0..<6 where !answered {
+            usleep(200_000)
             answered = button(result) != nil
         }
-        note(
-            "\(stage): \(name) -> \(result) \(answered ? "OK" : "DEAD") (hittable \(hittable), \(frame.midX) \(frame.midY))"
-        )
+        let place = "\(Int(target.frame.midX)) \(Int(target.frame.midY))"
+        note("\(stage): \(name) -> \(result) \(answered ? "OK" : "DEAD") (\(place))")
         if !answered {
             keep("\(stage)-\(name)-dead")
-            list("\(stage) dead")
+            for button in buttons() { note("  \(button.label.prefix(40)) \(button.frame)") }
         }
         return answered
+    }
+
+    /// The song's menu in the player: under it the small player has one, and so has every row of the page.
+    private func moreActions() -> Found? {
+        let found = buttons()
+        let bar = button("Show Now Playing", in: found)?.frame ?? .null
+        return found.filter { $0.label.hasPrefix("More actions") && $0.frame.width == 44 }
+            .first { !bar.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
     }
 
     private func pressAll(_ stage: String) {
@@ -89,7 +108,6 @@ final class PadPlayerTouchTests: XCTestCase {
     /// As it opens, after each kind of closing, and after a pull that was let go.
     func testButtonsAfterOpeningAndClosing() {
         open()
-        list("first")
         pressAll("first")
         for (name, start) in [("cover", CGVector(dx: 0.2, dy: 0.3)), ("handle", CGVector(dx: 0.5, dy: 0.05))] {
             pull(from: start, by: 0.12, speed: 120, hold: 0.5)
@@ -114,12 +132,11 @@ final class PadPlayerTouchTests: XCTestCase {
     func testButtonsAfterArranging() {
         open()
         for layout in ["Under Cover", "Along the Bottom"] {
-            button("More actions")?.tap()
+            if let more = moreActions() { tap(more) }
             sleep(1)
             let item = app.buttons["Arrange This Page"]
             guard item.waitForExistence(timeout: 3) else {
                 note("\(layout): the page couldn't be arranged")
-                list(layout)
                 keep("\(layout)-no-editor")
                 return
             }
@@ -127,11 +144,11 @@ final class PadPlayerTouchTests: XCTestCase {
             sleep(1)
             for choice in [layout, "Swap Sides", "Larger lyrics", "Smaller lyrics", "Swap Sides"] {
                 note("\(layout): \(choice) \(button(choice) != nil)")
-                button(choice)?.tap()
+                if let choice = button(choice) { tap(choice) }
                 usleep(500_000)
             }
             keep("\(layout)-editor")
-            press("Done", expecting: "More actions", in: layout)
+            press("Done", expecting: "Show Up Next", in: layout)
             sleep(1)
             pressAll(layout)
         }
