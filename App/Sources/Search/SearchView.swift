@@ -170,6 +170,7 @@ private struct SearchAccountView: View {
                     open: open,
                     play: { beginPlayback(.init(hit: $0)) },
                     retry: { retryID += 1 },
+                    openTop: openTop,
                     // The last line's matches stay while the next is typed and searched (the list shows them dimmed);
                     // dropping them for the moment between a keystroke and its search blanked the page.
                     lyricHits: model.source == source && model.isLyrics ? model.lyricHits : [],
@@ -395,6 +396,19 @@ private struct SearchAccountView: View {
         } else {
             navigate(hit)
         }
+    }
+
+    /// The top card opens what it shows: a song's card its album, as an album's or an artist's opens that page. It has
+    /// a Play button of its own, and a tap beside it played the song all the same. A song that names no album plays.
+    private func openTop(_ hit: SearchHit) {
+        guard case .song(let song) = hit, let albumID = song.track.albumId else { return open(hit) }
+        guard source.accountID == accounts.currentAccountId, model.source == source else { return }
+        dismissKeyboard()
+        remember(.init(hit: hit))
+        router.show(
+            AlbumSummary(
+                id: albumID, title: song.track.album ?? "", artist: song.track.artist,
+                artworkURL: song.track.artworkURL))
     }
 
     private func navigate(_ hit: SearchHit?) {
