@@ -223,15 +223,31 @@ final class CoverPlace {
     /// The cover the last change of layout kept at the top, until a finger scrolls the page. Choosing anew each time
     /// took the row half hidden at the top, and trying the layouts one after the other crept up the page.
     var kept: String?
+
+    /// Scrolls a cover to the top, and again once the rows around it are laid out. Under headings a page only estimates
+    /// where a cover lies until then, and Artists ended up a dozen names away.
+    func bring(_ cover: String, to scroll: ScrollViewProxy) {
+        scroll.scrollTo(cover, anchor: .top)
+        Task {
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(17))
+                guard kept == cover else { return }
+                scroll.scrollTo(cover, anchor: .top)
+            }
+        }
+    }
 }
 
 extension View {
     /// Keeps the first cover on screen where it is when the layout changes: the same distance down the page is
     /// another part of the list once twice as many covers share a row. The covers' stack is a `scrollTargetLayout`.
+    /// - Parameter hasSections: the page's covers stand under headings in one stack and say themselves whether they are
+    ///   on screen (`tellsCoverPlace`). There the system's own answer keeps covers of a heading left long ago.
     func keepsCoverPlace(
-        _ place: CoverPlace, layout: CoverLayout, ids: @escaping @MainActor () -> [String], scroll: ScrollViewProxy
+        _ place: CoverPlace, layout: CoverLayout, hasSections: Bool = false,
+        ids: @escaping @MainActor () -> [String], scroll: ScrollViewProxy
     ) -> some View {
-        onScrollTargetVisibilityChange(idType: String.self) { place.visible = Set($0) }
+        onScrollTargetVisibilityChange(idType: String.self) { if !hasSections { place.visible = Set($0) } }
             .onScrollPhaseChange { _, phase in
                 if phase == .tracking || phase == .interacting { place.kept = nil }
             }
@@ -239,13 +255,21 @@ extension View {
                 let ids = ids()
                 // Another order can have moved it off the screen, and then it says nothing about the place.
                 if let kept = place.kept, place.visible.contains(kept) {
-                    scroll.scrollTo(kept, anchor: .top)
+                    place.bring(kept, to: scroll)
                     return
                 }
                 // With the page's first covers on screen it is at its top and stays there.
                 guard let first = ids.firstIndex(where: place.visible.contains), first >= 4 else { return }
                 place.kept = ids[first]
-                scroll.scrollTo(ids[first], anchor: .top)
+                place.bring(ids[first], to: scroll)
             }
+    }
+
+    /// Notes for a cover's page whether the cover is on screen, where the page has sections.
+    func tellsCoverPlace(_ place: CoverPlace, id: String) -> some View {
+        onScrollVisibilityChange(threshold: 0.5) { isVisible in
+            if isVisible { place.visible.insert(id) } else { place.visible.remove(id) }
+        }
+        .onDisappear { place.visible.remove(id) }
     }
 }
