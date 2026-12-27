@@ -39,13 +39,14 @@ your network: in iOS Settings, open Privacy & Security, then Local Network. The 
 ### The controls are gone
 
 A swipe down puts them away, and while the lyrics fill the screen they leave by themselves. Tap the small arrow at the
-bottom to bring them back. With your iPhone on its side they only fade; touch the screen to see them again.
+bottom to bring them back. With your iPhone on its side they fade, and leave the cover, after a few seconds; tap the
+cover to see them again.
 
 ### How do I make the lyrics or the cover bigger?
 
 Hold your iPhone upright and pull up on the cover to fill the screen with lyrics; tap the small cover to go back. With
-your iPhone on its side, drag the line beside the cover, or pinch the lyrics. Touch and hold the cover there for more
-layouts.
+your iPhone on its side, drag the line beside the cover, or pinch the lyrics. Touch and hold the cover there to move the
+buttons, swap the sides or change the size of the lyrics.
 
 ### Where are the liner notes?
 
