@@ -85,6 +85,8 @@ struct NowPlayingStageActions {
     /// A pinch asks for words this size.
     var onLyricsSize: (CGFloat) -> Void = { _ in }
     var onHold: () -> Void = {}
+    /// A tap on the page while it is arranged.
+    var onArranged: () -> Void = {}
     /// A swipe down put the bar away.
     var onBarAway: () -> Void = {}
     /// A sideways drag on the name, or on the small cover beside it.
@@ -255,6 +257,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private var nameFadeID = UUID()
     /// The latest motion to a rest; only its end tidies up.
     private var motionID = UUID()
+    private var pageMoveID = UUID()
     /// Something came while a finger had the pieces, and has to be caught up with when it lets go.
     private var hasMissedUpdate = false
     private var hiddenPaneTask: Task<Void, Never>?
@@ -279,6 +282,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private lazy var pan = NowPlayingStagePan(target: self, action: #selector(pan(_:)))
     private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
     private lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
+    private lazy var arrangedTap = UITapGestureRecognizer(target: self, action: #selector(tapArranged))
     private lazy var dividerTap = UITapGestureRecognizer(target: self, action: #selector(tapDivider(_:)))
 
     private static let spring: TimeInterval = 0.5
@@ -332,7 +336,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             guard let self else { return false }
             return [cover, nameBelow, nameBeside].contains { view.isDescendant(of: $0.view) }
         }
-        for recognizer in [pan, pinch, hold] {
+        for recognizer in [pan, pinch, hold, arrangedTap] {
             recognizer.delegate = self
             page.addGestureRecognizer(recognizer)
         }
@@ -668,14 +672,34 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             self.pageFrame.alpha = small == nil ? 0 : 1
         }
         let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
+        let id = UUID()
+        pageMoveID = id
+        let arrive: (Bool) -> Void = { [weak self] _ in
+            guard let self, pageMoveID == id else { return }
+            tellPiecesWhereTheyAre()
+        }
         if let spring, !state.reduceMotion {
             UIView.animate(
                 springDuration: spring, bounce: 0, initialSpringVelocity: 0, delay: 0, options: options,
-                animations: place)
+                animations: place, completion: arrive)
         } else if spring != nil {
-            UIView.animate(withDuration: 0.2, delay: 0, options: options.union(.curveEaseOut), animations: place)
+            UIView.animate(
+                withDuration: 0.2, delay: 0, options: options.union(.curveEaseOut), animations: place,
+                completion: arrive)
         } else {
             UIView.performWithoutAnimation(place)
+            arrive(true)
+        }
+    }
+
+    /// Moved by its layer, the page tells nobody. Fingers still land right, but a piece laid out while the page was
+    /// small went on saying it was there, and VoiceOver pressed beside every button. Only a new center reaches the
+    /// pieces, and the same one again isn't new.
+    private func tellPiecesWhereTheyAre() {
+        let center = page.center
+        UIView.performWithoutAnimation {
+            page.center = CGPoint(x: center.x + 1, y: center.y)
+            page.center = center
         }
     }
 
@@ -1068,6 +1092,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case hold:
             return drag == nil && state.geometry.isSideways && !state.isArranging
                 && canHold(at: hold.location(in: page), state)
+        case arrangedTap:
+            // The buttons rest while the page is arranged. A tap on one did nothing at all, as if the player were stuck.
+            return state.isArranging && !isOnLine(arrangedTap.location(in: page), rest(state), state, reach: 34)
         case pan:
             guard pinched == nil else { return false }
             let translation = pan.translation(in: page)
@@ -1486,6 +1513,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             actions.onCoverShare(min(1, next))
         }
     }
+
+    @objc private func tapArranged() { actions.onArranged() }
 
     @objc private func hold(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began, drag == nil else { return }
