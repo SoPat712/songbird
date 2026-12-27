@@ -231,12 +231,20 @@ private struct SearchTopChoice {
 
     private var named: Entry? {
         let song = titledSong
+        if let meant = nearArtist, outweighsSameSpelling(meant) { return meant }
         if let album = knownAlbum(over: song) { return album }
         guard let song, song.services == 1 else { return song }
         // On a single service a song called what was typed can be anybody's upload, unless the answer has more by
         // the same artist.
         if (songs + albums).count(where: { $0.artist == song.artist }) > 1 { return song }
         return nearArtist == nil && !artists.contains { isNamed($0) && $0.services > 2 } ? song : nil
+    }
+
+    /// Whether the artist was meant, though somebody unknown is called or titled a song exactly what was typed:
+    /// "lana del ray" is on fewer than half the services Lana Del Rey is on. "Led Zeppelin IV" is their album.
+    private func outweighsSameSpelling(_ artist: Entry) -> Bool {
+        !titleIsKnown && !artists.contains { isNamed($0) && $0.services * 2 > artist.services }
+            && !(songs + albums).contains { isTitled($0) && $0.artists.contains(artist.title) }
     }
 
     private var titledSong: Entry? {
@@ -312,8 +320,9 @@ private struct SearchTopChoice {
     // MARK: Names
 
     private func isNamed(_ artist: Entry) -> Bool {
-        // "black pink" is BLACKPINK.
-        artist.title == typed || artist.title.replacing(" ", with: "") == typed.replacing(" ", with: "")
+        // "black pink" is BLACKPINK, and "beatles" The Beatles.
+        artist.title == typed || Self.withoutArticle(artist.title) == Self.withoutArticle(typed)
+            || artist.title.replacing(" ", with: "") == typed.replacing(" ", with: "")
     }
 
     private func isTitled(_ entry: Entry) -> Bool {
