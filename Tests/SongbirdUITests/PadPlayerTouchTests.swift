@@ -389,6 +389,50 @@ final class PadPlayerTouchTests: XCTestCase {
         app.terminate()
     }
 
+    /// Every hold on Autoplay has to bring songs that none of the lists before it had. The queue is kept first and put
+    /// back, since the test route plays the first album; its last song leaves Autoplay's songs in sight.
+    func testHoldsAutoplay() {
+        queueFile("keep")
+        launch("now-playing-queue")
+        sleep(8)
+        fillScreen()
+        for line in tree() { note("  \(line)") }
+        for _ in 0..<11 {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 369, dy: 691)).tap()
+            usleep(500_000)
+        }
+        sleep(6)
+        keep("autoplay-0")
+        for hold in 1...4 {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 813, dy: 105))
+                .press(forDuration: hold == 4 ? 0.7 : 1)
+            sleep(4)
+            keep("autoplay-\(hold)")
+        }
+        app.terminate()
+        queueFile("restore")
+    }
+
+    private func queueFile(_ action: String) {
+        app.launchArguments = ["-SongbirdDebugSilent", "-SongbirdDebugQueueFile", action]
+        app.launch()
+        sleep(6)
+        app.terminate()
+    }
+
+    /// Everything on the page that has a name, as VoiceOver would find it.
+    private func tree() -> [String] {
+        var lines: [String] = []
+        func look(_ element: any XCUIElementSnapshot) {
+            if !element.label.isEmpty, !element.frame.isEmpty {
+                lines.append("\(element.elementType.rawValue) \(element.label.prefix(50)) \(element.frame.integral)")
+            }
+            element.children.forEach(look)
+        }
+        do { look(try app.snapshot()) } catch { lines.append("can't be read: \(error.localizedDescription)") }
+        return lines
+    }
+
     /// Opens the sheet that says which services' albums are the same one, and changes nothing there.
     func testOpensTheAlbumMatches() {
         launch("album-first:0")
