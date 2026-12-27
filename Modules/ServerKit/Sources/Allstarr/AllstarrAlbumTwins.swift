@@ -100,10 +100,42 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
     /// The missing songs that aren't among an album's `own`, under any id either goes by. The library's copy of a song
     /// from its single comes by the library's id here, and by its recording's in the album's own list.
     public func songsMissing(from own: [LibraryTrack]) -> [LibraryTrack] {
-        guard serviceAlbum != nil, !missingSongs.isEmpty else { return [] }
-        let ids = Set(own.map { Self.sharedID($0.id) })
-        return missingSongs.filter { song in
-            !([song.id] + (missingSongAliases[song.id] ?? [])).contains { ids.contains(Self.sharedID($0)) }
+        guard serviceAlbum != nil else { return [] }
+        return Self.songs(missingSongs, missingFrom: own, aliases: missingSongAliases)
+    }
+
+    /// The `songs` an album's `own` list doesn't have. When the services answer in time allstarr joins the missing songs
+    /// into that list itself, and can name one by the id of another service than here: then its name and its place on
+    /// the album tell that it is there. By ids alone such a song was listed twice.
+    public static func songs(
+        _ songs: [LibraryTrack], missingFrom own: [LibraryTrack], aliases: [String: [String]] = [:]
+    ) -> [LibraryTrack] {
+        guard !songs.isEmpty else { return [] }
+        let ids = Set(own.map { sharedID($0.id) })
+        let places = Set(own.compactMap(AlbumPlace.init))
+        return songs.filter { song in
+            !([song.id] + (aliases[song.id] ?? [])).contains { ids.contains(sharedID($0)) }
+                && AlbumPlace(song).map(places.contains) != true
+        }
+    }
+
+    /// Where a song stands on its album, and its name without notes like "(feat. …)", which services word differently.
+    private struct AlbumPlace: Hashable {
+        let disc: Int
+        let track: Int
+        let name: String
+
+        init?(_ song: LibraryTrack) {
+            guard let track = song.track.trackNumber else { return nil }
+            let title = song.track.title
+            let bare = title.replacing(/\s*[(\[].*?[)\]]/, with: "")
+            let name = (bare.isEmpty ? title : bare)
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+                .filter { $0.isLetter || $0.isNumber }
+            guard !name.isEmpty else { return nil }
+            self.disc = song.track.discNumber ?? 1
+            self.track = track
+            self.name = name
         }
     }
 

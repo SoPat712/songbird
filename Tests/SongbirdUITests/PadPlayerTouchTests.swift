@@ -315,7 +315,7 @@ final class PadPlayerTouchTests: XCTestCase {
         app.terminate()
     }
 
-    /// Makes a playlist from the sidebar, fills it from an album, puts it in another order and deletes it again.
+    /// Makes a playlist from the sidebar, fills it from an album's songs, moves one and deletes it again.
     func testMakesAndEditsAPlaylist() {
         let name = "Touch Test \(Int(Date.now.timeIntervalSince1970) % 100_000)"
         launch("home")
@@ -329,11 +329,17 @@ final class PadPlayerTouchTests: XCTestCase {
         keep("playlist-empty")
         launch("album-first:0")
         sleep(4)
-        if go("More", exactly: true, in: "album"), go("Add to Playlist", in: "album", rest: 3),
-            go(name, in: "album", rest: 4)
-        {
-            keep("playlist-added")
+        // The songs' own menus: the album's has no such entry.
+        let songs = app.buttons.matching(NSPredicate(format: "label == 'More'")).allElementsBoundByIndex
+            .filter { $0.frame.minY > 330 && $0.frame.maxY < app.frame.height - 110 }
+        for (index, song) in songs.prefix(3).enumerated() {
+            song.tap()
+            sleep(1)
+            guard go("Add to Playlist", in: "song \(index)", rest: 3) else { break }
+            if index == 0 { keep("playlist-choosing") }
+            guard go(name, in: "song \(index)", rest: 3) else { break }
         }
+        keep("playlist-added")
         launch("playlists")
         sleep(5)
         guard go(name, in: "playlist", rest: 4) else { return note("LEFT BEHIND: \(name)") }
@@ -360,6 +366,26 @@ final class PadPlayerTouchTests: XCTestCase {
         sleep(5)
         let left = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.exists
         note(left ? "LEFT BEHIND" : "gone")
+        app.terminate()
+    }
+
+    /// The small player stays at the window's foot while the keyboard is up, and the page still ends above both.
+    func testSearchKeepsThePlayerAtTheFoot() {
+        launch("search")
+        sleep(5)
+        fillScreen()
+        keep("search-before")
+        let field = [app.searchFields, app.textFields].map(\.firstMatch).first(where: \.exists)
+        guard let field else { return note("no search field") }
+        field.tap()
+        sleep(2)
+        keep("search-keyboard")
+        field.typeText("love")
+        sleep(5)
+        keep("search-results")
+        app.swipeUp()
+        sleep(2)
+        keep("search-scrolled")
         app.terminate()
     }
 
