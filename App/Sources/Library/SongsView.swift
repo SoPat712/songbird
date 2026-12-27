@@ -213,7 +213,9 @@ struct SongsContent: View {
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.titleStandsInBar) private var titleStandsInBar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The letter a jump is going to.
     @State private var indexedLetter = "A"
+    @State private var indexMark = LetterIndexMark()
     @State private var indexInset = LetterIndexInset()
     @State private var indexTask: Task<Void, Never>?
     /// The letter the finger reached while a jump was still loading; that jump continues to it when it lands.
@@ -249,6 +251,11 @@ struct SongsContent: View {
                                                 .foregroundStyle(.secondary)
                                                 .padding(.top, offset == 0 ? 2 : 6)
                                                 .padding(.bottom, 2)
+                                                .tellsLetterIndex(
+                                                    indexMark, letter: section.id,
+                                                    top: { geometry.frame(in: .global).minY },
+                                                    order: { sections.map(\.id) }
+                                                )
                                                 .id(section.id)
                                                 .accessibilityAddTraits(.isHeader)
                                                 .revealSlot(slots[Self.headingSlotID(section.id)])
@@ -312,6 +319,7 @@ struct SongsContent: View {
                 }
                 .onScrollPhaseChange { _, phase in
                     isScrollingByHand = phase == .interacting || phase == .decelerating
+                    if phase == .interacting { indexMark.scrolledByHand() }
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
@@ -322,9 +330,8 @@ struct SongsContent: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if sort == .title, !songs.isEmpty, !dynamicTypeSize.isAccessibilitySize {
-                        let letter = indexedLetter
                         LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
-                            index(proxy: proxy, height: height, letter: letter)
+                            index(proxy: proxy, height: height)
                         }
                         .phoneLandscapeReadingWidth(alignment: .trailing)
                         .frame(maxWidth: .infinity)
@@ -338,6 +345,7 @@ struct SongsContent: View {
                     indexTask?.cancel()
                     indexTask = nil
                     indexedLetter = "A"
+                    indexMark.start(at: "A")
                 }
                 #if DEBUG
                 .task(id: songs.isEmpty) {
@@ -432,7 +440,7 @@ struct SongsContent: View {
     }
 
     @ViewBuilder
-    private func index(proxy: ScrollViewProxy, height: CGFloat, letter shownLetter: String) -> some View {
+    private func index(proxy: ScrollViewProxy, height: CGFloat) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
             Menu {
                 ForEach(SongLetterSection.index, id: \.self) { letter in
@@ -448,10 +456,10 @@ struct SongsContent: View {
         } else {
             // Songs load page by page, so the slider can't know which letters are empty; none are faded.
             LetterIndexBar(
-                height: height, current: shownLetter, inset: indexInset,
+                height: height, mark: indexMark, inset: indexInset,
                 select: { letter, glides in jump(to: letter, proxy: proxy, animated: glides) },
                 step: { offset in
-                    let current = SongLetterSection.index.firstIndex(of: indexedLetter) ?? 0
+                    let current = SongLetterSection.index.firstIndex(of: indexMark.letter) ?? 0
                     jump(
                         to: SongLetterSection.index[min(26, max(0, current + offset))], proxy: proxy,
                         backwards: offset < 0)
@@ -462,6 +470,7 @@ struct SongsContent: View {
 
     private func jump(to letter: String, proxy: ScrollViewProxy, animated: Bool = true, backwards: Bool = false) {
         indexedLetter = letter
+        indexMark.jump(to: letter)
         // A scrub passes many letters while a page loads; cancelling each one meant nothing landed until the
         // finger stopped. The running jump finishes, scrolls, then continues to wherever the finger is now.
         if indexTask != nil {
@@ -506,7 +515,10 @@ struct SongsContent: View {
                 // Let the new page's section anchors enter the view tree before scrolling.
                 await Task.yield()
                 guard !Task.isCancelled else { break }
-                if pendingIndexJump == nil { indexedLetter = target.letter }
+                if pendingIndexJump == nil {
+                    indexedLetter = target.letter
+                    indexMark.jump(to: target.letter)
+                }
                 withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
                     // The first letter is the top of the page, title and chips included.
                     proxy.scrollTo(

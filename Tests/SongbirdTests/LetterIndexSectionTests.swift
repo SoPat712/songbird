@@ -42,6 +42,23 @@ struct LetterIndexSectionTests {
         #expect(LetterIndexNavigation.pageStart(offset: 40, total: nil, pageSize: 200) == 40)
     }
 
+    @Test func theIndexMarksTheLetterAtTheTopOfTheList() {
+        let order = ["A", "B", "D", "#"]
+        func top(_ passed: [String: Bool]) -> String? {
+            LetterIndexNavigation.letterAtTop(passed: passed, order: order)
+        }
+        // At the top of the page no heading has passed yet.
+        #expect(top(["A": false, "B": false]) == "A")
+        #expect(top(["A": true, "B": false]) == "A")
+        // Several short letters in view: the last one that passed.
+        #expect(top(["A": true, "B": true, "D": false]) == "B")
+        // Scrolling back up, D's heading comes down into view: the list stands under B again.
+        #expect(top(["D": false]) == "B")
+        // In the middle of a long letter no heading is near, and the mark stays.
+        #expect(top([:]) == nil)
+        #expect(top(["#": true]) == "#")
+    }
+
     @Test func aTitleFilesUnderItsFirstLetterWithoutCaseOrAccent() {
         #expect(LetterIndexNavigation.letter(of: "  ride") == "R")
         #expect(LetterIndexNavigation.letter(of: "Électronique") == "E")
