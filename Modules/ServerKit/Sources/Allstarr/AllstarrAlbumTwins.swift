@@ -56,6 +56,9 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
     /// service's page offers it.
     public var libraryAlbum: Twin?
 
+    /// Whether at least one service is known to have this very album.
+    public var isRecognized: Bool { serviceAlbum != nil || !versions.isEmpty }
+
     public init(
         serviceAlbum: Twin? = nil, missingSongs: [LibraryTrack] = [], missingSongAliases: [String: [String]] = [:],
         couldBe: [Twin] = [], versions: [Twin] = [], libraryAlbum: Twin? = nil
