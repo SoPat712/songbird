@@ -77,7 +77,6 @@ struct SearchResultsContent: View {
     @State private var filterTakesFocus = false
     /// Kept here, over the tabs, so going from one to another doesn't split the same names again.
     @State private var names = SearchNameIndex()
-    @State private var topResult = SearchTopResultCache()
 
     private var shownResults: SearchResults? { placeAnswer?.results ?? results }
     private var displayHits: [SearchHit] {
@@ -87,16 +86,18 @@ struct SearchResultsContent: View {
     private var hits: [SearchHit] { displayHits.filter(filter.includes) }
 
     private var top: SearchHit? {
-        guard filter == .all else { return nil }
-        return topResult.top(
-            query: query, proposed: shownResults?.top, hits: displayHits, sources: shownResults?.sources ?? [:])
+        filter == .all ? searchTopResult(query: query, proposed: shownResults?.top, hits: displayHits) : nil
+    }
+    /// Only asked for a line's worth of words, which is when the lyrics are searched beside the names.
+    private var titleIsKnown: Bool {
+        filter == .all && supportsLyricsSearch && searchTitleIsKnown(query: query, hits: displayHits)
     }
     private var resultIDs: [String] { [top?.id].compactMap { $0 } + hits.map(\.id) }
     /// What stands at the top of All as things are now; the rows show it once the list rests at the top.
     private var lead: SearchLead? {
         guard filter == .all else { return nil }
         return searchLead(
-            query: query, top: top, titleIsKnown: topResult.titleIsKnown,
+            query: query, top: top, titleIsKnown: titleIsKnown,
             lyrics: supportsLyricsSearch ? allLyrics : [],
             awaitsLyrics: supportsLyricsSearch && awaitsAllLyrics
         )
@@ -266,7 +267,7 @@ struct SearchResultsContent: View {
             .padding(.vertical, 8)
         }
         RankedSearchRows(
-            query: query, hits: hits, top: top, titleIsKnown: topResult.titleIsKnown, filter: filter,
+            query: query, hits: hits, top: top, titleIsKnown: titleIsKnown, filter: filter,
             playingID: playingID,
             isInteracting: isTouchingResults || isScrollingResults, isAtTop: resultsAreAtTop,
             isFinished: rankedSnapshot?.done == true || !isSearchingServices,
