@@ -175,7 +175,26 @@ private struct SearchTopChoice {
 
     func pick() -> SearchHit? {
         guard !typed.isEmpty else { return proposed?.hit }
-        return (own ?? titleAndArtist ?? named ?? nearlyNamed ?? fitting)?.hit
+        guard let found = own ?? titleAndArtist ?? named ?? nearlyNamed ?? fitting else { return nil }
+        return (ownCopy(of: found) ?? found).hit
+    }
+
+    /// The library's own copy of a song or album found on a service. The library's album has the songs it lacks joined
+    /// in, and the service's page as one of its sources.
+    private func ownCopy(of entry: Entry) -> Entry? {
+        guard !entry.isOwn, !entry.artist.isEmpty else { return nil }
+        let others: [Entry]
+        switch entry.hit {
+        case .song: others = songs
+        case .album: others = albums
+        case .artist, .playlist: return nil
+        }
+        return others.first { other in
+            guard other.isOwn, other.artist == entry.artist, other.isPlainVersion, entry.isPlainVersion else {
+                return false
+            }
+            return other.title == entry.title || other.baseTitle == entry.baseTitle
+        }
     }
 
     var titleIsKnown: Bool {

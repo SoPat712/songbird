@@ -36,6 +36,16 @@ struct SearchTopResultTests {
         #expect(top("harbor li", typing, [song("Harbor Li", by: "Elsewhere", id: "ext-li"), typing]) == typing)
     }
 
+    @Test func theListenersCopyStandsForTheServices() {
+        let own = album("Blue Rooms", by: "The Tin Orchard", id: "own", songs: 2)
+        let service = album("Blue Rooms (Explicit)", by: "The Tin Orchard", id: "ext-album", songs: 14)
+        #expect(top("blue rooms tin orchard", service, [service, own], on: [service: 8]) == own)
+        let live = album("Blue Rooms (Live)", by: "The Tin Orchard", id: "own-live", songs: 14)
+        #expect(top("blue rooms tin orchard", service, [service, live], on: [service: 8]) == service)
+        let others = album("Blue Rooms", by: "Somebody", id: "own-other", songs: 10)
+        #expect(top("blue rooms tin orchard", service, [service, others], on: [service: 8]) == service)
+    }
+
     @Test func ownPartialTitleGivesWayToTheExactTitle() {
         let partial = song("Heavenly Harbor", by: "Somebody", id: "own")
         let exact = song("Heaven", by: "The Tin Orchard", id: "ext-exact")
