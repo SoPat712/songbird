@@ -104,16 +104,42 @@ struct MadeForYouContent: View {
     var title = String(localized: "Made for you")
     /// Offline, the songs saved for each of allstarr's mixes, by the mix's id.
     var savedMixSongs: [String: [String]] = [:]
+    @AppStorage(CoverLayout.mixesKey) private var chosenLayout = CoverLayout.list
+    @State private var place = CoverPlace()
     @Environment(\.locale) private var locale
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.readingContentWidth) private var readingContentWidth
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
 
+    private var layout: CoverLayout {
+        chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+    }
+    private var ids: [String] { storedMixes.map(\.id) + mixes.map(\.id) }
     private var count: Int { storedMixes.count + mixes.count }
 
     var body: some View {
-        let slots = PlaceholderRevealTiming.standard.slots(
-            for: (storedMixes.map(\.id) + mixes.map(\.id)).prefix(12).map { $0 })
+        GeometryReader { geometry in
+            ScrollViewReader { scroll in
+                page(width: min(geometry.size.width, readingContentWidth) - 2 * pageMargin)
+                    .keepsCoverPlace(place, layout: layout, ids: { ids }, scroll: scroll)
+            }
+        }
+        .background(Color(.systemBackground))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                CoverLayoutMenu("View", layout: $chosenLayout)
+            }
+        }
+        .navigationTitle(title)
+        .hiddenNavigationTitle()
+        .toolbar(.visible, for: .navigationBar)
+        .tint(SongbirdColor.accent)
+    }
+
+    private func page(width: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: 0) {
                 LibraryPageHeader(
@@ -121,43 +147,8 @@ struct MadeForYouContent: View {
                     spokenCount: String(AttributedString(localized: "^[\(count) mix](inflect: true)").characters)
                 )
                 PlaceholderReveal(isPlaceholder: false, spacing: 0) {
-                    OpeningRows {
-                        ForEach(storedMixes) { mix in
-                            Button {
-                                open(mix)
-                            } label: {
-                                MadeForYouRow(
-                                    title: mix.summary.name, subtitle: subtitle(mix), isLoading: loadingMixID == mix.id,
-                                    opens: mix.isReady
-                                ) {
-                                    MixArtwork(summary: mix.summary)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!mix.isReady || loadingMixID != nil)
-                            .hoverEffect(.highlight, isEnabled: usesTabletLayout)
-                            .accessibilityLabel("\(mix.summary.name), \(subtitle(mix))")
-                            .accessibilityHint(mix.isReady ? String(localized: "Open mix") : "")
-                            .offlineDimmed(isUnavailable(mix)) { open(mix) }
-                            .revealSlot(slots[mix.id])
-                        }
-                        ForEach(mixes) { mix in
-                            NavigationLink(value: AnyHashable(mix)) {
-                                MadeForYouRow(
-                                    title: mix.title, subtitle: HomeFormatting.mixMetadata(mix, locale: locale)
-                                ) {
-                                    PlaylistMosaic(urls: covers(mix))
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .hoverEffect(.highlight, isEnabled: usesTabletLayout)
-                            .accessibilityLabel("\(mix.title), \(HomeFormatting.mixMetadata(mix, locale: locale))")
-                            .accessibilityHint("Open mix")
-                            .offlineDimmed(onPhone.map { !$0.holds(mix: mix) } ?? false, opening: AnyHashable(mix))
-                            .revealSlot(slots[mix.id])
-                        }
-                    }
-                    .padding(.horizontal, pageMargin)
+                    grid(width: width)
+                        .padding(.horizontal, pageMargin)
                 } placeholder: {
                     EmptyView()
                 }
@@ -166,11 +157,48 @@ struct MadeForYouContent: View {
             .phoneLandscapeReadingWidth()
             .frame(maxWidth: .infinity)
         }
-        .background(Color(.systemBackground))
-        .navigationTitle(title)
-        .hiddenNavigationTitle()
-        .toolbar(.visible, for: .navigationBar)
-        .tint(SongbirdColor.accent)
+    }
+
+    private func grid(width: CGFloat) -> some View {
+        let slots = PlaceholderRevealTiming.standard.slots(for: ids.prefix(12))
+        return CoverGrid(layout: layout, width: width) {
+            ForEach(storedMixes) { mix in
+                Button {
+                    open(mix)
+                } label: {
+                    MadeForYouTile(
+                        title: mix.summary.name, subtitle: subtitle(mix), shortSubtitle: shortSubtitle(mix),
+                        layout: layout, isLoading: loadingMixID == mix.id, opens: mix.isReady
+                    ) {
+                        MixArtwork(summary: mix.summary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(!mix.isReady || loadingMixID != nil)
+                .hoverEffect(layout == .list ? .highlight : .lift, isEnabled: usesTabletLayout)
+                .accessibilityLabel("\(mix.summary.name), \(subtitle(mix))")
+                .accessibilityHint(mix.isReady ? String(localized: "Open mix") : "")
+                .offlineDimmed(isUnavailable(mix)) { open(mix) }
+                .revealSlot(slots[mix.id])
+            }
+            ForEach(mixes) { mix in
+                NavigationLink(value: AnyHashable(mix)) {
+                    MadeForYouTile(
+                        title: mix.title, subtitle: HomeFormatting.mixMetadata(mix, locale: locale),
+                        shortSubtitle: HomeFormatting.songCount(mix.tracks.count, locale: locale), layout: layout
+                    ) {
+                        PlaylistMosaic(urls: covers(mix))
+                    }
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(layout == .list ? .highlight : .lift, isEnabled: usesTabletLayout)
+                .accessibilityLabel("\(mix.title), \(HomeFormatting.mixMetadata(mix, locale: locale))")
+                .accessibilityHint("Open mix")
+                .offlineDimmed(onPhone.map { !$0.holds(mix: mix) } ?? false, opening: AnyHashable(mix))
+                .revealSlot(slots[mix.id])
+            }
+        }
+        .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
     }
 
     /// Offline, a mix is in full color when its playlist was downloaded, or when one of the songs saved for it is
@@ -188,6 +216,12 @@ struct MadeForYouContent: View {
         return loadingMixID == mix.id ? String(localized: "Loading…") : size
     }
 
+    /// The size without the length; why a mix can't be opened, or that it loads, stays whole.
+    private func shortSubtitle(_ mix: HomeStoredMix) -> String {
+        guard mix.isReady, loadingMixID != mix.id else { return subtitle(mix) }
+        return HomeFormatting.songCount(mix.summary.itemCount, locale: locale)
+    }
+
     private func covers(_ mix: Mix) -> [URL] {
         // Songs' artwork first, as on Home's card; a mix-level cover only when no song has art.
         let songCovers = mix.tracks.compactMap(\.artworkURL)
@@ -196,38 +230,86 @@ struct MadeForYouContent: View {
     }
 }
 
-/// A mix in the Playlists page's row: a 56 pt cover, the name, a line of detail and a chevron, with the divider
-/// starting at the name.
-private struct MadeForYouRow<Cover: View>: View {
+/// A mix as a cover, or in the Playlists page's row: a 48 pt cover, the name, a line of detail and a chevron, with the
+/// divider starting at the name. The row is one of its own and not the cover's (`CoverTile`), which always ends in the
+/// chevron.
+private struct MadeForYouTile<Cover: View>: View {
     let title: String
     let subtitle: String
+    let shortSubtitle: String
+    let layout: CoverLayout
     let isLoading: Bool
-    /// A mix that isn't built yet has nothing to open, so it shows no chevron.
+    /// A mix that isn't built yet has nothing to open, so its row shows no chevron.
     let opens: Bool
     let cover: Cover
 
     init(
-        title: String, subtitle: String, isLoading: Bool = false, opens: Bool = true, @ViewBuilder cover: () -> Cover
+        title: String, subtitle: String, shortSubtitle: String, layout: CoverLayout, isLoading: Bool = false,
+        opens: Bool = true, @ViewBuilder cover: () -> Cover
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.shortSubtitle = shortSubtitle
+        self.layout = layout
         self.isLoading = isLoading
         self.opens = opens
         self.cover = cover()
     }
 
     var body: some View {
-        OpeningRowLabel(
-            title: title, subtitle: subtitle, showsDivider: true, picture: { cover },
-            trailing: {
-                if isLoading {
-                    LoadingDots(size: .small)
-                        .accessibilityHidden(true)
-                } else if opens {
-                    RowChevron()
+        // Stacked, so that the row and the cover are in one place while one fades into the other.
+        ZStack(alignment: .topLeading) {
+            if layout == .list {
+                OpeningRowLabel(
+                    title: title, subtitle: subtitle, showsDivider: true, picture: { cover },
+                    trailing: {
+                        if isLoading {
+                            LoadingDots(size: .small)
+                                .accessibilityHidden(true)
+                        } else if opens {
+                            RowChevron()
+                        }
+                    }
+                )
+            } else {
+                // Three across has room for the length beside a small count only, and a page with it under half of its
+                // covers looks uneven.
+                CoverTile(
+                    title: title, subtitle: layout == .medium ? shortSubtitle : subtitle,
+                    shortSubtitle: shortSubtitle, layout: layout
+                ) { corner in
+                    cover
+                        .coverLoading(isLoading)
+                        .clipShape(.rect(cornerRadius: corner))
                 }
             }
-        )
+        }
+    }
+}
+
+extension View {
+    /// Covers the picture of something that is being opened with the dots, as on Home's and For You's cards.
+    func coverLoading(_ isLoading: Bool) -> some View {
+        modifier(CoverLoading(isLoading: isLoading))
+    }
+}
+
+private struct CoverLoading: ViewModifier {
+    let isLoading: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isLoading {
+                    ZStack {
+                        Color(.secondarySystemBackground)
+                        LoadingDots(size: .small)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoading)
     }
 }
 
