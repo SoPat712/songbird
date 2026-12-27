@@ -331,7 +331,7 @@ extension JellyfinLibrary {
             albumTitle: item.album,
             year: item.productionYear.map(Int.init) ?? Self.releaseYear(item.premiereDate),
             quality: audioQuality(from: item),
-            lastPlayed: item.userData?.value1.lastPlayedDate,
+            lastPlayed: item.userData?.value1.lastPlayedDate?.known,
             credits: Self.discoverCredits(from: item.people ?? []),
             genres: item.genres ?? [],
             tags: item.tags ?? [],
@@ -349,7 +349,7 @@ extension JellyfinLibrary {
             fileSize: source?.size,
             channels: audio?.channels.map(Int.init),
             loudness: loudness,
-            dateAdded: item.dateCreated,
+            dateAdded: item.dateCreated?.known,
             isrc: isrc,
             artists: (item.artistItems ?? []).compactMap { artist in
                 guard let id = artist.id, let name = artist.name, !name.isEmpty else { return nil }
@@ -442,7 +442,7 @@ extension JellyfinLibrary {
 
     fileprivate func discoverDatedPlays(_ items: [Components.Schemas.BaseItemDto]) -> [JellyfinDiscoverPlay] {
         items.compactMap { item in
-            item.userData?.value1.lastPlayedDate.map { JellyfinDiscoverPlay(item: item, playedAt: $0) }
+            item.userData?.value1.lastPlayedDate?.known.map { JellyfinDiscoverPlay(item: item, playedAt: $0) }
         }.sorted {
             if $0.playedAt != $1.playedAt { return $0.playedAt > $1.playedAt }
             return ($0.item.id ?? "") < ($1.item.id ?? "")
@@ -584,7 +584,7 @@ extension JellyfinLibrary {
             artist: item.albumArtist ?? item.albumArtists?.first?.name ?? item.artists?.first ?? "",
             year: item.productionYear.map(Int.init),
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-            dateAdded: item.dateCreated
+            dateAdded: item.dateCreated?.known
         )
     }
 
@@ -604,7 +604,7 @@ extension JellyfinLibrary {
             songCount: item.childCount.map(Int.init) ?? item.songCount.map(Int.init) ?? 0,
             duration: (item.runTimeTicks ?? item.cumulativeRunTimeTicks).map { Double($0) / 10_000_000 } ?? 0,
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-            dateCreated: item.dateCreated
+            dateCreated: item.dateCreated?.known
         )
     }
 

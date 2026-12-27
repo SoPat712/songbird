@@ -75,7 +75,7 @@ extension SubsonicLibrary {
         if sort == .recentlyAdded {
             var latest: [String: Date] = [:]
             for album in try await allAlbums() {
-                guard let id = album.artistId, let created = album.created else { continue }
+                guard let id = album.artistId, let created = album.created?.known else { continue }
                 latest[id] = max(latest[id] ?? .distantPast, created)
             }
             values.sort {
@@ -155,12 +155,12 @@ extension SubsonicLibrary {
         }
         return SongDetail(
             song: mapped, albumTitle: song.album, year: song.year, quality: audioQuality(song),
-            lastPlayed: song.played, credits: credits, genres: Self.genres(song.genres, fallback: song.genre),
+            lastPlayed: song.played?.known, credits: credits, genres: Self.genres(song.genres, fallback: song.genre),
             tags: song.moods ?? [], trackNumber: song.track, discNumber: song.discNumber,
             duration: mapped.track.duration, bitrate: mapped.track.bitrate,
             fileSize: song.size.flatMap { Int64(exactly: $0) },
             channels: song.channelCount, loudness: mapped.track.trackGain.map(SongDetail.Loudness.gain),
-            dateAdded: song.created, isrc: song.isrc?.first
+            dateAdded: song.created?.known, isrc: song.isrc?.first
         )
     }
 

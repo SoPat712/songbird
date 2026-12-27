@@ -105,7 +105,7 @@ extension JellyfinLibrary {
             try Task.checkCancellation()
             let batch = Array((page.items ?? []).prefix(count))
             hits += try batch.compactMap { item in
-                try landingSearchHit(from: item).map { LandingSavedItem(hit: $0, date: item.dateCreated) }
+                try landingSearchHit(from: item).map { LandingSavedItem(hit: $0, date: item.dateCreated?.known) }
             }
             offset += batch.count
             if batch.isEmpty { break }
@@ -152,7 +152,7 @@ extension JellyfinLibrary {
                     artist: item.albumArtist ?? item.albumArtists?.first?.name ?? item.artists?.first ?? "",
                     year: item.productionYear.map(Int.init),
                     artworkURL: cover,
-                    dateAdded: item.dateCreated
+                    dateAdded: item.dateCreated?.known
                 ))
         case .musicArtist:
             return .artist(
@@ -171,7 +171,7 @@ extension JellyfinLibrary {
                     songCount: item.childCount.map(Int.init) ?? item.songCount.map(Int.init) ?? 0,
                     duration: (item.runTimeTicks ?? item.cumulativeRunTimeTicks).map { Double($0) / 10_000_000 } ?? 0,
                     artworkURL: cover,
-                    dateCreated: item.dateCreated
+                    dateCreated: item.dateCreated?.known
                 ))
         default:
             return nil

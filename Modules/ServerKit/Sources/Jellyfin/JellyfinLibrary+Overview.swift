@@ -136,7 +136,7 @@ extension JellyfinLibrary {
         let items = try await client.getLatestMedia(.init(query: query)).ok.body.json
         return items.compactMap { item in
             guard let album = try? albumSummary(from: item) else { return nil }
-            return (album, item.dateCreated)
+            return (album, item.dateCreated?.known)
         }
     }
 }

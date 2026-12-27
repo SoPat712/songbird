@@ -71,7 +71,8 @@ extension SubsonicLibrary {
             let value = try await client.getPlaylist(id: id)
             return PlaylistPresentation(
                 detail: playlistDetail(value, entryLimit: limit),
-                page: try entryPage(value, startIndex: 0, limit: limit), updatedDate: value.changed ?? value.created
+                page: try entryPage(value, startIndex: 0, limit: limit),
+                updatedDate: value.changed?.known ?? value.created?.known
             )
         }
     }
@@ -141,7 +142,7 @@ extension SubsonicLibrary {
     public func playlistUpdatedDate(id: String) async throws -> Date? {
         try await prepare()
         let value = try await client.getPlaylist(id: id)
-        return value.changed ?? value.created
+        return value.changed?.known ?? value.created?.known
     }
 
     /// Appends song IDs in order after verifying ownership. A server that takes no form gets a long list in several
@@ -306,7 +307,7 @@ extension SubsonicLibrary {
     func playlistSummary(_ value: SubsonicAPI.Playlist) -> PlaylistSummary {
         return PlaylistSummary(
             id: value.id, name: value.name, songCount: value.songCount, duration: TimeInterval(value.duration),
-            artworkURL: artworkURL(itemId: value.id, tag: value.coverArt), dateCreated: value.created
+            artworkURL: artworkURL(itemId: value.id, tag: value.coverArt), dateCreated: value.created?.known
         )
     }
 
@@ -314,7 +315,7 @@ extension SubsonicLibrary {
         return PlaylistSummary(
             id: value.id, name: value.name, songCount: value.entry?.count ?? value.songCount,
             duration: TimeInterval(value.duration),
-            artworkURL: artworkURL(itemId: value.id, tag: value.coverArt), dateCreated: value.created
+            artworkURL: artworkURL(itemId: value.id, tag: value.coverArt), dateCreated: value.created?.known
         )
     }
 
@@ -336,7 +337,7 @@ extension SubsonicLibrary {
         var dates: [String: Date] = [:]
         let entries = selected.map { position, song in
             let entryID = ids[position]
-            dates[entryID] = song.created
+            dates[entryID] = song.created?.known
             return PlaylistDetail.Entry(id: entryID, song: libraryTrack(song))
         }
         return PlaylistEntryPage(

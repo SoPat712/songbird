@@ -54,7 +54,7 @@ extension JellyfinLibrary {
             detail: PlaylistDetail(
                 summary: summary, entries: page.entries, canEdit: canEdit, canDelete: item.canDelete ?? canEdit),
             page: page,
-            updatedDate: item.dateLastMediaAdded ?? item.dateCreated
+            updatedDate: item.dateLastMediaAdded?.known ?? item.dateCreated?.known
         )
     }
 
@@ -83,7 +83,7 @@ extension JellyfinLibrary {
             entries.append(entry)
             // When the song joined this playlist, where allstarr knows (a synced Spotify or ListenBrainz
             // playlist); otherwise the file's library date, as before.
-            dates[entryID] = item.allstarrPlaylistAddedAt ?? item.dateCreated
+            dates[entryID] = item.allstarrPlaylistAddedAt ?? item.dateCreated?.known
         }
         let next = startIndex + items.count
         let total =
