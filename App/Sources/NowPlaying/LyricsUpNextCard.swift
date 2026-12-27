@@ -37,10 +37,9 @@ struct LyricsUpNextCard: View {
     @ScaledMetric(relativeTo: .caption) private var artistSize: CGFloat = 12.5
     @ScaledMetric(relativeTo: .body) private var coverSide: CGFloat = 40
 
-    /// Within the last seconds of the song.
-    @State private var isNearEnd = false
-    /// A little before that, when the coming song's colors are made ready, so that the card slides in with them.
-    @State private var isAlmostNearEnd = false
+    /// Whether the song is in its last seconds, and a little before that, when the coming song's colors are made ready
+    /// so that the card slides in with them.
+    @State private var end = SongEndWatch()
     /// The song the card was up for has just ended: the coming song's colors still need to know where it was.
     @State private var hasJustSwitched = false
     /// The song the listener swiped the card away for; it stays away until that song's turn comes.
@@ -56,8 +55,6 @@ struct LyricsUpNextCard: View {
     @MainActor private static var swipesInARow = 0
     @MainActor private static var isOffForSession = false
 
-    /// The card comes this long before the end, or in the last quarter of a song too short for that.
-    private static func leadTime(of duration: TimeInterval) -> TimeInterval { min(15, duration / 4) }
     private static let topPadding: CGFloat = 8
 
     /// The song that plays next: Playing Next, then the rest of what's playing, then Autoplay.
@@ -68,7 +65,7 @@ struct LyricsUpNextCard: View {
 
     private var isShowing: Bool {
         guard isOn, isActive, !Self.isOffForSession, let next else { return false }
-        return isNearEnd && dismissedEntryID != next.id
+        return end.isNear && dismissedEntryID != next.id
     }
 
     /// Not behind the cover or with the phone locked, where nobody sees the card.
@@ -109,20 +106,17 @@ struct LyricsUpNextCard: View {
             guard watchesTheEnd else { return }
             // Sampled here, outside observation, so playback never redraws the card or the page per audio update.
             repeat {
-                let duration = player.duration
                 let anchor = player.timingAnchor
                 let position = max(
                     0, anchor.position(at: PlaybackTimingAnchor.currentHostTime) - anchor.outputLatency)
-                let remaining = duration.flatMap { $0.isFinite && $0 > 0 ? $0 - position : nil }
-                let near = remaining.map { $0 > 0 && $0 <= Self.leadTime(of: duration ?? 0) } ?? false
-                let almost = remaining.map { $0 > 0 && $0 <= Self.leadTime(of: duration ?? 0) + 5 } ?? false
-                if isAlmostNearEnd != almost { isAlmostNearEnd = almost }
-                if isNearEnd != near { isNearEnd = near }
+                var now = end
+                now.update(position: position, duration: player.duration)
+                if end != now { end = now }
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             } while !Task.isCancelled
         }
-        .task(id: isAlmostNearEnd ? next.map { player.coverWhenPlaying($0.track) } : nil) {
-            guard isAlmostNearEnd, let next else { return }
+        .task(id: end.isAlmostNear ? next.map { player.coverWhenPlaying($0.track) } : nil) {
+            guard end.isAlmostNear, let next else { return }
             let cover = player.coverWhenPlaying(next.track)
             if ArtworkPalette.cached(for: cover) == nil { _ = await ArtworkPalette.load(from: cover) }
             guard !Task.isCancelled else { return }
@@ -255,10 +249,10 @@ struct LyricsUpNextCard: View {
     }
 
     private func songChanged() {
-        if isNearEnd, dismissedEntryID == nil { Self.swipesInARow = 0 }
+        if end.isNear, dismissedEntryID == nil { Self.swipesInARow = 0 }
         dismissedEntryID = nil
-        hasJustSwitched = isNearEnd
-        isNearEnd = false
+        hasJustSwitched = end.isNear
+        end.songChanged()
     }
 
     /// Tells the field behind the page where the card is, so the coming song's colors grow out of it.
