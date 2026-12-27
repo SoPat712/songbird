@@ -81,7 +81,7 @@ struct ArtistsContent: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var place = CoverPlace()
-    @State private var indexedLetter = "A"
+    @State private var indexMark = LetterIndexMark()
     @State private var indexInset = LetterIndexInset()
     @State private var preparedSections: [ArtistLetterSection] = []
 
@@ -111,7 +111,7 @@ struct ArtistsContent: View {
                                     .fillsLibraryPage(height: geometry.size.height, alignment: .top)
                                     .revealSlot(0)
                             } else {
-                                artistGrid(width: width)
+                                artistGrid(width: width, listTop: { geometry.frame(in: .global).minY })
                                 if isLoading {
                                     MoreRowsLoading(spokenLabel: String(localized: "Loading more artists"))
                                 } else if hasError {
@@ -140,15 +140,17 @@ struct ArtistsContent: View {
                     ToolbarItem(placement: .topBarTrailing) { layoutMenu(proxy: proxy) }
                 }
                 .onChange(of: sections.map(\.id), initial: true) {
-                    if !sections.contains(where: { $0.id == indexedLetter }) {
-                        indexedLetter = sections.first?.id ?? "A"
+                    if !sections.contains(where: { $0.id == indexMark.letter }) {
+                        indexMark.start(at: sections.first?.id ?? "A")
                     }
+                }
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { indexMark.scrolledByHand() }
                 }
                 .overlay(alignment: .topTrailing) {
                     if sort == .name, !artists.isEmpty, !dynamicTypeSize.isAccessibilitySize {
-                        let letter = indexedLetter
                         LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
-                            letterIndex(proxy: proxy, height: height, letter: letter)
+                            letterIndex(proxy: proxy, height: height)
                         }
                         .pageReadingWidth(alignment: .trailing)
                     }
@@ -197,7 +199,7 @@ struct ArtistsContent: View {
 
     /// The artists in the page's layout, by name under their letters. One grid holds all of the layouts, the rows too,
     /// so that a change of layout moves the pictures to their new places: a second list would load them anew.
-    private func artistGrid(width: CGFloat) -> some View {
+    private func artistGrid(width: CGFloat, listTop: @escaping @Sendable () -> CGFloat) -> some View {
         let slots = revealSlots
         // The tiles bring the room under them: the grid's own would come between a letter and its artists too.
         return LazyVGrid(columns: columns(width: width), alignment: .leading, spacing: 0) {
@@ -210,6 +212,9 @@ struct ArtistsContent: View {
                     } header: {
                         letterHeading(section.id)
                             .padding(.top, index == 0 ? 0 : 10)
+                            .tellsLetterIndex(
+                                indexMark, letter: section.id, top: listTop, order: { sections.map(\.id) }
+                            )
                             .id(section.anchor)
                             .accessibilityAddTraits(.isHeader)
                             .revealSlot(slots[Self.headingSlotID(section.id)])
@@ -323,7 +328,7 @@ struct ArtistsContent: View {
     }
 
     @ViewBuilder
-    private func letterIndex(proxy: ScrollViewProxy, height: CGFloat, letter shownLetter: String) -> some View {
+    private func letterIndex(proxy: ScrollViewProxy, height: CGFloat) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
             Menu {
                 ForEach(sections) { section in
@@ -339,11 +344,11 @@ struct ArtistsContent: View {
             .accessibilityLabel("Jump to Letter")
         } else {
             LetterIndexBar(
-                height: height, current: shownLetter, inset: indexInset, available: Set(sections.map(\.id)),
+                height: height, mark: indexMark, inset: indexInset, available: Set(sections.map(\.id)),
                 select: { letter, glides in jump(to: letter, proxy: proxy, animated: glides) },
                 step: { offset in
                     guard !sections.isEmpty else { return }
-                    let current = sections.firstIndex { $0.id == indexedLetter } ?? 0
+                    let current = sections.firstIndex { $0.id == indexMark.letter } ?? 0
                     jump(to: sections[min(sections.count - 1, max(0, current + offset))].id, proxy: proxy)
                 }
             )
@@ -357,7 +362,7 @@ struct ArtistsContent: View {
                 (order.firstIndex(of: section.id) ?? 26) >= (order.firstIndex(of: letter) ?? 26)
             } ?? sections.last
         guard let target else { return }
-        indexedLetter = target.id
+        indexMark.jump(to: target.id)
         // A letter is another place on the page, which the next change of layout keeps.
         place.kept = nil
         withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
