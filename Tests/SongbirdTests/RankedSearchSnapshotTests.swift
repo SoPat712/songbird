@@ -143,6 +143,34 @@ struct RankedSearchSnapshotTests {
         #expect(state.results.top == sure)
     }
 
+    /// A server that ranks its top match may correct itself, and its last word can be that nothing fits.
+    @Test func aRankedTopIsTheNewestAndTheLastWordIsFinal() {
+        let first = Self.song("first")
+        let surer = Self.song("surer")
+        var state = RankedSearchResults()
+        let refuse: (SearchHit) -> Bool = { _ in false }
+        state.receive(RankedSearchSnapshot(revision: 1, items: [first]), ranksTop: true, keepsTop: refuse)
+        #expect(state.results.top == nil && !state.results.topIsRanked)
+        state.receive(RankedSearchSnapshot(revision: 2, top: first, items: [first]), ranksTop: true, keepsTop: refuse)
+        #expect(state.results.top == first && state.results.topIsRanked)
+        state.receive(RankedSearchSnapshot(revision: 3, top: surer, items: [surer, first]), ranksTop: true)
+        #expect(state.results.top == surer)
+        // One without a top changes nothing before the end.
+        state.receive(RankedSearchSnapshot(revision: 4, items: [surer, first]), ranksTop: true)
+        #expect(state.results.top == surer)
+        state.receive(RankedSearchSnapshot(revision: 5, done: true, items: [surer, first]), ranksTop: true)
+        #expect(state.results == SearchResults(top: nil, merged: [surer, first]))
+    }
+
+    /// The library's own top, kept until the server names one, isn't the server's.
+    @Test func aKeptLibraryTopIsNotRanked() {
+        let library = Self.song("library")
+        var state = RankedSearchResults()
+        state.receive(RankedSearchSnapshot(revision: 1), ranksTop: true)
+        let shown = state.results.keepingTop(of: SearchResults(top: library, merged: [library]))
+        #expect(shown.top == library && !shown.topIsRanked)
+    }
+
     @Test func theLibraryTopStaysUntilTheServerNamesOne() {
         let library = Self.song("library")
         let named = Self.song("named")
