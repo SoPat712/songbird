@@ -79,6 +79,8 @@ struct PlaylistSummaryRow: View {
     var subtitle: String? = nil
     var showsChevron = true
     var isAdded = false
+    /// Where the playlist lives, on a page that offers playlists of more than one place.
+    var home: AllstarrProvider? = nil
     /// Library lists draw a divider from the name, never under the picture.
     var showsDivider = false
 
@@ -92,8 +94,13 @@ struct PlaylistSummaryRow: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(SongbirdColor.accent)
                         .accessibilityHidden(true)
+                        .transition(.opacity)
                 } else if showsChevron {
                     RowChevron()
+                }
+                if let home {
+                    SongProviderIcon(provider: home, size: 26)
+                        .accessibilityHidden(true)
                 }
             }
         )

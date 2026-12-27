@@ -486,7 +486,8 @@ extension JellyfinLibrary {
             } ?? 0,
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
             dateCreated: item.dateCreated?.known,
-            source: PlaylistSource(allstarrKind: item.allstarrPlaylistKind)
+            source: PlaylistSource(allstarrKind: item.allstarrPlaylistKind),
+            isKeptByAllstarr: item.allstarrPlaylistKind != nil
         )
     }
 

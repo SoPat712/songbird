@@ -52,6 +52,9 @@ struct AddToPlaylistSheet: View {
                     PlaceholderReveal(isPlaceholder: model.isLoading && !model.hasSnapshot) {
                         LazyVStack(spacing: 0) {
                             ForEach(model.playlists) { playlist in
+                                let isAdded = model.alreadyContains(songs, playlistID: playlist.id)
+                                let subtitle = subtitle(of: playlist, isAdded: isAdded)
+                                let home = home(of: playlist)
                                 Button {
                                     Task { @MainActor in
                                         if let addedTo = await model.add(songs, to: playlist) {
@@ -62,23 +65,14 @@ struct AddToPlaylistSheet: View {
                                     }
                                 } label: {
                                     PlaylistSummaryRow(
-                                        summary: playlist,
-                                        subtitle: model.alreadyContains(songs, playlistID: playlist.id)
-                                            ? (songs.count == 1
-                                                ? String(localized: "Already has this song")
-                                                : String(localized: "Already has these songs"))
-                                            : PlaylistFormatting.songs(playlist.songCount),
-                                        showsChevron: false,
-                                        isAdded: model.alreadyContains(songs, playlistID: playlist.id)
+                                        summary: playlist, subtitle: subtitle, showsChevron: false, isAdded: isAdded,
+                                        home: home
                                     )
                                 }
                                 .buttonStyle(.plain)
-                                .disabled(
-                                    model.isSaving || songs.isEmpty
-                                        || model.alreadyContains(songs, playlistID: playlist.id)
-                                )
+                                .disabled(model.isSaving || songs.isEmpty || isAdded)
                                 .accessibilityLabel(
-                                    "\(playlist.name), \(model.alreadyContains(songs, playlistID: playlist.id) ? (songs.count == 1 ? String(localized: "Already has this song") : String(localized: "Already has these songs")) : PlaylistFormatting.songs(playlist.songCount))"
+                                    [playlist.name, subtitle, home?.name].compactMap(\.self).joined(separator: ", ")
                                 )
                                 .revealSlot(slots[playlist.id])
                             }
@@ -141,10 +135,32 @@ struct AddToPlaylistSheet: View {
             guard !Task.isCancelled else { return }
             await model.load(connection: accounts.currentMusicConnection, accountID: source.accountID)
         }
+        // Once for the saved list, which is there at once, and again for what the server's own answer adds to it.
+        .task(id: model.playlists.map(\.id)) {
+            await model.findHolders(
+                of: songs,
+                service: accounts.currentMusicConnection?.jellyfin.map {
+                    AllstarrService(connection: $0, capabilities: accounts.currentCapabilities)
+                })
+        }
         .onChange(of: accounts.currentAccountId) {
             model.clear()
             dismiss()
         }
+    }
+
+    private func subtitle(of playlist: PlaylistSummary, isAdded: Bool) -> String {
+        guard isAdded else { return PlaylistFormatting.songs(playlist.songCount) }
+        return songs.count == 1
+            ? String(localized: "Already has this song") : String(localized: "Already has these songs")
+    }
+
+    /// allstarr for a playlist it brings in and keeps in step, the media server for one that is only there. Without
+    /// allstarr every playlist is the server's, and no row needs to say so.
+    private func home(of playlist: PlaylistSummary) -> AllstarrProvider? {
+        guard let capabilities = accounts.currentCapabilities else { return nil }
+        return playlist.isKeptByAllstarr
+            ? DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr") : capabilities.library?.provider
     }
 
     private var header: some View {
@@ -214,7 +230,10 @@ private final class AddToPlaylistModel {
     private(set) var hasSnapshot = false
     private(set) var isSaving = false
     var errorMessage: String?
+    /// The chosen songs each playlist was found to hold.
     private var members: [String: Set<String>] = [:]
+    /// allstarr is asked song by song; for a long selection the answer would come too late to be of use.
+    private static let mostSongsAsked = 5
     private var library: (any MusicLibraryClient)?
     private var generation = UUID()
     private var loadRequest = UUID()
@@ -284,6 +303,47 @@ private final class AddToPlaylistModel {
     func alreadyContains(_ songs: [LibraryTrack], playlistID: String) -> Bool {
         guard !songs.isEmpty, let ids = members[playlistID] else { return false }
         return Set(songs.map(\.id)).isSubset(of: ids)
+    }
+
+    /// Finds the playlists that hold the songs already, so their rows say so before one is tapped. allstarr answers
+    /// for all of its own at once; the others are read, a few at a time and in the list's order.
+    func findHolders(of songs: [LibraryTrack], service: AllstarrService?) async {
+        guard let library, !songs.isEmpty else { return }
+        let request = generation
+        let ids = songs.map(\.id)
+        var waiting = playlists.filter { $0.songCount > 0 && members[$0.id] == nil }
+        if waiting.contains(where: \.isKeptByAllstarr), let service, service.answersAppearances,
+            songs.count <= Self.mostSongsAsked
+        {
+            var hasAnswered = true
+            for id in ids {
+                guard let appearances = try? await service.appearances(of: id) else {
+                    hasAnswered = false
+                    break
+                }
+                guard generation == request, !Task.isCancelled else { return }
+                withAnimation(.snappy) {
+                    for playlist in appearances.compactMap(\.playlistId) { members[playlist, default: []].insert(id) }
+                }
+            }
+            if hasAnswered { waiting.removeAll(where: \.isKeptByAllstarr) }
+        }
+        await withTaskGroup(of: (String, Set<String>?).self) { group in
+            var next = waiting.makeIterator()
+            func start() {
+                guard let playlist = next.next() else { return }
+                group.addTask {
+                    (playlist.id, try? await library.playlistMembership(of: ids, inPlaylist: playlist.id))
+                }
+            }
+            for _ in 0..<3 { start() }
+            while let (id, found) = await group.next() {
+                guard generation == request, !Task.isCancelled else { return group.cancelAll() }
+                // A song added meanwhile is in the list as well.
+                if let found { withAnimation(.snappy) { members[id, default: []].formUnion(found) } }
+                start()
+            }
+        }
     }
 
     func add(_ songs: [LibraryTrack], to playlist: PlaylistSummary) async -> String? {
