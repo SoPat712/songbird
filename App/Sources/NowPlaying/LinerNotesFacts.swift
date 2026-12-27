@@ -61,7 +61,7 @@ struct LinerNotesFacts: Sendable {
         {
             items.append(Item(id: .length, label: String(localized: "Length", locale: locale), value: length))
         }
-        let genres = detail.genres.compactMap(Self.nonEmpty).joined(separator: " · ")
+        let genres = detail.genres.compactMap(MediaTitleFormatting.shownGenre).joined(separator: " · ")
         if !genres.isEmpty {
             items.append(Item(id: .genre, label: String(localized: "Genre", locale: locale), value: genres))
         }

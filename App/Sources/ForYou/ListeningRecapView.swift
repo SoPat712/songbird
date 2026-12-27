@@ -203,7 +203,7 @@ struct ListeningRecapContent: View {
         if !stats.topGenres.isEmpty {
             storyCard(String(localized: "Your genres")) {
                 if let genre = stats.topGenres.first {
-                    Text("You played more \(genre.name) than anything else.")
+                    Text("You played more \(ListeningFormatting.tagName(genre.name)) than anything else.")
                         .font(.title3.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }

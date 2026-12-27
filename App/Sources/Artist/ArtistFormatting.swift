@@ -21,7 +21,7 @@ enum ArtistFormatting {
     ///   server's leaves out imported listens, so it said less than one of the artist's own songs.
     static func subtitle(summary: ArtistSummary, detail: ArtistDetail?, showsPlays: Bool) -> String {
         var parts: [String] = []
-        if let genre = detail?.genres.first, !genre.isEmpty { parts.append(genre) }
+        if let genre = MediaTitleFormatting.shownGenre(detail?.genres.first) { parts.append(genre) }
         if let count = detail?.summary.albumCount ?? summary.albumCount ?? detail?.albums.count {
             parts.append(AlbumFormatting.albumCount(count))
         }

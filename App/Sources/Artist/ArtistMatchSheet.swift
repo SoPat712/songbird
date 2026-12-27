@@ -235,7 +235,8 @@ struct ArtistMatchSheet: View {
                 Text(MediaTitleFormatting.artist(subject.name))
                     .font(.title3.weight(.bold))
                 let counts = ArtistMatchFormatting.counts(
-                    albums: subject.albumCount, songs: subject.songCount, genre: subject.genres.first
+                    albums: subject.albumCount, songs: subject.songCount,
+                    genre: MediaTitleFormatting.shownGenre(subject.genres.first)
                 )
                 if !counts.isEmpty {
                     Text(counts)
