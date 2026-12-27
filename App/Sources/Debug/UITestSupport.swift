@@ -250,7 +250,7 @@ enum UITestSupport {
                 "settings-storage", "settings-library-requests",
                 "settings-scrobbling":
                 showYou()
-            case "for-you", "for-you-listening", "for-you-recap":
+            case "for-you", "for-you-listening", "for-you-recap", "for-you-releases":
                 while !accounts.isLoaded, !accounts.loadFailed, !session.isFinished {
                     try await Task.sleep(for: .milliseconds(50))
                 }

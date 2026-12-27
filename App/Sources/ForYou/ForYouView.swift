@@ -126,6 +126,14 @@ struct ForYouView: View {
             listening.use(connection: connection, source: source)
             await listening.loadStats(listeningRequest)
         }
+        #if DEBUG
+        // The `for-you-releases` route opens New releases from here, for a screenshot.
+        .onChange(of: isCurrent && model.didLoadReleases) { _, isLoaded in
+            guard isLoaded, UITestSupport.route?.name == "for-you-releases", !UITestRouteSession.shared.isFinished
+            else { return }
+            router.show(AllstarrReleasesDestination(source: source.home, releases: model.releases))
+        }
+        #endif
         .onChange(of: source) {
             mixMessage = nil
             model.cancelActions()

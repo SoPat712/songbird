@@ -23,11 +23,14 @@ struct LyricsWordSpacingTests {
         let lyrics = LyricsParser.jellyfin(
             lines: trimmed([
                 ["(You", "know)", "you", "know", "it"], ["That's", "'ight,", "ha-", "ha"],
-                ["It", "'s", "over", "now!"], ["L’", "amour", "toujours"], ["Hey"],
+                ["It", "'s", "over", "now!"], ["L’", "amour", "toujours"], ["Junior", "M.", "A.", "F.", "is", "here"],
+                ["Hey"],
             ]))
         #expect(
             lyrics.lines.map(\.text) == [
-                "(You know) you know it", "That's 'ight, ha-ha", "It's over now!", "L’amour toujours", "Hey",
+                "(You know) you know it", "That's 'ight, ha-ha", "It's over now!", "L’amour toujours",
+                "Junior M.A.F. is here",
+                "Hey",
             ])
         #expect(lyrics.lines[0].words.map(\.text) == ["(You ", "know) ", "you ", "know ", "it"])
         #expect(lyrics.lines[0].words.map(\.start) == [0, 1, 2, 3, 4])
