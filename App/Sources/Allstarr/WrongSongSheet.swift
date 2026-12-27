@@ -364,9 +364,7 @@ private struct WrongSongContent: View {
                         Text(
                             [
                                 candidate.provider.name,
-                                SongFormatting.confidence(candidate.confidence).map {
-                                    String(localized: "\($0) match")
-                                },
+                                matchQuality(candidate),
                             ]
                             .compactMap { $0 }.joined(separator: " · ")
                         )
@@ -400,9 +398,15 @@ private struct WrongSongContent: View {
         [
             MediaTitleFormatting.song(candidate.title ?? track.title), candidateMetadata(candidate),
             candidate.provider.name,
-            SongFormatting.confidence(candidate.confidence).map { String(localized: "\($0) match") },
+            matchQuality(candidate),
         ]
         .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// How sure the server is, or that this is a different recording of the song, such as a remaster.
+    private func matchQuality(_ candidate: AllstarrMatchCandidate) -> String? {
+        if candidate.reasons.contains("isrc_conflict") { return String(localized: "Another recording") }
+        return SongFormatting.confidence(candidate.confidence).map { String(localized: "\($0) match") }
     }
 }
 
