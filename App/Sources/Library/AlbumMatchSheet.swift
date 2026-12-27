@@ -84,7 +84,8 @@ struct AlbumMatchSheet: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
+            // A bar, so the rows fade out under it: laid over them, a name showed through "Not the Same".
+            .safeAreaBar(edge: .bottom) {
                 if !entries.isEmpty {
                     MatchAnswerButtons(
                         same: picked.count < 2
