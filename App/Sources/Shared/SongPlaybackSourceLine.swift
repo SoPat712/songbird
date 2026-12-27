@@ -8,8 +8,13 @@ import Player
 import ServerKit
 import SwiftUI
 
-/// The serving route and delivered quality in the Now Playing scrubber's center label.
+/// The serving route and delivered quality in the Now Playing scrubber's center label, or one of the two where each has
+/// a place of its own.
 struct SongPlaybackSourceLine: View {
+    enum Part {
+        case markAndQuality, mark, quality
+    }
+
     let track: PlayableTrack
     @Binding var showsDetails: Bool
     var quality: AudioQuality? = nil
@@ -21,6 +26,7 @@ struct SongPlaybackSourceLine: View {
     /// The pill as drawn, kept by the panel: the scrubber is rebuilt for every song, which threw the pill away before
     /// it could change. Nil keeps it here, for a scrubber on its own.
     var state: SongPlaybackPillState? = nil
+    var part = Part.markAndQuality
     @State private var ownState = SongPlaybackPillState()
 
     private var pillState: SongPlaybackPillState { state ?? ownState }
@@ -45,7 +51,8 @@ struct SongPlaybackSourceLine: View {
         }
         guard source.isExternal, playback == nil, let provider = source.provider else { return nil }
         return Pill(
-            trackID: track.id, source: source, text: sound == nil ? provider.name : metadata(source), isFinal: isKnown)
+            trackID: track.id, source: source, text: metadata(source, standIn: sound == nil ? provider.name : nil),
+            isFinal: isKnown)
     }
 
     var body: some View {
@@ -54,7 +61,7 @@ struct SongPlaybackSourceLine: View {
             if let shown = pillState.shown ?? current {
                 pill(shown)
                     .opacity(pillState.isStale ? 0.35 : 1)
-                    .id(shown)
+                    .id(identity(of: shown))
                     .transition(.opacity)
             }
         }
@@ -64,33 +71,44 @@ struct SongPlaybackSourceLine: View {
         .onChange(of: track.id) { showsDetails = false }
     }
 
+    /// A mark on its own stays as it is from one song of a service to the next.
+    private func identity(of pill: Pill) -> Pill {
+        part == .mark ? Pill(trackID: "", source: pill.source, text: "", isFinal: true) : pill
+    }
+
     private func pill(_ pill: Pill) -> some View {
-        HStack(spacing: 5) {
-            if let provider = pill.source.provider {
+        let markSize: CGFloat = part == .mark ? 26 : 20
+        return HStack(spacing: 5) {
+            if part == .quality {
+                EmptyView()
+            } else if let provider = pill.source.provider {
                 SongProviderIcon(
-                    provider: provider, size: 20,
+                    provider: provider, size: markSize,
                     style: .nowPlaying(
                         tint: palette?.background ?? ArtworkPalette.nowPlayingFallback.background, ink: color)
                 )
             } else {
                 Image(systemName: "arrow.down.to.line")
-                    .font(.system(size: 9, weight: .bold))
-                    .frame(width: 14, height: 14)
+                    .font(.system(size: part == .mark ? 14 : 9, weight: .bold))
+                    .frame(width: part == .mark ? markSize : 14, height: part == .mark ? markSize : 14)
                     .background(color.opacity(0.14), in: .rect(cornerRadius: SongbirdRadius.mark))
                     .accessibilityHidden(true)
             }
             // An empty text would still take the gap before it and push the mark out of the middle.
-            if !pill.text.isEmpty {
+            if part != .mark, !pill.text.isEmpty {
                 Text(pill.text)
                     .font(.caption2.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .foregroundStyle(color.opacity(0.85))
+        .padding(.horizontal, part == .mark ? 9 : 0)
         .padding(.vertical, 15)
         .contentShape(.rect)
         .padding(.vertical, -15)
         .accessibilityElement(children: .ignore)
+        // The mark says both, and so does the playing position.
+        .accessibilityHidden(part == .quality)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(accessibilityLabel(pill.source))
         .accessibilityHint("Show song details")
@@ -134,9 +152,10 @@ struct SongPlaybackSourceLine: View {
     }
 
     /// The quality beside the service's icon; the icon already names the service.
-    /// The name shows only when the quality isn't known.
-    private func metadata(_ source: ItemFactsSource) -> String {
-        let quality = compactQuality
+    /// The name shows only when the quality isn't known, and not away from the icon, which is on the page by then.
+    private func metadata(_ source: ItemFactsSource, standIn: String? = nil) -> String {
+        let quality = standIn ?? compactQuality
+        if part == .quality { return standIn == nil ? quality : "" }
         guard quality.isEmpty else { return quality }
         return source.provider?.name
             ?? (source.isExternal ? String(localized: "Kept on your server") : String(localized: "Your library"))
