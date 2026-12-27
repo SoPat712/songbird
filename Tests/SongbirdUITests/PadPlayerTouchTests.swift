@@ -37,33 +37,29 @@ final class PadPlayerTouchTests: XCTestCase {
         sleep(3)
     }
 
-    /// An app can be a window on an iPad, which a pull from the top edge moves. Its green button makes it fill the
-    /// screen again.
+    /// An app can be a window on an iPad, which a pull from the top edge moves. Two taps on its upper edge make it fill
+    /// the screen again.
     private func fillScreen() {
         let screen = XCUIScreen.main.screenshot().image.size
         let whole = max(screen.width, screen.height)
         guard app.frame.width < whole - 1 else { return }
-        note("the window is \(app.frame.size) of \(screen)")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 31)).tap()
-        sleep(1)
-        keep("window buttons")
-        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for owner in [app, board] {
-            for button in owner.buttons.allElementsBoundByIndex.prefix(60)
-            where ["screen", "zoom", "maximi", "minimi"].contains(where: button.label.lowercased().contains) {
-                note("  \(button.label) \(button.frame)")
+        let corner = app.coordinate(withNormalizedOffset: .zero)
+        let tries: [(String, () -> Void)] = [
+            ("two taps", { corner.withOffset(CGVector(dx: self.app.frame.width * 0.78, dy: 8)).doubleTap() }),
+            ("hold", { corner.withOffset(CGVector(dx: 40, dy: 31)).press(forDuration: 1.2) }),
+        ]
+        for (name, act) in tries where app.frame.width < whole - 1 {
+            act()
+            sleep(1)
+            keep(name)
+            let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            for owner in [app, board] {
+                for button in owner.buttons.allElementsBoundByIndex.suffix(12) {
+                    note("  \(name): \(button.label.prefix(30)) \(button.identifier.prefix(40)) \(button.frame)")
+                }
             }
+            note("\(name): the window is \(app.frame.size) of \(screen)")
         }
-        for owner in [app, board] {
-            let fill = owner.buttons.matching(
-                NSPredicate(format: "label CONTAINS[c] 'full screen' OR label CONTAINS[c] 'maximize'")
-            ).firstMatch
-            guard fill.exists else { continue }
-            fill.tap()
-            sleep(2)
-            break
-        }
-        note("the window is \(app.frame.size) of \(screen)")
     }
 
     private struct Found {
