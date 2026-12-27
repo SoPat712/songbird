@@ -361,7 +361,7 @@ struct SearchResultOrigin: Equatable {
     }
 
     /// The services beside a combined song's own mark. That mark names the library or the one service a song is known
-    /// from; a matched song's radio waves and allstarr's own copy name none, so the service it was found on comes first.
+    /// from; a matched song's mark is allstarr's and names none, so the service it was found on comes first.
     func combinedServices(besides facts: ItemFacts?, itemId: String) -> [AllstarrProvider] {
         let others = shownAlsoOn
         guard !others.isEmpty else { return [] }

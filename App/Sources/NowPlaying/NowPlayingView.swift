@@ -757,10 +757,13 @@ struct NowPlayingView: View {
             ),
             cover: NowPlayingStagePiece(key: StagePieceKey(piece: cover, size: stageSize)) {
                 // The notes scroll.
-                cover.equatable().simultaneousGesture(stageDismiss, including: showsNotes ? .subviews : .all)
+                cover.equatable().simultaneousGesture(
+                    headerDismiss(in: .global) { [stageLook, stageSize] _ in
+                        !stageLook.coverIsPulledDown && (stageSize == .half || !geometry.pullsSmallCoverDown)
+                    }, including: showsNotes ? .subviews : .all)
             },
             name: NowPlayingStagePiece(key: StagePieceKey(piece: name, size: stageSize)) {
-                name.equatable().simultaneousGesture(stageDismiss)
+                name.equatable().simultaneousGesture(headerDismiss(in: .global) { _ in true })
             },
             buttons: stageButtons(headerTrack, followsName: hasBar),
             lyrics: stageLyrics(geometry),
@@ -1077,9 +1080,7 @@ struct NowPlayingView: View {
         showControls()
     }
 
-    /// Down from the cover or the name closes the player, whatever else the page shows.
-    private var stageDismiss: some Gesture { headerDismiss(in: .global) { _ in true } }
-
+    /// Down from the big cover or the name closes the player. The small cover comes down into the big one instead.
     private func headerDismiss(
         in space: some CoordinateSpaceProtocol, startingWhere mayStart: @escaping @MainActor (CGPoint) -> Bool
     ) -> some Gesture {
