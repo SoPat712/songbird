@@ -217,10 +217,12 @@ private struct SongContextMenuModifier: ViewModifier {
     /// Asks the server for a song's favorite only when the menu opens and the facts store doesn't know
     /// it. Rows don't ask as they scroll by, and offline the menu says so at once instead of timing out.
     private func loadFavorite() {
-        guard loadsFavorite, favoriteLoad == nil, loadedFavorite == nil,
-            factsStore?.isFavorite(for: song.id) == nil, let connection = accounts.currentMusicConnection
+        guard loadsFavorite, favoriteLoad == nil, loadedFavorite == nil, factsStore?.isFavorite(for: song.id) == nil
         else { return }
-        guard downloads.accountId != accounts.currentAccountId || !downloads.isOffline else {
+        // Opened in Offline mode there is no connection at all.
+        guard let connection = accounts.currentMusicConnection,
+            downloads.accountId != accounts.currentAccountId || !downloads.isOffline
+        else {
             favoriteLoadFailed = true
             return
         }
