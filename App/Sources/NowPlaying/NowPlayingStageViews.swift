@@ -28,7 +28,7 @@ struct NowPlayingStageControls: View, Equatable {
     let track: PlayableTrack?
     let color: Color
     let look: NowPlayingStageLook
-    var showsTimes = true
+    /// Upright the song's sound has a place of its own, in the row of small buttons.
     var showsQuality = true
     /// Sideways the lit Up next button changes the size of the list, rather than putting it away.
     var liesSideways = true
@@ -50,8 +50,7 @@ struct NowPlayingStageControls: View, Equatable {
             && lhs.quality == rhs.quality && lhs.isPlaying == rhs.isPlaying && lhs.canGoNext == rhs.canGoNext
             && lhs.showsLyrics == rhs.showsLyrics && lhs.showsQueue == rhs.showsQueue
             && lhs.supportsLyrics == rhs.supportsLyrics && lhs.hasLyrics == rhs.hasLyrics && lhs.track == rhs.track
-            && lhs.showsTimes == rhs.showsTimes && lhs.showsQuality == rhs.showsQuality
-            && lhs.liesSideways == rhs.liesSideways
+            && lhs.showsQuality == rhs.showsQuality && lhs.liesSideways == rhs.liesSideways
             && lhs.color == rhs.color && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
             && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
     }
@@ -115,7 +114,7 @@ struct NowPlayingStageControls: View, Equatable {
                 .frame(width: plan.line.width, height: plan.line.height, alignment: .top)
                 .position(x: plan.line.midX, y: plan.line.midY)
             NowPlayingStageBarLabel(
-                track: track, quality: quality, color: color, showsQuality: showsQuality, pill: sourcePill
+                track: track, quality: quality, color: color, pill: sourcePill
             )
             .frame(width: plan.label.width, height: plan.label.height)
             .position(x: plan.label.midX, y: plan.label.midY)
@@ -132,7 +131,7 @@ struct NowPlayingStageControls: View, Equatable {
         NowPlayingScrubber(
             position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track,
             namesRemoteDevice: true, sourcePill: sourcePill, isInline: isInline, labelIsApart: labelIsApart,
-            showsTimes: showsTimes, showsQuality: showsQuality
+            showsQuality: showsQuality
         )
         .id(playbackID)
         .onGeometryChange(for: CGRect.self) {
@@ -411,7 +410,6 @@ private struct NowPlayingStageBarLabel: View {
     let track: PlayableTrack?
     let quality: AudioQuality?
     let color: Color
-    let showsQuality: Bool
     let pill: SongPlaybackPillState
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(PlayerController.self) private var player: PlayerController?
@@ -425,7 +423,7 @@ private struct NowPlayingStageBarLabel: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .fixedSize(horizontal: false, vertical: true)
-        } else if showsQuality {
+        } else {
             NowPlayingStageSoundLabel(track: track, quality: quality, color: color, pill: pill)
         }
     }
