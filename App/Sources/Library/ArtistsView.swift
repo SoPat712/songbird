@@ -135,7 +135,7 @@ struct ArtistsContent: View {
                 .refreshesItself(automatically: artists.count <= QuietRefreshRule.longestListReloaded) {
                     await refresh()
                 }
-                .keepsCoverPlace(place, layout: layout, ids: { shownIDs }, scroll: proxy)
+                .keepsCoverPlace(place, layout: layout, hasSections: true, ids: { shownIDs }, scroll: proxy)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) { layoutMenu(proxy: proxy) }
                 }
@@ -232,6 +232,7 @@ struct ArtistsContent: View {
             artist: artist, layout: layout, lineEnd: isPhoneList ? (sort == .name ? 32 : pageMargin) : 0
         )
         .padding(.bottom, layout.rowSpacing)
+        .tellsCoverPlace(place, id: artist.id)
     }
 
     /// One row under the other, each with a line that runs on to the screen's edge.
