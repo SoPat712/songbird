@@ -335,6 +335,8 @@ private struct SongContextMenuModifier: ViewModifier {
         .buttonStyle(.plain)
         .accessibilityLabel("More")
         .accessibilityHint("Song actions")
+        // While selecting it waits, and the row would take its name and kind.
+        .accessibilityHidden(selection?.isSelecting == true)
     }
 
     @ViewBuilder
@@ -349,6 +351,7 @@ private struct SongContextMenuModifier: ViewModifier {
                 .buttonStyle(.plain)
                 .accessibilityLabel("More")
                 .accessibilityHint("Song actions")
+                .accessibilityHidden(selection?.isSelecting == true)
                 .padding(.trailing, moreInset)
             }
         } else {

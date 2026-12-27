@@ -69,6 +69,8 @@ struct SelectableSongRow<Content: View>: View {
         .onTapGesture { selection.toggle(song) }
         .sensoryFeedback(.selection, trigger: isPicked)
         .accessibilityElement(children: .combine)
+        // Said outright: the merged row would take its first button's action, and play the song instead.
+        .accessibilityAction { selection.toggle(song) }
         .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(isPicked ? "Removes it from the selection" : "Adds it to the selection")
     }
