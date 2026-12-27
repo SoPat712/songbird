@@ -165,7 +165,12 @@ struct CoverLayoutMenu<Choices: View>: View {
         Menu {
             Picker("View", selection: Binding(get: { drawn }, set: { layout = $0 })) {
                 ForEach(CoverLayout.choices(isAccessibilitySize: isAccessibilitySize), id: \.self) { choice in
-                    Label(choice.title, systemImage: choice.symbol).tag(choice)
+                    Label {
+                        Text(choice.title)
+                    } icon: {
+                        Image(uiImage: choice.namedSymbol)
+                    }
+                    .tag(choice)
                 }
             }
             .pickerStyle(.palette)
@@ -177,6 +182,19 @@ struct CoverLayoutMenu<Choices: View>: View {
         }
         .accessibilityLabel(Text(title))
         .accessibilityValue([drawn.title, currentChoice].compactMap(\.self).joined(separator: ", "))
+    }
+}
+
+extension CoverLayout {
+    /// The symbol, drawn as a plain picture under the layout's name. A row of symbols in a menu is read out by the
+    /// system's names for them and not by the labels': "Small Grid" was the layout in between.
+    fileprivate var namedSymbol: UIImage {
+        let look = UIImage.SymbolConfiguration(textStyle: .body)
+        guard let symbol = UIImage(systemName: symbol, withConfiguration: look) else { return UIImage() }
+        let image = UIGraphicsImageRenderer(size: symbol.size).image { _ in symbol.draw(at: .zero) }
+            .withRenderingMode(.alwaysTemplate)
+        image.accessibilityLabel = title
+        return image
     }
 }
 
