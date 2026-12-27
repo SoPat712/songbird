@@ -97,6 +97,7 @@ struct AlbumMatchSheet: View {
                     }
                 }
             }
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
         }
         .sheetShape(phone: [.large], pad: .form)
         .onChange(of: entries) { selected.formIntersection(entries.map(\.id)) }

@@ -178,7 +178,7 @@ private struct WrongSongContent: View {
                 )
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(.hidden, for: .navigationBar)
-                .scrollEdgeEffectStyle(.soft, for: .top)
+                .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(role: .close, action: cancel)
