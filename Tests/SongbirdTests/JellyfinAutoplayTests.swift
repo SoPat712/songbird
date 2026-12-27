@@ -2,6 +2,7 @@ import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import SongbirdModels
+import Synchronization
 import Testing
 
 @testable import ServerKit
@@ -40,6 +41,51 @@ struct JellyfinAutoplayTests {
         let tracks = try await library(transport).similarTracks(to: "song")
         #expect(tracks.map(\.id) == ["d1"])
     }
+
+    @Test func anArtistsRadioIsTheServersMixForThem() async throws {
+        let transport = AutoplayTestTransport(mixes: ["artist": ["a1", "a2"]], artistSongs: ["c1"])
+        let tracks = try await library(transport).artistRadio(id: "artist", limit: 50)
+        #expect(tracks.map(\.id) == ["a1", "a2"])
+    }
+
+    @Test func anArtistWithNoMixHasTheirOwnSongsForARadio() async throws {
+        let transport = AutoplayTestTransport(mixes: [:], artistSongs: ["c1", "c2", "c3"])
+        let tracks = try await library(transport).artistRadio(id: "artist", limit: 2)
+        #expect(tracks.count == 2)
+        #expect(Set(tracks.map(\.id)).isSubset(of: ["c1", "c2", "c3"]))
+    }
+
+    /// allstarr's autoplay is for songs and knows no artist: asked for one, it answers "not found".
+    @Test func anArtistsRadioOnAllstarrStartsFromOneOfTheirSongs() async throws {
+        let asked = Mutex<[String]>([])
+        let server = ServerTestSession { request in
+            let url = try #require(request.url)
+            asked.withLock { $0.append(url.path) }
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil))
+            return (response, Data(#"{"tracks":[\#(Self.recommended)],"next":null}"#.utf8))
+        }
+        let library = JellyfinLibrary(
+            connection: JellyfinConnection(
+                baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user",
+                isAllstarr: true
+            ),
+            transport: AutoplayTestTransport(mixes: ["artist": ["a1"]], artistSongs: ["c1"])
+        )
+        let tracks = try await library.artistRadio(id: "artist", limit: 50, session: server.session)
+        #expect(tracks.map(\.id) == ["c1", "r1"])
+        #expect(asked.withLock { $0 } == ["/allstarr/v1/tracks/c1/autoplay"])
+    }
+
+    private static let recommended = """
+        {"id":"trk-r1","aliases":["r1"],"isExternal":true,"libraryItemId":null,"provider":null,"externalIds":{},\
+        "title":"Recommended","artists":[{"id":"artist-1","name":"Artist"}],\
+        "albumArtists":[{"id":"artist-1","name":"Artist"}],"featuring":[],"album":null,"disc":null,"track":null,\
+        "durationMs":1000,"year":null,"explicit":false,"artwork":null,"format":null,"trackGainDb":null,\
+        "albumGainDb":null,"saved":false,"playCount":null,"lastPlayedAt":null,\
+        "keep":{"state":"none","progress":null},"match":null,\
+        "lyrics":{"available":false,"format":null,"source":null}}
+        """
 }
 
 private actor AutoplayTestTransport: ClientTransport {

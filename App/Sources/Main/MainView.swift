@@ -227,7 +227,7 @@ struct MainView: View {
             ) {
                 Button("OK", role: .cancel) { playbackError = nil }
             } message: {
-                Text(playbackError ?? "")
+                Text(radioFailure?.message ?? playbackError ?? "")
             }
             .modifier(DownloadFailureAlert())
             .modifier(AccountIssuePrompt(isBlocked: showsYou || showsNowPlaying || playbackError != nil))
@@ -556,10 +556,15 @@ struct MainView: View {
     }
 
     private var playbackErrorTitle: String {
-        if let playbackError, playbackError.hasPrefix("Couldn't start "), playbackError.hasSuffix(" Radio.") {
-            return String(localized: "Couldn't start Radio")
-        }
-        return String(localized: "Couldn't play")
+        radioFailure == nil ? String(localized: "Couldn't play") : String(localized: "Couldn't start Radio")
+    }
+
+    /// What the alert is about when it is a radio that couldn't start: its error only says the title again, and this
+    /// says why.
+    private var radioFailure: PlayerController.PlaybackFailure? {
+        guard let playbackError, playbackError.hasPrefix("Couldn't start "), playbackError.hasSuffix(" Radio.")
+        else { return nil }
+        return player.radioFailure
     }
 
     /// The player as the cover presents it. Out of the body's chain, which is as long as the compiler will type-check.

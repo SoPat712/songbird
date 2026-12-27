@@ -2328,14 +2328,8 @@ public final class PlayerController {
         lastError = nil
         radioFailure = nil
         var requestSimilarTracks = similarTracks
-        if fromArtist, let connection = accounts?.currentMusicConnection, connection.subsonic != nil {
-            let library = connection.musicLibrary
-            requestSimilarTracks = { artistId, limit in
-                // Native similar-song requests need a song even when radio starts from an artist.
-                let page = try await library.artistSongs(id: artistId, startIndex: 0, limit: 1)
-                guard let song = page.songs.first else { return [] }
-                return try await library.similarTracks(to: song.id, limit: limit)
-            }
+        if fromArtist, let library = accounts?.currentMusicConnection?.musicLibrary {
+            requestSimilarTracks = { try await library.artistRadio(id: $0, limit: $1) }
         }
         guard let similarTracks = requestSimilarTracks else {
             radioFailed(title: title, hasNoSongs: false)
