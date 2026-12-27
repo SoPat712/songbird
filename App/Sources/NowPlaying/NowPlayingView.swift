@@ -676,8 +676,8 @@ struct NowPlayingView: View {
         .modifier(
             NowPlayingArranging(
                 isOn: isArranging, settings: $sideways, geometry: geometry,
-                buttons: stageSmallButtons(isSideways: false), track: player.currentTrack, palette: palette,
-                onDone: { arrange(false) })
+                smallButtonCount: stageSmallButtons(isSideways: false).count, track: player.currentTrack,
+                palette: palette, onDone: { arrange(false) })
         )
         .onChange(of: stageLiesSideways) { isArranging = false }
         .onChange(of: showsQueue) {
@@ -685,7 +685,8 @@ struct NowPlayingView: View {
             if showsQueue, !queuePane.isMounted { queuePane = .visible }
         }
         .onChange(of: stageLiesWide(size), initial: true) { padStageIsWide = $1 }
-        .onChange(of: size.height > size.width) { if isPadDevice { sideways.bringCoverBack() } }
+        // As when the player opens.
+        .onChange(of: size.height > size.width) { if isPadDevice { sideways.hidesCover = false } }
         .ignoresSafeArea(.container, edges: .bottom)
         .sheet(isPresented: $showsPlayOn) { PlayOnSheet(track: player.currentTrack, palette: palette) }
         .fullScreenCover(isPresented: $showsDrivingMode) { DrivingModeView() }
@@ -791,7 +792,7 @@ struct NowPlayingView: View {
         .onDisappear { touch.controlsBounds = .zero }
     }
 
-    /// The ones there is a use for; sideways, without those the listener has put away.
+    /// The ones there is a use for; sideways, none in a layout without room for them.
     private func stageSmallButtons(isSideways: Bool) -> [NowPlayingSmallButton] {
         NowPlayingSmallButton.allCases.filter { button in
             switch button {
@@ -799,8 +800,13 @@ struct NowPlayingView: View {
             case .karaoke: guard karaokeControls?.isOffered == true else { return false }
             case .translate: guard supportsLyrics else { return false }
             }
-            return !isSideways || !sideways.hides(button)
+            return !isSideways || !sideways.hidesSmallButtons
         }
+    }
+
+    /// Sideways, the small buttons without a place on the page: they are in the ••• menu.
+    private var putAwayButtons: [NowPlayingSmallButton] {
+        stageLiesSideways && sideways.hidesSmallButtons ? stageSmallButtons(isSideways: false) : []
     }
 
     private var stageControls: NowPlayingStageControls {
@@ -810,9 +816,8 @@ struct NowPlayingView: View {
             canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all,
             showsLyrics: showsLyrics, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
             hasLyrics: !songLacksLyrics, track: player.currentTrack, color: foreground, look: stageLook,
-            showsTimes: !stageLiesSideways || sideways.showsTimes,
-            showsQuality: stageLiesSideways && sideways.showsQuality, liesSideways: stageLiesSideways,
-            onSeek: player.seek, onPrevious: player.previous,
+            showsQuality: stageLiesSideways, liesSideways: stageLiesSideways, onSeek: player.seek,
+            onPrevious: player.previous,
             onTogglePlayPause: {
                 player.togglePlayPause()
                 playPauseFeedback.toggle()
@@ -859,9 +864,7 @@ struct NowPlayingView: View {
         return NowPlayingStagePiece(
             key: StageButtonsKey(
                 menu: menu, isFavorite: isFavorite, palette: palette, showsNotes: showsNotes, showsLyrics: showsLyrics,
-                size: stageSize, liesSideways: stageLiesSideways,
-                putAway: stageLiesSideways ? stageSmallButtons(isSideways: false).filter(sideways.hides) : [],
-                followsName: followsName)
+                size: stageSize, liesSideways: stageLiesSideways, putAway: putAwayButtons, followsName: followsName)
         ) {
             NowPlayingStageButtons(
                 title: track.title, isFavorite: isFavorite, favoriteLabel: menu.favoriteLabel,
@@ -875,7 +878,7 @@ struct NowPlayingView: View {
         }
     }
 
-    /// What has no button of its own on the page, and sideways the buttons that were put away.
+    /// What has no button of its own on the page.
     @ViewBuilder
     private var stageMenuItems: some View {
         Section {
@@ -886,11 +889,7 @@ struct NowPlayingView: View {
                 if stageSize == .full { resizeStage(.half) }
                 showsNotes.toggle()
             }
-            if stageLiesSideways {
-                ForEach(stageSmallButtons(isSideways: false).filter(sideways.hides), id: \.self) {
-                    stageMenuItem($0)
-                }
-            }
+            ForEach(putAwayButtons, id: \.self) { stageMenuItem($0) }
             Button("Driving Mode", systemImage: "car") { showsDrivingMode = true }
             if stageLiesSideways {
                 Button("Arrange This Page", systemImage: "rectangle.leadinghalf.inset.filled") { arrange(true) }
@@ -1042,7 +1041,7 @@ struct NowPlayingView: View {
     private func resizeStage(_ size: NowPlayingStageSize) {
         if size == .full { showsNotes = false }
         guard !stageLook.isSideways else {
-            sideways.putCoverAway(size == .full)
+            sideways.hidesCover = size == .full
             stageLook.coverIsClear = false
             return
         }

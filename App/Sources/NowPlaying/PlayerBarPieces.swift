@@ -17,6 +17,9 @@ struct PlayerBarPieces: Equatable, Sendable {
     static let margin: CGFloat = 16
     static let button: CGFloat = 44
     static let cover: CGFloat = 46
+    /// Around Play: how much of the song has played.
+    static let ring: CGFloat = 38
+    static let ringWidth: CGFloat = 2.5
     /// Before the cover, and between it and the title.
     static let gap: CGFloat = 12
     /// Between the title and the buttons after it.

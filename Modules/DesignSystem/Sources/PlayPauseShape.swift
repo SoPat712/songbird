@@ -151,12 +151,23 @@ extension View {
     /// While a song waits for its audio, a thin arc circles the play/pause glyph, which stays solid (fading it
     /// to an outline looked broken). It shows after half a second, so a quick start never flashes it.
     public func waitingRing(_ isWaiting: Bool) -> some View {
-        modifier(WaitingRing(isWaiting: isWaiting))
+        modifier(WaitingRing(isWaiting: isWaiting, rest: EmptyView()))
+    }
+
+    /// The same arc as wide as the ring that is there the rest of the time, and in its place.
+    public func waitingRing(
+        _ isWaiting: Bool, side: CGFloat, lineWidth: CGFloat, @ViewBuilder insteadOf rest: () -> some View
+    ) -> some View {
+        modifier(WaitingRing(isWaiting: isWaiting, side: side, lineWidth: lineWidth, rest: rest()))
     }
 }
 
-private struct WaitingRing: ViewModifier {
+private struct WaitingRing<Rest: View>: ViewModifier {
     let isWaiting: Bool
+    /// Without one it is measured from the glyph.
+    var side: CGFloat?
+    var lineWidth: CGFloat = 2
+    let rest: Rest
     @State private var isShown = false
 
     func body(content: Content) -> some View {
@@ -164,13 +175,18 @@ private struct WaitingRing: ViewModifier {
             .overlay {
                 if isShown {
                     GeometryReader { geometry in
-                        let side = max(geometry.size.width, geometry.size.height) * 1.75
-                        WaitingArc()
+                        let side = side ?? max(geometry.size.width, geometry.size.height) * 1.75
+                        WaitingArc(lineWidth: lineWidth)
                             .frame(width: side, height: side)
                             .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                     }
                     .allowsHitTesting(false)
                     .transition(.opacity)
+                } else {
+                    rest
+                        .frame(width: side, height: side)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
             }
             .task(id: isWaiting) {
@@ -188,6 +204,7 @@ private struct WaitingRing: ViewModifier {
 
 /// A faint full track with a bright arc going round it once a second; with Reduce Motion the arc holds still.
 private struct WaitingArc: View {
+    let lineWidth: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -195,10 +212,10 @@ private struct WaitingArc: View {
             let turn = reduceMotion ? 0 : date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
             ZStack {
                 Circle()
-                    .stroke(.primary.opacity(0.2), lineWidth: 2)
+                    .stroke(.primary.opacity(0.2), lineWidth: lineWidth)
                 Circle()
                     .trim(from: 0, to: 0.28)
-                    .stroke(.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .stroke(.primary, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(turn * 360 - 90))
             }
         }

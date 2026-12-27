@@ -14,7 +14,7 @@ struct PlayerBar: View {
     let isShuffled: Bool
     let repeatMode: RepeatMode
     var showsLyricsButton = true
-    /// Where the line stands on a page without a player behind it.
+    /// How full the ring is on a page without a player behind it.
     var fixedPosition: Double?
     var onTogglePlayPause: @MainActor () -> Void = {}
     var onShuffle: @MainActor (Bool) -> Void = { _ in }
@@ -33,7 +33,13 @@ struct PlayerBar: View {
             )
             .keyboardShortcut(.leftArrow, modifiers: .command)
             .hoverEffect(.highlight)
-            MiniPlayerPlayButton(isPlaying: song.isPlaying, status: status, size: 31, action: onTogglePlayPause)
+            MiniPlayerPlayButton(isPlaying: song.isPlaying, status: status, size: 20, action: onTogglePlayPause) {
+                if let fixedPosition {
+                    PlayerBarRing(fraction: fixedPosition)
+                } else {
+                    PlayerBarPosition()
+                }
+            }
             TransportSkipButton(
                 direction: .next, size: 22, width: PlayerBarPieces.button, height: PlayerBarPieces.button,
                 action: song.onNext
@@ -63,7 +69,7 @@ struct PlayerBar: View {
         .frame(maxWidth: .infinity)
         .frame(height: PlayerBarPieces.height)
         .background { MiniPlayerOpenButton(action: song.onOpen) }
-        .modifier(PlayerBarSurface(artworkURL: song.track.artworkURL, fixedPosition: fixedPosition))
+        .modifier(PlayerBarSurface(artworkURL: song.track.artworkURL))
         .accessibilityElement(children: .contain)
     }
 
@@ -278,7 +284,6 @@ private struct PlayerBarMenu: View {
 /// The colors lie on the glass and not under it, so both move together. With Reduce Transparency it is a plain card.
 private struct PlayerBarSurface: ViewModifier {
     let artworkURL: URL?
-    let fixedPosition: Double?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var palette: ArtworkPalette?
@@ -314,16 +319,6 @@ private struct PlayerBarSurface: ViewModifier {
                             reduceTransparency: reduceTransparency)
                     )
                     .frame(width: PlayerBarPieces.widest)
-                }
-                .overlay(alignment: .bottom) {
-                    Group {
-                        if let fixedPosition {
-                            PlayerBarLine(fraction: fixedPosition)
-                        } else {
-                            PlayerBarPosition()
-                        }
-                    }
-                    .frame(height: 2.5)
                 }
                 .clipShape(.capsule)
                 .allowsHitTesting(false)
@@ -393,8 +388,8 @@ private struct PlayerBarWash: UIViewControllerRepresentable {
     }
 }
 
-/// Moves the line at the bar's lower edge with the song. The player says its position ten times a second; this asks for
-/// it when the line would have moved about a point, and is the only view that is drawn again for it.
+/// Fills the ring around Play with the song. The player says its position ten times a second; this asks for it when the
+/// ring would have grown by about half a point, and is the only view that is drawn again for it.
 private struct PlayerBarPosition: View {
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.miniPlayerIsCovered) private var isCovered
@@ -417,10 +412,10 @@ private struct PlayerBarPosition: View {
             let run = Run(
                 playback: player.playbackID, seeks: player.seekRevision, duration: duration, isSeen: isSeen,
                 pausedAt: player.isPlaying || !isSeen ? nil : player.position)
-            PlayerBarLine(fraction: fraction)
+            PlayerBarRing(fraction: fraction)
                 .task(id: run) {
                     guard run.isSeen else { return }
-                    let step = min(2, max(0.5, duration / PlayerBarPieces.widest))
+                    let step = min(2, max(0.1, duration / (2 * .pi * PlayerBarPieces.ring)))
                     while !Task.isCancelled {
                         let now = min(1, max(0, player.position / duration))
                         if now != fraction { fraction = now }
@@ -432,29 +427,21 @@ private struct PlayerBarPosition: View {
     }
 }
 
-/// The part of the song that has played, along the bar's lower edge and cut off by its round ends.
-private struct PlayerBarLine: View {
+/// The part of the song that has played, once around Play from the top. Along the bar's lower edge its round ends cut
+/// the line off.
+private struct PlayerBarRing: View {
     let fraction: Double
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let ink: Color = colorScheme == .dark ? .white : .black
         ZStack {
-            ink.opacity(0.14)
-            Played(fraction: fraction)
-                .fill(ink.opacity(colorScheme == .dark ? 0.7 : 0.5))
-                .flipsForRightToLeftLayoutDirection(true)
+            Circle().stroke(.primary.opacity(0.2), lineWidth: PlayerBarPieces.ringWidth)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(.primary, style: StrokeStyle(lineWidth: PlayerBarPieces.ringWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                // A round end shows as a dot before anything has played.
+                .opacity(fraction > 0.002 ? 1 : 0)
         }
-    }
-
-    private struct Played: Shape {
-        /// How much of the strip the round ends hide at each side.
-        private static let hidden: CGFloat = 20
-        let fraction: Double
-
-        func path(in rect: CGRect) -> Path {
-            let width = Self.hidden + max(0, rect.width - 2 * Self.hidden) * fraction
-            return Path(CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height))
-        }
+        .accessibilityHidden(true)
     }
 }

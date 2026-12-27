@@ -990,8 +990,9 @@ final class DebugBeatLevels: AmbientLevelSource {
 
 /// Preview-data screens the simulator tour can open without a server, to inspect Now Playing on a device.
 /// fixture-stage: the phone's player without a server. The query is one or more of `full`, `queue`, `notes`,
-/// and sideways one of `balanced`, `big`, `clean` and `panel`, `right` for the cover on that side and `under` for the
-/// controls under it, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
+/// and sideways `panel` for the layout with the controls under the cover, `under` for only the controls there, `right`
+/// for the cover on that side and `arrange` for the page being arranged, joined by hyphens; `-SongbirdDebugStageDrags`
+/// pulls and turns the pieces by itself.
 /// On an iPad held sideways `narrow` is a window with room for only part of the bar's row, `name` a song with a long
 /// name, `timer` a running sleep timer, and `silent` a server without lyrics.
 /// `away` has the bar with the buttons put away. `long` queues forty more songs, and `moves` goes to the next song every four seconds. `plain` has lyrics without
@@ -1028,16 +1029,11 @@ private struct DebugStageScreen: View {
         self.options = options
         sleepTimer =
             options.contains("timer") ? SleepTimer(end: .date(.now.addingTimeInterval(1_421)), minutes: 30) : nil
-        _size = State(initialValue: options.contains("full") || options.contains("big") ? .full : .half)
+        _size = State(initialValue: options.contains("full") ? .full : .half)
         _showsQueue = State(initialValue: options.contains("queue"))
         _showsNotes = State(initialValue: options.contains("notes"))
-        var sideways =
-            options.contains("big")
-            ? (Self.isPad ? NowPlayingSidewaysLayout.tablet : .bigLyrics)
-            : options.contains("clean")
-                ? (Self.isPad ? .tabletCleanCover : .cleanCover)
-                : options.contains("panel")
-                    ? (Self.isPad ? .tabletSidePanel : .sidePanel) : Self.isPad ? .tablet : .balanced
+        let ready: NowPlayingReadyLayout = options.contains("panel") ? .sidePanel : .balanced
+        var sideways = ready.layout(isTablet: Self.isPad)
         if options.contains("right") { sideways.coverIsLeading = false }
         if options.contains("under") { sideways.controls = .underCover }
         if options.contains("tiny") { sideways.lyricsSize = NowPlayingSidewaysSettings.lyricsSizes.lowerBound }
@@ -1076,7 +1072,7 @@ private struct DebugStageScreen: View {
                     ? CGSize(width: min(760, page.width), height: min(700, page.height)) : page,
                 bottomInset: bottom,
                 isSideways: isSideways, nameHeight: nameHeight, controlsHeight: controlsHeight,
-                smallButtonCount: isSideways ? smallButtons.filter { !sideways.hides($0) }.count : smallButtons.count,
+                smallButtonCount: shownSmallButtons(isSideways: isSideways).count,
                 sidewaysLayout: sideways.layout, isTablet: isTablet, nameWidth: nameWidth,
                 hasLyricsButton: supportsLyrics, sleepTimerRuns: sleepTimer != nil)
             ZStack(alignment: .top) {
@@ -1090,8 +1086,8 @@ private struct DebugStageScreen: View {
                 stage(geometry)
                     .modifier(
                         NowPlayingArranging(
-                            isOn: isArranging, settings: $sideways, geometry: geometry, buttons: smallButtons,
-                            track: song.track, palette: palette,
+                            isOn: isArranging, settings: $sideways, geometry: geometry,
+                            smallButtonCount: smallButtons.count, track: song.track, palette: palette,
                             onDone: { withAnimation(.smooth(duration: 0.4)) { isArranging = false } })
                     )
                     .onChange(of: sideways.hidesCover) { size = sideways.hidesCover ? .full : .half }
@@ -1130,6 +1126,9 @@ private struct DebugStageScreen: View {
 
     private var smallButtons: [NowPlayingSmallButton] {
         supportsLyrics ? [.playOn, .translate, .sleepTimer] : [.playOn, .sleepTimer]
+    }
+    private func shownSmallButtons(isSideways: Bool) -> [NowPlayingSmallButton] {
+        isSideways && sideways.hidesSmallButtons ? [] : smallButtons
     }
     private var supportsLyrics: Bool { !options.contains("silent") }
     private let sleepTimer: SleepTimer?
@@ -1219,14 +1218,13 @@ private struct DebugStageScreen: View {
                 showsLyrics: !showsQueue, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
                 hasLyrics: lyrics != nil,
                 track: song.track, color: palette.primaryText, look: look,
-                showsTimes: !geometry.isSideways || sideways.showsTimes,
-                showsQuality: geometry.isSideways && sideways.showsQuality, onSeek: { _ in }, onPrevious: {},
+                showsQuality: geometry.isSideways, onSeek: { _ in }, onPrevious: {},
                 onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) },
                 onLyrics: { select(queue: false) }, onQueue: { select(queue: true) },
                 onHeightChange: { controlsHeight = $0 }
             ),
             smallButtons: NowPlayingStageSmallButtons(
-                shown: geometry.isSideways ? smallButtons.filter { !sideways.hides($0) } : smallButtons,
+                shown: shownSmallButtons(isSideways: geometry.isSideways),
                 track: song.track, palette: palette, sleepTimer: sleepTimer, showsLyrics: !showsQueue,
                 liesSideways: geometry.isSideways, isTablet: geometry.isTablet, slot: paneButtons,
                 quality: NowPlayingPreviewData.detail.quality, onSleepTimer: {})
@@ -1250,7 +1248,7 @@ private struct DebugStageScreen: View {
     private func resize(_ new: NowPlayingStageSize) {
         size = new
         if new == .half { barIsAway = false }
-        if isSideways { sideways.putCoverAway(new == .full) } else if new == .half { showsQueue = false }
+        if isSideways { sideways.hidesCover = new == .full } else if new == .half { showsQueue = false }
     }
 }
 

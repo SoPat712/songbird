@@ -87,6 +87,58 @@ struct CoverTile<Picture: View>: View {
     }
 }
 
+/// The covers of a page with a View button. One grid for every layout, so that a change of layout moves what is in it
+/// and builds nothing anew; its list has the columns of `OpeningRows`.
+struct CoverGrid<Content: View>: View {
+    let layout: CoverLayout
+    /// Between the page's margins.
+    let width: CGFloat
+    @ViewBuilder let content: Content
+    @Environment(\.widePage) private var widePage
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var columns: [GridItem] {
+        let isAccessibilitySize = dynamicTypeSize.isAccessibilitySize
+        guard layout == .list, let widePage else {
+            return layout.columns(width: width, isAccessibilitySize: isAccessibilitySize)
+        }
+        let count = WidePage.openingRowColumns(
+            in: widePage.contentWidth, spacing: widePage.margin, isAccessibilitySize: isAccessibilitySize)
+        return Array(repeating: GridItem(.flexible(), spacing: widePage.margin, alignment: .top), count: count)
+    }
+
+    var body: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: layout.rowSpacing) { content }
+            .scrollTargetLayout()
+    }
+}
+
+extension View {
+    /// Covers the picture of something that is being opened with the dots, as on Home's and For You's cards.
+    func coverLoading(_ isLoading: Bool) -> some View {
+        modifier(CoverLoading(isLoading: isLoading))
+    }
+}
+
+private struct CoverLoading: ViewModifier {
+    let isLoading: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isLoading {
+                    ZStack {
+                        Color(.secondarySystemBackground)
+                        LoadingDots(size: .small)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoading)
+    }
+}
+
 /// The one button of a page of covers: its symbol is the page's layout, its menu holds the four layouts side by side
 /// and under them how the page is sorted or what it shows.
 struct CoverLayoutMenu<Choices: View>: View {
