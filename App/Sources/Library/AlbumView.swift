@@ -801,7 +801,7 @@ private struct AlbumHeader: View {
                 let playCount = detail.shownPlayCount(factsStore)
                 Text(
                     AlbumFormatting.metadata(
-                        songCount: detail.songCount, duration: detail.totalDuration, playCount: playCount
+                        songCount: detail.songCount, duration: detail.knownDuration, playCount: playCount
                     ).breakingAfterDots
                 )
                 .animation(reduceMotion ? nil : SongbirdMotion.quick, value: playCount)
@@ -1061,7 +1061,8 @@ private final class AlbumModel {
     func loadLateTwins(
         id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
     ) async {
-        for wait in [3, 6, 15] {
+        // The server goes on searching for half a minute once the second read has found nothing.
+        for wait in [3, 6, 15, 15] {
             guard !id.hasPrefix("ext-"), cacheItemID == id, detail != nil, twins?.isRecognized != true,
                 Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
                 (try? await Task.sleep(for: .seconds(wait))) != nil

@@ -28,7 +28,16 @@ struct AlbumSourcesTests {
         let whole = twins.wholeAlbum(Self.detail([Self.song("own-2", track: 2)]))
         #expect(whole.tracks.map(\.id) == ["ext-1", "own-2", "ext-3"])
         #expect(whole.songCount == 3)
-        #expect(whole.totalDuration == 300)
+        #expect(whole.totalDuration == 300 && whole.knownDuration == 300)
+    }
+
+    @Test func aSongWithoutALengthLeavesTheAlbumsUnknown() {
+        var unmeasured = Self.song("ext-1", track: 1)
+        unmeasured.track.duration = nil
+        let twins = AllstarrAlbumTwins(serviceAlbum: Self.service, missingSongs: [unmeasured])
+        let whole = twins.wholeAlbum(Self.detail([Self.song("own-2", track: 2)]))
+        #expect(whole.songCount == 2)
+        #expect(whole.knownDuration == nil)
     }
 
     /// A song the library already lists was counted twice in the source menu but shown once on the page.
