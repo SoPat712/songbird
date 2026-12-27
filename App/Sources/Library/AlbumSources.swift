@@ -8,11 +8,17 @@ extension AllstarrAlbumTwins {
     /// The library's album with the songs it lacks joined in, in album order. The library's own song comes first
     /// where two share a place.
     func wholeAlbum(_ library: AlbumDetail) -> AlbumDetail {
-        let missing = songsMissing(from: library.tracks)
-        guard !missing.isEmpty else { return library }
-        var whole = library
+        library.joined(by: songsMissing(from: library.tracks))
+    }
+}
+
+extension AlbumDetail {
+    /// The album with more of its songs, in album order.
+    func joined(by missing: [LibraryTrack]) -> AlbumDetail {
+        guard !missing.isEmpty else { return self }
+        var whole = self
         let places =
-            library.tracks.enumerated().map { (0, $0.offset, $0.element) }
+            tracks.enumerated().map { (0, $0.offset, $0.element) }
             + missing.enumerated().map { (1, $0.offset, $0.element) }
         whole.tracks = places.sorted { first, second in
             let a = (first.2.track.discNumber ?? 1, first.2.track.trackNumber ?? Int.max, first.0, first.1)
@@ -23,9 +29,25 @@ extension AllstarrAlbumTwins {
         whole.totalDuration += missing.compactMap(\.track.duration).reduce(0, +)
         return whole
     }
-}
 
-extension AlbumDetail {
+    /// The songs allstarr joined into a library album's own list from the services. It does so only when they answer in
+    /// time, so one read of an album can have them and the next not.
+    var joinedSongs: [LibraryTrack] {
+        summary.id.hasPrefix("ext-") ? [] : tracks.filter { $0.id.hasPrefix("ext-") }
+    }
+
+    /// A library album with only the media server's own songs.
+    var libraryOnly: AlbumDetail {
+        let joined = joinedSongs
+        guard !joined.isEmpty else { return self }
+        var own = self
+        own.tracks = tracks.filter { !$0.id.hasPrefix("ext-") }
+        own.songCount = own.tracks.count
+        own.totalDuration -= joined.compactMap(\.track.duration).reduce(0, +)
+        own.playCount -= joined.map(\.playCount).reduce(0, +)
+        return own
+    }
+
     /// The whole album's length, or nil while a song's is unknown: some services list their songs without one, and an
     /// album with 4 of its 16 songs in the library said "16 songs · 16 min".
     var knownDuration: TimeInterval? {
@@ -84,7 +106,7 @@ struct AlbumSourceOrigin {
         self.accountID = accountID
         self.summary = summary
         self.twins = twins
-        librarySongCount = library?.tracks.count
+        librarySongCount = library?.libraryOnly.tracks.count
         wholeSongCount = library.map { $0.tracks.count + twins.songsMissing(from: $0.tracks).count }
     }
 

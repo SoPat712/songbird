@@ -6,10 +6,10 @@ import Testing
 struct AlbumSourcesTests {
     private static let album = AlbumSummary(id: "album-1", title: "Paper Moons", artist: "Juno Reyes")
 
-    private static func song(_ id: String, track: Int) -> LibraryTrack {
+    private static func song(_ id: String, title: String? = nil, track: Int) -> LibraryTrack {
         LibraryTrack(
             track: PlayableTrack(
-                id: id, title: id, artist: "Juno Reyes", discNumber: 1, trackNumber: track, duration: 100)
+                id: id, title: title ?? id, artist: "Juno Reyes", discNumber: 1, trackNumber: track, duration: 100)
         )
     }
 
@@ -49,6 +49,40 @@ struct AlbumSourcesTests {
         #expect(origin.librarySongCount == 1)
         #expect(origin.wholeSongCount == 2)
         #expect(origin.wholeSongCount == twins.wholeAlbum(library).tracks.count)
+    }
+
+    /// allstarr can join a missing song into the album's own list under another service's id than it names it by. The
+    /// album then listed it twice.
+    @Test func aSongJoinedUnderAnotherIDIsListedOnce() {
+        let twins = AllstarrAlbumTwins(
+            serviceAlbum: Self.service,
+            missingSongs: [
+                Self.song("ext-allstarr-song-2", title: "Déjà Vu (feat. Mira Lund)", track: 2),
+                Self.song("ext-allstarr-song-3", title: "Harbor", track: 3),
+                Self.song("ext-allstarr-song-4", title: "Deja Vu", track: 4),
+            ])
+        let whole = twins.wholeAlbum(
+            Self.detail([
+                Self.song("own-1", title: "Paper", track: 1),
+                Self.song("ext-deezer-song-2", title: "Deja vu", track: 2),
+                Self.song("own-3", title: "Lanterns", track: 3),
+            ]))
+        #expect(
+            whole.tracks.map(\.id) == [
+                "own-1", "ext-deezer-song-2", "own-3", "ext-allstarr-song-3", "ext-allstarr-song-4",
+            ])
+    }
+
+    /// The media server's own songs stay a list of their own when allstarr joined others into its answer.
+    @Test func songsJoinedByTheServerArentTheLibrarys() {
+        let library = Self.detail([Self.song("own-1", track: 1), Self.song("ext-deezer-song-2", track: 2)])
+        #expect(library.libraryOnly.tracks.map(\.id) == ["own-1"])
+        #expect(library.libraryOnly.songCount == 1 && library.libraryOnly.totalDuration == 100)
+        #expect(library.joinedSongs.map(\.id) == ["ext-deezer-song-2"])
+        let origin = AlbumSourceOrigin(
+            accountID: nil, summary: Self.album, library: library, twins: AllstarrAlbumTwins(serviceAlbum: Self.service)
+        )
+        #expect(origin.librarySongCount == 1 && origin.wholeSongCount == 2)
     }
 
     /// Songs of an album nothing proves aren't shown, so they aren't counted either.
