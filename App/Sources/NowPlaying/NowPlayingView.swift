@@ -750,7 +750,7 @@ struct NowPlayingView: View {
             actions: NowPlayingStageActions(
                 onSize: resizeStage, onTurn: { showsNotes = $0 },
                 onCoverShare: { sideways.layout.coverShare = $0 }, onLyricsSize: { sideways.layout.lyricsSize = $0 },
-                onHold: { arrange(true) }, onBarAway: putBarAway,
+                onHold: { arrange(true) }, onArranged: { arrange(false) }, onBarAway: putBarAway,
                 onSong: { songSwipe.follow($0, player: player, reduceMotion: reduceMotion) },
                 onControlsFrame: { touch.controlsBounds = $0 }
             ),

@@ -85,6 +85,8 @@ struct NowPlayingStageActions {
     /// A pinch asks for words this size.
     var onLyricsSize: (CGFloat) -> Void = { _ in }
     var onHold: () -> Void = {}
+    /// A tap on the page while it is arranged.
+    var onArranged: () -> Void = {}
     /// A swipe down put the bar away.
     var onBarAway: () -> Void = {}
     /// A sideways drag on the name, or on the small cover beside it.
@@ -279,6 +281,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private lazy var pan = NowPlayingStagePan(target: self, action: #selector(pan(_:)))
     private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
     private lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
+    private lazy var arrangedTap = UITapGestureRecognizer(target: self, action: #selector(tapArranged))
     private lazy var dividerTap = UITapGestureRecognizer(target: self, action: #selector(tapDivider(_:)))
 
     private static let spring: TimeInterval = 0.5
@@ -332,7 +335,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             guard let self else { return false }
             return [cover, nameBelow, nameBeside].contains { view.isDescendant(of: $0.view) }
         }
-        for recognizer in [pan, pinch, hold] {
+        for recognizer in [pan, pinch, hold, arrangedTap] {
             recognizer.delegate = self
             page.addGestureRecognizer(recognizer)
         }
@@ -1068,6 +1071,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case hold:
             return drag == nil && state.geometry.isSideways && !state.isArranging
                 && canHold(at: hold.location(in: page), state)
+        case arrangedTap:
+            // The buttons rest while the page is arranged. A tap on one did nothing at all, as if the player were stuck.
+            return state.isArranging && !isOnLine(arrangedTap.location(in: page), rest(state), state, reach: 34)
         case pan:
             guard pinched == nil else { return false }
             let translation = pan.translation(in: page)
@@ -1486,6 +1492,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             actions.onCoverShare(min(1, next))
         }
     }
+
+    @objc private func tapArranged() { actions.onArranged() }
 
     @objc private func hold(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began, drag == nil else { return }
