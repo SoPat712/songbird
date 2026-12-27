@@ -21,35 +21,53 @@ final class PadPlayerTouchTests: XCTestCase {
         add(picture)
     }
 
-    private func open(_ arguments: [String] = []) {
+    private func open() {
         XCUIDevice.shared.orientation = .landscapeLeft
-        app.launchArguments =
-            ["-SongbirdDebugRoute", "now-playing-lyrics", "-SongbirdDebugSilent", "-SongbirdDebugKeepLayout"]
-            + arguments
+        app.launchArguments = [
+            "-SongbirdDebugRoute", "now-playing-lyrics", "-SongbirdDebugSilent", "-SongbirdDebugKeepLayout",
+        ]
         app.launch()
-        note("player open \(button("Pause", "Play").waitForExistence(timeout: 25))")
+        note("player open \(app.buttons["Show Up Next"].waitForExistence(timeout: 25))")
         sleep(3)
     }
 
-    /// The first button with one of these names, or one that begins with it.
-    private func button(_ names: String...) -> XCUIElement {
-        let matches = names.map { NSPredicate(format: "label BEGINSWITH %@", $0) }
-        return app.buttons.matching(NSCompoundPredicate(orPredicateWithSubpredicates: matches)).firstMatch
+    /// The player's own button of that name. The small player under it has some of the same names, with smaller buttons.
+    private func button(_ name: String) -> XCUIElement? {
+        app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
-    /// Presses in the middle of a button, whatever lies over it, and says whether the page answered.
+    /// Every button there is, with where it is and whether something lies over it.
+    private func list(_ stage: String) {
+        for button in app.buttons.allElementsBoundByIndex where !button.frame.isEmpty {
+            let frame = button.frame
+            let place = [frame.minX, frame.minY, frame.width, frame.height].map { String(Int($0)) }
+            note("  \(stage): \(button.label.prefix(40)) [\(place.joined(separator: " "))] \(button.isHittable)")
+        }
+    }
+
+    /// Presses in the middle of a button, whatever lies over it, and says whether the page answered with another one.
     @discardableResult
     private func press(_ name: String, expecting result: String, in stage: String) -> Bool {
-        let target = button(name)
-        guard target.exists else {
+        guard let target = button(name) else {
             note("\(stage): \(name) isn't there")
             return false
         }
         let hittable = target.isHittable
+        let frame = target.frame
         target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let answered = button(result).waitForExistence(timeout: 3)
-        note("\(stage): \(name) -> \(result) \(answered ? "OK" : "DEAD") (hittable \(hittable), \(target.frame))")
-        if !answered { keep("\(stage)-\(name)-dead") }
+        var answered = false
+        for _ in 0..<8 where !answered {
+            usleep(250_000)
+            answered = button(result) != nil
+        }
+        note(
+            "\(stage): \(name) -> \(result) \(answered ? "OK" : "DEAD") (hittable \(hittable), \(frame.midX) \(frame.midY))"
+        )
+        if !answered {
+            keep("\(stage)-\(name)-dead")
+            list("\(stage) dead")
+        }
         return answered
     }
 
@@ -57,41 +75,61 @@ final class PadPlayerTouchTests: XCTestCase {
         press("Pause", expecting: "Play", in: stage)
         press("Play", expecting: "Pause", in: stage)
         press("Show Up Next", expecting: "Show Lyrics", in: stage)
-        press("Show Lyrics", expecting: "Lyrics on", in: stage)
-        press("Sleep timer", expecting: "Close", in: stage)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
-        sleep(1)
-        press("Pause", expecting: "Play", in: stage)
-        press("Play", expecting: "Pause", in: stage)
+        press("Show Lyrics", expecting: "Show Up Next", in: stage)
         keep(stage)
     }
 
-    private func arrange() -> Bool {
-        button("More actions").tap()
-        let item = button("Arrange This Page")
-        guard item.waitForExistence(timeout: 3) else { return false }
-        item.tap()
-        return button("Done").waitForExistence(timeout: 3)
+    private func pull(from start: CGVector, by distance: CGFloat, speed: XCUIGestureVelocity, hold: TimeInterval) {
+        app.coordinate(withNormalizedOffset: start).press(
+            forDuration: 0.05,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: start.dx, dy: start.dy + distance)),
+            withVelocity: speed, thenHoldForDuration: hold)
     }
 
-    func testButtonsInEveryLayout() {
+    /// As it opens, after each kind of closing, and after a pull that was let go.
+    func testButtonsAfterOpeningAndClosing() {
         open()
-        pressAll("opened")
-        for layout in ["Side Panel", "Balanced", "Big Lyrics", "Clean Cover"] {
-            guard arrange() else {
+        list("first")
+        pressAll("first")
+        for (name, start) in [("cover", CGVector(dx: 0.2, dy: 0.3)), ("handle", CGVector(dx: 0.5, dy: 0.05))] {
+            pull(from: start, by: 0.12, speed: 120, hold: 0.5)
+            sleep(2)
+            note("\(name): after a short pull the player is \(button("Show Up Next") == nil ? "closed" : "open")")
+            if button("Show Up Next") != nil { pressAll("short pull, \(name)") }
+            pull(from: start, by: 0.5, speed: .fast, hold: 0)
+            sleep(2)
+            let isClosed = button("Show Up Next") == nil
+            note("\(name): after a long pull the player is \(isClosed ? "closed" : "open")")
+            keep("long pull, \(name)")
+            guard isClosed else { continue }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.935)).tap()
+            sleep(2)
+            note("\(name): opened again \(button("Show Up Next") != nil)")
+            pressAll("reopened, \(name)")
+        }
+        app.terminate()
+    }
+
+    /// In both layouts and after the page was arranged.
+    func testButtonsAfterArranging() {
+        open()
+        for layout in ["Under Cover", "Along the Bottom"] {
+            button("More actions")?.tap()
+            sleep(1)
+            let item = app.buttons["Arrange This Page"]
+            guard item.waitForExistence(timeout: 3) else {
                 note("\(layout): the page couldn't be arranged")
+                list(layout)
                 keep("\(layout)-no-editor")
-                continue
+                return
             }
-            let choice = button(layout)
-            choice.tap()
+            item.tap()
             sleep(1)
-            note("\(layout): chosen \(choice.isSelected)")
-            button("Swap Sides").tap()
-            button("Larger lyrics").tap()
-            button("Smaller lyrics").tap()
-            button("Swap Sides").tap()
-            sleep(1)
+            for choice in [layout, "Swap Sides", "Larger lyrics", "Smaller lyrics", "Swap Sides"] {
+                note("\(layout): \(choice) \(button(choice) != nil)")
+                button(choice)?.tap()
+                usleep(500_000)
+            }
             keep("\(layout)-editor")
             press("Done", expecting: "More actions", in: layout)
             sleep(1)
@@ -100,26 +138,15 @@ final class PadPlayerTouchTests: XCTestCase {
         app.terminate()
     }
 
-    /// Slow pulls, held at their end so that pictures can be taken from outside, then let go or thrown.
+    /// Slow pulls, held at their end so that pictures can be taken from outside.
     func testPullsDown() {
         open()
-        for (name, start) in [
-            ("cover", CGVector(dx: 0.2, dy: 0.3)), ("handle", CGVector(dx: 0.5, dy: 0.05)),
-            ("lyrics side", CGVector(dx: 0.97, dy: 0.2)),
-        ] {
-            let from = app.coordinate(withNormalizedOffset: start)
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: start.dx, dy: start.dy + 0.12))
-            note("\(name): short pull begins")
-            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: 120, thenHoldForDuration: 3)
+        for (name, start) in [("cover", CGVector(dx: 0.2, dy: 0.3)), ("handle", CGVector(dx: 0.5, dy: 0.05))] {
+            note("\(name): slow pull begins")
+            pull(from: start, by: 0.35, speed: 90, hold: 3)
             sleep(2)
-            let isOpen = button("Show Up Next").exists
-            note("\(name): after a short pull the player is \(isOpen ? "open" : "closed")")
-            guard isOpen else {
-                open()
-                continue
-            }
-            press("Pause", expecting: "Play", in: "after \(name)")
-            press("Play", expecting: "Pause", in: "after \(name)")
+            guard button("Show Up Next") == nil else { continue }
+            open()
         }
         app.terminate()
     }
