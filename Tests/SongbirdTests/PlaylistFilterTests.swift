@@ -106,6 +106,7 @@ struct PlaylistFilterTests {
             ], libraries: ["music": [song(1)]])
         let shown = try await server.library([]).playlists()
         #expect(shown.map(\.source) == [nil, nil, .feed, .followed, .mix, nil])
+        #expect(shown.map(\.isKeptByAllstarr) == [false, true, true, true, true, true])
     }
 
     @Test func playlistSourcesReadAllstarrsKindsInAnyCase() {

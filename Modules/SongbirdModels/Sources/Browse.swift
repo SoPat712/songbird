@@ -55,11 +55,14 @@ public struct PlaylistSummary: Identifiable, Hashable, Sendable {
     public var dateCreated: Date?
     /// Where allstarr says a synced playlist comes from; nil for the listener's own and on plain Jellyfin.
     public var source: PlaylistSource?
+    /// Whether allstarr keeps the playlist, such as one it brings in from a service and holds in step with it. False for
+    /// one that is only on the media server.
+    public var isKeptByAllstarr: Bool
 
     public init(
         id: String, name: String, songCount: Int, duration: TimeInterval, artworkURL: URL? = nil,
         dateCreated: Date? = nil,
-        source: PlaylistSource? = nil
+        source: PlaylistSource? = nil, isKeptByAllstarr: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -68,6 +71,7 @@ public struct PlaylistSummary: Identifiable, Hashable, Sendable {
         self.artworkURL = artworkURL
         self.dateCreated = dateCreated
         self.source = source
+        self.isKeptByAllstarr = isKeptByAllstarr
     }
 }
 

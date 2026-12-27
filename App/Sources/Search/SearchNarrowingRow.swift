@@ -150,105 +150,40 @@ private struct SearchPlaceMenu: View {
     }
 }
 
-/// The places to choose from: the mark, the name, and the checkmark at the end of the chosen row. A system menu puts
-/// its checkmarks in a column before the marks, which leaves that edge empty on every other row.
+/// The places to choose from, with every place's mark.
 private struct SearchPlaceList: View {
     let places: [SearchPlace]
     let chosen: SearchPlace?
     let choose: @MainActor (SearchPlace?) -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// Names on more than one line, at large text sizes, make the list higher than its rows' least.
-    @State private var measuredHeight: CGFloat?
-
-    private static let markSize: CGFloat = 28
-    private static let spacing: CGFloat = 12
-    private static let checkmarkWidth: CGFloat = 20
-    private static let margin: CGFloat = 16
-    private static let rowHeight: CGFloat = 44
-    private static let edge: CGFloat = 8
 
     private static var everywhere: String { String(localized: "All sources") }
 
-    /// As wide as the longest name needs, known before the list opens so that it opens at its size.
-    private var width: CGFloat {
-        let size = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
-        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: size)
-        let longest =
-            (places.map(\.name) + [Self.everywhere])
-            .map { ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }.max() ?? 0
-        return min(
-            330, longest + 1 + Self.markSize + Self.checkmarkWidth + 2 * (Self.spacing + Self.margin))
-    }
-
     var body: some View {
-        let height = measuredHeight ?? CGFloat(places.count + 1) * Self.rowHeight + 2 * Self.edge
-        ScrollView {
-            VStack(spacing: 0) {
-                row(Self.everywhere, isChosen: chosen == nil, choice: nil) {
-                    symbol("square.grid.2x2.fill")
-                }
-                ForEach(places) { place in
-                    row(place.name, isChosen: place == chosen, choice: place) {
-                        // Without a mark of its own a place still fills the column, or its name would stand out of line.
-                        if place.isLibrary, place.provider == nil {
-                            symbol("books.vertical.fill")
-                        } else {
-                            SongProviderIcon(
-                                provider: place.provider
-                                    ?? AllstarrProvider(id: place.id, name: place.name, iconURL: nil),
-                                size: Self.markSize)
-                        }
+        MarkedChoiceList(
+            names: places.map(\.name) + [Self.everywhere],
+            usualHeight: CGFloat(places.count + 1) * MarkedChoice.rowHeight
+        ) {
+            MarkedChoiceRow(name: Self.everywhere, isChosen: chosen == nil) {
+                choose(nil)
+            } mark: {
+                MarkedChoice.symbol("square.grid.2x2.fill")
+            }
+            ForEach(places) { place in
+                MarkedChoiceRow(name: place.name, isChosen: place == chosen) {
+                    choose(place)
+                } mark: {
+                    // Without a mark of its own a place still fills the column, or its name would stand out of line.
+                    if place.isLibrary, place.provider == nil {
+                        MarkedChoice.symbol("books.vertical.fill")
+                    } else {
+                        SongProviderIcon(
+                            provider: place.provider
+                                ?? AllstarrProvider(id: place.id, name: place.name, iconURL: nil),
+                            size: MarkedChoice.markSize)
                     }
                 }
             }
-            .padding(.vertical, Self.edge)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                measuredHeight = $0
-            }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(width: width)
-        .frame(idealHeight: height, maxHeight: height)
-        .presentationSizing(.fitted)
-        .presentationCompactAdaptation(.popover)
-    }
-
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(size: Self.markSize * 0.5, weight: .semibold))
-            .foregroundStyle(.secondary)
-    }
-
-    private func row(
-        _ name: String, isChosen: Bool, choice: SearchPlace?, @ViewBuilder mark: () -> some View
-    ) -> some View {
-        Button {
-            choose(choice)
-        } label: {
-            HStack(spacing: Self.spacing) {
-                mark()
-                    .frame(width: Self.markSize, height: Self.markSize)
-                    .accessibilityHidden(true)
-                Text(verbatim: name)
-                    .font(.body)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(SongbirdColor.accent)
-                    .frame(width: Self.checkmarkWidth)
-                    .opacity(isChosen ? 1 : 0)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, Self.margin)
-            .frame(minHeight: Self.rowHeight)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 
