@@ -276,6 +276,18 @@ struct JellyfinDiscoverTests {
         #expect(results.merged.map(\.id) == ["artist-juno", "song-other", "album-album", "song-song"])
     }
 
+    @Test func aTitlesMarksDoNotKeepItFromBeingTheOneTyped() async throws {
+        let transport = JellyfinDiscoverTransport { _, _ in
+            discoverPage([
+                #"{"Id":"remix","Type":"MusicAlbum","Name":"HUMBLE. (Remix)","AlbumArtist":"Juno"}"#,
+                #"{"Id":"song","Type":"Audio","Name":"HUMBLE.","AlbumArtist":"Juno"}"#,
+            ])
+        }
+        #expect(try await library(transport).search("humble").merged.map(\.id) == ["song-song", "album-remix"])
+        let withArtist = try await library(transport).search("humble juno")
+        #expect(withArtist.merged.map(\.id) == ["song-song", "album-remix"])
+    }
+
     /// "northbound juno" is in no name. The words before or after it are asked for as a title, and only what credits
     /// the others stays.
     @Test(arguments: ["northbound juno reyes", "juno reyes northbound", "northbound by juno"])

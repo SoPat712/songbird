@@ -203,23 +203,23 @@ extension JellyfinLibrary {
             return variants.indices.flatMap { results[$0] ?? [] }
         }
         let related =
-            asksEachKind && !connection.isAllstarr ? await relatedItems(to: term, found: found, limit: limit) : ([], [])
+            asksEachKind && !connection.isAllstarr ? await relatedItems(to: term, found: found, limit: limit) : []
         var seen = Set<String>()
-        let items = (found + related.0).filter { item in item.id.map { seen.insert($0).inserted } ?? true }
-        return try rankedSearch(items, variants: variants + related.1, limit: limit)
+        let items = (found + related).filter { item in item.id.map { seen.insert($0).inserted } ?? true }
+        return try rankedSearch(items, term: term, limit: limit)
     }
 
-    /// What the words say beyond one name, with the titles it was found by. The server compares them with each item's
+    /// What the words say beyond one name. The server compares them with each item's
     /// own name only: an artist's name brought up the artist without a song of theirs, and a song typed with its artist
     /// ("humble kendrick lamar") nothing at all. The search has its answer already, so a failure here adds nothing.
     private func relatedItems(
         to term: String, found: [Components.Schemas.BaseItemDto], limit: Int
-    ) async -> ([Components.Schemas.BaseItemDto], [String]) {
+    ) async -> [Components.Schemas.BaseItemDto] {
         let artists = found.filter {
-            $0._type?.value1 == .musicArtist && Self.discoverMatchTier(name: $0.name ?? "", term: term) == 0
+            $0._type?.value1 == .musicArtist && SearchNameMatch.tier(name: $0.name ?? "", term: term) == 0
         }.compactMap(\.id)
-        if !artists.isEmpty { return (await music(byArtists: Array(artists.prefix(2)), limit: limit), []) }
-        guard found.isEmpty else { return ([], []) }
+        if !artists.isEmpty { return await music(byArtists: Array(artists.prefix(2)), limit: limit) }
+        guard found.isEmpty else { return [] }
         return await itemsTitledWithTheirArtist(term)
     }
 
@@ -244,11 +244,15 @@ extension JellyfinLibrary {
     }
 
     /// Takes the words apart at every place, asks for the one side as a title and keeps what the other side credits.
-    private func itemsTitledWithTheirArtist(_ term: String) async -> ([Components.Schemas.BaseItemDto], [String]) {
-        let words = term.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard (2...6).contains(words.count) else { return ([], []) }
+    private func itemsTitledWithTheirArtist(_ term: String) async -> [Components.Schemas.BaseItemDto] {
+        let words = SearchNameMatch.words(term)
+        let typed = term.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard (2...6).contains(words.count), typed.count == words.count else { return [] }
         let parts = (1..<words.count).flatMap { at in
-            [(title: words[..<at], artist: words[at...]), (title: words[at...], artist: words[..<at])]
+            [
+                (title: typed[..<at], artist: Array(words[at...])),
+                (title: typed[at...], artist: Array(words[..<at])),
+            ]
         }
         // The longest title says the most: "the" of "the hills the weeknd" is in half of the library.
         .sorted { $0.title.count > $1.title.count }
@@ -261,25 +265,19 @@ extension JellyfinLibrary {
                     query.fields = [.mediaSources, .childCount]
                     query.limit = 100
                     let items = (try? await self.musicLibraryItemsInTurn(query)) ?? []
-                    return (index, items.filter { Self.credits(part.artist, on: $0) })
+                    return (
+                        index,
+                        items.filter { item in
+                            let names = (item.artists ?? []) + [item.albumArtist].compactMap { $0 }
+                            return SearchNameMatch.credits(names, hold: part.artist)
+                        }
+                    )
                 }
             }
             var results: [Int: [Components.Schemas.BaseItemDto]] = [:]
             for await (index, items) in group where !items.isEmpty { results[index] = items }
-            guard let first = results.keys.min() else { return ([], []) }
-            return (results[first] ?? [], [parts[first].title.joined(separator: " ")])
+            return results.keys.min().flatMap { results[$0] } ?? []
         }
-    }
-
-    /// Whether every word is the start of one in the names credited on the item.
-    private static func credits(_ words: ArraySlice<String>, on item: Components.Schemas.BaseItemDto) -> Bool {
-        let joining: Set<String> = ["by", "feat", "featuring", "ft", "with"]
-        func parts(_ text: String) -> [String] {
-            discoverFolded(text).split { !$0.isLetter && !$0.isNumber }.map(String.init)
-        }
-        let typed = words.flatMap(parts).filter { !joining.contains($0) }
-        let names = ((item.artists ?? []) + [item.albumArtist].compactMap { $0 }).flatMap(parts)
-        return !typed.isEmpty && typed.allSatisfy { word in names.contains { $0.hasPrefix(word) } }
     }
 
     /// Straight quotes for the keyboard's curly ones, trimmed.
@@ -338,7 +336,7 @@ extension JellyfinLibrary {
     }
 
     private func rankedSearch(
-        _ items: [Components.Schemas.BaseItemDto], variants: [String], limit: Int
+        _ items: [Components.Schemas.BaseItemDto], term: String, limit: Int
     ) throws -> SearchResults {
         let ranked = try items.enumerated().compactMap { index, item -> JellyfinDiscoverSearchHit? in
             let hit: SearchHit
@@ -361,7 +359,7 @@ extension JellyfinLibrary {
             }
             return JellyfinDiscoverSearchHit(
                 hit: hit,
-                tier: variants.map { Self.discoverMatchTier(name: item.name ?? "", term: $0) }.min() ?? Int.max,
+                tier: SearchNameMatch.tier(of: hit, term: term),
                 kind: kind,
                 playCount: item.userData?.value1.playCount ?? 0,
                 index: index
@@ -685,14 +683,6 @@ extension JellyfinLibrary {
 
     fileprivate static func discoverFolded(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-    }
-
-    fileprivate static func discoverMatchTier(name: String, term: String) -> Int {
-        let name = discoverFolded(name)
-        let term = discoverFolded(term)
-        if name == term { return 0 }
-        if name.hasPrefix(term) { return 1 }
-        return name.contains(term) ? 2 : 3
     }
 
     fileprivate static func discoverCredits(from people: [Components.Schemas.BaseItemPerson]) -> [Credit] {
