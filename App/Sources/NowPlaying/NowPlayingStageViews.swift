@@ -602,20 +602,30 @@ struct NowPlayingStageCover: View, Equatable {
                 followsSwipe: !showsNotes, fade: look.shade
             )
             .modifier(NowPlayingStageCoverFace(look: look, front: true))
-            .accessibilityHidden(showsNotes)
+            .modifier(
+                // By touch a drag turns the cover over; by voice an activation does.
+                NowPlayingCoverVoice(
+                    track: track, isSmall: isSmall, showsNotes: showsNotes,
+                    onActivate: { isSmall ? onTap() : onTurn() }
+                )
+            )
+            // On the cover alone: on both sides together it made an element of its own, without a name.
+            .modifier(NowPlayingFullScreenAction(action: onFullScreen))
             ZStack {
                 // The card is always there: made in the middle of a turn, it would have no angle to come from.
                 Color.clear
                 if look.notesAreWanted || showsNotes {
                     LinerNotesContent(
                         track: track, detail: detail, lyrics: lyrics, isLoading: isLoading, color: palette.primaryText,
-                        background: palette.background, includesFlipHint: true, isLarge: isLarge
+                        background: palette.background, onTurnBack: onTurn, isLarge: isLarge
                     )
                     .transformEnvironment(\.dynamicTypeSize) { if isLarge { $0 = $0.larger(by: 3) } }
                     .transition(.identity)
                 }
             }
             .frame(width: side, height: side)
+            // On the words alone: around the card as well it brought the card's picture back as an empty element.
+            .accessibilityHidden(!showsNotes || isSmall)
             .background {
                 if look.notesAreWanted || showsNotes {
                     SongTintedCard(artworkURL: track.artworkURL, palette: palette).transition(.identity)
@@ -630,27 +640,11 @@ struct NowPlayingStageCover: View, Equatable {
             .clipShape(.rect(cornerRadius: look.coverRadius, style: .continuous))
             .modifier(NowPlayingStageCoverFace(look: look, front: false))
             .allowsHitTesting(showsNotes)
-            .accessibilityHidden(!showsNotes)
         }
         .frame(width: side, height: side)
         .shadow(color: .black.opacity(0.35), radius: 24, y: 16)
         .contentShape(.rect(cornerRadius: look.coverRadius))
         .onTapGesture { onTap() }
-        .accessibilityElement(children: showsNotes ? .contain : .ignore)
-        .accessibilityLabel(
-            isSmall
-                ? String(localized: "Show cover")
-                : showsNotes
-                    ? String(localized: "Liner notes")
-                    : String(localized: "\(MediaTitleFormatting.album(track.album ?? track.title)) artwork")
-        )
-        .accessibilityHint(
-            isSmall || showsNotes ? String(localized: "Shows the cover") : String(localized: "Shows liner notes")
-        )
-        .accessibilityAddTraits(.isButton)
-        // By touch a drag turns the cover over; by voice an activation does.
-        .accessibilityAction { isSmall ? onTap() : onTurn() }
-        .modifier(NowPlayingFullScreenAction(action: onFullScreen))
         .sensoryFeedback(.impact(weight: .light), trigger: showsNotes)
     }
 }
@@ -745,13 +739,13 @@ struct NowPlayingStageName: View, Equatable {
                     Text(MediaTitleFormatting.song(shown.title))
                         .tracking(-0.2)
                         .minimumScaleFactor(0.8)
+                        .accessibilityAddTraits(.isHeader)
+                        .modifier(NowPlayingFullScreenAction(action: onFullScreen))
                 }
                 .font(.system(size: titleSize, weight: .bold))
                 .lineLimit(1)
                 if isExplicit { ExplicitBadge().fixedSize() }
             }
-            .accessibilityAddTraits(.isHeader)
-            .modifier(NowPlayingFullScreenAction(action: onFullScreen))
             Group {
                 if neighbour == nil {
                     artistMenu

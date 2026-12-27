@@ -759,7 +759,6 @@ struct SongDetailsContent: View {
                             Rectangle()
                                 .fill(.primary.opacity(0.1))
                                 .frame(height: 0.5)
-                                .accessibilityHidden(true)
                         }
                     }
                 }
@@ -1047,14 +1046,15 @@ private enum SongDetailsFormatting {
             let name = AllstarrPresentation.lyricsProviderName(source)
             let providerID = source.split(separator: ":", maxSplits: 1).first.map(String.init) ?? source
             switch providerID.lowercased() {
-            case "lrclib", "lrc.red", "lrcred", "server", "backend", "library", "genius": parts.append(name)
+            case "lrclib", "lrcmux", "lrc.red", "lrcred", "server", "backend", "library", "genius": parts.append(name)
             case "local", "embedded": parts.append(String(localized: "Your server"))
             default:
-                parts.append(
+                let words =
                     name
-                        .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
-                        .replacingOccurrences(of: "[_-]+", with: " ", options: .regularExpression)
-                        .capitalized)
+                    .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
+                    .replacingOccurrences(of: "[_-]+", with: " ", options: .regularExpression)
+                // A name with capitals of its own is the server's spelling; a bare id gets them here.
+                parts.append(words == words.lowercased() ? words.capitalized : words)
             }
         }
         return nonempty(parts.joined(separator: " · ")) ?? String(localized: "Available")
