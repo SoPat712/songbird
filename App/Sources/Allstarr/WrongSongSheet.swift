@@ -215,13 +215,18 @@ private struct WrongSongContent: View {
                                 .accessibilityLabel("Try loading song versions again")
                         }
                     } else if review == nil {
-                        Text("This song is from your library, so there's nothing to change.")
-                            .font(.subheadline)
-                            .foregroundStyle(palette.primaryText.dimmed(0.65))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 14)
+                        // The server also has no match for a song it has only listed in a search.
+                        Text(
+                            track.id.hasPrefix("ext-")
+                                ? "Your server has no other versions of this song yet."
+                                : "This song is from your library, so there's nothing to change."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(palette.primaryText.dimmed(0.65))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 14)
                     } else {
                         sectionTitle(String(localized: "CURRENT VERSION"))
                             .padding(.top, 14)

@@ -241,6 +241,8 @@ struct AlbumView: View {
             await twins
             guard !Task.isCancelled else { return }
             model.finishedLoading(id: summary.id, source: source, capabilities: capabilities, startedAt: started)
+            await model.loadLateTwins(
+                id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
         }
         .onChange(of: shown?.tracks.map(\.id), initial: true) {
             factsStore?.prefetch(model.shownDetail?.tracks.map(\.id) ?? [])
@@ -1050,6 +1052,21 @@ private final class AlbumModel {
         Self.knownTwins[key] = found
         if twins != found {
             withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) { twins = found }
+        }
+    }
+
+    /// Asks again for a library album no service was recognized for. The first time an album is opened the services
+    /// often answer the server only after it had to answer the page, and what they said waits for the next read: an
+    /// album with 4 of its 12 songs in the library stayed at 4 until it was opened once more.
+    func loadLateTwins(
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
+    ) async {
+        for wait in [3, 6, 15] {
+            guard !id.hasPrefix("ext-"), cacheItemID == id, detail != nil, twins?.isRecognized != true,
+                Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
+                (try? await Task.sleep(for: .seconds(wait))) != nil
+            else { return }
+            await loadTwins(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
         }
     }
 

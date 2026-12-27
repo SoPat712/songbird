@@ -169,6 +169,12 @@ struct SearchSectionsTests {
         #expect(searchLead(query: line, top: titled, lyrics: [], awaitsLyrics: true) == nil)
         // It came: the song that holds the line leads, and the other stays among the songs.
         #expect(searchLead(query: line, top: titled, lyrics: [lyric], awaitsLyrics: false) == .lyric(lyric))
+        // Many artists sing a song of that title: it is a name, whoever else has the words in a chorus.
+        #expect(
+            searchLead(query: line, top: titled, titleIsKnown: true, lyrics: [lyric], awaitsLyrics: false)
+                == .result(titled))
+        #expect(
+            searchLead(query: line, top: titled, titleIsKnown: true, lyrics: [], awaitsLyrics: true) == .result(titled))
         // No song holds it: the name match stands.
         #expect(searchLead(query: line, top: titled, lyrics: [], awaitsLyrics: false) == .result(titled))
         // No sure name at all: the line's song leads, or nothing.
@@ -193,6 +199,22 @@ struct SearchSectionsTests {
         #expect(
             searchLead(query: "taylor swift cruel summer", top: short, lyrics: [], awaitsLyrics: true) == .result(short)
         )
+    }
+
+    @Test func aTitleManyArtistsSingIsKnown() {
+        func songs(_ count: Int, by artist: (Int) -> String) -> [SearchHit] {
+            (0..<count).map { index in
+                let title = index.isMultiple(of: 2) ? "Take the Lead" : "Take the Lead (Acoustic)"
+                return .song(
+                    LibraryTrack(track: PlayableTrack(id: "ext-\(index)", title: title, artist: artist(index))))
+            }
+        }
+        let covers = songs(12) { "Singer \($0)" }
+        #expect(searchTitleIsKnown(query: "take the lead", hits: covers))
+        #expect(!searchTitleIsKnown(query: "take the lead", hits: Array(covers.prefix(5))))
+        #expect(!searchTitleIsKnown(query: "take the lead now", hits: covers))
+        // One artist's many versions say nothing.
+        #expect(!searchTitleIsKnown(query: "take the lead", hits: songs(12) { _ in "Singer" }))
     }
 
     @Test func sectionsUseFixedOrderAndKeepRankedOrderWithinEachKind() {
