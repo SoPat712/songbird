@@ -137,7 +137,7 @@ struct LyricsVersionTimeline: Sendable {
             guard !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return Line(
                 id: index, text: line.text, isBackground: line.part == .background,
-                accessibilityLabel: line.singer.map { "\($0), \(line.text)" } ?? line.text,
+                accessibilityLabel: LyricsRow.singerLabel(for: line.singer).map { "\($0), \(line.text)" } ?? line.text,
                 segments: lyrics.timing == .word ? Self.segments(of: line) : []
             )
         }
