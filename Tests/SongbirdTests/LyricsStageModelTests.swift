@@ -176,15 +176,67 @@ struct LyricsStageModelTests {
         let following = LyricsStageFollowingState()
         let changes = OSAllocatedUnfairLock(initialState: 0)
         withObservationTracking {
-            _ = following.currentLineSymbol
+            _ = following.currentLineIsAbove
         } onChange: {
             changes.withLock { $0 += 1 }
         }
 
-        following.updateCurrentLineSymbol("arrow.down.to.line")
+        following.pointArrow(up: false)
         #expect(changes.withLock { $0 } == 0)
-        following.updateCurrentLineSymbol("arrow.up.to.line")
+        following.pointArrow(up: true)
         #expect(changes.withLock { $0 } == 1)
+    }
+
+    @Test func aThrowPassesTheLineBeingSungWithinOneFrame() {
+        let model = makeModel(heights: Array(repeating: 40, count: 60))
+        model.follow(firstRow: 20, lastRow: 20, at: 0, motion: .immediate)
+        #expect(abs(model.distancePastRest(firstRow: 20, lastRow: 20)) < 1e-6)
+
+        // Drawn toward the start, the line is below its place; thrown the other way it passes that place in the glide.
+        model.beginPan(at: 0)
+        model.pan(translation: 300, at: 0.1)
+        #expect(abs(model.distancePastRest(firstRow: 20, lastRow: 20) + 300) < 1e-6)
+        model.endPan(velocity: -2_000, at: 0.1)
+        let restingTop = model.targetY(for: 20)
+        var time = 0.1
+        var flips = 0
+        var wasAbove = false
+        while model.isDecelerating {
+            time += 1.0 / 120
+            model.advance(to: time)
+            let isAbove = model.distancePastRest(firstRow: 20, lastRow: 20) > 0
+            #expect(isAbove == (model.frame(at: 20).minY < 168))
+            if isAbove != wasAbove { flips += 1 }
+            wasAbove = isAbove
+        }
+        #expect(restingTop > 168 && flips == 1 && wasAbove)
+    }
+
+    @Test func atTheStartOfASongTheFirstLinesPlaceIsWhereItStands() {
+        let model = makeModel()
+        model.follow(firstRow: 0, lastRow: 0, at: 0, motion: .immediate)
+        #expect(model.distancePastRest(firstRow: 0, lastRow: 0) == 0)
+        model.beginPan(at: 0)
+        model.pan(translation: -50, at: 0.1)
+        #expect(model.distancePastRest(firstRow: 0, lastRow: 0) > 0)
+    }
+
+    @Test func aLineIsNearWhileItsMiddleIsOnScreen() {
+        let model = makeModel()
+        model.follow(firstRow: 4, lastRow: 4, at: 0, motion: .immediate)
+        #expect(model.isInSight(firstRow: 4, lastRow: 4))
+        model.beginPan(at: 0)
+        model.pan(translation: -170, at: 0.1)
+        #expect(model.isInSight(firstRow: 4, lastRow: 4))
+        model.pan(translation: -200, at: 0.2)
+        #expect(!model.isInSight(firstRow: 4, lastRow: 4))
+        #expect(!model.isInSight(firstRow: 99, lastRow: 99))
+    }
+
+    @Test func aRestoredPlaceCountsAsLeftAloneFromThenOn() {
+        let model = makeModel()
+        model.restoreScrollOffset(120, at: 5)
+        #expect(model.scrollingIdleSince == 5)
     }
 
     private func makeModel(

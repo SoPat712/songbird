@@ -197,6 +197,7 @@ struct MatchAnswerButtons: View {
     /// True for the same one, false for another.
     let send: @MainActor (Bool) -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isPadDevice) private var isPadDevice
 
     var body: some View {
         // Side by side, large words broke in the middle; one above the other they'd cover the rows at full size.
@@ -226,7 +227,8 @@ struct MatchAnswerButtons: View {
         .disabled(isDisabled)
         .padding(.horizontal, 16)
         .padding(.top, 10)
-        .padding(.bottom, 6)
+        // An iPad's sheet has no home bar under it: 6 points left the buttons at its very edge.
+        .padding(.bottom, isPadDevice ? 16 : 6)
     }
 }
 

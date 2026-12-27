@@ -119,7 +119,7 @@ final class LyricsLayerSurfaceView: UIView {
         let part: LyricsLineContent.Parts
     }
 
-    private var scene: LyricsStageScene?
+    fileprivate var scene: LyricsStageScene?
     private var parts: [Key: LyricsLayerPartView] = [:]
     private var makePart: (@MainActor (Int, LyricsLineContent.Parts) -> AnyView)?
     private var contentKey: LyricsLayerContentKey?
@@ -479,6 +479,7 @@ private final class LyricsLayerSurfaceTarget: NSObject {
         }
         view.advanceFrame(link)
         view.tick()
+        view.scene?.pointArrow()
     }
 }
 

@@ -560,7 +560,7 @@ struct NowPlayingStageFollowButton: View {
     var body: some View {
         LyricsFollowTranslationPill(
             showsFollowButton: slot.buttons?.showsFollowButton ?? false,
-            currentLineSymbol: slot.buttons?.currentLineSymbol ?? "arrow.down.to.line",
+            currentLineIsAbove: slot.buttons?.currentLineIsAbove ?? false,
             showsTranslationButton: false, isOn: false, phase: .idle, toggleFeedback: 0, failureFeedback: 0,
             foreground: color, onFollow: { slot.onFollow() }, onToggle: {}
         )
