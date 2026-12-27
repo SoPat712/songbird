@@ -1219,7 +1219,7 @@ private struct DebugStageScreen: View {
                 showsLyrics: !showsQueue, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
                 hasLyrics: lyrics != nil,
                 track: song.track, color: palette.primaryText, look: look,
-                showsQuality: geometry.isSideways, onSeek: { _ in }, onPrevious: {},
+                liesSideways: geometry.isSideways, onSeek: { _ in }, onPrevious: {},
                 onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) },
                 onLyrics: { select(queue: false) }, onQueue: { select(queue: true) },
                 onHeightChange: { controlsHeight = $0 }

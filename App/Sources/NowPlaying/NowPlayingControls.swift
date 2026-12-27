@@ -842,6 +842,8 @@ struct NowPlayingScrubber: View {
     var showsTimes = true
     /// Without it the place between the times is for a wait, an error or the device playing.
     var showsQuality = true
+    /// Whether the service's mark stands before the quality, for a page without another place for it.
+    var namesSource = true
     @GestureState private var isTouching = false
     @State private var touch: NowPlayingScrubberTouch?
     @State private var needsNewTouch = true
@@ -1107,7 +1109,7 @@ struct NowPlayingScrubber: View {
         } else if sound.showsSource || sourcePill?.shown != nil, let track {
             SongPlaybackSourceLine(
                 track: track, showsDetails: $showsSourceDetails, quality: sound.played, color: color,
-                state: sourcePill
+                state: sourcePill, part: namesSource ? .markAndQuality : .quality
             )
             .frame(maxWidth: .infinity)
             .multilineTextAlignment(.center)

@@ -189,23 +189,18 @@ enum NowPlayingSmallButton: CaseIterable, Sendable {
     case playOn, karaoke, translate, sleepTimer
 }
 
-/// Where the upright bar's small buttons stand: each under one of the five large buttons above it, with the song's
-/// sound under Play. A label too wide for its place moves the buttons beside it outwards.
+/// Where the small buttons stand in their row.
 enum NowPlayingSmallButtonColumns {
     static let button: CGFloat = 44
-    static let gap: CGFloat = 6
-    /// The column of the label.
-    static let label = 2
 
-    /// The middles of the five columns, from the row's leading edge.
-    static func centers(width: CGFloat, labelWidth: CGFloat) -> [CGFloat] {
-        let step = spacing(width)
-        let beside = min(max(step, labelWidth / 2 + gap + button / 2), 2 * step - button)
-        return [-2 * step, -beside, 0, beside, 2 * step].map { width / 2 + $0 }
+    /// The middles of the upright bar's small buttons, spread evenly from edge to edge. With the service's mark they
+    /// are five, each under one of the five large ones; where a server has no mark, or the phone no karaoke, the ones
+    /// that are left share the row.
+    static func centers(count: Int, width: CGFloat) -> [CGFloat] {
+        guard count > 1 else { return count == 1 ? [width / 2] : [] }
+        let step = max(button, (width - button) / CGFloat(count - 1))
+        return (0..<count).map { width / 2 + (CGFloat($0) - CGFloat(count - 1) / 2) * step }
     }
-
-    /// The most the label can take with a button on each side of it.
-    static func labelRoom(width: CGFloat) -> CGFloat { max(0, 2 * (2 * spacing(width) - 1.5 * button - gap)) }
 
     /// Under an iPad's wide controls: each small button stands under a large one, the outer two at the edges. A row
     /// too narrow for that, as beside the name, holds them side by side.
@@ -218,13 +213,10 @@ enum NowPlayingSmallButtonColumns {
         case 2: columns = [1, 3]
         case 3: columns = [0, 2, 4]
         case 4: columns = [0, 1, 3, 4]
-        default: return (0..<count).map { button / 2 + CGFloat($0) * (width - button) / CGFloat(count - 1) }
+        default: return centers(count: count, width: width)
         }
-        return columns.map { button / 2 + CGFloat($0) * spacing(width) }
+        return columns.map { button / 2 + CGFloat($0) * (width - button) / 4 }
     }
-
-    /// How far apart the large buttons are: the outer two reach the row's edges.
-    private static func spacing(_ width: CGFloat) -> CGFloat { max(button, (width - button) / 4) }
 }
 
 /// One of the name's two homes. It fades from one to the other: moving there, it would cross the cover.

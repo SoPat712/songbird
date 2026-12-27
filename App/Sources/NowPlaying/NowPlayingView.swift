@@ -820,7 +820,7 @@ struct NowPlayingView: View {
             canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all,
             showsLyrics: showsLyrics, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
             hasLyrics: !songLacksLyrics, track: player.currentTrack, color: foreground, look: stageLook,
-            showsQuality: stageLiesSideways, liesSideways: stageLiesSideways, onSeek: player.seek,
+            liesSideways: stageLiesSideways, onSeek: player.seek,
             onPrevious: player.previous,
             onTogglePlayPause: {
                 player.togglePlayPause()

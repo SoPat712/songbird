@@ -1095,27 +1095,26 @@ struct NowPlayingStageGeometryTests {
         #expect(NowPlayingSmallButtonColumns.tabletCenters(count: 0, width: width).isEmpty)
     }
 
-    /// Without a quality to say, the small buttons bunched up at the edges with two holes between them.
     @Test(arguments: [280, 313, 342, 380] as [CGFloat])
-    func theBarsSmallButtonsStandUnderItsLargeOnes(width: CGFloat) {
+    func theBarsSmallButtonsAndTheMarkStandUnderItsLargeOnes(width: CGFloat) {
         // The large row: five buttons 44 wide, the outer two at the edges and the rest evenly between.
         let large = (0..<5).map { 22 + CGFloat($0) * (width - 44) / 4 }
-        for labelWidth in [0, 20, 40] as [CGFloat] {
-            let small = NowPlayingSmallButtonColumns.centers(width: width, labelWidth: labelWidth)
-            #expect(zip(small, large).allSatisfy { abs($0 - $1) < 0.01 })
-        }
+        let small = NowPlayingSmallButtonColumns.centers(count: 5, width: width)
+        #expect(zip(small, large).allSatisfy { abs($0 - $1) < 0.01 })
     }
 
+    /// Without the service's mark or the microphone there was a hole in the row.
     @Test(arguments: [280, 313, 342, 380] as [CGFloat])
-    func aWideSoundLabelMovesItsNeighborsAndNeverTouchesThem(width: CGFloat) {
-        let room = NowPlayingSmallButtonColumns.labelRoom(width: width)
-        for labelWidth in stride(from: 0, through: room, by: 4) {
-            let centers = NowPlayingSmallButtonColumns.centers(width: width, labelWidth: labelWidth)
-            #expect(centers[2] == width / 2)
-            #expect(centers[1] + 22 <= centers[2] - labelWidth / 2 - 5.99)
-            #expect(centers[1] - 22 >= centers[0] + 21.99)
-            #expect(abs((centers[2] - centers[1]) - (centers[3] - centers[2])) < 0.01)
+    func fewerSmallButtonsShareTheRowEvenly(width: CGFloat) {
+        for count in 2...4 {
+            let centers = NowPlayingSmallButtonColumns.centers(count: count, width: width)
+            #expect(centers.count == count)
+            #expect(abs(centers[0] - 22) < 0.01 && abs(centers[count - 1] - (width - 22)) < 0.01)
+            let gaps = zip(centers, centers.dropFirst()).map { $1 - $0 }
+            #expect(gaps.allSatisfy { abs($0 - gaps[0]) < 0.01 && $0 >= 44 })
         }
+        #expect(NowPlayingSmallButtonColumns.centers(count: 1, width: width) == [width / 2])
+        #expect(NowPlayingSmallButtonColumns.centers(count: 0, width: width).isEmpty)
     }
 
     @Test func onlyAShortSongsBarRunsByItself() {
