@@ -28,9 +28,8 @@ struct NowPlayingStageControls: View, Equatable {
     let track: PlayableTrack?
     let color: Color
     let look: NowPlayingStageLook
-    /// Upright the song's sound has a place of its own, in the row of small buttons.
-    var showsQuality = true
-    /// Sideways the lit Up next button changes the size of the list, rather than putting it away.
+    /// Sideways the service's mark stands before the quality, between the times; upright it is in the row of small
+    /// buttons. And sideways the lit Up next button changes the size of the list, rather than putting it away.
     var liesSideways = true
     let onSeek: @MainActor (TimeInterval) -> Void
     let onPrevious: @MainActor () -> Void
@@ -50,8 +49,8 @@ struct NowPlayingStageControls: View, Equatable {
             && lhs.quality == rhs.quality && lhs.isPlaying == rhs.isPlaying && lhs.canGoNext == rhs.canGoNext
             && lhs.showsLyrics == rhs.showsLyrics && lhs.showsQueue == rhs.showsQueue
             && lhs.supportsLyrics == rhs.supportsLyrics && lhs.hasLyrics == rhs.hasLyrics && lhs.track == rhs.track
-            && lhs.showsQuality == rhs.showsQuality && lhs.liesSideways == rhs.liesSideways
-            && lhs.color == rhs.color && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
+            && lhs.liesSideways == rhs.liesSideways && lhs.color == rhs.color
+            && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
             && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
     }
 
@@ -82,8 +81,8 @@ struct NowPlayingStageControls: View, Equatable {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                // Upright the song's source is at the foot of the bar, not between the times. The position moves down
-                // into the room that left, away from the bar's handle.
+                // Upright the service's mark is at the foot of the bar, and the row between the times is only as high
+                // as they are. The position moves down into the room that left, away from the bar's handle.
                 VStack(spacing: liesSideways ? 2 : 2 - Self.uprightDrop) {
                     scrubber(isInline: false)
                         .padding(.top, liesSideways ? 0 : Self.uprightDrop)
@@ -131,7 +130,7 @@ struct NowPlayingStageControls: View, Equatable {
         NowPlayingScrubber(
             position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track,
             namesRemoteDevice: true, sourcePill: sourcePill, isInline: isInline, labelIsApart: labelIsApart,
-            showsQuality: showsQuality
+            namesSource: liesSideways
         )
         .id(playbackID)
         .onGeometryChange(for: CGRect.self) {
@@ -230,7 +229,7 @@ private struct SmallCoverSymbol: ViewModifier {
 }
 
 /// AirPlay, karaoke, translate and the sleep timer. Each keeps its place whatever the song, so a tap never finds
-/// another one there. Upright, the song's source or quality stands in their middle.
+/// another one there. Upright, the mark of the service that the song comes from stands under Play.
 struct NowPlayingStageSmallButtons: View, Equatable {
     let shown: [NowPlayingSmallButton]
     let track: PlayableTrack?
@@ -243,7 +242,7 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     /// An iPad's stand under the large buttons, or side by side in the strip over full lyrics.
     var isTablet = false
     let slot: LyricsPaneButtonsSlot
-    /// The file's quality, for the label between the buttons.
+    /// The file's quality, which the mark says to VoiceOver.
     var quality: AudioQuality? = nil
     let onSleepTimer: @MainActor () -> Void
 
@@ -255,14 +254,16 @@ struct NowPlayingStageSmallButtons: View, Equatable {
 
     @State private var sourcePill = SongPlaybackPillState()
     @Environment(\.lyricsKaraokeControls) private var karaokeControls: KaraokeControlsState?
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
 
     private var color: Color { palette.primaryText }
+    private static let beforeMark: [NowPlayingSmallButton] = [.playOn, .karaoke]
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageSmallButtons")
         Group {
             if isTablet {
-                NowPlayingTabletSmallButtonRow {
+                NowPlayingSmallButtonRow(centers: NowPlayingSmallButtonColumns.tabletCenters) {
                     ForEach(shown, id: \.self) { view(of: $0) }
                 }
             } else if liesSideways {
@@ -273,27 +274,23 @@ struct NowPlayingStageSmallButtons: View, Equatable {
                     }
                 }
             } else {
-                NowPlayingSmallButtonRow {
-                    ForEach(shown.filter { $0.column < NowPlayingSmallButtonColumns.label }, id: \.self) {
-                        inColumn($0)
+                NowPlayingSmallButtonRow(centers: NowPlayingSmallButtonColumns.centers) {
+                    ForEach(shown.filter(Self.beforeMark.contains), id: \.self) { view(of: $0) }
+                    // Its place is kept while a song's service isn't known yet.
+                    if factsStore?.isEnabled == true {
+                        ZStack {
+                            if let track {
+                                SongPlaybackMark(track: track, quality: quality, color: color, pill: sourcePill)
+                            }
+                        }
+                        .frame(width: 44, height: 44)
                     }
-                    NowPlayingStageSoundLabel(track: track, quality: quality, color: color, pill: sourcePill)
-                        .layoutValue(
-                            key: NowPlayingSmallButtonRow.Column.self, value: NowPlayingSmallButtonColumns.label)
-                    ForEach(shown.filter { $0.column > NowPlayingSmallButtonColumns.label }, id: \.self) {
-                        inColumn($0)
-                    }
+                    ForEach(shown.filter { !Self.beforeMark.contains($0) }, id: \.self) { view(of: $0) }
                 }
             }
         }
         .font(.body)
         .foregroundStyle(color)
-    }
-
-    private func inColumn(_ button: NowPlayingSmallButton) -> some View {
-        view(of: button)
-            .frame(minWidth: 44, minHeight: 44)
-            .layoutValue(key: NowPlayingSmallButtonRow.Column.self, value: button.column)
     }
 
     @ViewBuilder
@@ -308,55 +305,18 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     }
 }
 
-extension NowPlayingSmallButton {
-    /// Its place in the upright bar's row, around the label in the middle.
-    fileprivate var column: Int {
-        switch self {
-        case .playOn: 0
-        case .karaoke: 1
-        case .translate: 3
-        case .sleepTimer: 4
-        }
-    }
-}
-
-/// The upright bar's small buttons, each under a large one. The label gets the width it needs first: between two
-/// stacks that share the row it was left with none, and only the service's mark showed.
+/// A row of small buttons, each in the middle of its place.
 private struct NowPlayingSmallButtonRow: Layout {
-    struct Column: LayoutValueKey {
-        static let defaultValue = 0
-    }
+    /// The places' middles, for the number of buttons and the row's width.
+    let centers: @Sendable (_ count: Int, _ width: CGFloat) -> [CGFloat]
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(
-            width: proposal.width ?? 5 * NowPlayingSmallButtonColumns.button,
-            height: subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let label = NowPlayingSmallButtonColumns.label
-        let room = ProposedViewSize(
-            width: NowPlayingSmallButtonColumns.labelRoom(width: bounds.width), height: bounds.height)
-        let labelWidth = subviews.first { $0[Column.self] == label }?.sizeThatFits(room).width ?? 0
-        let centers = NowPlayingSmallButtonColumns.centers(width: bounds.width, labelWidth: labelWidth)
-        for view in subviews {
-            let column = view[Column.self]
-            view.place(
-                at: CGPoint(x: bounds.minX + centers[column], y: bounds.midY), anchor: .center,
-                proposal: column == label ? room : .unspecified)
-        }
-    }
-}
-
-/// An iPad's small buttons. Spread over the row by themselves they stood between the large ones above.
-private struct NowPlayingTabletSmallButtonRow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let button = NowPlayingSmallButtonColumns.button
         return CGSize(width: proposal.width ?? CGFloat(subviews.count) * button, height: proposal.height ?? button)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let centers = NowPlayingSmallButtonColumns.tabletCenters(count: subviews.count, width: bounds.width)
+        let centers = centers(subviews.count, bounds.width)
         let step = centers.count > 1 ? centers[1] - centers[0] : bounds.width
         for (view, center) in zip(subviews, centers) {
             // The sleep timer's countdown is wider than a button: at the row's end it reaches inwards.
@@ -365,6 +325,29 @@ private struct NowPlayingTabletSmallButtonRow: Layout {
             view.place(
                 at: CGPoint(x: bounds.minX + min(max(center, half), bounds.width - half), y: bounds.midY),
                 anchor: .center, proposal: room)
+        }
+    }
+}
+
+/// The mark of the service that the playing song comes from. A tap opens the song's details.
+private struct SongPlaybackMark: View {
+    let track: PlayableTrack
+    let quality: AudioQuality?
+    let color: Color
+    /// Kept by the row, so the mark can change from one song to the next.
+    let pill: SongPlaybackPillState
+    @State private var showsDetails = false
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    var body: some View {
+        let sound = NowPlayingSound(track: track, quality: quality, factsStore: factsStore, player: player)
+        if sound.showsSource || pill.shown != nil {
+            SongPlaybackSourceLine(
+                track: track, showsDetails: $showsDetails, quality: sound.played, color: color, state: pill,
+                part: .mark
+            )
+            .onTapGesture { showsDetails = true }
         }
     }
 }
