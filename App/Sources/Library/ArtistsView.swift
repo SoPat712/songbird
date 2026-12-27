@@ -82,6 +82,7 @@ struct ArtistsContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var place = CoverPlace()
     @State private var indexMark = LetterIndexMark()
+    @State private var coasting = CoastingList()
     @State private var indexInset = LetterIndexInset()
     @State private var preparedSections: [ArtistLetterSection] = []
 
@@ -99,7 +100,7 @@ struct ArtistsContent: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        header.onGeometryChange(for: CGFloat.self) { header in
+                        header.standsIn(coasting).onGeometryChange(for: CGFloat.self) { header in
                             max(headerHeight, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
                         } action: {
                             indexInset.top = $0
@@ -363,6 +364,7 @@ struct ArtistsContent: View {
             } ?? sections.last
         guard let target else { return }
         indexMark.jump(to: target.id)
+        coasting.stop()
         // A letter is another place on the page, which the next change of layout keeps.
         place.kept = nil
         withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {

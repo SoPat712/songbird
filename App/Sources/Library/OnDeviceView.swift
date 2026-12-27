@@ -102,6 +102,7 @@ private struct OnDeviceContent<Row: View>: View {
     @State private var presentedAccountId: UUID?
     @State private var presentedSort: OnDeviceSort?
     @State private var indexMark = LetterIndexMark()
+    @State private var coasting = CoastingList()
     @State private var indexInset = LetterIndexInset()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -136,7 +137,7 @@ private struct OnDeviceContent<Row: View>: View {
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 List {
-                    header.onGeometryChange(for: CGFloat.self) { header in
+                    header.standsIn(coasting).onGeometryChange(for: CGFloat.self) { header in
                         max(headerHeight, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
                     } action: {
                         indexInset.top = $0
@@ -336,6 +337,7 @@ private struct OnDeviceContent<Row: View>: View {
             let id = starts[target]
         else { return }
         indexMark.jump(to: target)
+        coasting.stop()
         withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
             // The list's first song is the top of the page, title included.
             if id == first {
