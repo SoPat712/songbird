@@ -101,7 +101,7 @@ private struct OnDeviceContent<Row: View>: View {
     @State private var library = OnDeviceLibrary()
     @State private var presentedAccountId: UUID?
     @State private var presentedSort: OnDeviceSort?
-    @State private var indexedLetter = "A"
+    @State private var indexMark = LetterIndexMark()
     @State private var indexInset = LetterIndexInset()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -195,6 +195,10 @@ private struct OnDeviceContent<Row: View>: View {
                                     .font(.footnote.bold())
                                     .foregroundStyle(.secondary)
                                     .textCase(nil)
+                                    .tellsLetterIndex(
+                                        indexMark, letter: letter, top: { geometry.frame(in: .global).minY },
+                                        order: { library.albums.compactMap(\.letter) }
+                                    )
                                     .accessibilityAddTraits(.isHeader)
                                     // As close to its songs as a letter is on the Songs page, not a list's roomy header.
                                     .listRowInsets(
@@ -258,10 +262,9 @@ private struct OnDeviceContent<Row: View>: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if showsIndex {
-                        let letter = indexedLetter
                         LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
                             LetterIndexBar(
-                                height: height, current: letter, inset: indexInset, available: Set(letterStarts.keys),
+                                height: height, mark: indexMark, inset: indexInset, available: Set(letterStarts.keys),
                                 select: { letter, glides in
                                     jump(
                                         to: letter, starts: letterStarts, first: tracks.first?.id, proxy: proxy,
@@ -270,7 +273,7 @@ private struct OnDeviceContent<Row: View>: View {
                                 step: { offset in
                                     let held = LetterIndexNavigation.letters.filter { letterStarts[$0] != nil }
                                     guard !held.isEmpty else { return }
-                                    let current = held.firstIndex(of: indexedLetter) ?? 0
+                                    let current = held.firstIndex(of: indexMark.letter) ?? 0
                                     jump(
                                         to: held[min(held.count - 1, max(0, current + offset))], starts: letterStarts,
                                         first: tracks.first?.id, proxy: proxy
@@ -282,7 +285,10 @@ private struct OnDeviceContent<Row: View>: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                .onChange(of: sort) { indexedLetter = "A" }
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { indexMark.scrolledByHand() }
+                }
+                .onChange(of: sort) { indexMark.start(at: "A") }
             }
         }
         .task(
@@ -310,7 +316,7 @@ private struct OnDeviceContent<Row: View>: View {
                 library = updated
             }
             // A first look or a new order starts the slider at the list's first letter (numbers file under "#").
-            if !animates, let first = updated.albums.first?.letter { indexedLetter = first }
+            if !animates, let first = updated.albums.first?.letter { indexMark.start(at: first) }
             presentedAccountId = accountId
             presentedSort = sort
             #if DEBUG
@@ -329,7 +335,7 @@ private struct OnDeviceContent<Row: View>: View {
         guard let target = held.first(where: { (order.firstIndex(of: $0) ?? 26) >= wanted }) ?? held.last,
             let id = starts[target]
         else { return }
-        indexedLetter = target
+        indexMark.jump(to: target)
         withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
             // The list's first song is the top of the page, title included.
             if id == first {

@@ -57,6 +57,15 @@ enum LetterIndexNavigation {
         return false
     }
 
+    /// The letter whose songs stand at the top of the list. `passed` holds the letter headings near the screen: true for
+    /// one at or above the list's top edge, false for one below it. Nil when no heading is near: then the list is
+    /// still under the letter it was under before.
+    static func letterAtTop(passed: [String: Bool], order: [String]) -> String? {
+        if let last = order.last(where: { passed[$0] == true }) { return last }
+        guard let next = order.firstIndex(where: { passed[$0] == false }) else { return nil }
+        return order[max(0, next - 1)]
+    }
+
     /// Where the page for a letter starts: at the letter, or far enough back that a letter near the end of the
     /// list still comes with a full page. A page of one song couldn't be scrolled, so nothing before it ever
     /// loaded.
@@ -115,6 +124,70 @@ final class LetterIndexInset {
     var heldTop: CGFloat?
 }
 
+/// The letter a page's index marks: the one the list stands under. The headings say when they pass the top of the list
+/// (`tellsLetterIndex`), which costs a scroll nothing between two letters. The value lives apart from the page, so only
+/// the index draws again.
+@MainActor
+@Observable
+final class LetterIndexMark {
+    private(set) var letter = "A"
+    @ObservationIgnored private var passed: [String: Bool] = [:]
+    @ObservationIgnored private var order: [String] = []
+    /// The letter a jump went to. It stays marked although the last letters can't reach the top of the list, until the
+    /// list is scrolled by hand or has moved on.
+    @ObservationIgnored private var jumped: String?
+
+    func heading(_ letter: String, hasPassed: Bool, order: [String]) {
+        self.order = order
+        passed[letter] = hasPassed
+        follow()
+    }
+
+    func headingLeft(_ letter: String) {
+        passed[letter] = nil
+        if jumped == letter { jumped = nil }
+    }
+
+    func jump(to letter: String) {
+        jumped = letter
+        self.letter = letter
+    }
+
+    func scrolledByHand() {
+        jumped = nil
+        follow()
+    }
+
+    /// A new list or order, which starts at its first letter.
+    func start(at letter: String) {
+        jumped = nil
+        self.letter = letter
+    }
+
+    private func follow() {
+        guard jumped == nil, let top = LetterIndexNavigation.letterAtTop(passed: passed, order: order),
+            top != letter
+        else { return }
+        letter = top
+    }
+}
+
+extension View {
+    /// On a letter's heading: tells the page's index when it reaches the top of the list or comes back below it.
+    /// `top` is the list's top edge on the screen; a heading that a jump brought there counts as passed.
+    func tellsLetterIndex(
+        _ mark: LetterIndexMark, letter: String, top: @escaping @Sendable () -> CGFloat,
+        order: @escaping @MainActor () -> [String]
+    ) -> some View {
+        onGeometryChange(for: Bool.self) { heading in
+            heading.frame(in: .global).minY < top() + 40
+        } action: { hasPassed in
+            mark.heading(letter, hasPassed: hasPassed, order: order())
+        }
+        .onDisappear { mark.headingLeft(letter) }
+    }
+}
+
 /// Places a letter index under the page's header, centred in the list below it, reading the moving inset itself.
 struct LetterIndexPlacement<Index: View>: View {
     let inset: LetterIndexInset
@@ -142,7 +215,7 @@ struct LetterIndexBar: View {
     static let fullHeight: CGFloat = 27 * 18
 
     let height: CGFloat
-    let current: String
+    let mark: LetterIndexMark
     /// Holds the index still under the finger while it drags.
     let inset: LetterIndexInset
     /// Letters with something under them; nil when the page can't know yet, so none are faded.
@@ -159,7 +232,7 @@ struct LetterIndexBar: View {
 
     var body: some View {
         let slot = height / CGFloat(Self.letters.count)
-        let marked = dragged ?? current
+        let marked = dragged ?? mark.letter
         let letterHeight = letterSize + 1
         let marks = LetterIndexNavigation.marks(slot: slot, letterHeight: letterHeight, marked: marked)
         let pill = max(slot, letterHeight + 2)
@@ -232,7 +305,7 @@ struct LetterIndexBar: View {
         .sensoryFeedback(.selection, trigger: dragged) { _, new in new != nil }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Jump to Letter")
-        .accessibilityValue(current)
+        .accessibilityValue(mark.letter)
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: step(1)
