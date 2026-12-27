@@ -40,6 +40,7 @@ struct PlayerBar: View {
                     PlayerBarPosition()
                 }
             }
+            .frame(width: PlayerBarPieces.play)
             TransportSkipButton(
                 direction: .next, size: 22, width: PlayerBarPieces.button, height: PlayerBarPieces.button,
                 action: song.onNext
@@ -93,7 +94,7 @@ struct PlayerBar: View {
             onOpenPage(mode)
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 19, weight: .medium))
+                .font(.system(size: PlayerBarPieces.symbol, weight: .medium))
                 .frame(width: PlayerBarPieces.button, height: PlayerBarPieces.button)
                 .contentShape(.rect)
         }
@@ -137,7 +138,8 @@ extension RepeatMode {
     }
 }
 
-/// Shuffle or Repeat: on the accent's disc while it is on, as in Up Next, and faint while it is off.
+/// Shuffle or Repeat: on the accent's disc while it is on, as in Up Next, and like the bar's other symbols while it is
+/// off. Smaller and gray it looked like it came from another set, or like a button that can't be pressed.
 private struct PlayerBarModeButton: View {
     let symbol: String
     let name: String
@@ -155,12 +157,10 @@ private struct PlayerBarModeButton: View {
             }
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: PlayerBarPieces.symbol, weight: .medium))
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-                .foregroundStyle(
-                    isOn ? AnyShapeStyle(SongbirdColor.onAccent) : AnyShapeStyle(Color.primary.dimmed(0.55))
-                )
-                .frame(width: 30, height: 30)
+                .foregroundStyle(isOn ? AnyShapeStyle(SongbirdColor.onAccent) : AnyShapeStyle(.primary))
+                .frame(width: PlayerBarPieces.disc, height: PlayerBarPieces.disc)
                 .background { Circle().fill(SongbirdColor.accent).opacity(isOn ? 1 : 0) }
                 .frame(width: PlayerBarPieces.button, height: PlayerBarPieces.button)
                 .contentShape(.rect)
@@ -209,7 +209,8 @@ private struct PlayerBarStar: View {
         let isKept = isFavorite && (keep?.state == .kept || keep?.state == .inProgress)
         Button(action: toggle) {
             SongSaveGlyph(
-                isSaved: isFavorite, keep: keep, size: 19, weight: .medium, controlSize: PlayerBarPieces.button,
+                isSaved: isFavorite, keep: keep, size: PlayerBarPieces.symbol,
+                weight: .medium, controlSize: PlayerBarPieces.button,
                 badgeBackground: .primary, badgeForeground: Color(.systemBackground)
             )
             .contentShape(.rect)
@@ -265,7 +266,7 @@ private struct PlayerBarMenu: View {
     var body: some View {
         let label =
             Image(systemName: "ellipsis")
-            .font(.system(size: 19, weight: .semibold))
+            .font(.system(size: PlayerBarPieces.symbol, weight: .medium))
             .frame(width: PlayerBarPieces.button, height: PlayerBarPieces.button)
             .contentShape(.rect)
         if accounts != nil, router != nil {

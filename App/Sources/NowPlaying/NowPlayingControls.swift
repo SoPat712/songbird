@@ -346,7 +346,7 @@ struct NowPlayingControls: View, Equatable {
             // wider touch areas still reach past their slots.
             if supportsLyrics {
                 modeButton(
-                    systemImage: "quote.bubble", size: 21, selected: showsLyrics && !showsQueue,
+                    systemImage: "quote.bubble", selected: showsLyrics && !showsQueue,
                     label: showsLyrics && !showsQueue
                         ? String(localized: "Lyrics on, show artwork") : String(localized: "Show Lyrics"),
                     action: onToggleLyrics
@@ -383,7 +383,7 @@ struct NowPlayingControls: View, Equatable {
             .opacity(canGoNext ? 1 : 0.4)
             Spacer(minLength: 0)
             modeButton(
-                systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue,
+                systemImage: "list.bullet", selected: showsQueue,
                 label: showsQueue ? String(localized: "Queue, showing. Close queue") : String(localized: "Show queue"),
                 action: onToggleQueue)
         }
@@ -460,13 +460,12 @@ struct NowPlayingControls: View, Equatable {
         .accessibilityLabel(label)
     }
 
-    /// Sizes differ per symbol so the tall bubble and the wide queue glyph carry the same weight.
     private func modeButton(
-        systemImage: String, size: CGFloat, selected: Bool, label: String, action: @escaping @MainActor () -> Void
+        systemImage: String, selected: Bool, label: String, action: @escaping @MainActor () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: size, weight: .semibold))
+                .font(.system(size: 21, weight: .semibold))
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         }

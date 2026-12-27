@@ -175,7 +175,7 @@ struct NowPlayingStageControls: View, Equatable {
     @ViewBuilder private var lyricsButton: some View {
         if supportsLyrics {
             modeButton(
-                systemImage: "quote.bubble", size: 21, selected: showsLyrics,
+                systemImage: "quote.bubble", selected: showsLyrics,
                 label: showsLyrics
                     ? String(localized: "Lyrics on, change their size") : String(localized: "Show Lyrics"),
                 action: onLyrics
@@ -191,7 +191,7 @@ struct NowPlayingStageControls: View, Equatable {
 
     private var queueButton: some View {
         modeButton(
-            systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue,
+            systemImage: "list.bullet", selected: showsQueue,
             label: !showsQueue
                 ? String(localized: "Show Up Next")
                 : liesSideways
@@ -199,13 +199,12 @@ struct NowPlayingStageControls: View, Equatable {
             action: onQueue)
     }
 
-    /// Sizes differ per symbol so the tall bubble and the wide queue glyph carry the same weight.
     private func modeButton(
-        systemImage: String, size: CGFloat, selected: Bool, label: String, action: @escaping @MainActor () -> Void
+        systemImage: String, selected: Bool, label: String, action: @escaping @MainActor () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: size, weight: .semibold))
+                .font(.system(size: 21, weight: .semibold))
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         }
