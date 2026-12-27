@@ -449,32 +449,6 @@ private struct PlaylistsContent: View {
     }
 }
 
-/// The covers of a page with a View button. One grid for every layout, so that a change of layout moves what is in it
-/// and builds nothing anew; its list has the columns of `OpeningRows`.
-struct CoverGrid<Content: View>: View {
-    let layout: CoverLayout
-    /// Between the page's margins.
-    let width: CGFloat
-    @ViewBuilder let content: Content
-    @Environment(\.widePage) private var widePage
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var columns: [GridItem] {
-        let isAccessibilitySize = dynamicTypeSize.isAccessibilitySize
-        guard layout == .list, let widePage else {
-            return layout.columns(width: width, isAccessibilitySize: isAccessibilitySize)
-        }
-        let count = WidePage.openingRowColumns(
-            in: widePage.contentWidth, spacing: widePage.margin, isAccessibilitySize: isAccessibilitySize)
-        return Array(repeating: GridItem(.flexible(), spacing: widePage.margin, alignment: .top), count: count)
-    }
-
-    var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: layout.rowSpacing) { content }
-            .scrollTargetLayout()
-    }
-}
-
 private enum PlaylistSort: String, CaseIterable {
     case recentlyAdded = "Recently added"
     case name = "Name"

@@ -287,32 +287,6 @@ private struct MadeForYouTile<Cover: View>: View {
     }
 }
 
-extension View {
-    /// Covers the picture of something that is being opened with the dots, as on Home's and For You's cards.
-    func coverLoading(_ isLoading: Bool) -> some View {
-        modifier(CoverLoading(isLoading: isLoading))
-    }
-}
-
-private struct CoverLoading: ViewModifier {
-    let isLoading: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .overlay {
-                if isLoading {
-                    ZStack {
-                        Color(.secondarySystemBackground)
-                        LoadingDots(size: .small)
-                    }
-                    .transition(.opacity)
-                }
-            }
-            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoading)
-    }
-}
-
 #Preview("Made for you · See all") {
     NavigationStack {
         MadeForYouContent(
