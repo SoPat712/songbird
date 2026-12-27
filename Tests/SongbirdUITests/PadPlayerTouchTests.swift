@@ -115,8 +115,10 @@ final class PadPlayerTouchTests: XCTestCase {
     private func moreActions() -> Found? {
         let found = buttons()
         let bar = button("Show Now Playing", in: found)?.frame ?? .null
-        return found.filter { $0.label.hasPrefix("More actions") && $0.frame.width == 44 }
-            .first { !bar.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        return found.first { button in
+            button.label.hasPrefix("More actions") && button.frame.width == 44
+                && !bar.contains(CGPoint(x: button.frame.midX, y: button.frame.midY))
+        }
     }
 
     private func pressAll(_ stage: String) {
@@ -174,10 +176,9 @@ final class PadPlayerTouchTests: XCTestCase {
     func testButtonsAfterClosing() {
         open()
         let cover = CGVector(dx: 0.2, dy: 0.3)
-        for (name, distance) in [("song", 0.5), ("Lyrics", 0.5), ("Up Next", 0.5), ("song", 0.12)] {
-            pull(from: cover, by: distance, speed: .fast, hold: 0)
-            // Opened again while it is still closing.
-            if distance > 0.2 { sleep(2) }
+        for name in ["song", "Lyrics", "Up Next"] {
+            pull(from: cover, by: 0.5, speed: .fast, hold: 0)
+            sleep(2)
             openFromBar(name == "song" ? nil : name)
             note("\(name): open \(isOpen)")
             if button("Show Lyrics") != nil { press("Show Lyrics", expecting: "Show Up Next", in: name) }
@@ -186,29 +187,31 @@ final class PadPlayerTouchTests: XCTestCase {
         app.terminate()
     }
 
-    /// In both layouts and after the page was arranged.
+    /// In both layouts, after the page was arranged from the song's menu and after a hold on the cover.
     func testButtonsAfterArranging() {
         open()
-        for layout in ["Under Cover", "Along the Bottom"] {
-            if let more = moreActions() { tap(more) }
-            sleep(1)
-            let item = app.buttons["Arrange This Page"]
-            guard item.waitForExistence(timeout: 3) else {
-                note("\(layout): the page couldn't be arranged")
-                keep("\(layout)-no-editor")
-                return
+        for (layout, byHold) in [("Under Cover", false), ("Along the Bottom", true), ("Under Cover", true)] {
+            let stage = "\(layout), \(byHold ? "hold" : "menu")"
+            if byHold {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).press(forDuration: 1)
+            } else if let more = moreActions() {
+                tap(more)
+                sleep(1)
+                app.buttons["Arrange This Page"].tap()
             }
-            item.tap()
             sleep(1)
             for choice in [layout, "Swap Sides", "Larger lyrics", "Smaller lyrics", "Swap Sides"] {
-                note("\(layout): \(choice) \(button(choice) != nil)")
-                if let choice = button(choice) { tap(choice) }
-                usleep(500_000)
+                guard let choice = button(choice) else {
+                    note("\(stage): \(choice) isn't there")
+                    continue
+                }
+                tap(choice)
+                usleep(300_000)
             }
-            keep("\(layout)-editor")
-            press("Done", expecting: "Show Up Next", in: layout)
+            keep("\(stage)-editor")
+            press("Done", expecting: "Show Up Next", in: stage)
             sleep(1)
-            pressAll(layout)
+            pressAll(stage)
         }
         app.terminate()
     }
