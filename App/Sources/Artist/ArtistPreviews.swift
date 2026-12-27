@@ -89,7 +89,7 @@ private struct ArtistPreview: View {
             play: { _ in },
             radio: {},
             playTopSong: { _ in },
-            showAlbums: {},
+            showAll: { _ in },
             retry: {}
         )
     }

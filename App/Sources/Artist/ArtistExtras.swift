@@ -49,6 +49,7 @@ struct ArtistExtrasRequest: Hashable {
 /// Singles & EPs, Appears on, Similar artists and About, below the page's albums.
 struct ArtistPageShelves: View {
     let page: AllstarrArtistPage
+    let showAll: @MainActor (ArtistShelf) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsWholeBio = false
     /// How tall the biography is as shown and as a whole: one that fits has nothing more to show.
@@ -62,16 +63,14 @@ struct ArtistPageShelves: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if !page.singles.isEmpty {
-                albumShelf(String(localized: "Singles & EPs"), albums: page.singles) { album in
+                albumShelf(.singles, albums: page.singles) { album in
                     album.year.map { String($0) } ?? ""
                 }
             }
             if !page.appearsOn.isEmpty {
-                // The lead artist alone: a soundtrack's full credit ran past the tile.
-                albumShelf(String(localized: "Appears on"), albums: page.appearsOn) { album in
-                    let lead = album.artist.components(separatedBy: ", ").first ?? album.artist
-                    return [MediaTitleFormatting.artist(lead), album.year.map { String($0) }]
-                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                albumShelf(.appearsOn, albums: page.appearsOn) { album in
+                    [AlbumFormatting.leadArtist(album), album.year.map { String($0) } ?? ""]
+                        .filter { !$0.isEmpty }.joined(separator: " · ")
                 }
             }
             if !page.similar.isEmpty {
@@ -153,10 +152,11 @@ struct ArtistPageShelves: View {
     }
 
     private func albumShelf(
-        _ title: String, albums: [AlbumSummary], caption: @escaping (AlbumSummary) -> String
+        _ shelf: ArtistShelf, albums: [AlbumSummary], caption: @escaping (AlbumSummary) -> String
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(title: title, size: .detail)
+            // The name opens them all and carries the arrow, as Albums does above.
+            SectionHeading(title: shelf.title, size: .detail) { showAll(shelf) }
                 .padding(.horizontal, pageMargin)
             ScrollView(.horizontal) {
                 ShelfStack(spacing: 12) {

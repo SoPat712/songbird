@@ -70,6 +70,7 @@ struct WrongLyricsSheet: View {
                 .reports, isAllstarr: service.connection.isAllstarr, capabilities: service.capabilities),
             cancel: { dismiss() },
             back: { if self.isCurrentSong { player.seek(to: max(0, player.position - 10)) } },
+            seek: { if self.isCurrentSong { player.seek(to: $0) } },
             togglePlayback: {
                 guard player.accountId == source.accountId, allstarrRequestIsCurrent(source, accounts: accounts) else {
                     return
@@ -421,6 +422,7 @@ struct WrongLyricsContent: View {
     let canReport: Bool
     let cancel: @MainActor () -> Void
     let back: @MainActor () -> Void
+    var seek: @MainActor (TimeInterval) -> Void = { _ in }
     let togglePlayback: @MainActor () -> Void
     let use: @MainActor () -> Void
     let clear: @MainActor () -> Void
@@ -540,9 +542,11 @@ struct WrongLyricsContent: View {
             playbackStrip
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
-            WrongLyricsProgress(duration: duration, position: position, isCurrentSong: isCurrentSong)
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
+            WrongLyricsProgress(
+                track: track, duration: duration, position: position, isCurrentSong: isCurrentSong, seek: seek
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
         }
     }
 
@@ -780,25 +784,35 @@ private struct WrongLyricsSongTime: View {
     }
 }
 
-/// The song's progress, kept apart from the sheet for the same reason as `WrongLyricsSongTime`.
+/// The song's progress, kept apart from the sheet for the same reason as `WrongLyricsSongTime`. The playing song's is
+/// the player's own bar, so any part of the song can be compared; its times show under it while a finger drags it.
 private struct WrongLyricsProgress: View {
+    let track: PlayableTrack
     let duration: TimeInterval?
     let position: TimeInterval
     let isCurrentSong: Bool
-    @Environment(PlayerController.self) private var player: PlayerController?
+    let seek: @MainActor (TimeInterval) -> Void
     @Environment(\.allstarrSheetPalette) private var palette
 
     var body: some View {
-        let elapsed = isCurrentSong ? player?.position ?? position : position
-        GeometryReader { geometry in
-            let progress = duration.flatMap { $0.isFinite && $0 > 0 ? min(1, max(0, elapsed / $0)) : nil } ?? 0
-            Capsule()
-                .fill(palette.primaryText.opacity(0.15))
-                .overlay(alignment: .leading) {
-                    Capsule().fill(palette.primaryText).frame(width: geometry.size.width * progress)
-                }
+        if isCurrentSong {
+            NowPlayingScrubber(
+                position: nil, duration: duration, quality: nil, color: palette.primaryText, onSeek: seek,
+                track: track, showsTimes: false, showsQuality: false
+            )
+            // The bar keeps room for a finger under it, which the cards' own margin already gives.
+            .frame(height: 6, alignment: .top)
+        } else {
+            GeometryReader { geometry in
+                let progress = duration.flatMap { $0.isFinite && $0 > 0 ? min(1, max(0, position / $0)) : nil } ?? 0
+                Capsule()
+                    .fill(palette.primaryText.opacity(0.15))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(palette.primaryText).frame(width: geometry.size.width * progress)
+                    }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
         }
-        .frame(height: 4)
-        .accessibilityHidden(true)
     }
 }
