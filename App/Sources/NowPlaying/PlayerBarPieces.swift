@@ -16,6 +16,9 @@ struct PlayerBarPieces: Equatable, Sendable {
     /// The least the page shows at both ends of the bar.
     static let margin: CGFloat = 16
     static let button: CGFloat = 44
+    /// Play's room. Its ring and the double arrows are wider than the other symbols: with a button's room each, they
+    /// nearly touched while Shuffle and Repeat stood apart.
+    static let play: CGFloat = 58
     /// Every symbol beside the title and beside Play is drawn alike, whether it switches something or opens a page.
     static let symbol: CGFloat = 19
     /// Behind Shuffle and Repeat while they are on.
@@ -44,9 +47,9 @@ struct PlayerBarPieces: Equatable, Sendable {
     /// What a bar of this width leaves its title.
     func titleWidth(in room: CGFloat) -> CGFloat {
         let after = CGFloat((pages ? 2 : 0) + (menu ? 1 : 0) + (star ? 1 : 0))
-        let buttons = 3 + (modes ? 2 : 0) + after
+        let buttons = 2 + (modes ? 2 : 0) + after
         return Self.barWidth(in: room) - 2 * Self.end - Self.cover - 2 * Self.gap - Self.titleEnd
-            - buttons * Self.button
+            - Self.play - buttons * Self.button
     }
 }
 

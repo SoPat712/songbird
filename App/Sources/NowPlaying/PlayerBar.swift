@@ -40,6 +40,7 @@ struct PlayerBar: View {
                     PlayerBarPosition()
                 }
             }
+            .frame(width: PlayerBarPieces.play)
             TransportSkipButton(
                 direction: .next, size: 22, width: PlayerBarPieces.button, height: PlayerBarPieces.button,
                 action: song.onNext
