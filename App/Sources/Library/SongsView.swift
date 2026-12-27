@@ -52,7 +52,8 @@ struct SongsView: View {
             },
             retry: { await model.retry(connection: connection, request: request) },
             loadMore: { await model.loadMore(near: $0) },
-            loadEarlier: { await model.loadEarlier() },
+            fetchEarlier: { await model.fetchEarlier() },
+            addEarlier: { model.addEarlier() },
             jump: { await model.loadThrough(letter: $0, backwards: $1) },
             // Reads the account and sort when tapped, so rows can keep this across redraws.
             play: { song in startPlayback(song: song, shuffle: false) },
@@ -202,7 +203,10 @@ struct SongsContent: View {
     /// Tries again what failed: the list, or its next page.
     let retry: @MainActor @Sendable () async -> Void
     let loadMore: @MainActor @Sendable (String) async -> Void
-    let loadEarlier: @MainActor @Sendable () async -> Void
+    /// Fetches the songs before the first loaded one; true once they can be added.
+    let fetchEarlier: @MainActor @Sendable () async -> Bool
+    /// False when the list has been loaded anew in the meantime.
+    let addEarlier: @MainActor () -> Bool
     let jump: @MainActor @Sendable (String, Bool) async -> LetterIndexNavigation.Target?
     let play: @MainActor (LibraryTrack) -> Void
     var canShuffle = false
@@ -221,6 +225,12 @@ struct SongsContent: View {
     /// The letter the finger reached while a jump was still loading; that jump continues to it when it lands.
     @State private var pendingIndexJump: (letter: String, backwards: Bool)?
     @State private var isScrollingByHand = false
+    @State private var isAtRest = true
+    @State private var coasting = CoastingList()
+    /// The newest jump's scroll while it is on its way.
+    @State private var glide: UUID?
+    @State private var topRow = SongsTopRow()
+    @State private var earlierTask: Task<Void, Never>?
 
     var body: some View {
         let header = LibraryPageHeader(
@@ -231,7 +241,7 @@ struct SongsContent: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        header.onGeometryChange(for: CGFloat.self) { header in
+                        header.standsIn(coasting).onGeometryChange(for: CGFloat.self) { header in
                             max(headerHeight, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
                         } action: {
                             indexInset.top = $0
@@ -251,6 +261,7 @@ struct SongsContent: View {
                                                 .foregroundStyle(.secondary)
                                                 .padding(.top, offset == 0 ? 2 : 6)
                                                 .padding(.bottom, 2)
+                                                .tellsTopRow(topRow, id: section.id) { geometry.frame(in: .global) }
                                                 .tellsLetterIndex(
                                                     indexMark, letter: section.id,
                                                     top: { geometry.frame(in: .global).minY },
@@ -260,7 +271,9 @@ struct SongsContent: View {
                                                 .accessibilityAddTraits(.isHeader)
                                                 .revealSlot(slots[Self.headingSlotID(section.id)])
                                             ForEach(section.songs) { song in
-                                                row(song).revealSlot(slots[song.id])
+                                                row(song)
+                                                    .tellsTopRow(topRow, id: song.id) { geometry.frame(in: .global) }
+                                                    .revealSlot(slots[song.id])
                                             }
                                         }
                                     } else {
@@ -319,15 +332,21 @@ struct SongsContent: View {
                 }
                 .onScrollPhaseChange { _, phase in
                     isScrollingByHand = phase == .interacting || phase == .decelerating
-                    if phase == .interacting { indexMark.scrolledByHand() }
+                    isAtRest = phase == .idle
+                    if phase == .interacting {
+                        indexMark.scrolledByHand()
+                        topRow.landing = nil
+                    }
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentOffset.y + geometry.contentInsets.top
                 } action: { previous, current in
-                    if isScrollingByHand, current < previous, current < 200 {
-                        Task { await loadEarlier() }
+                    // A few screens before the first loaded song, so that a scroll up seldom meets the list's edge.
+                    if isScrollingByHand, current < previous, current < 3_000 {
+                        bringEarlier()
                     }
                 }
+                .onChange(of: songs.first?.id) { keepPlace(proxy: proxy) }
                 .overlay(alignment: .topTrailing) {
                     if sort == .title, !songs.isEmpty, !dynamicTypeSize.isAccessibilitySize {
                         LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
@@ -338,12 +357,16 @@ struct SongsContent: View {
                     }
                 }
                 .onDisappear {
+                    glide = nil
+                    topRow.landing = nil
                     indexTask?.cancel()
                     indexTask = nil
+                    giveUpEarlier()
                 }
                 .onChange(of: sort) {
                     indexTask?.cancel()
                     indexTask = nil
+                    giveUpEarlier()
                     indexedLetter = "A"
                     indexMark.start(at: "A")
                 }
@@ -433,7 +456,11 @@ struct SongsContent: View {
     private var pageError: some View {
         InlineLoadError(
             message: String(localized: "Couldn't load songs"),
-            spokenRetryLabel: String(localized: "Try loading songs again"), retry: retry
+            spokenRetryLabel: String(localized: "Try loading songs again"),
+            retry: {
+                await retry()
+                bringEarlier()
+            }
         )
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
@@ -471,6 +498,9 @@ struct SongsContent: View {
     private func jump(to letter: String, proxy: ScrollViewProxy, animated: Bool = true, backwards: Bool = false) {
         indexedLetter = letter
         indexMark.jump(to: letter)
+        giveUpEarlier()
+        topRow.isKept = false
+        if coasting.stop() { isAtRest = true }
         // A scrub passes many letters while a page loads; cancelling each one meant nothing landed until the
         // finger stopped. The running jump finishes, scrolls, then continues to wherever the finger is now.
         if indexTask != nil {
@@ -482,6 +512,7 @@ struct SongsContent: View {
             var retries = 0
             while let next = wanted, !Task.isCancelled {
                 pendingIndexJump = nil
+                topRow.landing = LetterIndexNavigation.Target(letter: next.letter, usesHeaderAnchor: false)
                 let landed = await jump(next.letter, next.backwards)
                 #if DEBUG
                 DebugIndexScrub.trace(
@@ -512,22 +543,104 @@ struct SongsContent: View {
                     continue
                 }
                 retries = 0
-                // Let the new page's section anchors enter the view tree before scrolling.
+                // A new page's sections may not be in the view tree yet, and a scroll to them does nothing then:
+                // `keepPlace` lands there once they are. The scroll below is for a letter the list already held.
+                topRow.landing = target
                 await Task.yield()
                 guard !Task.isCancelled else { break }
                 if pendingIndexJump == nil {
                     indexedLetter = target.letter
                     indexMark.jump(to: target.letter)
                 }
+                let scroll = UUID()
+                glide = scroll
                 withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
-                    // The first letter is the top of the page, title and chips included.
-                    proxy.scrollTo(
-                        target.usesHeaderAnchor ? AnyHashable(LibraryPageHeader.topID) : AnyHashable(target.letter),
-                        anchor: .top)
+                    self.scroll(to: target, proxy: proxy)
+                } completion: {
+                    if glide == scroll { glide = nil }
                 }
                 wanted = pendingIndexJump
             }
             indexTask = nil
+            // The songs before the letter, so that they are in place when the list is pulled down.
+            bringEarlier(after: .milliseconds(400))
+        }
+    }
+
+    private func scroll(to target: LetterIndexNavigation.Target, proxy: ScrollViewProxy) {
+        // The first letter is the top of the page, title and chips included.
+        proxy.scrollTo(
+            target.usesHeaderAnchor ? AnyHashable(LibraryPageHeader.topID) : AnyHashable(target.letter), anchor: .top)
+    }
+
+    /// Fetches the songs before the loaded ones and adds them once nothing moves the list: only then can it keep its
+    /// place. After a jump it waits a moment first, for the letters a finger only passes.
+    private func bringEarlier(after pause: Duration = .zero) {
+        guard earlierTask == nil else { return }
+        earlierTask = Task {
+            try? await Task.sleep(for: pause)
+            if !Task.isCancelled { topRow.landing = nil }
+            if !Task.isCancelled, indexInset.heldTop == nil, await fetchEarlier() {
+                while !Task.isCancelled, !isAtRest || glide != nil || indexTask != nil || indexInset.heldTop != nil {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                if !Task.isCancelled { topRow.isKept = addEarlier() }
+            }
+            if !Task.isCancelled { earlierTask = nil }
+        }
+    }
+
+    private func giveUpEarlier() {
+        earlierTask?.cancel()
+        earlierTask = nil
+    }
+
+    /// The list begins with another song, and its place among the new ones means nothing. With songs added above, the
+    /// row that was near its top goes back to where it was: the list stood 200 songs earlier, and the letters between
+    /// were skipped. With the songs of a letter jumped to, it goes to that letter.
+    private func keepPlace(proxy: ScrollViewProxy) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        if topRow.isKept, let id = topRow.id {
+            topRow.isKept = false
+            withTransaction(transaction) { proxy.scrollTo(id, anchor: topRow.anchor) }
+        } else if let landing = topRow.landing, sections.contains(where: { $0.id == landing.letter }) {
+            withTransaction(transaction) { scroll(to: landing, proxy: proxy) }
+        }
+    }
+}
+
+/// The row that stands near the top of the list, and where. Not observed: it changes with every frame of a scroll, and
+/// only `keepPlace` reads it.
+@MainActor
+private final class SongsTopRow {
+    var id: String?
+    /// The point that lies on the same place in the row and in the list, both ways: scrolled to it, the row stands
+    /// where it stood.
+    var anchor = UnitPoint.top
+    /// Songs are about to be added above.
+    var isKept = false
+    /// Where a jump goes, until the list stands there.
+    var landing: LetterIndexNavigation.Target?
+}
+
+extension View {
+    /// Only the one row or heading under a line near the list's top has something to tell. `list` is the list's frame on
+    /// the screen.
+    fileprivate func tellsTopRow(
+        _ topRow: SongsTopRow, id: String, list: @escaping @Sendable () -> CGRect
+    ) -> some View {
+        onGeometryChange(for: UnitPoint?.self) { row in
+            let row = row.frame(in: .global)
+            let list = list()
+            guard row.minY - list.minY <= 80, row.maxY - list.minY > 80 else { return nil }
+            return UnitPoint(
+                x: (row.minX - list.minX) / max(1, list.width - row.width),
+                y: (row.minY - list.minY) / max(1, list.height - row.height))
+        } action: { anchor in
+            guard let anchor else { return }
+            topRow.id = id
+            topRow.anchor = anchor
         }
     }
 }
@@ -617,10 +730,14 @@ private final class SongsModel {
     /// Which end of the list a page couldn't be read for; nil when it was the list itself.
     private var failedPage: Edge?
     private var library: (any MusicLibraryClient)?
-    private var generation = UUID()
+    private var generation = UUID() {
+        didSet { waitingPage = nil }
+    }
     private var pageTask: Task<Void, Never>?
     private var supportsLetterOffset = true
     private var isJumping = false
+    /// Songs before the loaded ones, fetched and not in the list yet.
+    @ObservationIgnored private var waitingPage: (songs: [LibraryTrack], start: Int, total: Int)?
     /// Where each letter starts in the whole list, as the server last counted it.
     private var letterOffsets: [String: Int] = [:]
 
@@ -814,8 +931,20 @@ private final class SongsModel {
         }
     }
 
-    func loadEarlier() async {
-        await loadPage(backwards: true)
+    /// Fetches the songs before the loaded ones, for `addEarlier`; false when there are none or they didn't come.
+    func fetchEarlier() async -> Bool {
+        // The page after the loaded ones may be on its way.
+        if waitingPage == nil, let pageTask { await pageTask.value }
+        guard !Task.isCancelled else { return false }
+        if waitingPage == nil { await loadPage(backwards: true) }
+        return waitingPage != nil
+    }
+
+    func addEarlier() -> Bool {
+        guard let page = waitingPage else { return false }
+        waitingPage = nil
+        rows.prepend(page.songs, from: page.start, total: page.total)
+        return !page.songs.isEmpty
     }
 
     func loadThrough(letter: String, backwards: Bool = false) async -> LetterIndexNavigation.Target? {
@@ -1031,7 +1160,7 @@ private final class SongsModel {
             try Task.checkCancellation()
             guard generation == requestID else { return }
             if backwards {
-                rows.prepend(page.songs, from: start, total: page.total)
+                waitingPage = (page.songs, start, page.total)
             } else {
                 rows.append(page.songs, total: page.total)
                 keepLoadedList()
@@ -1084,7 +1213,8 @@ private struct SongsPreview: View {
                     refresh: {},
                     retry: {},
                     loadMore: { _ in },
-                    loadEarlier: {},
+                    fetchEarlier: { false },
+                    addEarlier: { false },
                     jump: { letter, _ in LetterIndexNavigation.Target(letter: letter, usesHeaderAnchor: letter == "C")
                     },
                     play: { _ in },
