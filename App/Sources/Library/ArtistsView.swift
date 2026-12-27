@@ -447,6 +447,7 @@ private struct ArtistLibraryTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel([name, counts].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Open artist")
         .offlineDimmed(onPhone.map { !$0.holds(artist: artist) } ?? false, opening: AnyHashable(artist))

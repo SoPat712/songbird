@@ -1140,6 +1140,7 @@ private struct PlaylistSongRow: View, Equatable {
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .foregroundStyle(.primary)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(row.accessibilityLabel)
         .saysWhilePlaying(song.track)
         .accessibilityHint("Play from this song")

@@ -47,6 +47,7 @@ struct ForYouDailyMixCard: View {
         .buttonStyle(.plain)
         .disabled(!mix.isReady || isLoading)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(mix.summary.name), \(mix.subtitle)")
         .accessibilityValue(isLoading ? String(localized: "Loading") : "")
         .accessibilityHint(mix.isReady ? String(localized: "Open mix") : "")
@@ -100,6 +101,7 @@ struct ForYouMixTile: View {
         .buttonStyle(.plain)
         .disabled(!mix.isReady || isLoading)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             mix.isFromYourServices ? mix.serviceAccessibilityLabel : "\(mix.summary.name), \(mix.subtitle)"
         )
@@ -351,6 +353,7 @@ struct ForYouReleaseCard: View {
         .buttonStyle(.plain)
         .disabled(isLoading)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             "\(MediaTitleFormatting.album(release.title)), \(MediaTitleFormatting.artist(release.artist.name)), \(ForYouFormatting.kind(release))"
         )

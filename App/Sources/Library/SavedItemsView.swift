@@ -512,6 +512,7 @@ private struct SavedItemLink<Content: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(hit.displaySearchTitle), \(hit.savedSubtitle)")
     }
 }

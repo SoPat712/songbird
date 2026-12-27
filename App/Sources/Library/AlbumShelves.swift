@@ -50,6 +50,7 @@ struct AlbumShelfAlbumTile: View {
         .buttonStyle(.plain)
         .albumContextMenu(album)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [
                 MediaTitleFormatting.album(album.title), MediaTitleFormatting.artist(album.artist), caption,
@@ -76,6 +77,7 @@ struct AlbumShelfPlaylistTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(appearance.playlist.name), \(caption)")
     }
 }
