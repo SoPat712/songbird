@@ -21,105 +21,210 @@ final class PadPlayerTouchTests: XCTestCase {
         add(picture)
     }
 
-    private func open(_ arguments: [String] = []) {
+    private func launch(_ route: String) {
         XCUIDevice.shared.orientation = .landscapeLeft
-        app.launchArguments =
-            ["-SongbirdDebugRoute", "now-playing-lyrics", "-SongbirdDebugSilent", "-SongbirdDebugKeepLayout"]
-            + arguments
+        app.launchArguments = [
+            "-SongbirdDebugRoute", route, "-SongbirdDebugSilent", "-SongbirdDebugKeepLayout",
+        ]
         app.launch()
-        note("player open \(button("Pause", "Play").waitForExistence(timeout: 25))")
+    }
+
+    /// Opened by the test route, which plays the first album.
+    private func open() {
+        launch("now-playing-lyrics")
+        note("player open \(app.buttons["Show Up Next"].waitForExistence(timeout: 25))")
+        fillScreen()
         sleep(3)
     }
 
-    /// The first button with one of these names, or one that begins with it.
-    private func button(_ names: String...) -> XCUIElement {
-        let matches = names.map { NSPredicate(format: "label BEGINSWITH %@", $0) }
-        return app.buttons.matching(NSCompoundPredicate(orPredicateWithSubpredicates: matches)).firstMatch
+    /// An app can be a window on an iPad, which a pull from the top edge moves. The system's own buttons on it make it
+    /// fill the screen again.
+    private func fillScreen() {
+        let screen = XCUIScreen.main.screenshot().image.size
+        let whole = max(screen.width, screen.height)
+        guard app.frame.width < whole - 1 else { return }
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let controls = board.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'window-controls'")).firstMatch
+        guard controls.exists else { return note("the window has no buttons") }
+        controls.tap()
+        sleep(1)
+        let shown = board.buttons.allElementsBoundByIndex.suffix(8)
+        for button in shown { note("  \(button.label) \(button.identifier) \(button.frame)") }
+        let fill = shown.first { button in
+            ["full", "fill", "zoom", "maximi", "enter"].contains { word in
+                button.label.lowercased().contains(word) || button.identifier.lowercased().contains(word)
+            }
+        }
+        fill?.tap()
+        sleep(2)
+        note("the window is \(app.frame.size) of \(screen)")
     }
 
-    /// Presses in the middle of a button, whatever lies over it, and says whether the page answered.
+    private struct Found {
+        let label: String
+        let frame: CGRect
+    }
+
+    /// Every button there is, read in one go: asked one by one, a page behind the player took minutes.
+    private func buttons() -> [Found] {
+        var found: [Found] = []
+        func look(_ element: any XCUIElementSnapshot) {
+            if element.elementType == .button, !element.frame.isEmpty {
+                found.append(Found(label: element.label, frame: element.frame))
+            }
+            element.children.forEach(look)
+        }
+        if let page = try? app.snapshot() { look(page) }
+        return found
+    }
+
+    /// The player's own button of that name. The small player under it has some of the same names, with smaller buttons.
+    private func button(_ name: String, in found: [Found]? = nil) -> Found? {
+        (found ?? buttons()).filter { $0.label == name }
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    }
+
+    private func tap(_ button: Found) {
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: button.frame.midX, dy: button.frame.midY)).tap()
+    }
+
+    /// Presses in the middle of a button, whatever lies over it, and says whether the page answered with another one.
     @discardableResult
     private func press(_ name: String, expecting result: String, in stage: String) -> Bool {
-        let target = button(name)
-        guard target.exists else {
+        guard let target = button(name) else {
             note("\(stage): \(name) isn't there")
             return false
         }
-        let hittable = target.isHittable
-        target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let answered = button(result).waitForExistence(timeout: 3)
-        note("\(stage): \(name) -> \(result) \(answered ? "OK" : "DEAD") (hittable \(hittable), \(target.frame))")
-        if !answered { keep("\(stage)-\(name)-dead") }
+        tap(target)
+        var answered = false
+        for _ in 0..<6 where !answered {
+            usleep(200_000)
+            answered = button(result) != nil
+        }
+        let place = "\(Int(target.frame.midX)) \(Int(target.frame.midY))"
+        note("\(stage): \(name) -> \(result) \(answered ? "OK" : "DEAD") (\(place))")
+        if !answered {
+            keep("\(stage)-\(name)-dead")
+            for button in buttons() { note("  \(button.label.prefix(40)) \(button.frame)") }
+        }
         return answered
+    }
+
+    /// The song's menu in the player: under it the small player has one, and so has every row of the page.
+    private func moreActions() -> Found? {
+        let found = buttons()
+        let bar = button("Show Now Playing", in: found)?.frame ?? .null
+        return found.first { button in
+            button.label.hasPrefix("More actions") && button.frame.width == 44
+                && !bar.contains(CGPoint(x: button.frame.midX, y: button.frame.midY))
+        }
     }
 
     private func pressAll(_ stage: String) {
         press("Pause", expecting: "Play", in: stage)
         press("Play", expecting: "Pause", in: stage)
         press("Show Up Next", expecting: "Show Lyrics", in: stage)
-        press("Show Lyrics", expecting: "Lyrics on", in: stage)
-        press("Sleep timer", expecting: "Close", in: stage)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
-        sleep(1)
-        press("Pause", expecting: "Play", in: stage)
-        press("Play", expecting: "Pause", in: stage)
+        press("Show Lyrics", expecting: "Show Up Next", in: stage)
         keep(stage)
     }
 
-    private func arrange() -> Bool {
-        button("More actions").tap()
-        let item = button("Arrange This Page")
-        guard item.waitForExistence(timeout: 3) else { return false }
-        item.tap()
-        return button("Done").waitForExistence(timeout: 3)
+    private func pull(from start: CGVector, by distance: CGFloat, speed: XCUIGestureVelocity, hold: TimeInterval) {
+        app.coordinate(withNormalizedOffset: start).press(
+            forDuration: 0.05,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: start.dx, dy: start.dy + distance)),
+            withVelocity: speed, thenHoldForDuration: hold)
     }
 
-    func testButtonsInEveryLayout() {
+    private var isOpen: Bool { button("Show Up Next") != nil || button("Show Lyrics") != nil }
+
+    /// Opens the player from the bar under the page: by the song itself, or by one of the bar's buttons.
+    private func openFromBar(_ name: String?) {
+        let found = buttons()
+        guard let bar = button("Show Now Playing", in: found) else { return note("no bar") }
+        let song = found.first { bar.frame.contains($0.frame) && $0.frame.width > 150 && $0.label != bar.label }
+        guard let target = name.flatMap({ button($0, in: found) }) ?? song else { return note("no song in the bar") }
+        tap(target)
+        sleep(2)
+    }
+
+    func testFillsTheScreen() {
+        launch("home")
+        sleep(2)
+        fillScreen()
+        keep("window")
+        app.terminate()
+    }
+
+    func testButtonsAfterAFreshStart() {
+        launch("home")
+        sleep(4)
+        fillScreen()
+        openFromBar(nil)
+        note("open \(isOpen)")
+        press("Play", expecting: "Pause", in: "fresh")
+        pressAll("fresh")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        pressAll("turned upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        pressAll("turned back")
+        app.terminate()
+    }
+
+    func testButtonsAfterClosing() {
         open()
-        pressAll("opened")
-        for layout in ["Side Panel", "Balanced", "Big Lyrics", "Clean Cover"] {
-            guard arrange() else {
-                note("\(layout): the page couldn't be arranged")
-                keep("\(layout)-no-editor")
-                continue
-            }
-            let choice = button(layout)
-            choice.tap()
-            sleep(1)
-            note("\(layout): chosen \(choice.isSelected)")
-            button("Swap Sides").tap()
-            button("Larger lyrics").tap()
-            button("Smaller lyrics").tap()
-            button("Swap Sides").tap()
-            sleep(1)
-            keep("\(layout)-editor")
-            press("Done", expecting: "More actions", in: layout)
-            sleep(1)
-            pressAll(layout)
+        let cover = CGVector(dx: 0.2, dy: 0.3)
+        for name in ["song", "Lyrics", "Up Next"] {
+            pull(from: cover, by: 0.5, speed: .fast, hold: 0)
+            sleep(2)
+            openFromBar(name == "song" ? nil : name)
+            note("\(name): open \(isOpen)")
+            if button("Show Lyrics") != nil { press("Show Lyrics", expecting: "Show Up Next", in: name) }
+            pressAll("reopened by \(name)")
         }
         app.terminate()
     }
 
-    /// Slow pulls, held at their end so that pictures can be taken from outside, then let go or thrown.
+    /// In both layouts, after the page was arranged from the song's menu and after a hold on the cover.
+    func testButtonsAfterArranging() {
+        open()
+        for (layout, byHold) in [("Under Cover", false), ("Along the Bottom", true), ("Under Cover", true)] {
+            let stage = "\(layout), \(byHold ? "hold" : "menu")"
+            if byHold {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).press(forDuration: 1)
+            } else if let more = moreActions() {
+                tap(more)
+                sleep(1)
+                app.buttons["Arrange This Page"].tap()
+            }
+            sleep(1)
+            for choice in [layout, "Swap Sides", "Larger lyrics", "Smaller lyrics", "Swap Sides"] {
+                guard let choice = button(choice) else {
+                    note("\(stage): \(choice) isn't there")
+                    continue
+                }
+                tap(choice)
+                usleep(300_000)
+            }
+            keep("\(stage)-editor")
+            press("Done", expecting: "Show Up Next", in: stage)
+            sleep(1)
+            pressAll(stage)
+        }
+        app.terminate()
+    }
+
+    /// Slow pulls, held at their end so that pictures can be taken from outside.
     func testPullsDown() {
         open()
-        for (name, start) in [
-            ("cover", CGVector(dx: 0.2, dy: 0.3)), ("handle", CGVector(dx: 0.5, dy: 0.05)),
-            ("lyrics side", CGVector(dx: 0.97, dy: 0.2)),
-        ] {
-            let from = app.coordinate(withNormalizedOffset: start)
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: start.dx, dy: start.dy + 0.12))
-            note("\(name): short pull begins")
-            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: 120, thenHoldForDuration: 3)
+        for (name, start) in [("cover", CGVector(dx: 0.2, dy: 0.3)), ("handle", CGVector(dx: 0.5, dy: 0.05))] {
+            note("\(name): slow pull begins")
+            pull(from: start, by: 0.35, speed: 90, hold: 3)
             sleep(2)
-            let isOpen = button("Show Up Next").exists
-            note("\(name): after a short pull the player is \(isOpen ? "open" : "closed")")
-            guard isOpen else {
-                open()
-                continue
-            }
-            press("Pause", expecting: "Play", in: "after \(name)")
-            press("Play", expecting: "Pause", in: "after \(name)")
+            guard button("Show Up Next") == nil else { continue }
+            open()
         }
         app.terminate()
     }

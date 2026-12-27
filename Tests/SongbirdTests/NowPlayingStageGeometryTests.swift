@@ -43,7 +43,8 @@ struct NowPlayingStageGeometryTests {
             size: CGSize(width: 568, height: 320), bottomInset: 0, isSideways: true, nameHeight: 53),
     ]
     static let layouts: [NowPlayingSidewaysLayout] = {
-        let ready: [NowPlayingSidewaysLayout] = [.balanced, .bigLyrics, .cleanCover, .sidePanel]
+        // The controls also lie under the lyrics, where the cover was made too small to hold them.
+        let ready: [NowPlayingSidewaysLayout] = [.balanced, .init(controls: .belowLyrics), .sidePanel]
         return ready
             + ready.map { layout in
                 var other = layout
@@ -441,79 +442,179 @@ struct NowPlayingStageGeometryTests {
         #expect(NowPlayingStageDrag.restAngle(isTurned: false, from: 110, heading: -1) == 0)
     }
 
+    private static let phone = NowPlayingStageGeometry(
+        size: CGSize(width: 750, height: 402), bottomInset: 20, isSideways: true, nameHeight: 51)
+    private static let pad = NowPlayingStageGeometry(
+        size: CGSize(width: 1080, height: 786), bottomInset: 20, isSideways: true, nameHeight: 51,
+        sidewaysLayout: .tablet, isTablet: true)
+
+    private func read(_ saved: String, isPad: Bool = false) -> NowPlayingSidewaysSettings {
+        NowPlayingSidewaysSettings.read(Data(saved.utf8), isPad: isPad)
+    }
+
     /// A setting this version doesn't know, or one that isn't there yet, costs only itself.
     @Test func aSavedPageIsReadAsFarAsItGoes() throws {
-        let saved = """
-            {"layout": {"coverShare": 0.6, "controls": "somewhereNew", "coverIsLeading": false},
-            "hiddenButtons": ["karaoke", "aButtonThatWas"], "showsTimes": false}
+        let settings = read(
             """
-        let settings = try JSONDecoder().decode(NowPlayingSidewaysSettings.self, from: Data(saved.utf8))
+            {"layout": {"coverShare": 0.6, "controls": "somewhereNew", "coverIsLeading": false}, "hidesCover": 3}
+            """)
         #expect(settings.layout.coverShare == 0.6)
         #expect(!settings.layout.coverIsLeading)
         #expect(settings.layout.controls == .onCover)
-        #expect(settings.hiddenButtons == [.karaoke])
-        #expect(!settings.showsTimes)
-        #expect(settings.showsQuality)
-        let copy = try JSONDecoder().decode(
-            NowPlayingSidewaysSettings.self, from: JSONEncoder().encode(settings))
-        #expect(copy == settings)
+        #expect(!settings.hidesCover)
+        #expect(try NowPlayingSidewaysSettings.read(JSONEncoder().encode(settings), isPad: false) == settings)
+        #expect(read("nothing").layout == .balanced)
+        #expect(read("nothing", isPad: true).layout == .tablet)
     }
 
-    @Test func aCoverThatWasOnlySwipedAwayComesBack() throws {
-        var settings = NowPlayingSidewaysSettings(layout: .tablet)
-        settings.putCoverAway(true)
-        #expect(settings.hidesCover)
-        settings.bringCoverBack()
-        #expect(!settings.hidesCover)
-
-        // Chosen on the arrange page it stays away, also once the player has been closed.
-        settings.use(.bigLyrics, on: tablet(CGSize(width: 1080, height: 786)))
-        settings = try JSONDecoder().decode(
-            NowPlayingSidewaysSettings.self, from: JSONEncoder().encode(settings))
-        settings.bringCoverBack()
-        #expect(settings.hidesCover)
-
-        // Shown by a tap and swiped away again, it was no longer chosen.
-        settings.putCoverAway(false)
-        settings.putCoverAway(true)
-        settings.bringCoverBack()
-        #expect(!settings.hidesCover)
+    /// The times, the quality and single buttons could be put away once. They all come back, and the page stays.
+    @Test func whatWasHiddenOnceIsBack() {
+        let saved = """
+            {"layout": {"coverIsLeading": false, "coverShare": 0.7, "lyricsSize": 1.2, "name": "aboveLyrics",
+            "controls": "onCover", "smallButtons": "belowLyrics"}, "hidesCover": false, "choseNoCover": false,
+            "hiddenButtons": ["karaoke", "sleepTimer"], "showsTimes": false, "showsQuality": false}
+            """
+        let settings = read(saved)
+        #expect(!settings.hidesSmallButtons)
+        #expect(
+            settings.layout == NowPlayingSidewaysLayout(coverIsLeading: false, coverShare: 0.7, lyricsSize: 1.2))
     }
 
-    @Test func aReadyLayoutKeepsTheCoversSide() {
-        let page = NowPlayingStageGeometry(
-            size: CGSize(width: 750, height: 402), bottomInset: 20, isSideways: true, nameHeight: 51)
-        var settings = NowPlayingSidewaysSettings()
-        #expect(settings.uses(.balanced, on: page))
+    /// The layout with the largest cover and no small buttons is gone: its page has the balanced one's places.
+    @Test(arguments: [true, false], [true, false])
+    func aSavedCleanCoverIsBalancedOnTheSameSide(isPad: Bool, coverIsLeading: Bool) {
+        func saved(share: Double, size: Double) -> String {
+            """
+            {"layout": {"coverIsLeading": \(coverIsLeading), "coverShare": \(share), "lyricsSize": \(size),
+            "name": "aboveLyrics", "controls": "belowLyrics", "smallButtons": "hidden"}, "hidesCover": false}
+            """
+        }
+        var usual = isPad ? NowPlayingSidewaysLayout.tablet : .balanced
+        usual.coverIsLeading = coverIsLeading
+        let settings = read(saved(share: 1, size: isPad ? 1 : 0.9), isPad: isPad)
+        #expect(settings.layout == usual)
+        #expect(settings.readyLayout == .balanced && !settings.hidesSmallButtons)
+        // A width and a size of the listener's own are kept.
+        usual.coverShare = 0.7
+        usual.lyricsSize = 1.3
+        #expect(read(saved(share: 0.7, size: 1.3), isPad: isPad).layout == usual)
+    }
+
+    /// The layout with the words alone was the balanced one with its cover away, and is that now.
+    @Test func savedBigLyricsAreACoverPulledAway() {
+        let saved = """
+            {"layout": {"coverIsLeading": true, "coverShare": 0.96, "lyricsSize": 1, "name": "aboveLyrics",
+            "controls": "belowLyrics", "smallButtons": "belowLyrics"}, "hidesCover": true, "choseNoCover": true}
+            """
+        let settings = read(saved)
+        #expect(settings.hidesCover)
+        #expect(settings.layout == .balanced)
+        // Nothing on the page has moved.
+        #expect(
+            Self.phone.arranged(settings.layout).placement(.full)
+                == Self.phone.arranged(.init(controls: .belowLyrics)).placement(.full))
+    }
+
+    /// The controls under the cover leave no room for the small buttons, which stay in the menu.
+    @Test func aSavedSidePanelStaysAsItIs() {
+        let saved = """
+            {"layout": {"coverIsLeading": false, "coverShare": 0.79, "lyricsSize": 1.05, "name": "underCover",
+            "controls": "underCover", "smallButtons": "hidden"}, "hidesCover": false}
+            """
+        var layout = NowPlayingSidewaysLayout.sidePanel
+        layout.coverIsLeading = false
+        layout.lyricsSize = 1.05
+        #expect(read(saved).layout == layout)
+        #expect(read(saved).hidesSmallButtons)
+    }
+
+    /// An iPad's narrow window has the phone's page, with the buttons on the cover if that was chosen there.
+    @Test func anIPadKeepsWhatWasChosenInANarrowWindow() throws {
+        for layout in [NowPlayingSidewaysLayout.balanced, .sidePanel, .tablet, .tabletSidePanel] {
+            let saved = try JSONEncoder().encode(NowPlayingSidewaysSettings(layout: layout))
+            #expect(NowPlayingSidewaysSettings.read(saved, isPad: true).layout == layout)
+        }
+    }
+
+    @Test func aCoverPulledAwayIsBackOnAnIPadOnly() throws {
+        for isPad in [true, false] {
+            var settings = read("", isPad: isPad)
+            settings.hidesCover = true
+            let saved = try JSONEncoder().encode(settings)
+            #expect(NowPlayingSidewaysSettings.read(saved, isPad: isPad).hidesCover == !isPad)
+        }
+    }
+
+    @Test(arguments: [phone, pad])
+    func aReadyLayoutKeepsTheCoversSideAndTheWordsSize(page: NowPlayingStageGeometry) {
+        var settings = NowPlayingSidewaysSettings(layout: page.sidewaysLayout)
         settings.layout.coverIsLeading = false
-        #expect(settings.uses(.balanced, on: page))
-        settings.use(.bigLyrics, on: page)
-        #expect(settings.hidesCover)
-        #expect(!settings.layout.coverIsLeading)
-        #expect(settings.uses(.bigLyrics, on: page))
-        #expect(!settings.uses(.balanced, on: page))
-        settings.use(.sidePanel, on: page)
-        #expect(!settings.hidesCover)
-        // Once anything is moved the page is the listener's own.
-        settings.layout.coverShare = 0.7
-        #expect(NowPlayingReadyLayout.allCases.allSatisfy { !settings.uses($0, on: page) })
+        settings.resizeLyrics(to: 1.3)
+        settings.hidesCover = true
+        for ready in [NowPlayingReadyLayout.sidePanel, .balanced] {
+            settings.use(ready, on: page)
+            var layout = ready.layout(isTablet: page.isTablet)
+            layout.coverIsLeading = false
+            layout.lyricsSize = 1.3
+            #expect(settings.layout == layout)
+            #expect(!settings.hidesCover)
+        }
     }
 
-    @Test func aButtonAskedForInALayoutWithoutAnyComesAlone() {
-        let page = NowPlayingStageGeometry(
-            size: CGSize(width: 750, height: 402), bottomInset: 20, isSideways: true, nameHeight: 51)
-        var settings = NowPlayingSidewaysSettings()
-        settings.toggle(.karaoke)
-        #expect(NowPlayingSmallButton.allCases.filter(settings.hides) == [.karaoke])
-        settings.toggle(.karaoke)
-        #expect(!settings.hides(.karaoke))
-        settings.use(.cleanCover, on: page)
-        #expect(NowPlayingSmallButton.allCases.allSatisfy(settings.hides))
-        settings.toggle(.translate)
-        #expect(NowPlayingSmallButton.allCases.filter { !settings.hides($0) } == [.translate])
-        // Going back to a layout that has them brings them all.
-        settings.use(.balanced, on: page)
-        #expect(!NowPlayingSmallButton.allCases.contains(where: settings.hides))
+    /// One layout is always marked, also once the page is the listener's own, and pressed again it has its usual cover.
+    @Test(arguments: [phone, pad], NowPlayingReadyLayout.allCases)
+    func theChosenLayoutStaysMarked(page: NowPlayingStageGeometry, ready: NowPlayingReadyLayout) {
+        var settings = NowPlayingSidewaysSettings(layout: page.sidewaysLayout)
+        #expect(settings.readyLayout == .balanced)
+        settings.use(ready, on: page)
+        #expect(settings.readyLayout == ready)
+        let usual = settings.layout.coverShare
+        settings.layout.coverShare = 0.5
+        settings.layout.coverIsLeading.toggle()
+        settings.resizeLyrics(by: -0.2)
+        #expect(settings.readyLayout == ready)
+        settings.hidesCover = true
+        #expect(settings.readyLayout == ready)
+        settings.use(ready, on: page)
+        #expect(settings.readyLayout == ready)
+        #expect(settings.layout.coverShare == usual)
+    }
+
+    /// The page, the row of choices under it and the room between them, inside the screen's safe part.
+    @Test(arguments: [
+        CGSize(width: 667, height: 375), CGSize(width: 750, height: 402), CGSize(width: 874, height: 402),
+        CGSize(width: 1080, height: 786), CGSize(width: 1366, height: 1000), CGSize(width: 810, height: 1056),
+        CGSize(width: 700, height: 660),
+    ])
+    func theArrangedPageAndItsRowFit(_ size: CGSize) {
+        let stage = NowPlayingStageGeometry(
+            // Only a phone with a Home button has no inset at the bottom.
+            size: size, bottomInset: size.height == 375 ? 0 : 20, isSideways: true, nameHeight: 51,
+            isTablet: size.height > 450)
+        let page = stage.arrangedPage
+        let row = stage.arrangeRow
+        let screen = CGRect(x: 0, y: 0, width: stage.size.width, height: stage.size.height - stage.bottomInset)
+        #expect(screen.contains(page) && screen.contains(row))
+        #expect(row.minY - page.maxY >= 10)
+        #expect(stage.size.height - row.maxY >= 12)
+        #expect(row.height >= 44)
+        // In its own shape, in the middle, and as large as the row leaves room for.
+        #expect(abs(page.width / page.height - stage.size.width / stage.size.height) < 0.001)
+        #expect(abs(page.midX - stage.size.width / 2) < 0.001 && abs(row.midX - stage.size.width / 2) < 0.001)
+        #expect(page.width / stage.size.width > 0.78)
+    }
+
+    @Test func anIPadHeldUprightHasNoLayoutsToChooseFrom() {
+        #expect(tablet(CGSize(width: 810, height: 1056)).readyLayouts.isEmpty)
+        #expect(tablet(CGSize(width: 1080, height: 786)).readyLayouts == NowPlayingReadyLayout.allCases)
+        #expect(Self.phone.readyLayouts == NowPlayingReadyLayout.allCases)
+        // Its cover and what is beside it still change sides.
+        var layout = NowPlayingSidewaysLayout.tablet
+        layout.coverIsLeading = false
+        for size in NowPlayingStageSize.allCases {
+            let upright = tablet(CGSize(width: 810, height: 1056))
+            #expect(upright.arranged(layout).placement(size).cover.minX > upright.placement(size).cover.minX)
+        }
     }
 
     // MARK: iPad
@@ -613,16 +714,6 @@ struct NowPlayingStageGeometryTests {
         #expect(sideways.pane.minX > sideways.cover.maxX)
         #expect(sideways.divider != nil)
         #expect(sideways.cover.width > 450)
-    }
-
-    @Test func aReadyLayoutLeavesAnUprightIPadsArrangementAlone() {
-        let upright = tablet(CGSize(width: 810, height: 1056))
-        var settings = NowPlayingSidewaysSettings(layout: .tabletSidePanel)
-        settings.use(.bigLyrics, on: upright)
-        #expect(settings.hidesCover)
-        #expect(settings.layout == .tabletSidePanel)
-        settings.use(.balanced, on: tablet(CGSize(width: 1080, height: 786)))
-        #expect(settings.layout == .tablet)
     }
 
     /// One layout of the words serves both sizes, so its width has to suit both: long lines beside the cover would be
@@ -832,8 +923,9 @@ struct NowPlayingStageGeometryTests {
     /// cross the lyrics. Only the playing position lies over the cover on its way.
     @Test(arguments: tabletsOnTheirSide, [true, false])
     func nothingCrossesOnTheWayBetweenAnIPadsTwoPages(_ size: CGSize, coverIsLeading: Bool) {
-        for ready in [NowPlayingReadyLayout.balanced, .cleanCover] {
-            var layout = ready.layout(isTablet: true)
+        for share in [NowPlayingSidewaysLayout.tablet.coverShare, 1] {
+            var layout = NowPlayingSidewaysLayout.tablet
+            layout.coverShare = share
             layout.coverIsLeading = coverIsLeading
             let stage = tablet(size, layout: layout, smallButtons: 3, nameWidth: 400)
             let half = stage.placement(.half)
@@ -915,7 +1007,7 @@ struct NowPlayingStageGeometryTests {
         #expect(half.pane.minY == 40)
         #expect(half.pane.height > 550)
         #expect(half.divider.map { $0 > half.cover.maxX && $0 < half.pane.minX } == true)
-        let largest = tablet(CGSize(width: 1080, height: 786), layout: .tabletCleanCover).placement(.half)
+        let largest = tablet(CGSize(width: 1080, height: 786)).withCover(2_000).placement(.half)
         #expect(largest.cover.width > half.cover.width)
         #expect(largest.cover.maxY < largest.controls.frame.minY)
     }
@@ -1059,7 +1151,7 @@ struct NowPlayingStageGeometryTests {
         var settings = NowPlayingSidewaysSettings()
         settings.layout = .sidePanel
         settings.layout.coverIsLeading = false
-        settings.hiddenButtons = [.karaoke, .sleepTimer]
+        settings.hidesCover = true
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(NowPlayingSidewaysSettings.self, from: data) == settings)
     }

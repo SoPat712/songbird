@@ -839,7 +839,7 @@ struct NowPlayingScrubber: View {
     var isInline = false
     /// What stands between the times has a place of its own on the page, away from the bar.
     var labelIsApart = false
-    /// Hidden times still show while the position is being dragged.
+    /// Under the bar, hidden times still show while the position is being dragged. At its two ends they always show.
     var showsTimes = true
     /// Without it the place between the times is for a wait, an error or the device playing.
     var showsQuality = true
@@ -895,24 +895,17 @@ struct NowPlayingScrubber: View {
         Group {
             if isInline {
                 HStack(spacing: 12) {
-                    if showsTimes { elapsedLabel }
+                    elapsedLabel
                     bar
                         .overlay(alignment: .top) {
-                            Group {
-                                if !showsTimes, draggedPosition != nil {
-                                    HStack {
-                                        elapsedLabel
-                                        remainingLabel
-                                    }
-                                } else if !labelIsApart {
-                                    timeMiddle(isStacked: true)
-                                }
+                            if !labelIsApart {
+                                timeMiddle(isStacked: true)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .offset(y: 13 + 5 * holdProgress)
                             }
-                            .lineLimit(1)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .offset(y: 13 + 5 * holdProgress)
                         }
-                    if showsTimes { remainingLabel }
+                    remainingLabel
                 }
                 .modifier(NowPlayingTimeStyle(isTabletLayout: isTabletLayout, color: color))
                 // At one height in any text size, for the page to place, and high enough up that a touch on it scrubs.

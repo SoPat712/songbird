@@ -129,26 +129,71 @@ struct ForYouReleasesContent: View {
     @Environment(\.onPhoneIndex) private var onPhone
     @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.readingContentWidth) private var readingContentWidth
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(CoverLayout.releasesKey) private var chosenLayout = CoverLayout.list
     @State private var filter = ForYouReleaseFilter.all
+    @State private var place = CoverPlace()
+
+    private var layout: CoverLayout {
+        chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+    }
 
     var body: some View {
         let filtered = ForYouFormatting.newestFirst(releases.filter { filter.includes($0) }, timeZone: timeZone)
         let thisWeek = filtered.filter { isThisWeek($0) }
         let earlier = filtered.filter { !isThisWeek($0) }
-        ScrollView {
+        GeometryReader { geometry in
+            ScrollViewReader { scroll in
+                page(
+                    thisWeek: thisWeek, earlier: earlier,
+                    width: min(geometry.size.width, readingContentWidth) - 2 * pageMargin
+                )
+                .keepsCoverPlace(place, layout: layout, ids: { (thisWeek + earlier).map(\.id) }, scroll: scroll)
+            }
+        }
+        .background(Color(.systemBackground))
+        .navigationTitle("New releases")
+        .hiddenNavigationTitle()
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            if isAvailable {
+                if !releases.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        CoverLayoutMenu("View", layout: $chosenLayout)
+                    }
+                    // A symbol and a word don't share one piece of glass.
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: showFollowing) {
+                        Text("Following")
+                            .font(.body)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("Artists you follow")
+                }
+            }
+        }
+        .tint(SongbirdColor.accent)
+    }
+
+    private func page(thisWeek: [AllstarrRelease], earlier: [AllstarrRelease], width: CGFloat) -> some View {
+        let isEmpty = thisWeek.isEmpty && earlier.isEmpty
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
                     .padding(.horizontal, pageMargin)
                 if isAvailable {
                     filters
-                    PlaceholderReveal(isPlaceholder: filtered.isEmpty && isLoading, alignment: .leading, spacing: 14) {
-                        if !filtered.isEmpty {
+                    PlaceholderReveal(isPlaceholder: isEmpty && isLoading, alignment: .leading, spacing: 14) {
+                        if !isEmpty {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 if !thisWeek.isEmpty {
                                     releaseSection(
                                         String(
                                             localized: "THIS WEEK", comment: "Grouping new releases by release date."),
-                                        releases: thisWeek, isNew: true, firstSlot: 0)
+                                        releases: thisWeek, isNew: true, firstSlot: 0, width: width)
                                 }
                                 if !earlier.isEmpty {
                                     // With nothing from this week there is one group, which needs no label.
@@ -158,11 +203,13 @@ struct ForYouReleasesContent: View {
                                             : String(
                                                 localized: "EARLIER", comment: "Grouping new releases by release date."),
                                         releases: earlier, isNew: false,
-                                        firstSlot: thisWeek.isEmpty ? 0 : thisWeek.count + 1
+                                        firstSlot: thisWeek.isEmpty ? 0 : thisWeek.count + 1, width: width
                                     )
-                                    .padding(.top, thisWeek.isEmpty ? 0 : 20)
+                                    .padding(.top, thisWeek.isEmpty ? 0 : 20 + coverRoom)
                                 }
                             }
+                            // On both groups, so the later one moves with the covers above it.
+                            .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
                             .padding(.horizontal, pageMargin)
                             .transition(.opacity)
                         } else if !isLoading, !hasError {
@@ -187,10 +234,10 @@ struct ForYouReleasesContent: View {
                             .transition(.opacity)
                         }
                     } placeholder: {
-                        loadingRows
+                        loadingReleases(width: width)
                     }
                     // Filters and refreshes move the releases into place instead of swapping the list at once.
-                    .animation(reduceMotion ? nil : SongbirdMotion.list, value: filtered.map(\.id))
+                    .animation(reduceMotion ? nil : SongbirdMotion.list, value: (thisWeek + earlier).map(\.id))
                 } else {
                     ContentUnavailableView(
                         "New releases aren't available", systemImage: "music.note",
@@ -204,23 +251,6 @@ struct ForYouReleasesContent: View {
             .phoneLandscapeReadingWidth()
         }
         .refreshesItself { await refresh() }
-        .background(Color(.systemBackground))
-        .navigationTitle("New releases")
-        .hiddenNavigationTitle()
-        .toolbar(.visible, for: .navigationBar)
-        .toolbar {
-            if isAvailable {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: showFollowing) {
-                        Text("Following")
-                            .font(.body)
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .accessibilityLabel("Artists you follow")
-                }
-            }
-        }
-        .tint(SongbirdColor.accent)
     }
 
     private var header: some View {
@@ -249,61 +279,83 @@ struct ForYouReleasesContent: View {
         FilterChips(options: ForYouReleaseFilter.allCases, selection: $filter, margin: 20) { $0.title }
     }
 
-    private func releaseSection(_ title: String?, releases: [AllstarrRelease], isNew: Bool, firstSlot: Int) -> some View
-    {
+    /// A row brings room of its own above and below its cover. A cover has none, so the headings beside it get as much.
+    private var coverRoom: CGFloat { layout == .list ? 0 : 8 }
+
+    private func releaseSection(
+        _ title: String?, releases: [AllstarrRelease], isNew: Bool, firstSlot: Int, width: CGFloat
+    ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 Text(title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .padding(.bottom, 2)
+                    .padding(.bottom, 2 + coverRoom)
                     .accessibilityAddTraits(.isHeader)
                     .revealSlot(firstSlot)
             }
-            let rows = ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
-                ForYouReleaseRow(
-                    release: release, isNew: isNew, isLoading: resolvingReleaseID == release.id,
-                    open: { open(release) }, play: { play(release) }
-                )
-                .offlineDimmed(
-                    onPhone.map { !$0.holds(album: release.album) } ?? false, opening: AnyHashable(release.album)
-                )
-                .revealSlot(firstSlot + 1 + index)
-                .transition(.opacity)
+            CoverGrid(layout: layout, width: width) {
+                ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
+                    ForYouReleaseTile(
+                        release: release, isNew: isNew, isLoading: resolvingReleaseID == release.id, layout: layout,
+                        open: { open(release) }, play: { play(release) }
+                    )
+                    .offlineDimmed(
+                        onPhone.map { !$0.holds(album: release.album) } ?? false, opening: AnyHashable(release.album)
+                    )
+                    .revealSlot(firstSlot + 1 + index)
+                    .transition(.opacity)
+                }
             }
-            if widePage == nil { rows } else { OpeningRows { rows } }
         }
     }
 
-    /// A section heading and some rows, placed like the releases that replace them.
-    private var loadingRows: some View {
+    /// A section heading and some releases, placed like the ones that replace them.
+    private func loadingReleases(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("THIS WEEK", comment: "Grouping new releases by release date.")
                 .font(.footnote.weight(.semibold))
                 .redacted(reason: .placeholder)
-                .padding(.bottom, 2)
+                .padding(.bottom, 2 + coverRoom)
                 .revealSlot(0)
-            let rows = ForEach(0..<(widePage == nil ? 4 : 12), id: \.self) { index in
-                HStack(spacing: 12) {
-                    RoundedRectangle(cornerRadius: SongbirdRadius.cover)
-                        .fill(Color(.tertiarySystemFill))
-                        .frame(width: 64, height: 64)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("New release title").font(.headline)
-                        Text("Artist · Album · Release date").font(.footnote)
-                    }
-                    .redacted(reason: .placeholder)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.vertical, 8)
-                .revealSlot(index + 1)
+            CoverGrid(layout: layout, width: width) {
+                if layout == .list { loadingRows } else { loadingCovers(width: width) }
             }
-            if widePage == nil { rows } else { OpeningRows { rows } }
         }
         .padding(.horizontal, pageMargin)
         .shimmering()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading new releases")
+    }
+
+    private var loadingRows: some View {
+        ForEach(0..<(widePage == nil ? 4 : 12), id: \.self) { index in
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: SongbirdRadius.cover)
+                    .fill(Color(.tertiarySystemFill))
+                    .frame(width: 64, height: 64)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("New release title").font(.headline)
+                    Text("Artist · Album · Release date").font(.footnote)
+                }
+                .redacted(reason: .placeholder)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 8)
+            .revealSlot(index + 1)
+        }
+    }
+
+    private func loadingCovers(width: CGFloat) -> some View {
+        let count = layout.placeholderCount(width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        return ForEach(0..<count, id: \.self) { index in
+            CoverTile(title: "Release title", subtitle: "Artist name", shortSubtitle: "Artist", layout: layout) {
+                RoundedRectangle(cornerRadius: $0)
+                    .fill(Color(.tertiarySystemFill))
+            }
+            .redacted(reason: .placeholder)
+            .revealSlot(index + 1)
+        }
     }
 
     private var emptyTitle: String {
@@ -323,21 +375,63 @@ struct ForYouReleasesContent: View {
     }
 }
 
-struct ForYouReleaseRow: View {
+/// A release as a row, with a button that plays it, or as a cover.
+struct ForYouReleaseTile: View {
     let release: AllstarrRelease
     let isNew: Bool
     let isLoading: Bool
+    let layout: CoverLayout
     let open: @MainActor () -> Void
     let play: @MainActor () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var timeZone
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
     @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 16
     @ScaledMetric(relativeTo: .subheadline) private var playSize: CGFloat = 14
 
     var body: some View {
+        // Stacked, so that the row and the cover are in one place while one fades into the other.
+        ZStack(alignment: .topLeading) {
+            if layout == .list { row } else { cover }
+        }
+        .prefetchExternalAlbum(id: release.albumId)
+    }
+
+    private var cover: some View {
+        let artist = MediaTitleFormatting.artist(release.artist.name)
+        // Three across has room for the kind and the date beside a short name only, and a page with them under half of
+        // its covers looks uneven.
+        return opening {
+            CoverTile(
+                title: MediaTitleFormatting.album(release.title), subtitle: layout == .medium ? artist : metadata,
+                shortSubtitle: artist, layout: layout
+            ) { corner in
+                ArtworkImage(url: release.coverURL, cornerRadius: corner, placeholder: .album)
+                    .coverLoading(isLoading)
+                    .clipShape(.rect(cornerRadius: corner))
+            }
+        }
+        .hoverEffect(.lift, isEnabled: usesTabletLayout)
+    }
+
+    private func opening(@ViewBuilder label: () -> some View) -> some View {
+        Button(action: open, label: label)
+            .buttonStyle(.plain)
+            .disabled(isLoading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                "\(isNew ? String(localized: "New, ", comment: "Prefix identifying a new release in an accessibility label.") : "")\(MediaTitleFormatting.album(release.title)), \(metadata)"
+            )
+            .accessibilityValue(isLoading ? String(localized: "Loading") : "")
+            .accessibilityHint("Open release")
+            // A release is an album like any other the app lists.
+            .albumContextMenu(release.album)
+    }
+
+    private var row: some View {
         HStack(spacing: 8) {
-            Button(action: open) {
+            opening {
                 HStack(spacing: 12) {
                     ArtworkImage(url: release.coverURL, cornerRadius: SongbirdRadius.cover, placeholder: .album)
                         .frame(width: 64, height: 64)
@@ -364,16 +458,6 @@ struct ForYouReleaseRow: View {
                 .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            .disabled(isLoading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(
-                "\(isNew ? String(localized: "New, ", comment: "Prefix identifying a new release in an accessibility label.") : "")\(MediaTitleFormatting.album(release.title)), \(metadata)"
-            )
-            .accessibilityValue(isLoading ? String(localized: "Loading") : "")
-            .accessibilityHint("Open release")
-            // A release is an album like any other the app lists.
-            .albumContextMenu(release.album)
 
             Button(action: play) {
                 Group {
@@ -398,7 +482,6 @@ struct ForYouReleaseRow: View {
             .accessibilityHint("Play songs available in your library")
         }
         .padding(.vertical, 8)
-        .prefetchExternalAlbum(id: release.albumId)
     }
 
     private var metadata: String {
