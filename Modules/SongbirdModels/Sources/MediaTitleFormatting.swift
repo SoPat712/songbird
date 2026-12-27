@@ -34,6 +34,14 @@ public enum MediaTitleFormatting {
         isMissing(name) ? nil : name
     }
 
+    /// A genre as every page writes it: with its capitals, and nil when it says nothing.
+    public static func shownGenre(_ name: String?) -> String? {
+        guard let name = knownGenre(name)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return nil
+        }
+        return capitalizedGenre(name)
+    }
+
     /// A genre written all in lowercase ("afrobeat", "hip hop") with its capitals. A name with any capital of its own
     /// ("R&B", "K-Pop") is left as written.
     public static func capitalizedGenre(_ name: String) -> String {
