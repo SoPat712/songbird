@@ -125,6 +125,15 @@ extension SearchHit {
         }
     }
 
+    /// Whose song or album it is, as the pages write the name; nil for artists and playlists.
+    var searchArtistName: String? {
+        switch self {
+        case .song(let song): MediaTitleFormatting.artist(song.track.artist)
+        case .album(let album): MediaTitleFormatting.artist(album.artist)
+        case .artist, .playlist: nil
+        }
+    }
+
     var searchTitle: String {
         switch self {
         case .song(let song): song.track.title

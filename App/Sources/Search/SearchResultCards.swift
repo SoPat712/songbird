@@ -215,6 +215,10 @@ struct SearchTopResult: View {
                                     SongTitleExplicitMark(itemId: song.id, isExplicit: song.isExplicit)
                                 }
                             }
+                            // Dozens of artists share a well-known title.
+                            if let artist = hit.searchArtistName {
+                                Text(artist).font(.subheadline.weight(.semibold)).padding(.bottom, 2)
+                            }
                             SearchOriginLine(hit: hit, origin: provider, foreground: foreground)
                         }
                         .fixedSize(horizontal: false, vertical: true)
