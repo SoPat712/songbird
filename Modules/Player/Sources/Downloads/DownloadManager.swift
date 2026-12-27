@@ -497,6 +497,11 @@ public final class DownloadManager {
         await engine.localSource(accountId: accountId, itemId: itemId)
     }
 
+    /// A downloaded song's file with what it was downloaded from.
+    func keptCopy(accountId: UUID, itemId: String) async -> KeptCopy? {
+        await engine.keptCopy(accountId: accountId, itemId: itemId)
+    }
+
     /// A downloaded file that came back empty, short or unplayable downloads again.
     func discardBrokenDownload(accountId: UUID, itemId: String) async {
         await engine.discardBrokenFile(accountId: accountId, itemId: itemId)

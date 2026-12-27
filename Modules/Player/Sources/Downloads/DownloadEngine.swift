@@ -716,6 +716,17 @@ actor DownloadEngine {
         return .file(url: url, headers: [:], container: url.pathExtension.isEmpty ? nil : url.pathExtension)
     }
 
+    /// A downloaded song's file with what it was downloaded from.
+    func keptCopy(accountId: UUID, itemId: String) async -> KeptCopy? {
+        await start()
+        guard let record = records[Key(accountId: accountId, itemId: itemId)], record.state == "downloaded",
+            let url = localURL(record)
+        else { return nil }
+        return KeptCopy(
+            file: url, isOriginal: record.quality == DownloadQuality.original.rawValue,
+            details: try? JSONDecoder().decode(PlayableTrack.self, from: record.metadata))
+    }
+
     /// Throws away a downloaded file that came back empty, short or unplayable, and downloads the
     /// song again; until then it streams.
     func discardBrokenFile(accountId: UUID, itemId: String) async {

@@ -613,6 +613,82 @@ struct SongCacheResolverTests {
         #expect(try await !fixture.resolver.source(for: song).isLocalFile)
     }
 
+    /// A better copy in the library keeps the song's id. The old file played on under the new one's details.
+    @Test func aFileReplacedOnTheServerPlaysInPlaceOfTheKeptOne() async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        var song = songTrack("upgraded")
+        song.bitrate = 900_000
+        for variant in [SongCacheVariant.original, .transcode(container: "mp3", bitrate: 320_000)] {
+            await fixture.files.cache.insert(
+                try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(song.id, variant),
+                container: "flac", track: song)
+        }
+        song.bitrate = 1_700_000
+        fixture.serverLength.withLock { $0 = 40_000_000 }
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await !fixture.resolver.source(for: song).isLocalFile)
+        // The smaller copy was made of the old file too.
+        #expect(await fixture.files.cache.cachedItemIDs(accountId: fixture.files.account).isEmpty)
+    }
+
+    @Test func aReplacedFileWithTheSameDetailsPlaysFromTheNextTimeOn() async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        let song = songTrack("upgraded")
+        let key = fixture.files.key(song.id)
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: key, container: "flac", track: song)
+        fixture.serverLength.withLock { $0 = 40_000_000 }
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+        for comparison in fixture.resolver.copyComparisons { await comparison.value }
+
+        fixture.resolver.prepare(songTrack("other"), next: nil)
+        await fixture.resolver.cacheChanges?.value
+        #expect(await !fixture.files.cache.contains(key))
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await !fixture.resolver.source(for: song).isLocalFile)
+    }
+
+    @Test(arguments: [Int64(WholeSongFixture.flac.count), nil])
+    func theKeptFilePlaysWhenTheServerHasTheSameOneOrDoesNotSay(length: Int64?) async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        var song = songTrack("rounded")
+        song.bitrate = 900_000
+        let key = fixture.files.key(song.id)
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: key, container: "flac", track: song)
+        song.bitrate = 950_000
+        fixture.serverLength.withLock { $0 = length }
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+        #expect(await fixture.files.cache.contains(key))
+    }
+
+    @Test func aDownloadOfAReplacedFileComesAgainOnce() async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        var song = songTrack("upgraded")
+        song.bitrate = 900_000
+        await fixture.downloads.download(song)
+        await fixture.transport.complete(await fixture.transport.firstStart(), in: fixture.files.root)
+        song.bitrate = 1_700_000
+        fixture.serverLength.withLock { $0 = 40_000_000 }
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await !fixture.resolver.source(for: song).isLocalFile)
+
+        // What comes this time is no longer than before; asking for it at every play would never end.
+        await fixture.transport.complete(await fixture.transport.start(at: 1), in: fixture.files.root)
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+    }
+
     /// The next song is prepared before its turn; a recording picked for it then still played the old one.
     @Test func anotherRecordingOfThePreparedNextSongIsOpenedInItsPlace() async throws {
         let fixture = try SongCacheResolverFixture()
@@ -1208,6 +1284,16 @@ private final class SongCacheFixture: Sendable {
     func cleanUp() { try? FileManager.default.removeItem(at: root) }
 }
 
+private final class SharedLength: Sendable {
+    private let value: Mutex<Int64?>
+
+    init(_ value: Int64?) { self.value = Mutex(value) }
+
+    func withLock<Result: Sendable>(_ body: (inout sending Int64?) -> sending Result) -> Result {
+        value.withLock(body)
+    }
+}
+
 /// Stands in for the network: records requests, can fail or hold them until released or cancelled.
 private final class PrefetchNetwork: Sendable {
     private struct State {
@@ -1312,6 +1398,8 @@ private final class SongCacheResolverFixture {
     let downloadsDirectory: URL
     let resolver: PlayerStreamResolver
     let heads: HeadNetwork
+    /// How long the server says a song's file is; nil when it doesn't answer.
+    let serverLength = SharedLength(nil)
     let connection = JellyfinConnection(
         baseURL: URL(string: "https://music.example.test")!, authorization: "test-authorization",
         deviceId: "device", userId: "user", isAllstarr: false
@@ -1334,7 +1422,13 @@ private final class SongCacheResolverFixture {
             directory: downloadsDirectory, database: { database }, transport: transport, observesNetwork: false
         )
         resolver = PlayerStreamResolver(networkKind: { .wifi }, downloads: downloads)
-        resolver.enableSongCache(files.cache, fetch: network.fetch, headFetch: heads.fetch, headWait: { _ in })
+        let serverLength = serverLength
+        resolver.enableSongCache(
+            files.cache, fetch: network.fetch, headFetch: heads.fetch, headWait: { _ in },
+            fileLength: { _, _ in
+                guard let length = serverLength.withLock({ $0 }) else { throw URLError(.badServerResponse) }
+                return length
+            }, defaults: try #require(UserDefaults(suiteName: "song cache \(UUID().uuidString)")))
     }
 
     func prepare() async {
@@ -1393,6 +1487,14 @@ private actor SongCacheDownloadTransport: DownloadTransport {
     func firstStart() async -> DownloadTaskID {
         if let first = started.first { return first }
         return await withCheckedContinuation { startWaiters.append($0) }
+    }
+
+    /// A later transfer, once it has started.
+    func start(at index: Int) async -> DownloadTaskID {
+        while started.count <= index {
+            _ = await withCheckedContinuation { startWaiters.append($0) }
+        }
+        return started[index]
     }
 
     func cancel(_ id: DownloadTaskID) async -> Data? { nil }
