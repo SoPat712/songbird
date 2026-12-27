@@ -65,13 +65,24 @@ private struct SearchTopName {
     let isPlainVersion: Bool
     /// Each artist credited, and all of them as written, for "Hall & Oates".
     let artists: [String]
+    /// The words of the guests a version note names: "(feat. SZA)".
+    let guests: [String]
+    /// The version note's other words, but for those the usual release can have too, such as "2013 Remaster".
+    let versionWords: Set<String>
+    /// Somebody else's take on the song, as its version note says: "(In the Style of …)".
+    let isImitation: Bool
 
     init(title: String, artist: String) {
         let base = searchBaseTitle(title)
         self.title = Self.name(title)
         baseTitle = base == title ? self.title : Self.name(base)
-        isPlainVersion =
-            base == title || Set(searchWords(String(title.dropFirst(base.count)))).isDisjoint(with: Self.otherVersions)
+        let note = base == title ? [] : searchWords(String(title.dropFirst(base.count)))
+        let guestStart = note.firstIndex(where: Self.guestWords.contains)
+        guests = guestStart.map { Array(note[($0 + 1)...]) } ?? []
+        let version = Set(note[..<(guestStart ?? note.endIndex)])
+        isPlainVersion = version.isDisjoint(with: Self.otherVersions)
+        versionWords = version.filter { !Self.usualVersions.contains($0) && Int($0) == nil }
+        isImitation = !version.isDisjoint(with: Self.imitations)
         artists = Self.credited(artist)
     }
 
@@ -86,6 +97,15 @@ private struct SearchTopName {
     private static let otherVersions: Set<String> = [
         "remix", "mix", "edit", "live", "karaoke", "cover", "acoustic", "instrumental", "sped", "slowed", "tribute",
         "demo",
+    ]
+
+    private static let guestWords: Set<String> = ["feat", "ft", "featuring", "with"]
+    private static let usualVersions: Set<String> = [
+        "remaster", "remastered", "explicit", "clean", "deluxe", "expanded", "edition", "anniversary", "bonus", "track",
+        "album", "single", "version", "original", "mono", "stereo", "from", "the", "motion", "picture", "soundtrack",
+    ]
+    private static let imitations: Set<String> = [
+        "karaoke", "style", "originally", "performed", "popular", "tribute", "rendition", "emulation",
     ]
 
     private static func credited(_ text: String) -> [String] {
@@ -175,7 +195,7 @@ private struct SearchTopChoice {
 
     func pick() -> SearchHit? {
         guard !typed.isEmpty else { return proposed?.hit }
-        guard let found = own ?? titleAndArtist ?? named ?? nearlyNamed ?? fitting else { return nil }
+        guard let found = own ?? titleAndMore ?? named ?? nearlyNamed ?? fitting else { return nil }
         return (ownCopy(of: found) ?? found).hit
     }
 
@@ -229,23 +249,71 @@ private struct SearchTopChoice {
 
     // MARK: Songs and albums
 
-    /// What the server found by a title and an artist typed together. Without this a song titled "Thunderstruck
-    /// AC/DC" by somebody else would win over the one that was meant.
-    private var titleAndArtist: Entry? {
-        guard let proposed, !isTitled(proposed) else { return nil }
-        let others: [String]
-        switch proposed.hit {
-        case .song(let song): others = searchWords(song.track.artist) + searchWords(song.track.album ?? "")
-        case .album(let album): others = searchWords(album.artist)
+    /// The song or album found by a title typed with its artist, a guest or a version. The server's own pick is often
+    /// what answered first, such as a leak or somebody's upload, so the most widespread one is taken.
+    private var titleAndMore: Entry? {
+        // "good luck babe" is a title, not a song called Good Luck by Babe, and "black pink" a name.
+        guard !titleIsKnown, !artists.contains(where: { isNamed($0) && $0.services > 1 }) else { return nil }
+        if let found = best(where: { $0 == .artist }) { return found }
+        // Only a version typed: what is titled exactly so is meant unless another is on more services.
+        guard let found = best(where: { $0 == .version }) else { return nil }
+        let titled = (songs + albums).filter { isTitled($0) }.map(\.services).max() ?? 0
+        return found.services > titled ? found : nil
+    }
+
+    private func best(where counts: (Match) -> Bool) -> Entry? {
+        func best(_ entries: [Entry]) -> Entry? {
+            entries.filter { match(of: $0).map(counts) == true }.max { first, second in
+                let (a, b) = (rank(first), rank(second))
+                // The earlier one stays where they are even.
+                return a != b && a.lexicographicallyPrecedes(b)
+            }
+        }
+        let song = best(songs)
+        guard let album = best(albums) else { return song }
+        guard let song else { return album }
+        // A title song is as good a guess as its album, and a single is named after its song. The album was meant when
+        // the song is somebody's leak on one service, or when it is a whole album known far more widely.
+        let isWhole = album.songCount.map { $0 >= 7 } ?? false
+        let isMeant =
+            album.services > 1 && song.services == 1 || isWhole && album.services > 2 * song.services
+        return isMeant && rank(album)[0] >= rank(song)[0] ? album : song
+    }
+
+    /// The version typed or the usual one, then the listener's own, then the most widespread.
+    private func rank(_ entry: Entry) -> [Int] {
+        let typedWords = Set(searchWords(query))
+        let isAsTyped = entry.name.versionWords.isSubset(of: typedWords)
+        return [isAsTyped ? 1 : 0, entry.isOwn ? 1 : 0, entry.services]
+    }
+
+    private enum Match { case artist, version }
+
+    /// What was typed beside the whole title: nil when a typed word is in none of the names.
+    private func match(of entry: Entry) -> Match? {
+        guard !isTitled(entry), !entry.name.isImitation else { return nil }
+        let title = entry.baseTitle.split(separator: " ").map(String.init)
+        let words = searchWords(query)
+        guard !title.isEmpty, title.allSatisfy(words.contains) else { return nil }
+        let rest = words.filter { !title.contains($0) && !searchJoiningWords.contains($0) }
+        guard !rest.isEmpty else { return nil }
+        var people = entry.name.guests
+        var album: [String] = []
+        switch entry.hit {
+        case .song(let song):
+            people += searchWords(song.track.artist)
+            album = searchWords(song.track.album ?? "")
+        case .album(let album): people += searchWords(album.artist)
         case .artist, .playlist: return nil
         }
-        let words = searchWords(query)
-        let title = proposed.baseTitle.split(separator: " ").map(String.init)
-        let rest = words.filter { !title.contains($0) && !searchJoiningWords.contains($0) }
-        guard !title.isEmpty, title.allSatisfy(words.contains), !rest.isEmpty else { return nil }
-        let run = others.joined()
-        return rest.allSatisfy { word in others.contains { $0.hasPrefix(word) } || run.contains(word) }
-            ? proposed : nil
+        func holds(_ names: [String], _ word: String) -> Bool {
+            names.contains { $0.hasPrefix(word) } || names.joined().contains(word)
+        }
+        let note = searchWords(String(entry.hit.searchTitle.dropFirst(searchBaseTitle(entry.hit.searchTitle).count)))
+        if rest.contains(where: { holds(people, $0) }) {
+            return rest.allSatisfy { holds(people, $0) || holds(album, $0) || note.contains($0) } ? .artist : nil
+        }
+        return rest.allSatisfy(note.contains) ? .version : nil
     }
 
     private var named: Entry? {
