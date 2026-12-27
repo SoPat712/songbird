@@ -94,6 +94,32 @@ struct AutoplayPicksTests {
         }
     }
 
+    /// A second hold left out only the list on screen, so the first one came back and the two took turns.
+    @Test func everyHoldBringsAnotherListUntilTheServerHasNoMore() async throws {
+        let first = track("first", seconds: 200)
+        let recommendations = (1...60).map { track("similar-\($0)") }
+        let similar = PlayerTestSimilarTracks(result: recommendations)
+        let fixture = try PlayerRegressionFixture(
+            tracks: [first] + recommendations, similar: { try await similar.tracks(to: $0, limit: $1) }
+        )
+        defer { fixture.cleanUp() }
+        let queue = { fixture.controller.queue.autoplay.map(\.track.id) }
+        let songs = recommendations.map(\.id)
+        fixture.controller.setAutoplay(true)
+        fixture.controller.play([first])
+        try await playerEventually { queue() == Array(songs[0..<20]) }
+
+        fixture.controller.renewAutoplay()
+        try await playerEventually { queue() == Array(songs[20..<40]) }
+        fixture.controller.renewAutoplay()
+        try await playerEventually { queue() == Array(songs[40..<60]) }
+        // Nothing else is left, so the round begins again with the first list.
+        fixture.controller.renewAutoplay()
+        try await playerEventually { queue() == Array(songs[0..<20]) }
+        fixture.controller.renewAutoplay()
+        try await playerEventually { queue() == Array(songs[20..<40]) }
+    }
+
     @Test func holdingAutoplayWhileTheServerIsDownKeepsTheList() async throws {
         let first = track("first", seconds: 200)
         let recommendations = (1...40).map { track("similar-\($0)") }
