@@ -23,6 +23,11 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         /// False for a service allstarr is resting after failures: listed so the sources don't change from one
         /// visit to the next, but not offered.
         public var isAvailable = true
+        /// How the two are known to be one album; nil where nothing says so.
+        public var basis: Basis?
+        /// Up to three songs only the library's album has, and only this one: what a person compares them by.
+        public var onlyHere: [Difference] = []
+        public var onlyThere: [Difference] = []
 
         public init(
             id: String, pageID: String? = nil, title: String, artworkURL: URL? = nil, provider: AllstarrProvider? = nil,
@@ -37,6 +42,24 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
             self.year = year
             self.songCount = songCount
             self.reason = reason
+        }
+    }
+
+    public enum Basis: String, Hashable, Sendable, Decodable {
+        /// Their songs, by recording or by title, version and length.
+        case songs, titles
+        /// A person's answer.
+        case fix
+    }
+
+    /// A song only one of two compared albums has. One title with two lengths is a song on either side.
+    public struct Difference: Hashable, Sendable, Decodable {
+        public var title: String
+        public var durationMs: Int?
+
+        public init(title: String, durationMs: Int? = nil) {
+            self.title = title
+            self.durationMs = durationMs
         }
     }
 
@@ -55,13 +78,15 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
     /// Set when the album read was a service's: the library album it is. Its page is the whole album, and the
     /// service's page offers it.
     public var libraryAlbum: Twin?
+    /// Set when the album read was a service's: library albums of its title and artist that nothing proves it to be.
+    public var libraryCouldBe: [Twin]
 
     /// Whether at least one service is known to have this very album.
     public var isRecognized: Bool { serviceAlbum != nil || !versions.isEmpty }
 
     public init(
         serviceAlbum: Twin? = nil, missingSongs: [LibraryTrack] = [], missingSongAliases: [String: [String]] = [:],
-        couldBe: [Twin] = [], versions: [Twin] = [], libraryAlbum: Twin? = nil
+        couldBe: [Twin] = [], versions: [Twin] = [], libraryAlbum: Twin? = nil, libraryCouldBe: [Twin] = []
     ) {
         self.serviceAlbum = serviceAlbum
         self.missingSongs = missingSongs
@@ -69,6 +94,7 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         self.couldBe = couldBe
         self.versions = versions
         self.libraryAlbum = libraryAlbum
+        self.libraryCouldBe = libraryCouldBe
     }
 
     /// The missing songs that aren't among an album's `own`, under any id either goes by. The library's copy of a song
@@ -116,7 +142,10 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
             // A service's album has sources to pick from only when it is one of the library's.
             let versions = answer.versions?.compactMap(\.value) ?? []
             guard let library = versions.first(where: { $0.libraryId != nil })?.twin(connection: connection) else {
-                return nil
+                let couldBe = answer.couldBe?.compactMap(\.value).filter { $0.libraryId != nil } ?? []
+                return couldBe.isEmpty
+                    ? nil
+                    : AllstarrAlbumTwins(libraryCouldBe: couldBe.compactMap { $0.twin(connection: connection) })
             }
             let services = versions.filter { $0.libraryId == nil }.compactMap { version in
                 var twin = version.twin(connection: connection)
@@ -159,7 +188,8 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         let versions: [Lossy<Ref>]?
     }
 
-    private struct Ref: Decodable {
+    /// An album as every answer about albums names it.
+    struct Ref: Decodable {
         let id: String
         let title: String
         let artwork: BatchTrack.Artwork?
@@ -172,9 +202,13 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         /// Absent on older servers and on the usual entry, so both read as their usual value.
         let current: Bool
         let available: Bool
+        let by: Basis?
+        let onlyHere: [Lossy<Difference>]
+        let onlyThere: [Lossy<Difference>]
 
         private enum CodingKeys: String, CodingKey {
-            case id, title, artwork, provider, year, songCount, reason, libraryId, aliases, current, available
+            case id, title, artwork, provider, year, songCount, reason, libraryId, aliases, current, available, by,
+                onlyHere, onlyThere
         }
 
         init(from decoder: any Decoder) throws {
@@ -190,6 +224,10 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
             aliases = try container.decodeIfPresent([String].self, forKey: .aliases)
             current = try container.decodeIfPresent(Bool.self, forKey: .current) ?? false
             available = try container.decodeIfPresent(Bool.self, forKey: .available) ?? true
+            // None of these may cost the album when a later server words them differently.
+            by = (try? container.decodeIfPresent(Basis.self, forKey: .by)) ?? nil
+            onlyHere = (try? container.decodeIfPresent([Lossy<Difference>].self, forKey: .onlyHere)) ?? nil ?? []
+            onlyThere = (try? container.decodeIfPresent([Lossy<Difference>].self, forKey: .onlyThere)) ?? nil ?? []
         }
 
         func twin(connection: JellyfinConnection) -> Twin? {
@@ -206,12 +244,15 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
                 year: year, songCount: songCount, reason: reason?.isEmpty == false ? reason : nil
             )
             twin.isAvailable = available
+            twin.basis = by
+            twin.onlyHere = onlyHere.compactMap(\.value)
+            twin.onlyThere = onlyThere.compactMap(\.value)
             return twin
         }
     }
 
     /// An entry this build can't read is left out instead of failing the answer.
-    private struct Lossy<Value: Decodable>: Decodable {
+    struct Lossy<Value: Decodable>: Decodable {
         let value: Value?
         init(from decoder: any Decoder) { value = try? Value(from: decoder) }
     }

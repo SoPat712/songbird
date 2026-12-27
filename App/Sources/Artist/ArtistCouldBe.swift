@@ -306,7 +306,7 @@ struct ArtistCouldBeSection: View {
                 isReviewing = false
             }
         }
-        return ArtistMatchAnswerResult.message(for: results.values)
+        return MatchAnswerResult.message(for: results.values)
     }
 
     /// Takes an answer back: the artist is undecided again, and listed to decide about where the server offers it.
@@ -330,7 +330,7 @@ struct ArtistCouldBeSection: View {
             tied(found.proven?.libraryArtistID)
             if entries.isEmpty, answers.isEmpty { isReviewing = false }
         }
-        return ArtistMatchAnswerResult.message(for: results.values)
+        return MatchAnswerResult.message(for: results.values)
     }
 }
 

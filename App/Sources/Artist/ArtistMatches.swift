@@ -73,53 +73,19 @@ struct ArtistMatches: Equatable {
 
     /// Sends one answer per pair, side by side, and returns how each went.
     static func send(
-        _ pairs: [(id: String, library: String, service: String)], _ change: ArtistMatchChange,
+        _ pairs: [(id: String, library: String, service: String)], _ change: MatchChange,
         to service: AllstarrService
-    ) async -> [String: ArtistMatchAnswerResult] {
-        await withTaskGroup(of: (String, ArtistMatchAnswerResult).self) { group in
-            for pair in pairs {
-                group.addTask {
-                    do {
-                        if change == .undo {
-                            _ = try await service.clearArtistLink(
-                                libraryArtistID: pair.library, serviceArtistID: pair.service)
-                        } else {
-                            _ = try await service.setArtistLink(
-                                libraryArtistID: pair.library, serviceArtistID: pair.service, same: change == .same)
-                        }
-                        return (pair.id, .saved)
-                    } catch AllstarrArtistLinkError.householdFix {
-                        return (pair.id, .householdFix)
-                    } catch {
-                        return (pair.id, .failed)
-                    }
-                }
+    ) async -> [String: MatchAnswerResult] {
+        let byID = Dictionary(pairs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return await MatchAnswerResult.collect(Array(byID.keys)) { id in
+            guard let pair = byID[id] else { return }
+            if change == .undo {
+                _ = try await service.clearArtistLink(libraryArtistID: pair.library, serviceArtistID: pair.service)
+            } else {
+                _ = try await service.setArtistLink(
+                    libraryArtistID: pair.library, serviceArtistID: pair.service, same: change == .same)
             }
-            var results: [String: ArtistMatchAnswerResult] = [:]
-            for await (id, result) in group { results[id] = result }
-            return results
         }
-    }
-}
-
-/// What is sent about a pair of artists.
-enum ArtistMatchChange: Equatable {
-    case same, notSame, undo
-}
-
-/// How one answer went.
-enum ArtistMatchAnswerResult: Equatable {
-    case saved, householdFix, failed
-
-    /// What the sheet tells the listener after a round of answers, or nil when every one was saved.
-    static func message(for results: some Collection<ArtistMatchAnswerResult>) -> String? {
-        if results.contains(.failed) {
-            return String(localized: "Some answers weren't saved. Check your connection and try again.")
-        }
-        if results.contains(.householdFix) {
-            return String(localized: "Your server's admin set one of these. Ask them to change it.")
-        }
-        return nil
     }
 }
 
@@ -179,7 +145,7 @@ struct ArtistMatchReview: View {
     }
 
     private func send(
-        _ pairs: [(id: String, library: String, service: String)], _ change: ArtistMatchChange
+        _ pairs: [(id: String, library: String, service: String)], _ change: MatchChange
     ) async -> String? {
         guard !pairs.isEmpty, !isChanging else { return nil }
         guard let service else { return String(localized: "Check your connection and try again.") }
@@ -191,6 +157,6 @@ struct ArtistMatchReview: View {
             answered()
             if matches.entries.isEmpty, change != .undo || matches.answers.isEmpty { dismiss() }
         }
-        return ArtistMatchAnswerResult.message(for: results.values)
+        return MatchAnswerResult.message(for: results.values)
     }
 }

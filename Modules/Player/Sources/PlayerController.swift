@@ -219,8 +219,9 @@ public final class PlayerController {
     @ObservationIgnored private var autoplayRequestId: UUID?
     @ObservationIgnored private var autoplayGeneration = UUID()
     @ObservationIgnored private var lastAutoplayRequest: AutoplayRequest?
-    /// Songs the next Autoplay request leaves out: the list it replaces (`renewAutoplay`).
-    @ObservationIgnored private var autoplayExclusions: Set<String> = []
+    /// Songs the next Autoplay request leaves out: the list it replaces and the ones that list replaced, newest first
+    /// (`renewAutoplay`).
+    @ObservationIgnored private var autoplayExclusions: [String] = []
     /// A fresh list was asked for: the current one stays until it arrives, then is swapped in one step.
     @ObservationIgnored private var renewingAutoplay = false
     /// Asks again after a request the server couldn't answer, so a list doesn't stay empty after an outage.
@@ -1196,7 +1197,8 @@ public final class PlayerController {
         queueDidChange()
     }
 
-    /// Asks for new songs in place of the ones Autoplay picked, leaving those out. The current list stays until
+    /// Asks for new songs in place of the ones Autoplay picked, leaving out those and every list replaced before them
+    /// since playback started, until the server has no others. The current list stays until
     /// the new one arrives, and stays for good if the server can't answer or has nothing new. Turns Autoplay on if
     /// it was off.
     public func renewAutoplay() {
@@ -1205,9 +1207,9 @@ public final class PlayerController {
             setAutoplay(true)
             return
         }
-        let exclusions = Set(queue.autoplay.map { libraryTrackIDs[$0.track.id] ?? $0.track.id })
+        autoplayPicks.noteOffered(autoplayListIDs)
         cancelAutoplay()
-        autoplayExclusions = exclusions
+        autoplayExclusions = autoplayPicks.offered
         renewingAutoplay = true
         lastAutoplayRequest = nil
         queueDidChange()
@@ -2164,9 +2166,10 @@ public final class PlayerController {
                 && accounts?.currentCapabilities?.supports(.autoplaySeeds) == true ? autoplayTracks : nil
         let seeds = serverAutoplay == nil && renewing ? recent : [entry.track.id]
         let exclude = serverAutoplay == nil ? [] : autoplayExclusionHints(replacing: exclusions)
-        // A renewed list asks for more, so enough are left once the songs it replaces are taken out; so does a
-        // second try after a list that was all songs already played.
-        let limit = renewing || autoplayRetries > 0 ? 40 : 20
+        // A renewed list asks for more, so enough are left once the songs the server wasn't told of are taken out here;
+        // so does a second try after a list that was all songs already played.
+        let untold = Set(exclusions).subtracting(exclude).count
+        let limit = renewing ? min(200, max(40, 20 + untold)) : autoplayRetries > 0 ? 40 : 20
         let asked = ContinuousClock.now
         Self.autoplayLogger.notice(
             "request seed=\(entry.track.id, privacy: .public) limit=\(limit) seeds=\(serverAutoplay == nil ? seeds.count : recent.count) server=\(serverAutoplay != nil) upcoming=\(self.queue.upcomingCount)"
@@ -2232,8 +2235,19 @@ public final class PlayerController {
                 played: played, renewing: renewing
             )
             if renewing {
+                let known = Set(exclusions)
+                let fresh = recommendations.filter { !known.contains($0.id) }
+                let shown = self.autoplayListIDs
+                if fresh.count < 5, known.count > shown.count {
+                    // Every list the server had was offered: the round begins again, without the one on screen.
+                    self.autoplayPicks.startOver(without: shown)
+                    self.autoplayExclusions = shown
+                    self.renewingAutoplay = true
+                    self.lastAutoplayRequest = nil
+                    self.requestAutoplay()
+                    return
+                }
                 // A server with few similar songs may have nothing new: then the same songs in a new order.
-                let fresh = recommendations.filter { !exclusions.contains($0.id) }
                 recommendations = fresh.count >= 5 ? Array(fresh.prefix(20)) : recommendations.shuffled()
             }
             Self.autoplayLogger.notice(
@@ -2278,13 +2292,25 @@ public final class PlayerController {
         return seeds
     }
 
-    /// What a server that takes exclusions should never return: the list a fresh one replaces and the last 30
+    /// The songs Autoplay has lined up, by library identity.
+    private var autoplayListIDs: [String] { queue.autoplay.map { libraryTrackIDs[$0.track.id] ?? $0.track.id } }
+
+    /// What a server that takes exclusions should never return: the lists a fresh one replaces and the last 30
     /// played. Older plays stay allowed, so a small library still has something to offer. Songs the listener took
     /// out aren't sent: they may come back, after the rest (`AutoplayPicks.choose`).
-    private func autoplayExclusionHints(replacing exclusions: Set<String>) -> [String] {
+    private func autoplayExclusionHints(replacing exclusions: [String]) -> [String] {
         let played = queue.history.suffix(30).reversed().map { libraryTrackIDs[$0.track.id] ?? $0.track.id }
         var seen: Set<String> = []
-        return (exclusions.sorted() + played).filter { seen.insert($0).inserted }.prefix(200).map { $0 }
+        // The server takes 200, all of them in the address, which a proxy before it may cut off at 8 KB: the oldest of
+        // the replaced lists give way, and are taken out of the answer instead.
+        var hints: [String] = []
+        var room = 6_000
+        for id in exclusions.prefix(20) + played + exclusions.dropFirst(20) where seen.insert(id).inserted {
+            room -= id.utf8.count + "&exclude=".utf8.count
+            guard room >= 0, hints.count < 200 else { break }
+            hints.append(id)
+        }
+        return hints
     }
 
     /// Three more tries, 15 s, 1 min and 4 min apart: enough to ride out a server restart without asking a server
