@@ -330,7 +330,8 @@ final class PadPlayerTouchTests: XCTestCase {
         launch("album-first:0")
         sleep(4)
         // The songs' own menus: the album's has no such entry.
-        let songs = app.buttons.matching(NSPredicate(format: "label == 'More'")).allElementsBoundByIndex
+        let songs = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More actions for '"))
+            .allElementsBoundByIndex
             .filter { $0.frame.minY > 330 && $0.frame.maxY < app.frame.height - 110 }
         for (index, song) in songs.prefix(3).enumerated() {
             song.tap()

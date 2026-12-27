@@ -55,8 +55,12 @@ struct SongRowMoreButton: View {
     var body: some View {
         SongRowMoreLabel()
             .songMenu(song, loadsFavorite: loadsFavorite)
-            .accessibilityLabel("More")
-            .accessibilityHint("Song actions")
+            .accessibilityLabel(Self.name(of: song))
+    }
+
+    /// Names the song: with VoiceOver a list was "More" after "More".
+    static func name(of song: LibraryTrack) -> String {
+        String(localized: "More actions for \(MediaTitleFormatting.song(song.track.title))")
     }
 }
 
