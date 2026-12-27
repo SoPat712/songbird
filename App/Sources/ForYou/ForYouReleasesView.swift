@@ -50,6 +50,9 @@ struct ForYouReleasesView: View {
                 isCurrentSource: { source == currentSource }
             )
         }
+        #if DEBUG
+        .debugRouteLoaded("for-you-releases", when: isCurrent && model.didLoadReleases)
+        #endif
         .onChange(of: source) {
             showsFollowing = false
             model.cancelActions()
