@@ -108,6 +108,7 @@ struct AlbumMatchSection: View {
     /// Answered here, before the page's own read knows it.
     @State private var settled: Set<String> = []
     @State private var isLoading = false
+    @State private var loadFailed = false
     @State private var isChanging = false
     @State private var hasChanged = false
     /// The album to open once the sheet has gone.
@@ -142,7 +143,7 @@ struct AlbumMatchSection: View {
         .sheet(isPresented: $isReviewing, onDismiss: close) {
             AlbumMatchSheet(
                 subject: subject, entries: matches?.entries ?? shown, proven: known.proven, answers: known.answers,
-                isChanging: isChanging, isLoading: isLoading,
+                isChanging: isChanging, isLoading: isLoading, loadFailed: loadFailed,
                 answer: { picked, same in await send(picked, same ? .same : .notSame, closesWhenDone: true) },
                 refuse: { entry in await send([entry], .notSame) },
                 undo: { entry in await send([entry], .undo) },
@@ -160,14 +161,21 @@ struct AlbumMatchSection: View {
     private func load() async {
         guard subject.isLibrary, let service else { return }
         isLoading = true
+        loadFailed = false
         defer { isLoading = false }
         for attempt in 0..<2 {
             if attempt > 0 {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
             }
-            guard let links = try? await service.albumLinks(libraryAlbumID: subject.album.id),
-                !Task.isCancelled, !isChanging
-            else { continue }
+            let answer: AllstarrAlbumLinks?
+            do {
+                answer = try await service.albumLinks(libraryAlbumID: subject.album.id)
+                loadFailed = false
+            } catch {
+                loadFailed = !Task.isCancelled
+                continue
+            }
+            guard let links = answer, !Task.isCancelled, !isChanging else { continue }
             let found = AlbumMatches(links, subject: subject)
             matches = found
             if !found.isEmpty { return }
