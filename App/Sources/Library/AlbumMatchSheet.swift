@@ -13,6 +13,7 @@ struct AlbumMatchSheet: View {
     let answers: [AlbumMatches.Answer]
     let isChanging: Bool
     let isLoading: Bool
+    let loadFailed: Bool
     /// Sends the answer for the picked albums; returns what to tell the listener when any wasn't saved.
     let answer: @MainActor ([AlbumMatchEntry], Bool) async -> String?
     /// Says an album the songs joined is another one.
@@ -42,7 +43,10 @@ struct AlbumMatchSheet: View {
                             .frame(maxWidth: .infinity, minHeight: 120)
                             .accessibilityLabel("Loading albums")
                     } else if proven.isEmpty, answers.isEmpty {
-                        MatchCaption(text: Text("No other album of this name found."))
+                        MatchCaption(
+                            text: loadFailed
+                                ? Text("Check your connection and try again.")
+                                : Text("No other album of this name found."))
                     }
                     if !proven.isEmpty {
                         MatchCaption(text: Text("Shown as this album"))
