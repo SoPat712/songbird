@@ -48,15 +48,11 @@ struct NowPlayingSidewaysLayout: Equatable, Codable, Sendable {
     }
 
     static let balanced = Self()
-    static let bigLyrics = Self(controls: .belowLyrics)
-    static let cleanCover = Self(coverShare: 1, lyricsSize: 0.9, controls: .belowLyrics, smallButtons: .hidden)
     static let sidePanel = Self(
-        coverShare: 0.79, lyricsSize: 1.05, name: .underCover, controls: .underCover, smallButtons: .hidden)
+        coverShare: 0.79, name: .underCover, controls: .underCover, smallButtons: .hidden)
     /// On an iPad, controls under the lyrics lie in a bar along the page's lower edge, with the name and the small
     /// buttons, whether the big cover is there or not.
     static let tablet = Self(coverShare: 0.9, controls: .belowLyrics)
-    /// The words keep their usual size: smaller ones beside a cover this large were hard to read across a room.
-    static let tabletCleanCover = Self(coverShare: 1, controls: .belowLyrics, smallButtons: .hidden)
     static let tabletSidePanel = Self(
         coverShare: 0.8, name: .underCover, controls: .underCover, smallButtons: .underCover)
 
@@ -88,74 +84,39 @@ extension NowPlayingSidewaysLayout {
 
 /// Arrangements to start from.
 enum NowPlayingReadyLayout: CaseIterable, Sendable {
-    case balanced, bigLyrics, cleanCover, sidePanel
+    /// The buttons on the cover, or in an iPad's bar.
+    case balanced
+    /// The name and the buttons under a smaller cover, and the words with the rest of the page.
+    case sidePanel
 
     func layout(isTablet: Bool) -> NowPlayingSidewaysLayout {
         switch self {
         case .balanced: isTablet ? .tablet : .balanced
-        case .bigLyrics: isTablet ? .tablet : .bigLyrics
-        case .cleanCover: isTablet ? .tabletCleanCover : .cleanCover
         case .sidePanel: isTablet ? .tabletSidePanel : .sidePanel
         }
     }
-
-    /// The words have the page.
-    var hidesCover: Bool { self == .bigLyrics }
 }
 
 /// The player on its side, as the listener left it.
 struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
     var layout = NowPlayingSidewaysLayout()
-    private(set) var hidesCover = false
-    /// The layout chosen on the arrange page goes without the cover, rather than a swipe that put it away.
-    private(set) var choseNoCover = false
-    /// Small buttons that were put away; they are in the ••• menu.
-    var hiddenButtons: Set<NowPlayingSmallButton> = []
-    var showsTimes = true
-    var showsQuality = true
+    /// The words or Up next have the page: the line was pulled all the way, or the cover swiped away.
+    var hidesCover = false
 
-    func hides(_ button: NowPlayingSmallButton) -> Bool {
-        layout.smallButtons == .hidden || hiddenButtons.contains(button)
-    }
+    /// The layout with no room for the small buttons has them in the ••• menu.
+    var hidesSmallButtons: Bool { layout.smallButtons == .hidden }
 
-    /// Shows a button or puts it away. In a layout with none of them, the one that was asked for comes alone.
-    mutating func toggle(_ button: NowPlayingSmallButton) {
-        if layout.smallButtons == .hidden {
-            layout.smallButtons = .belowLyrics
-            hiddenButtons = Set(NowPlayingSmallButton.allCases).subtracting([button])
-        } else if hiddenButtons.remove(button) == nil {
-            hiddenButtons.insert(button)
-        }
-    }
+    /// The ready layout the page has, however wide its cover and large its words were made since.
+    var readyLayout: NowPlayingReadyLayout { layout.controls == .underCover ? .sidePanel : .balanced }
 
-    /// Takes over a ready layout. The side the cover is on stays: it goes with the hand that holds the phone.
+    /// Takes over a ready layout, with its usual cover. The side the cover is on stays, since it goes with the hand
+    /// that holds the phone, and so does the words' size, which goes with the listener's eyes.
     mutating func use(_ ready: NowPlayingReadyLayout, on page: NowPlayingStageGeometry) {
-        hidesCover = ready.hidesCover
-        choseNoCover = hidesCover
-        // Upright, an iPad's pieces have one arrangement: only the cover comes and goes.
-        guard !page.isStacked else { return }
-        let coverIsLeading = layout.coverIsLeading
+        hidesCover = false
+        let old = layout
         layout = ready.layout(isTablet: page.isTablet)
-        layout.coverIsLeading = coverIsLeading
-        if layout.smallButtons != .hidden { hiddenButtons = [] }
-    }
-
-    func uses(_ ready: NowPlayingReadyLayout, on page: NowPlayingStageGeometry) -> Bool {
-        var other = self
-        other.use(ready, on: page)
-        return other.layout == layout && other.hidesCover == hidesCover
-    }
-
-    /// A swipe, the line or a tap on the small cover.
-    mutating func putCoverAway(_ isAway: Bool) {
-        hidesCover = isAway
-        if !isAway { choseNoCover = false }
-    }
-
-    /// On an iPad a cover that was only swiped away is back when the player opens and when the iPad is turned: without
-    /// it the page on its side looks like the upright one, and nothing on it says where the cover went.
-    mutating func bringCoverBack() {
-        if hidesCover, !choseNoCover { hidesCover = false }
+        layout.coverIsLeading = old.coverIsLeading
+        layout.lyricsSize = old.lyricsSize
     }
 
     static let lyricsSizes: ClosedRange<CGFloat> = 0.6...1.6
@@ -169,11 +130,16 @@ struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
 
     static let key = "nowPlaying.sideways"
 
-    static func saved(isPad: Bool) -> Self {
+    static func saved(isPad: Bool) -> Self { read(UserDefaults.standard.data(forKey: key), isPad: isPad) }
+
+    static func read(_ data: Data?, isPad: Bool) -> Self {
         var settings =
-            UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
-            ?? Self(layout: isPad ? .tablet : .balanced)
-        if isPad { settings.bringCoverBack() }
+            data.flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+            ?? Self(layout: NowPlayingReadyLayout.balanced.layout(isTablet: isPad))
+        settings.layout.leaveRetiredLayouts(isTablet: isPad)
+        // On an iPad the cover is back when the player opens and when the iPad is turned: without it the page on its
+        // side looks like the upright one, and nothing on it says where the cover went.
+        if isPad { settings.hidesCover = false }
         return settings
     }
 
@@ -198,16 +164,28 @@ extension NowPlayingSidewaysSettings {
         self.init()
         layout = (try? values.decode(NowPlayingSidewaysLayout.self, forKey: .layout)) ?? layout
         hidesCover = (try? values.decode(Bool.self, forKey: .hidesCover)) ?? hidesCover
-        choseNoCover = (try? values.decode(Bool.self, forKey: .choseNoCover)) ?? choseNoCover
-        let hidden = (try? values.decode([String].self, forKey: .hiddenButtons)) ?? []
-        hiddenButtons = Set(hidden.compactMap(NowPlayingSmallButton.init))
-        showsTimes = (try? values.decode(Bool.self, forKey: .showsTimes)) ?? showsTimes
-        showsQuality = (try? values.decode(Bool.self, forKey: .showsQuality)) ?? showsQuality
+    }
+}
+
+extension NowPlayingSidewaysLayout {
+    /// Two more layouts could be chosen once: one had a phone's buttons under the words, the other the largest cover
+    /// and no small buttons. A page still in one of them takes the places of the balanced layout, since the arrange
+    /// page no longer knows its own. What came with the old layout goes; a width or a size of the listener's own stays.
+    fileprivate mutating func leaveRetiredLayouts(isTablet: Bool) {
+        let usual = NowPlayingReadyLayout.balanced.layout(isTablet: isTablet)
+        // On an iPad the buttons under the words are the usual ones, in the bar along the lower edge.
+        guard controls != .underCover, smallButtons == .hidden || (!isTablet && controls == .belowLyrics) else {
+            return
+        }
+        controls = usual.controls
+        smallButtons = usual.smallButtons
+        if coverShare == 1 { coverShare = usual.coverShare }
+        if !isTablet, lyricsSize == 0.9 { lyricsSize = usual.lyricsSize }
     }
 }
 
 /// The small buttons of the player, in their order.
-enum NowPlayingSmallButton: String, CaseIterable, Codable, Sendable {
+enum NowPlayingSmallButton: CaseIterable, Sendable {
     case playOn, karaoke, translate, sleepTimer
 }
 
@@ -1129,6 +1107,36 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             smallButtons: NowPlayingStageRowPlace(
                 frame: sided(small), opacity: smallButtonCount > 0 ? 1 : 0, spot: .aboveLyrics))
     }
+}
+
+// MARK: Arranging
+
+extension NowPlayingStageGeometry {
+    static let arrangingSpring: TimeInterval = 0.4
+    private static let arrangedPageTop: CGFloat = 8
+
+    /// The height of the choices under the page. An iPad has room for larger pictures on them.
+    private var arrangeRowHeight: CGFloat { isTablet ? 56 : 48 }
+    private var arrangeRowGap: CGFloat { isTablet ? 14 : 10 }
+
+    /// Where the page is while it is arranged: only as much smaller as the row of choices under it needs.
+    var arrangedPage: CGRect {
+        let height = max(1, arrangeRow.minY - arrangeRowGap - Self.arrangedPageTop)
+        let width = size.width * height / max(1, size.height)
+        return CGRect(x: (size.width - width) / 2, y: Self.arrangedPageTop, width: width, height: height)
+    }
+
+    /// The room for the row of choices. It can be wider than the smaller page over it.
+    var arrangeRow: CGRect {
+        let margin: CGFloat = isTablet ? 20 : 12
+        // A phone with a Home button has no inset there, but its row doesn't touch the edge either.
+        let bottom = size.height - max(bottomInset, 12)
+        return CGRect(
+            x: margin, y: bottom - arrangeRowHeight, width: max(1, size.width - margin * 2), height: arrangeRowHeight)
+    }
+
+    /// The layouts to choose from. An iPad held upright has a single one.
+    var readyLayouts: [NowPlayingReadyLayout] { isStacked ? [] : NowPlayingReadyLayout.allCases }
 }
 
 /// What a drag on the player asks for when the finger lifts.

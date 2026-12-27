@@ -131,7 +131,7 @@ private struct NowPlayingRehearsalParts {
             NowPlayingStageControls(
                 playbackID: nil, position: 0, duration: track.duration, quality: nil, isPlaying: false,
                 canGoNext: true, showsLyrics: false, showsQueue: false, supportsLyrics: true, hasLyrics: true,
-                track: track, color: palette.primaryText, look: look, showsTimes: true, showsQuality: false,
+                track: track, color: palette.primaryText, look: look, showsQuality: false,
                 onSeek: { _ in }, onPrevious: {}, onTogglePlayPause: {}, onNext: {}, onLyrics: {}, onQueue: {},
                 onHeightChange: { _ in }))
     }
