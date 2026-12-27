@@ -37,12 +37,16 @@ struct ArtistCouldBeEntry: Identifiable, Equatable {
         self.libraryArtistID = libraryArtistID
         self.serviceArtistID = serviceArtistID
     }
+
+    /// The server hadn't heard from the service yet when it told of this artist.
+    var lacksComparison: Bool { facts.albums.isEmpty || facts.sharedAlbums == nil }
 }
 
 /// Under an artist page's services:
 /// - one line where nothing proves or rules out same-named artists: their pictures, where they are, and Review,
 ///   which opens a sheet that answers any number of them at once. A card per artist had asked one at a time and
 ///   left too little to judge by;
+/// - one quiet line where all of them are answered, which opens the same sheet to take an answer back;
 /// - on a service artist proven to be one of the listener's, a line that opens the library artist. Every place the
 ///   artist is goes in the services line above it, which `tied` tells the page to list.
 struct ArtistCouldBeSection: View {
@@ -60,6 +64,9 @@ struct ArtistCouldBeSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entries: [ArtistCouldBeEntry] = []
     @State private var proven: ArtistCouldBeEntry?
+    /// What was answered before. On a service artist's page only the answers given since it opened, as the server
+    /// doesn't tell those.
+    @State private var answers: [ArtistMatchAnswer] = []
     @State private var loadedFor: Request?
     @State private var isChanging = false
     @State private var isReviewing = false
@@ -110,21 +117,28 @@ struct ArtistCouldBeSection: View {
         let isCurrent = loadedFor == request
         let shown = isCurrent ? entries : []
         let provenLine = isCurrent ? proven : nil
+        let given = isCurrent ? answers : []
         VStack(alignment: .leading, spacing: 10) {
             if let provenLine { provenRow(provenLine) }
             if !shown.isEmpty {
                 ArtistMatchLine(entries: shown, isServiceArtist: isServiceArtist) { isReviewing = true }
                     .transition(.opacity)
+            } else if !given.isEmpty {
+                answersRow(given)
+                    .transition(.opacity)
             }
         }
-        .padding(.top, shown.isEmpty && provenLine == nil ? 0 : 10)
+        .padding(.top, shown.isEmpty && provenLine == nil && given.isEmpty ? 0 : 10)
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: shown)
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: given)
         .task(id: request) { await load() }
         .task(id: isReviewing) { await refreshForReview() }
         .sheet(isPresented: $isReviewing, onDismiss: openAfterReview) {
             ArtistMatchSheet(
-                subject: subject, entries: shown, isServiceArtist: isServiceArtist, isChanging: isChanging,
+                subject: subject, entries: shown, answers: given, isServiceArtist: isServiceArtist,
+                isChanging: isChanging,
                 answer: { picked, same in await answer(picked, same: same) },
+                undo: { given in await undo(given) },
                 open: { entry in
                     opensAfterReview = entry
                     isReviewing = false
@@ -147,17 +161,12 @@ struct ArtistCouldBeSection: View {
 
     /// The page's own artist, as the sheet's card at the top shows it.
     private var subject: ArtistMatchSubject {
-        let summary = detail?.summary ?? artist
-        let albums = detail?.albums ?? []
+        guard isServiceArtist else { return ArtistMatchSubject(library: artist, detail: detail) }
         let serviceID = DetailServicesRow.externalProviderID(of: artist.id, kind: .artist)
         return ArtistMatchSubject(
-            name: summary.name, artworkURL: summary.artworkURL,
-            place: isServiceArtist
-                ? serviceID.map { ForYouFormatting.serviceProvider($0)?.name ?? $0 } ?? String(localized: "This artist")
-                : String(localized: "Your library"),
-            albumCount: summary.albumCount ?? (albums.isEmpty ? nil : albums.count), songCount: summary.songCount,
-            genres: detail?.genres ?? [], coverURLs: albums.prefix(4).map(\.artworkURL)
-        )
+            artist, detail: detail,
+            place: serviceID.map { ForYouFormatting.serviceProvider($0)?.name ?? $0 }
+                ?? String(localized: "This artist"))
     }
 
     // MARK: - Rows
@@ -184,6 +193,26 @@ struct ArtistCouldBeSection: View {
         .accessibilityHint("Opens your artist")
     }
 
+    /// Nothing is left to decide here, so it asks for nothing: it only says where the answers are.
+    private func answersRow(_ answers: [ArtistMatchAnswer]) -> some View {
+        Button {
+            isReviewing = true
+        } label: {
+            HStack(spacing: 6) {
+                Text("Your answers · \(answers.count)")
+                    .font(.caption.weight(.medium))
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows which artists you said are the same, to change them")
+    }
+
     // MARK: - Loading and answering
 
     private func load() async {
@@ -205,10 +234,11 @@ struct ArtistCouldBeSection: View {
             if attempt > 0 {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
             }
-            let found = await read(service, request: request)
+            let found = await ArtistMatches.read(service, capabilities: request.capabilities, artist: artist)
             guard !Task.isCancelled, self.request == request else { return }
             entries = found.entries
             proven = found.proven
+            answers = found.answers
             loadedFor = request
             tied(found.proven?.libraryArtistID)
             #if DEBUG
@@ -223,45 +253,12 @@ struct ArtistCouldBeSection: View {
     /// than hold the page; opening the sheet asks once more, by which time it usually knows.
     private func refreshForReview() async {
         guard isReviewing, let service, loadedFor == request,
-            entries.contains(where: { $0.facts.albums.isEmpty || $0.facts.sharedAlbums == nil })
+            entries.contains(where: \.lacksComparison)
         else { return }
         let request = request
-        let found = await read(service, request: request)
+        let found = await ArtistMatches.read(service, capabilities: request.capabilities, artist: artist)
         guard !Task.isCancelled, isReviewing, self.request == request, !found.entries.isEmpty else { return }
         entries = found.entries
-    }
-
-    private func read(
-        _ service: AllstarrService, request: Request
-    ) async -> (entries: [ArtistCouldBeEntry], proven: ArtistCouldBeEntry?) {
-        if isServiceArtist {
-            guard request.capabilities?.supports(.artistIdentity) == true,
-                let identity = try? await service.artistIdentity(serviceArtistID: artist.id)
-            else { return ([], nil) }
-            func entry(_ other: AllstarrArtistIdentity.LibraryArtist) -> ArtistCouldBeEntry {
-                ArtistCouldBeEntry(
-                    id: other.libraryId, name: other.name, artworkURL: service.artistImageURL(other.artworkPath),
-                    sourceName: nil, reason: other.reason, facts: other.facts,
-                    coverURLs: other.facts.albums.map { service.coverURL($0.artworkPath) },
-                    libraryArtistID: other.libraryId, serviceArtistID: artist.id
-                )
-            }
-            return (identity.couldBe.map(entry), identity.libraryArtist.map(entry))
-        }
-        guard request.capabilities?.supports(.artistCandidates) == true, !artist.id.hasPrefix("art_"),
-            let links = try? await service.artistLinks(libraryArtistID: artist.id)
-        else { return ([], nil) }
-        return (
-            links.candidates.map { candidate in
-                ArtistCouldBeEntry(
-                    id: candidate.pageID, name: candidate.name,
-                    artworkURL: service.artistImageURL(candidate.artworkPath),
-                    sourceID: candidate.source, sourceName: candidate.sourceName, reason: candidate.reason,
-                    facts: candidate.facts, coverURLs: candidate.facts.albums.map { service.coverURL($0.artworkPath) },
-                    libraryArtistID: artist.id, serviceArtistID: candidate.pageID
-                )
-            }, nil
-        )
     }
 
     private func open(_ entry: ArtistCouldBeEntry) {
@@ -289,29 +286,14 @@ struct ArtistCouldBeSection: View {
         isChanging = true
         defer { isChanging = false }
         let request = request
-        let results = await withTaskGroup(of: (ArtistCouldBeEntry, ArtistMatchAnswerResult).self) { group in
-            for entry in picked {
-                group.addTask {
-                    do {
-                        _ = try await service.setArtistLink(
-                            libraryArtistID: entry.libraryArtistID, serviceArtistID: entry.serviceArtistID, same: same
-                        )
-                        return (entry, .saved)
-                    } catch AllstarrArtistLinkError.householdFix {
-                        return (entry, .householdFix)
-                    } catch {
-                        return (entry, .failed)
-                    }
-                }
-            }
-            var results: [(ArtistCouldBeEntry, ArtistMatchAnswerResult)] = []
-            for await result in group { results.append(result) }
-            return results
-        }
+        let results = await ArtistMatches.send(
+            picked.map { ($0.id, $0.libraryArtistID, $0.serviceArtistID) }, same ? .same : .notSame, to: service)
         guard self.request == request else { return nil }
-        let saved = results.filter { $0.1 == .saved }.map(\.0)
+        let saved = picked.filter { results[$0.id] == .saved }
         if !saved.isEmpty {
             entries.removeAll { entry in saved.contains { $0.id == entry.id } }
+            answers.removeAll { given in saved.contains { $0.id == given.id } }
+            answers.insert(contentsOf: saved.map { ArtistMatchAnswer($0, isSame: same) }, at: 0)
             answered()
             if same, isServiceArtist, let first = picked.first(where: { entry in saved.contains { $0.id == entry.id } })
             {
@@ -324,23 +306,41 @@ struct ArtistCouldBeSection: View {
                 isReviewing = false
             }
         }
-        return ArtistMatchAnswerResult.message(for: results.map(\.1))
+        return ArtistMatchAnswerResult.message(for: results.values)
+    }
+
+    /// Takes an answer back: the artist is undecided again, and listed to decide about where the server offers it.
+    private func undo(_ given: ArtistMatchAnswer) async -> String? {
+        guard !isChanging else { return nil }
+        guard let service else { return String(localized: "Check your connection and try again.") }
+        isChanging = true
+        defer { isChanging = false }
+        let request = request
+        let results = await ArtistMatches.send(
+            [(given.id, given.libraryArtistID, given.serviceArtistID)], .undo, to: service)
+        guard self.request == request else { return nil }
+        if results[given.id] == .saved {
+            answers.removeAll { $0.id == given.id }
+            answered()
+            let found = await ArtistMatches.read(service, capabilities: request.capabilities, artist: artist)
+            guard self.request == request else { return nil }
+            entries = found.entries
+            proven = found.proven
+            if !isServiceArtist { answers = found.answers }
+            tied(found.proven?.libraryArtistID)
+            if entries.isEmpty, answers.isEmpty { isReviewing = false }
+        }
+        return ArtistMatchAnswerResult.message(for: results.values)
     }
 }
 
-/// How one answer went.
-enum ArtistMatchAnswerResult: Equatable {
-    case saved, householdFix, failed
-
-    /// What the sheet tells the listener after a round of answers, or nil when every one was saved.
-    static func message(for results: [ArtistMatchAnswerResult]) -> String? {
-        if results.contains(.failed) {
-            return String(localized: "Some answers weren't saved. Check your connection and try again.")
-        }
-        if results.contains(.householdFix) {
-            return String(localized: "Your server's admin set one of these. Ask them to change it.")
-        }
-        return nil
+extension ArtistMatchAnswer {
+    /// The answer just given about an artist.
+    init(_ entry: ArtistCouldBeEntry, isSame: Bool) {
+        self.init(
+            id: entry.id, name: entry.name, artworkURL: entry.artworkURL, sourceID: entry.sourceID,
+            sourceName: entry.sourceName, isSame: isSame, libraryArtistID: entry.libraryArtistID,
+            serviceArtistID: entry.serviceArtistID)
     }
 }
 
