@@ -37,17 +37,31 @@ final class PadPlayerTouchTests: XCTestCase {
         sleep(3)
     }
 
-    /// An app can be a window on an iPad, which a pull from the top edge moves. A flick up makes it fill the screen.
+    /// An app can be a window on an iPad, which a pull from the top edge moves. Its green button makes it fill the
+    /// screen again.
     private func fillScreen() {
         let screen = XCUIScreen.main.screenshot().image.size
         let whole = max(screen.width, screen.height)
-        for _ in 0..<2 where app.frame.width < whole - 1 {
-            note("the window is \(app.frame.size) of \(screen)")
-            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0)).withOffset(CGVector(dx: 0, dy: 6))
-            top.press(
-                forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: -500)), withVelocity: .fast,
-                thenHoldForDuration: 0)
+        guard app.frame.width < whole - 1 else { return }
+        note("the window is \(app.frame.size) of \(screen)")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 31)).tap()
+        sleep(1)
+        keep("window buttons")
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for owner in [app, board] {
+            for button in owner.buttons.allElementsBoundByIndex.prefix(60)
+            where ["screen", "zoom", "maximi", "minimi"].contains(where: button.label.lowercased().contains) {
+                note("  \(button.label) \(button.frame)")
+            }
+        }
+        for owner in [app, board] {
+            let fill = owner.buttons.matching(
+                NSPredicate(format: "label CONTAINS[c] 'full screen' OR label CONTAINS[c] 'maximize'")
+            ).firstMatch
+            guard fill.exists else { continue }
+            fill.tap()
             sleep(2)
+            break
         }
         note("the window is \(app.frame.size) of \(screen)")
     }
