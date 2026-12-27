@@ -202,9 +202,84 @@ extension JellyfinLibrary {
             for try await (index, items) in group { results[index] = items }
             return variants.indices.flatMap { results[$0] ?? [] }
         }
+        let related =
+            asksEachKind && !connection.isAllstarr ? await relatedItems(to: term, found: found, limit: limit) : ([], [])
         var seen = Set<String>()
-        let items = found.filter { item in item.id.map { seen.insert($0).inserted } ?? true }
-        return try rankedSearch(items, variants: variants, limit: limit)
+        let items = (found + related.0).filter { item in item.id.map { seen.insert($0).inserted } ?? true }
+        return try rankedSearch(items, variants: variants + related.1, limit: limit)
+    }
+
+    /// What the words say beyond one name, with the titles it was found by. The server compares them with each item's
+    /// own name only: an artist's name brought up the artist without a song of theirs, and a song typed with its artist
+    /// ("humble kendrick lamar") nothing at all. The search has its answer already, so a failure here adds nothing.
+    private func relatedItems(
+        to term: String, found: [Components.Schemas.BaseItemDto], limit: Int
+    ) async -> ([Components.Schemas.BaseItemDto], [String]) {
+        let artists = found.filter {
+            $0._type?.value1 == .musicArtist && Self.discoverMatchTier(name: $0.name ?? "", term: term) == 0
+        }.compactMap(\.id)
+        if !artists.isEmpty { return (await music(byArtists: Array(artists.prefix(2)), limit: limit), []) }
+        guard found.isEmpty else { return ([], []) }
+        return await itemsTitledWithTheirArtist(term)
+    }
+
+    private func music(byArtists ids: [String], limit: Int) async -> [Components.Schemas.BaseItemDto] {
+        var songs = discoverQuery()
+        songs.includeItemTypes = [.audio]
+        songs.artistIds = ids
+        songs.fields = [.mediaSources]
+        songs.sortBy = [.playCount, .sortName]
+        songs.sortOrder = [.descending, .ascending]
+        songs.limit = Int32(exactly: limit)
+        var albums = discoverQuery()
+        albums.includeItemTypes = [.musicAlbum]
+        albums.albumArtistIds = ids
+        albums.fields = [.childCount]
+        albums.sortBy = [.premiereDate, .productionYear]
+        albums.sortOrder = [.descending]
+        albums.limit = Int32(exactly: limit)
+        async let songItems = try? musicLibraryItemsInTurn(songs)
+        async let albumItems = try? musicLibraryItemsInTurn(albums)
+        return (await albumItems ?? []) + (await songItems ?? [])
+    }
+
+    /// Takes the words apart at every place, asks for the one side as a title and keeps what the other side credits.
+    private func itemsTitledWithTheirArtist(_ term: String) async -> ([Components.Schemas.BaseItemDto], [String]) {
+        let words = term.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard (2...6).contains(words.count) else { return ([], []) }
+        let parts = (1..<words.count).flatMap { at in
+            [(title: words[..<at], artist: words[at...]), (title: words[at...], artist: words[..<at])]
+        }
+        // The longest title says the most: "the" of "the hills the weeknd" is in half of the library.
+        .sorted { $0.title.count > $1.title.count }
+        return await withTaskGroup(of: (Int, [Components.Schemas.BaseItemDto]).self) { group in
+            for (index, part) in parts.enumerated() {
+                group.addTask {
+                    var query = self.discoverQuery()
+                    query.searchTerm = part.title.joined(separator: " ")
+                    query.includeItemTypes = [.audio, .musicAlbum]
+                    query.fields = [.mediaSources, .childCount]
+                    query.limit = 100
+                    let items = (try? await self.musicLibraryItemsInTurn(query)) ?? []
+                    return (index, items.filter { Self.credits(part.artist, on: $0) })
+                }
+            }
+            var results: [Int: [Components.Schemas.BaseItemDto]] = [:]
+            for await (index, items) in group where !items.isEmpty { results[index] = items }
+            guard let first = results.keys.min() else { return ([], []) }
+            return (results[first] ?? [], [parts[first].title.joined(separator: " ")])
+        }
+    }
+
+    /// Whether every word is the start of one in the names credited on the item.
+    private static func credits(_ words: ArraySlice<String>, on item: Components.Schemas.BaseItemDto) -> Bool {
+        let joining: Set<String> = ["by", "feat", "featuring", "ft", "with"]
+        func parts(_ text: String) -> [String] {
+            discoverFolded(text).split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        }
+        let typed = words.flatMap(parts).filter { !joining.contains($0) }
+        let names = ((item.artists ?? []) + [item.albumArtist].compactMap { $0 }).flatMap(parts)
+        return !typed.isEmpty && typed.allSatisfy { word in names.contains { $0.hasPrefix(word) } }
     }
 
     /// Straight quotes for the keyboard's curly ones, trimmed.
