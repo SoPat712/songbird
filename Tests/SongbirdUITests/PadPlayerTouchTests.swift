@@ -216,6 +216,39 @@ final class PadPlayerTouchTests: XCTestCase {
         app.terminate()
     }
 
+    /// Opens the editor and closes it again without changing anything, so every button stands where it stood, and
+    /// presses there: where a button says it is can be wrong while it is drawn in the right place.
+    func testButtonsStayWhereTheyAreDrawn() {
+        open()
+        let names = ["Pause", "Show Up Next"]
+        let before = names.compactMap { button($0) }
+        for closing in ["Done", "a tap on the page"] {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).press(forDuration: 1)
+            sleep(1)
+            if closing == "Done", let done = button(closing) {
+                tap(done)
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
+            }
+            sleep(2)
+            note("\(closing): the editor is closed \(button("Done") == nil)")
+            let after = buttons()
+            for old in before {
+                let new = button(old.label, in: after)?.frame ?? .null
+                note("\(closing): \(old.label) drawn \(old.frame.integral) says \(new.integral)")
+            }
+            for (old, answer) in zip(before, ["Play", "Show Lyrics"]) {
+                tap(old)
+                sleep(1)
+                note("\(closing): \(old.label) pressed where it is drawn \(button(answer) == nil ? "DEAD" : "OK")")
+                tap(old)
+                sleep(1)
+            }
+            keep(closing)
+        }
+        app.terminate()
+    }
+
     /// Slow pulls, held at their end so that pictures can be taken from outside.
     func testPullsDown() {
         open()
