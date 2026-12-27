@@ -454,8 +454,6 @@ struct QueueCollectionView: UIViewRepresentable {
                     hugsWords: parent.playerIsWide
                 )
                 .padding(.vertical, 4)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Up next")
             } else if let entry = row.entry {
                 QueueSongRow(
                     entry: entry, color: parent.color,
@@ -465,8 +463,9 @@ struct QueueCollectionView: UIViewRepresentable {
                     showsSongMenu: parent.accounts != nil && parent.player != nil && parent.router != nil
                 )
                 .equatable()
+                // The cell itself is hidden from VoiceOver while the row is off: saying it here as well, also when it's
+                // on, brought the row's own hidden parts back, and every song was read as a favorite.
                 .allowsHitTesting(row.isEnabled)
-                .accessibilityHidden(!row.isEnabled)
             } else {
                 QueueCollectionHeader(
                     id: row.id, contextTitle: row.contextTitle, canClear: row.canClear,
