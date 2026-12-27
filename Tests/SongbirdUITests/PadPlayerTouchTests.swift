@@ -21,14 +21,35 @@ final class PadPlayerTouchTests: XCTestCase {
         add(picture)
     }
 
-    private func open() {
+    private func launch(_ route: String) {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launchArguments = [
-            "-SongbirdDebugRoute", "now-playing-lyrics", "-SongbirdDebugSilent", "-SongbirdDebugKeepLayout",
+            "-SongbirdDebugRoute", route, "-SongbirdDebugSilent", "-SongbirdDebugKeepLayout",
         ]
         app.launch()
+    }
+
+    /// Opened by the test route, which plays the first album.
+    private func open() {
+        launch("now-playing-lyrics")
         note("player open \(app.buttons["Show Up Next"].waitForExistence(timeout: 25))")
+        fillScreen()
         sleep(3)
+    }
+
+    /// An app can be a window on an iPad, which a pull from the top edge moves. A flick up makes it fill the screen.
+    private func fillScreen() {
+        let screen = XCUIScreen.main.screenshot().image.size
+        let whole = max(screen.width, screen.height)
+        for _ in 0..<2 where app.frame.width < whole - 1 {
+            note("the window is \(app.frame.size) of \(screen)")
+            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0)).withOffset(CGVector(dx: 0, dy: 6))
+            top.press(
+                forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: -500)), withVelocity: .fast,
+                thenHoldForDuration: 0)
+            sleep(2)
+        }
+        note("the window is \(app.frame.size) of \(screen)")
     }
 
     private struct Found {
@@ -105,25 +126,54 @@ final class PadPlayerTouchTests: XCTestCase {
             withVelocity: speed, thenHoldForDuration: hold)
     }
 
-    /// As it opens, after each kind of closing, and after a pull that was let go.
-    func testButtonsAfterOpeningAndClosing() {
+    private var isOpen: Bool { button("Show Up Next") != nil || button("Show Lyrics") != nil }
+
+    /// Opens the player from the bar under the page: by the song itself, or by one of the bar's buttons.
+    private func openFromBar(_ name: String?) {
+        let found = buttons()
+        guard let bar = button("Show Now Playing", in: found) else { return note("no bar") }
+        let song = found.first { bar.frame.contains($0.frame) && $0.frame.width > 150 && $0.label != bar.label }
+        guard let target = name.flatMap({ button($0, in: found) }) ?? song else { return note("no song in the bar") }
+        tap(target)
+        sleep(2)
+    }
+
+    func testFillsTheScreen() {
+        launch("home")
+        sleep(2)
+        fillScreen()
+        keep("window")
+        app.terminate()
+    }
+
+    func testButtonsAfterAFreshStart() {
+        launch("home")
+        sleep(4)
+        fillScreen()
+        openFromBar(nil)
+        note("open \(isOpen)")
+        press("Play", expecting: "Pause", in: "fresh")
+        pressAll("fresh")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        pressAll("turned upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        pressAll("turned back")
+        app.terminate()
+    }
+
+    func testButtonsAfterClosing() {
         open()
-        pressAll("first")
-        for (name, start) in [("cover", CGVector(dx: 0.2, dy: 0.3)), ("handle", CGVector(dx: 0.5, dy: 0.05))] {
-            pull(from: start, by: 0.12, speed: 120, hold: 0.5)
-            sleep(2)
-            note("\(name): after a short pull the player is \(button("Show Up Next") == nil ? "closed" : "open")")
-            if button("Show Up Next") != nil { pressAll("short pull, \(name)") }
-            pull(from: start, by: 0.5, speed: .fast, hold: 0)
-            sleep(2)
-            let isClosed = button("Show Up Next") == nil
-            note("\(name): after a long pull the player is \(isClosed ? "closed" : "open")")
-            keep("long pull, \(name)")
-            guard isClosed else { continue }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.935)).tap()
-            sleep(2)
-            note("\(name): opened again \(button("Show Up Next") != nil)")
-            pressAll("reopened, \(name)")
+        let cover = CGVector(dx: 0.2, dy: 0.3)
+        for (name, distance) in [("song", 0.5), ("Lyrics", 0.5), ("Up Next", 0.5), ("song", 0.12)] {
+            pull(from: cover, by: distance, speed: .fast, hold: 0)
+            // Opened again while it is still closing.
+            if distance > 0.2 { sleep(2) }
+            openFromBar(name == "song" ? nil : name)
+            note("\(name): open \(isOpen)")
+            if button("Show Lyrics") != nil { press("Show Lyrics", expecting: "Show Up Next", in: name) }
+            pressAll("reopened by \(name)")
         }
         app.terminate()
     }
