@@ -88,6 +88,32 @@ struct SearchTopResultTests {
         #expect(top("thunderclap abcd", meant, [junk, meant], on: [junk: 2, meant: 2]) == meant)
     }
 
+    @Test func aLeakOrAnImitationDoesNotStandForTheSong() {
+        let leak = song("Peaches [V1] [OG File]", by: "Daniel Ray", id: "ext-leak")
+        let meant = song("Peaches", by: "Justin Vale, Daniel Ray", id: "ext-meant")
+        let karaoke = song("Peaches (In the Style of Daniel Ray)", by: "Party Band", id: "ext-karaoke")
+        #expect(
+            top("peaches daniel ray", leak, [leak, karaoke, meant], on: [karaoke: 8, meant: 5]) == meant)
+        // The whole album rather than somebody's leak of it.
+        let early = song("Peaches [Early Version]", by: "Daniel Ray", id: "ext-early")
+        let whole = album("Peaches (Explicit)", by: "Daniel Ray", id: "ext-whole", songs: 14)
+        #expect(top("peaches daniel ray", early, [early, whole], on: [whole: 8]) == whole)
+    }
+
+    @Test func aGuestOrAVersionTypedBesideTheTitleFindsIt() {
+        let guest = song("Bad Weather (with Justin Vale)", by: "Billie Dane", id: "ext-guest")
+        let plain = song("Bad Weather", by: "Billie Dane", id: "ext-plain")
+        let live = song("Bad Weather (Live)", by: "Billie Dane", id: "ext-live")
+        let hits = [live, plain, guest]
+        let services = [live: 4, plain: 8, guest: 6]
+        #expect(top("bad weather justin vale", nil, hits, on: services) == guest)
+        #expect(top("bad weather billie dane", nil, hits, on: services) == plain)
+        #expect(top("bad weather live billie dane", nil, hits, on: services) == live)
+        // A single is named after its song.
+        let single = album("Bad Weather", by: "Billie Dane", id: "ext-single", songs: 1)
+        #expect(top("bad weather billie dane", nil, hits + [single], on: [plain: 5, single: 9]) == plain)
+    }
+
     @Test func aNameSpelledNearlyAsTypedLeads() {
         let meant = artist("Olive Rodriguez", id: "ext-meant")
         let songs = (0..<4).map { song("Song \($0)", by: "Olive Rodriguez", id: "ext-\($0)") }
