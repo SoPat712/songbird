@@ -40,6 +40,8 @@ struct LyricsUpNextCard: View {
     /// Whether the song is in its last seconds, and a little before that, when the coming song's colors are made ready
     /// so that the card slides in with them.
     @State private var end = SongEndWatch()
+    /// The song `end` is about.
+    @State private var watchedSongID: String?
     /// The song the card was up for has just ended: the coming song's colors still need to know where it was.
     @State private var hasJustSwitched = false
     /// The song the listener swiped the card away for; it stays away until that song's turn comes.
@@ -64,7 +66,11 @@ struct LyricsUpNextCard: View {
     }
 
     private var isShowing: Bool {
-        guard isOn, isActive, !Self.isOffForSession, let next else { return false }
+        // The card leaves in the very update that brings the next song. One update later it had already turned to the
+        // song after that one, and showed it while it slid away.
+        guard isOn, isActive, !Self.isOffForSession, watchedSongID == player.currentTrack?.id, let next else {
+            return false
+        }
         return end.isNear && dismissedEntryID != next.id
     }
 
@@ -91,7 +97,8 @@ struct LyricsUpNextCard: View {
         .animation(reduceMotion ? .easeInOut(duration: 0.25) : NowPlayingTransition.panel, value: showing)
         .onChange(of: showing, initial: true) { _, now in
             onShowingChange(now)
-            if !now, !hasJustSwitched { releasePlace() }
+            // Left with its song: the coming song's colors still need its place (`songChanged`).
+            if !now, !hasJustSwitched, watchedSongID == player.currentTrack?.id { releasePlace() }
         }
         .onChange(of: lyricsTopInset, initial: true) { _, inset in onLyricsTopInsetChange(inset) }
         .onChange(of: player.currentTrack?.id) { songChanged() }
@@ -106,12 +113,16 @@ struct LyricsUpNextCard: View {
             guard watchesTheEnd else { return }
             // Sampled here, outside observation, so playback never redraws the card or the page per audio update.
             repeat {
-                let anchor = player.timingAnchor
-                let position = max(
-                    0, anchor.position(at: PlaybackTimingAnchor.currentHostTime) - anchor.outputLatency)
-                var now = end
-                now.update(position: position, duration: player.duration)
-                if end != now { end = now }
+                if watchedSongID == nil { watchedSongID = player.currentTrack?.id }
+                // Another song that the card hasn't heard of yet: `songChanged` begins with it.
+                if watchedSongID == player.currentTrack?.id {
+                    let anchor = player.timingAnchor
+                    let position = max(
+                        0, anchor.position(at: PlaybackTimingAnchor.currentHostTime) - anchor.outputLatency)
+                    var now = end
+                    now.update(position: position, duration: player.duration)
+                    if end != now { end = now }
+                }
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             } while !Task.isCancelled
         }
@@ -253,6 +264,7 @@ struct LyricsUpNextCard: View {
         dismissedEntryID = nil
         hasJustSwitched = end.isNear
         end.songChanged()
+        watchedSongID = player.currentTrack?.id
     }
 
     /// Tells the field behind the page where the card is, so the coming song's colors grow out of it.
