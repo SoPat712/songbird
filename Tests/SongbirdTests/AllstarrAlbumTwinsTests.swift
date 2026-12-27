@@ -154,6 +154,22 @@ struct AllstarrAlbumTwinsTests {
                 == nil)
     }
 
+    /// A service's album of the same name as one in the library, with nothing to prove it: the library's is offered to
+    /// decide about, and isn't one of the page's sources.
+    @Test func aServiceAlbumOffersTheLibraryAlbumItCouldBe() throws {
+        let body = #"""
+            {"album":{"id":"alb_a","title":"Number Two"},
+             "couldBe":[{"id":"alb_lib","title":"Number Two","libraryId":"lib-1","songCount":3,"reason":"Same title and artist."},
+                        {"id":"alb_x","title":"Number Two"}]}
+            """#
+        let twins = try #require(
+            try AllstarrAlbumTwins.decode(
+                Data(body.utf8), connection: connection, serviceAlbumID: "ext-orbit-album-1"))
+
+        #expect(twins.libraryCouldBe.map(\.pageID) == ["lib-1"])
+        #expect(twins.libraryAlbum == nil && twins.couldBe.isEmpty && twins.serviceSources.isEmpty)
+    }
+
     /// A service album, nothing found, or a slow service: none of the three fields, so nothing to show.
     @Test func anAnswerWithoutTwinsIsNil() throws {
         let body = #"{"album":{"id":"alb_lib","title":"Number Two"},"tracks":[]}"#

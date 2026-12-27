@@ -223,6 +223,9 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// A library album says which service album it is proven to be, with the songs the library lacks, or which
         /// it could be (`serviceAlbum`, `missingSongs`, `couldBe` on `GET /allstarr/v1/albums/{libraryAlbumId}`).
         case albumTwins
+        /// A person's answer whether a service album is a library album, given and taken back
+        /// (`GET`/`PUT`/`DELETE /allstarr/v1/albums/{libraryAlbumId}/links`).
+        case albumLinks
         /// An album read lists every source's release of it, the library's own included, also when the album read is
         /// a service's (`versions` on `GET /allstarr/v1/albums/{id}`).
         case albumVersions

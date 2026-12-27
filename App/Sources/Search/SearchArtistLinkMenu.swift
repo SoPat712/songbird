@@ -118,7 +118,7 @@ struct SearchArtistLinkMenu: ViewModifier {
                 _ = try await service.setArtistLink(libraryArtistID: library, serviceArtistID: serviceID, same: false)
                 doneFeedback += 1
                 refresh?()
-            } catch AllstarrArtistLinkError.householdFix {
+            } catch AllstarrLinkError.householdFix {
                 failureFeedback += 1
                 failure = String(localized: "Your server's admin set this one. Ask them to change it.")
             } catch {
