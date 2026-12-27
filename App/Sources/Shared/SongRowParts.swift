@@ -28,13 +28,20 @@ struct SongRowMoreLabel: View {
     }
 }
 
+extension EnvironmentValues {
+    /// A list whose songs are being moved and removed. Their "…" makes way for the list's own handles. Not read from
+    /// the list's `editMode`: that is a binding, new with every update of the page, and each would redraw every row.
+    @Entry var songListIsEdited = false
+}
+
 /// The room a row keeps for the "…" its `songContextMenu(moreInset:)` puts there.
 struct SongRowMoreSpace: View {
     @Environment(\.wideSongRow) private var wideSongRow
+    @Environment(\.songListIsEdited) private var songListIsEdited
 
     var body: some View {
         Color.clear
-            .frame(width: wideSongRow == nil ? 44 : 44 - songRowMoreOverhang, height: 44)
+            .frame(width: songListIsEdited ? 0 : wideSongRow == nil ? 44 : 44 - songRowMoreOverhang, height: 44)
             .accessibilityHidden(true)
     }
 }

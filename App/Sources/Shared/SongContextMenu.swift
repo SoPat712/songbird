@@ -103,6 +103,7 @@ private struct SongContextMenuModifier: ViewModifier {
     @State private var cachedSongs = CachedSongsIndex.shared
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.songSelection) private var selection
+    @Environment(\.songListIsEdited) private var songListIsEdited
 
     private var facts: ItemFacts? { factsStore?.facts(for: song.id) }
     private var isFavorite: Bool {
@@ -351,7 +352,10 @@ private struct SongContextMenuModifier: ViewModifier {
                 .buttonStyle(.plain)
                 .accessibilityLabel("More")
                 .accessibilityHint("Song actions")
-                .accessibilityHidden(selection?.isSelecting == true)
+                // A list being edited would also name its handles after it: "Reorder More".
+                .accessibilityHidden(selection?.isSelecting == true || songListIsEdited)
+                .opacity(songListIsEdited ? 0 : 1)
+                .allowsHitTesting(!songListIsEdited)
                 .padding(.trailing, moreInset)
             }
         } else {
