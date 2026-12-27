@@ -445,6 +445,7 @@ struct ArtistContent: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             "\(ArtistFormatting.releaseHeading(release, detail: releaseDetail, locale: locale)), \(MediaTitleFormatting.album(release.title)), \(metadata)"
         )
@@ -606,6 +607,7 @@ private struct ArtistSongRow: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [
                 String(

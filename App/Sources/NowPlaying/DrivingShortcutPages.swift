@@ -382,6 +382,7 @@ private struct DrivingShortcutRow: View {
         }
         .buttonStyle(DrivingButtonStyle())
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [
                 String(localized: "Play \(title)"), song?.isExplicit == true ? String(localized: "Explicit") : nil,

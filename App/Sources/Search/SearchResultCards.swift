@@ -21,6 +21,7 @@ struct SearchSongRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [
                 MediaTitleFormatting.song(song.track.title),
@@ -77,6 +78,7 @@ struct SearchArtistRow: View {
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(hit.displaySearchTitle), \(hit.searchArtistSubtitle(origin))")
         .accessibilityValue(hit.searchSourceLabel(origin))
         .accessibilityHint("Open artist")
@@ -167,6 +169,7 @@ struct SearchCoverTile: View {
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(hit.displaySearchTitle), \(subtitle)")
         .accessibilityValue(isAlbum && origin != nil ? origin.map(sourceLine) ?? "" : hit.searchSourceLabel(origin))
         .accessibilityHint(hit.searchIsArtist ? String(localized: "Open artist") : String(localized: "Open album"))

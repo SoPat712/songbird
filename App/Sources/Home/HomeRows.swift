@@ -18,6 +18,7 @@ struct HomeAlbumTile: View {
         .buttonStyle(.plain)
         .albumContextMenu(album)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel([title, artist].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 }
@@ -51,6 +52,7 @@ struct HomeJumpBackInTile: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(title), \(subtitle)")
     }
 
@@ -218,6 +220,7 @@ struct HomeRecentSongRow: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             "\(MediaTitleFormatting.song(recent.song.track.title)), \(recent.song.isExplicit == true ? String(localized: "Explicit, ", comment: "Explicit-content prefix before the artist in an accessibility description.") : "")\(SongRowFormatting.subtitle(MediaTitleFormatting.artist(recent.song.track.artist), duration: recent.song.track.duration)), \(timeOfDay ?? relativeTime(compact: false))"
         )

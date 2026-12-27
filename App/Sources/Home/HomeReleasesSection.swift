@@ -73,6 +73,7 @@ private struct HomeReleasesCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Just Dropped, \(metadata)")
         .accessibilityHint("Open new releases")
         .prefetchExternalAlbum(id: releases.first?.albumId)

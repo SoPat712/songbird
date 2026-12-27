@@ -487,6 +487,7 @@ struct LyricSearchBestMatch: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(
                     "Best lyric match, \(MediaTitleFormatting.song(hit.title)), \(LyricSearchFormatting.metadata(hit)), \(hit.text)"
                 )
