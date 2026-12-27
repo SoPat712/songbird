@@ -83,6 +83,7 @@ struct SongRowAccessories: View {
         let isKeeping = facts?.isExternal == true && facts?.keep.state == .inProgress
         // A wide row has a column for one mark. Beside it the progress would push the length out of line.
         let showsProgressAlone = isKeeping && wideSongRow != nil
+        let isKept = isStreamed && facts?.keep.state == .kept
         HStack(spacing: 6) {
             // The copy's progress comes first, so the source marks run down the list in one straight line.
             if let facts, isKeeping {
@@ -96,21 +97,25 @@ struct SongRowAccessories: View {
             }
             if showsProgressAlone {
                 EmptyView()
-            } else if showsProvider, isStreamed, factsStore?.isEnabled == true, facts?.keep.state == .kept {
-                // allstarr holds its own copy and plays that, so allstarr is the song's source.
-                opensDetails(
-                    SongProviderIcon(
-                        provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"), size: 26),
-                    label: "Song details, saved on your server")
             } else if showsProvider, isStreamed, factsStore?.isEnabled == true {
-                if let service = facts?.unmatchedService {
+                if isKept, wideSongRow == nil, let facts {
+                    SongKeepGlyph(keep: facts.keep)
+                        .modifier(SongAccessoryAppearance())
+                        .accessibilityHidden(true)
+                }
+                if !isKept, let service = facts?.unmatchedService {
                     opensDetails(
                         SongProviderIcon(provider: service, size: 26),
                         label: "Song details, streamed, found on \(service.name)")
                 } else {
-                    opensDetails(SongStreamedMark(size: 26), label: "Song details, streamed")
-                        // Which of the two marks it is only the facts know: until then the place stays empty.
-                        .opacity(facts == nil ? 0 : 1)
+                    // allstarr brings the services' copies of a song together, or plays its own copy: it is the source.
+                    opensDetails(
+                        SongProviderIcon(
+                            provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"), size: 26),
+                        label: isKept ? "Song details, saved on your server" : "Song details, streamed"
+                    )
+                    // Which of the two marks it is only the facts know: until then the place stays empty.
+                    .opacity(facts == nil ? 0 : 1)
                 }
             } else if showsProvider, let ownMark {
                 opensDetails(SongProviderIcon(provider: ownMark, size: 26), label: "Song details, in your library")
@@ -154,32 +159,6 @@ extension ItemFacts {
     /// The service a streamed song was found on, while the server hasn't matched it to a recording. A matched song can
     /// play from any service it is linked to, so a row that named one was wrong as often as not.
     var unmatchedService: AllstarrProvider? { isExternal && canonicalRecordingId == nil ? provider : nil }
-}
-
-/// The mark of a streamed song the server has matched to a recording: radio waves in the quiet glass square the
-/// service icons sit in elsewhere, naming no service.
-struct SongStreamedMark: View {
-    var size: CGFloat = 24
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.225, style: .continuous) }
-
-    var body: some View {
-        let ink = colorScheme == .dark ? Color.white : Color(.label)
-        Image(systemName: "dot.radiowaves.left.and.right")
-            .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(ink.opacity(0.9))
-            .frame(width: size, height: size)
-            .background(reduceTransparency ? Color(.secondarySystemBackground) : ink.opacity(0.1), in: shape)
-            .overlay {
-                shape.strokeBorder(
-                    reduceTransparency ? ink : (colorScheme == .dark ? .white.opacity(0.22) : .black.opacity(0.1)),
-                    lineWidth: 0.5
-                )
-            }
-            .accessibilityHidden(true)
-    }
 }
 
 struct SongRowFactsAccessibility: ViewModifier {
@@ -379,7 +358,8 @@ struct SongProviderIcon: View {
 
     enum Style {
         case neutral
-        case nowPlaying(tint: Color)
+        /// On a cover's own color, in the color its text has there.
+        case nowPlaying(tint: Color, ink: Color)
     }
 
     private var markSize: CGFloat { size * 0.58 }
@@ -391,18 +371,21 @@ struct SongProviderIcon: View {
         if case .nowPlaying = style { return true }
         return false
     }
-    private var markColor: Color { isNowPlaying || colorScheme == .dark ? .white : Color(.label) }
+    private var markColor: Color {
+        if case .nowPlaying(_, let ink) = style { return ink }
+        return colorScheme == .dark ? .white : Color(.label)
+    }
     private var fillColor: Color {
-        if reduceTransparency { return isNowPlaying ? Color(white: 0.12) : Color(.secondarySystemBackground) }
         switch style {
         case .neutral:
+            if reduceTransparency { return Color(.secondarySystemBackground) }
             return (colorScheme == .dark ? Color.white : Color(.label)).opacity(0.1)
-        case .nowPlaying(let tint):
-            return tint.mix(with: .white, by: 0.4).opacity(0.4)
+        case .nowPlaying(let tint, _):
+            return reduceTransparency ? tint : tint.mix(with: .white, by: 0.4).opacity(0.4)
         }
     }
     private var borderColor: Color {
-        if reduceTransparency { return isNowPlaying ? .white : Color(.label) }
+        if reduceTransparency { return isNowPlaying ? markColor : Color(.label) }
         return isNowPlaying ? .white.opacity(0.45) : (colorScheme == .dark ? .white.opacity(0.22) : .black.opacity(0.1))
     }
     private var highlightColor: Color {

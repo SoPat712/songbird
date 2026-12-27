@@ -39,6 +39,9 @@ final class NowPlayingStageLook {
     }
     @ObservationIgnored fileprivate var onClear: (() -> Void)?
     /// The angle the cover shows, also in the middle of a turn.
+    /// The finger on the page pulls the small cover down. The swipe that closes the player hears of the same drag, and
+    /// by its end the page can already show the big cover, from which down does close it.
+    @ObservationIgnored fileprivate(set) var coverIsPulledDown = false
     @ObservationIgnored let turnProbe = CoverTurnProbe()
     /// The playing position's bar and times, in `controlsSpace`: a drag there scrubs.
     @ObservationIgnored var scrubberFrame = CGRect.null
@@ -1129,6 +1132,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     /// A ruler that scrolls sideways, as the one for the lyrics' timing, keeps its drags.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard recognizer === pan else { return true }
+        look.coverIsPulledDown = false
         if landsOnPicture(touch.location(in: page)) { wantNotes() }
         var touched = touch.view
         while let current = touched, current !== page {
@@ -1171,8 +1175,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         if isUpright {
             // The lyrics, Up next and the notes scroll.
             let scrolls = placement.pane.insetBy(dx: -20, dy: 0).contains(point)
-            guard !scrolls, !(state.isTurned && placement.cover.contains(point)),
-                NowPlayingStageDrag.beginsUpright(velocity: velocity, size: state.size)
+            let isOnCover = placement.cover.contains(point)
+            guard !scrolls, !(state.isTurned && isOnCover),
+                NowPlayingStageDrag.beginsUpright(
+                    velocity: velocity, size: state.size,
+                    isOnSmallCover: isOnCover && state.geometry.pullsSmallCoverDown)
             else { return nil }
             return .pull(isUpright: true)
         }
@@ -1266,6 +1273,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             withTransaction(transaction) { look.turn = caught }
             drag = .turn(caught)
         case .pull(let isUpright):
+            look.coverIsPulledDown = isUpright && state.size == .full
             let caught = catchPieces()
             drag = .pull(caught, isUpright: isUpright)
             setMoving(true)

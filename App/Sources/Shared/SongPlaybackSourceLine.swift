@@ -69,7 +69,8 @@ struct SongPlaybackSourceLine: View {
             if let provider = pill.source.provider {
                 SongProviderIcon(
                     provider: provider, size: 20,
-                    style: .nowPlaying(tint: palette?.background ?? ArtworkPalette.nowPlayingFallback.background)
+                    style: .nowPlaying(
+                        tint: palette?.background ?? ArtworkPalette.nowPlayingFallback.background, ink: color)
                 )
             } else {
                 Image(systemName: "arrow.down.to.line")

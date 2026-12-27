@@ -248,11 +248,17 @@ struct SongRowSwipe: ViewModifier {
     /// The side whose pills are on screen, kept until the row is home again: taken from the offset alone, the
     /// pills and the card vanished the moment the row was told to go back, while it was still sliding.
     @State private var visibleSide: SongRowSwipePolicy.Side?
+    /// The pills as they were when the row was told to go back, shown until it is home. Running one can change what the
+    /// row offers: with the first song queued Play Last takes Play Next's place, and the purple pill turned orange while
+    /// it was still sliding away.
+    @State private var closingPills: SongRowSwipePillSet?
 
     private var coordinator: SongRowSwipeCoordinator { scopedCoordinator ?? .shared }
 
     private var policy: SongRowSwipePolicy {
-        SongRowSwipePolicy(
+        let leading = buttons(.leading)
+        let trailing = buttons(.trailing)
+        return SongRowSwipePolicy(
             rowWidth: rowWidth, leadingCount: leading.count, trailingCount: trailing.count,
             leadingFullSwipe: leading.first.map { $0.isEnabled && $0.allowsFullSwipe } ?? false,
             trailingFullSwipe: trailing.first.map { $0.isEnabled && $0.allowsFullSwipe } ?? false,
@@ -343,6 +349,7 @@ struct SongRowSwipe: ViewModifier {
                 rows.rowClosed(id)
                 dragStart = nil
                 armed = nil
+                closingPills = nil
                 offset = 0
             }
     }
@@ -392,12 +399,15 @@ struct SongRowSwipe: ViewModifier {
     }
 
     private func buttons(_ side: SongRowSwipePolicy.Side) -> [SongRowSwipeButton] {
-        side == .leading ? leading : trailing
+        let current = closingPills ?? SongRowSwipePillSet(leading: leading, trailing: trailing)
+        return side == .leading ? current.leading : current.trailing
     }
 
     private func handle(_ event: SongRowSwipePan.Event) {
         switch event {
         case .began:
+            // A row caught on its way back offers what it can do now.
+            closingPills = nil
             dragStart = offset
             openedAtY = nil
             pillsAreOpen = SongRowSwipePolicy.side(of: offset).map { abs(offset) >= policy.revealWidth($0) } ?? false
@@ -452,6 +462,11 @@ struct SongRowSwipe: ViewModifier {
     /// Brings the row to rest and tells the other rows. Running a long swipe's action is the caller's job.
     private func settle(_ rest: SongRowSwipePolicy.Rest) {
         let target = policy.offset(at: rest)
+        if case .open = rest {
+            closingPills = nil
+        } else {
+            closingPills = SongRowSwipePillSet(leading: buttons(.leading), trailing: buttons(.trailing))
+        }
         dragStart = nil
         openedAtY = nil
         var animation = settleAnimation
@@ -470,6 +485,7 @@ struct SongRowSwipe: ViewModifier {
             guard offset == 0, dragStart == nil else { return }
             visibleSide = nil
             armed = nil
+            closingPills = nil
         }
         if case .open = rest {
             coordinator.rowOpened(id)
@@ -487,6 +503,12 @@ struct SongRowSwipe: ViewModifier {
         }
         if abs(y - anchor) > SongRowSwipeMetrics.scrollClose { coordinator.closeAll() }
     }
+}
+
+/// Both sides' pills at one moment.
+private struct SongRowSwipePillSet {
+    let leading: [SongRowSwipeButton]
+    let trailing: [SongRowSwipeButton]
 }
 
 /// The swiped row's card, rounded like the pills beside it: a pill is a capsule, and the card stands a little past
