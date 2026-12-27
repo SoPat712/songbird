@@ -739,13 +739,13 @@ struct NowPlayingStageName: View, Equatable {
                     Text(MediaTitleFormatting.song(shown.title))
                         .tracking(-0.2)
                         .minimumScaleFactor(0.8)
+                        .accessibilityAddTraits(.isHeader)
+                        .modifier(NowPlayingFullScreenAction(action: onFullScreen))
                 }
                 .font(.system(size: titleSize, weight: .bold))
                 .lineLimit(1)
                 if isExplicit { ExplicitBadge().fixedSize() }
             }
-            .accessibilityAddTraits(.isHeader)
-            .modifier(NowPlayingFullScreenAction(action: onFullScreen))
             Group {
                 if neighbour == nil {
                     artistMenu
