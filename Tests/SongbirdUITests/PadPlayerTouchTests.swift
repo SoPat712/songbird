@@ -216,15 +216,17 @@ final class PadPlayerTouchTests: XCTestCase {
         app.terminate()
     }
 
-    /// Opens the editor and closes it again without changing anything, so every button stands where it stood, and
-    /// presses there: where a button says it is can be wrong while it is drawn in the right place.
-    func testButtonsStayWhereTheyAreDrawn() {
+    /// Changes the layout, closes the editor, and presses each button where it says it is and where it is drawn, should
+    /// it still say where it was on the smaller page.
+    func testButtonsAnswerWhereTheyAreDrawn() {
         open()
-        let names = ["Pause", "Show Up Next"]
-        let before = names.compactMap { button($0) }
         for closing in ["Done", "a tap on the page"] {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).press(forDuration: 1)
             sleep(1)
+            for choice in ["Along the Bottom", "Under Cover"] {
+                if let choice = button(choice) { tap(choice) }
+                usleep(600_000)
+            }
             if closing == "Done", let done = button(closing) {
                 tap(done)
             } else {
@@ -232,19 +234,26 @@ final class PadPlayerTouchTests: XCTestCase {
             }
             sleep(2)
             note("\(closing): the editor is closed \(button("Done") == nil)")
-            let after = buttons()
-            for old in before {
-                let new = button(old.label, in: after)?.frame ?? .null
-                note("\(closing): \(old.label) drawn \(old.frame.integral) says \(new.integral)")
-            }
-            for (old, answer) in zip(before, ["Play", "Show Lyrics"]) {
-                tap(old)
+            for (name, answer) in [("Pause", "Play"), ("Play", "Pause"), ("Show Up Next", "Show Lyrics")] {
+                guard let said = button(name) else {
+                    note("\(closing): \(name) isn't there")
+                    continue
+                }
+                tap(said)
                 sleep(1)
-                note("\(closing): \(old.label) pressed where it is drawn \(button(answer) == nil ? "DEAD" : "OK")")
-                tap(old)
+                let answers = button(answer) != nil
+                note("\(closing): \(name) where it says \(said.frame.integral) \(answers ? "OK" : "DEAD")")
+                if answers { continue }
+                let shrunk = 0.874
+                let x = (said.frame.midX - app.frame.width * (1 - shrunk) / 2) / shrunk
+                let y = (said.frame.midY - 8) / shrunk
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
                 sleep(1)
+                note("\(closing): \(name) at \(Int(x)) \(Int(y)) \(button(answer) == nil ? "DEAD" : "OK")")
             }
             keep(closing)
+            if let lyrics = button("Show Lyrics") { tap(lyrics) }
+            sleep(1)
         }
         app.terminate()
     }
