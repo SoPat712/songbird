@@ -71,11 +71,17 @@ struct MatchLine: View {
     let places: String
     let hint: String
     let review: @MainActor () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let isRound = placeholder == .person
+        // Beside the pictures and the button, large words broke into a column.
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
         Button(action: review) {
-            HStack(spacing: 12) {
+            layout {
                 HStack(spacing: -10) {
                     ForEach(Array(artworkURLs.prefix(3).enumerated()), id: \.offset) { index, url in
                         ArtworkImage(url: url, cornerRadius: isRound ? 15 : 5, placeholder: placeholder)
@@ -96,7 +102,7 @@ struct MatchLine: View {
                     Text(places)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(isLarge ? 3 : 1)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
