@@ -40,7 +40,7 @@ extension JellyfinLibrary {
                 playCount: item.userData?.value1.playCount.map(Int.init) ?? 0,
                 isFavorite: item.userData?.value1.isFavorite ?? false,
                 featuring: featuring,
-                favoritedAt: item.allstarrFavoritedAt, dateAdded: item.dateCreated
+                favoritedAt: item.allstarrFavoritedAt, dateAdded: item.dateCreated?.known
             )
         }
         return (songs, page.totalRecordCount.map(Int.init) ?? songs.count)
