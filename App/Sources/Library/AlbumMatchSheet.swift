@@ -185,7 +185,7 @@ struct AlbumMatchSheet: View {
                         Text(MediaTitleFormatting.album(entry.album.title))
                             .font(.headline)
                             .lineLimit(2)
-                        HStack(spacing: 5) {
+                        HStack(alignment: .top, spacing: 5) {
                             if let provider = entry.album.provider { SongProviderIcon(provider: provider, size: 16) }
                             Text([entry.place, counts].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.footnote)

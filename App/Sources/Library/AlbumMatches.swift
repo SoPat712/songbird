@@ -243,7 +243,9 @@ private struct AlbumMatchLine: View {
             ? String(localized: "Could be the same album") : String(localized: "This may be an album in your library")
     }
 
+    /// Where the others are; the title already says it of the library's, so that one gets its year and songs.
     private var places: String {
+        if !isLibrary, entries.count == 1, let counts = entries.first?.counts, !counts.isEmpty { return counts }
         var seen: Set<String> = []
         return entries.map(\.place).filter { seen.insert($0).inserted }.formatted(.list(type: .and, width: .narrow))
     }

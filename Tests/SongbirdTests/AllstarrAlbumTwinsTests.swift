@@ -149,9 +149,10 @@ struct AllstarrAlbumTwinsTests {
             {"versions":[{"id":"alb_am","title":"25","provider":{"id":"applemusic","name":"Apple Music"},"current":true}],
              "couldBe":[{"id":"alb_x","title":"25","libraryId":"lib-2"}]}
             """#
-        #expect(
-            try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection, serviceAlbumID: "ext-am-album-1")
-                == nil)
+        let twins = try #require(
+            try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection, serviceAlbumID: "ext-am-album-1"))
+        #expect(twins.serviceSources.isEmpty && twins.libraryAlbum == nil && !twins.isRecognized)
+        #expect(AlbumSourceOrigin(accountID: nil, artist: "Ada Mirren", twins: twins) == nil)
     }
 
     /// A service's album of the same name as one in the library, with nothing to prove it: the library's is offered to
