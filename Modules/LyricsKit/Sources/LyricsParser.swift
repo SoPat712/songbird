@@ -168,8 +168,34 @@ public enum LyricsParser {
         Double(ticks) / 10_000_000
     }
 
+    /// The lines with the spaces a server may have trimmed or replaced.
+    private static func spaced(_ lines: [PendingLine]) -> [PendingLine] {
+        // The braille blank stands for a space in files made to survive Jellyfin's trimming; it is far too wide as text.
+        var lines = lines.map { line in
+            guard line.text.contains("\u{2800}") || line.words.contains(where: { $0.text.contains("\u{2800}") }) else {
+                return line
+            }
+            var line = line
+            line.text = line.text.replacing("\u{2800}", with: " ")
+            line.words = line.words.map { word in
+                PendingWord(start: word.start, end: word.end, text: word.text.replacing("\u{2800}", with: " "))
+            }
+            return line
+        }
+        guard let restored = LyricsWordSpacing.restored(lines.map { $0.words.map(\.text) }) else { return lines }
+        for (index, words) in restored.enumerated() where words.count > 1 {
+            let line = lines[index]
+            guard let text = LyricsWordSpacing.text(line.text, words: line.words.map(\.text), spaced: words) else {
+                continue
+            }
+            lines[index].text = text
+            lines[index].words = zip(line.words, words).map { PendingWord(start: $0.start, end: $0.end, text: $1) }
+        }
+        return lines
+    }
+
     private static func finish(_ pending: [PendingLine], sourceName: String?) -> Lyrics {
-        let sorted = pending.filter {
+        let sorted = spaced(pending).filter {
             $0.start != nil || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }.sorted {
             let left = $0.start ?? .infinity

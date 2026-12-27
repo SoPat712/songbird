@@ -77,6 +77,8 @@ public protocol MusicLibraryBrowsing: Sendable {
     func autoplayTracks(
         to itemId: String, limit: Int, seeds: [String], exclude: [String]
     ) async throws -> [PlayableTrack]
+    /// Songs for an artist's radio, or an empty list when unsupported.
+    func artistRadio(id: String, limit: Int) async throws -> [PlayableTrack]
     /// Returns similar library albums, or an empty list when unsupported.
     func similarAlbums(to albumId: String, limit: Int) async throws -> [AlbumSummary]
 }
@@ -143,6 +145,12 @@ extension MusicLibraryBrowsing {
         to itemId: String, limit: Int, seeds: [String], exclude: [String]
     ) async throws -> [PlayableTrack] {
         try await similarTracks(to: itemId, limit: limit)
+    }
+
+    /// Requests for similar songs start from a song, so one of the artist's stands for them.
+    public func artistRadio(id: String, limit: Int) async throws -> [PlayableTrack] {
+        guard let song = try await artistSongs(id: id, startIndex: 0, limit: 1).songs.first else { return [] }
+        return try await similarTracks(to: song.id, limit: limit)
     }
 
     /// Returns up to twenty similar songs.

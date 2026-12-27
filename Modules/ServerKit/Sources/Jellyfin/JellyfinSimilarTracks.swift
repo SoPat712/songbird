@@ -58,6 +58,35 @@ extension JellyfinLibrary {
         return try await freshAllstarrAutoplay(to: itemId, limit: limit, seeds: seeds, exclude: exclude)
     }
 
+    /// An artist's radio. allstarr makes one from songs and answers "not found" for an artist, so a few of the artist's
+    /// own stand for them, one of which begins it. Elsewhere, and for an artist without songs of their own there, it is
+    /// the server's mix for the artist, and at last their songs in any order.
+    public func artistRadio(id: String, limit: Int) async throws -> [PlayableTrack] {
+        try await artistRadio(id: id, limit: limit, session: .api)
+    }
+
+    func artistRadio(id: String, limit: Int, session: URLSession) async throws -> [PlayableTrack] {
+        guard limit > 0, let count = Int32(exactly: limit) else { return [] }
+        if connection.isAllstarr {
+            let own = (try? await artistSongs(id: id, startIndex: 0, limit: 200).songs.map(\.track).shuffled()) ?? []
+            try Task.checkCancellation()
+            if let first = own.first,
+                let tracks = try? await freshAllstarrAutoplay(
+                    to: first.id, limit: limit - 1, seeds: own.dropFirst().prefix(3).map(\.id), session: session),
+                !tracks.isEmpty
+            {
+                return [first] + tracks
+            }
+            try Task.checkCancellation()
+        }
+        if let tracks = try? await instantMix(from: id, count: count, excluding: id, limit: limit), !tracks.isEmpty {
+            return tracks
+        }
+        try Task.checkCancellation()
+        let own = try await artistSongs(id: id, startIndex: 0, limit: 200).songs.map(\.track)
+        return Array(own.shuffled().prefix(limit))
+    }
+
     private func instantMix(
         from seed: String, count: Int32, excluding itemId: String, limit: Int
     ) async throws -> [PlayableTrack] {
