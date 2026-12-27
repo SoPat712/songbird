@@ -25,6 +25,8 @@ final class LyricsViewportSnapshot {
     var playbackID: UUID?
     var following = LyricsFollowingState()
     var scrollOffset: CGFloat?
+    /// When the lyrics were last on screen.
+    var leftSightAt: TimeInterval?
     /// The playback whose lyrics last came on screen. Another song's lyrics make their entrance even when they
     /// were ready at once; the same song's, coming back from another pane or arriving in a better version, don't
     /// enter twice. It outlives `reset`, which is about where the listener had scrolled to.
@@ -34,6 +36,7 @@ final class LyricsViewportSnapshot {
         self.playbackID = playbackID
         following = LyricsFollowingState()
         scrollOffset = nil
+        leftSightAt = nil
     }
 }
 
@@ -72,7 +75,7 @@ struct LyricsPaneButtons: Equatable {
     /// The song or stage the actions belong to: they are handed over again when it changes.
     var owner: UUID
     var showsFollowButton: Bool
-    var currentLineSymbol: String
+    var currentLineIsAbove: Bool
     var showsTranslationButton: Bool
     var isOn: Bool
     var phase: LyricsTranslationPhase
@@ -815,8 +818,7 @@ struct LyricsView: View {
                         let showsTranslationButton =
                             (translationsAreAvailable || translationPhase == .translating)
                             && !loadingIsActive && reveal.isShown
-                        let symbol =
-                            showsFollowButton ? currentLineSymbol(bounds: bounds, in: viewport) : "arrow.down.to.line"
+                        let isAbove = showsFollowButton && currentLineIsAbove(bounds: bounds, in: viewport)
                         let follow: @MainActor () -> Void = {
                             resumeTask?.cancel()
                             resumeFollowing(using: proxy, explicitly: true)
@@ -827,7 +829,7 @@ struct LyricsView: View {
                                     slot: paneButtons,
                                     buttons: LyricsPaneButtons(
                                         owner: buttonsOwner, showsFollowButton: showsFollowButton,
-                                        currentLineSymbol: symbol, showsTranslationButton: showsTranslationButton,
+                                        currentLineIsAbove: isAbove, showsTranslationButton: showsTranslationButton,
                                         isOn: showsTranslations, phase: translationPhase,
                                         toggleFeedback: translationToggleFeedback,
                                         failureFeedback: translationFailureFeedback),
@@ -837,7 +839,7 @@ struct LyricsView: View {
                                     Spacer(minLength: 0)
                                     HStack(alignment: .bottom) {
                                         LyricsFollowTranslationPill(
-                                            showsFollowButton: showsFollowButton, currentLineSymbol: symbol,
+                                            showsFollowButton: showsFollowButton, currentLineIsAbove: isAbove,
                                             showsTranslationButton: showsTranslationButton,
                                             isOn: showsTranslations, phase: translationPhase,
                                             toggleFeedback: translationToggleFeedback,
@@ -1080,25 +1082,20 @@ struct LyricsView: View {
             ], startPoint: .top, endPoint: .bottom)
     }
 
-    private func currentLineSymbol(bounds: LyricsViewportBounds, in viewport: GeometryProxy) -> String {
-        guard let presentation, let id = presentation.followID(at: selectionPosition) else {
-            return "arrow.down.to.line"
-        }
+    private func currentLineIsAbove(bounds: LyricsViewportBounds, in viewport: GeometryProxy) -> Bool {
+        guard let presentation, let id = presentation.followID(at: selectionPosition) else { return false }
         let frames = bounds.entries.mapValues { viewport[$0] }
         let currentLine = presentation.currentLineIndex(at: selectionPosition).flatMap { bounds.rows[$0] }
         let visibleHeight = max(0, viewport.size.height - controlsOverlayHeight)
         if let frame = currentLine.map({ viewport[$0] }) ?? frames[id] {
-            if frame.minY < 0 { return "arrow.up.to.line" }
-            if frame.maxY > visibleHeight { return "arrow.down.to.line" }
-            return frame.midY < visibleHeight * 0.5 ? "arrow.up.to.line" : "arrow.down.to.line"
+            if frame.minY < 0 { return true }
+            return frame.maxY <= visibleHeight && frame.midY < visibleHeight * 0.5
         }
         // Lazy rows outside the viewport may have no bounds; their order still locates the current line.
         guard let current = presentation.entries.firstIndex(where: { $0.id == id }),
             let firstVisible = presentation.entries.firstIndex(where: { (frames[$0.id]?.maxY ?? -.infinity) > 0 })
-        else {
-            return "arrow.up.to.line"
-        }
-        return current < firstVisible ? "arrow.up.to.line" : "arrow.down.to.line"
+        else { return true }
+        return current < firstVisible
     }
 
     private func lyricGroup(
@@ -1573,7 +1570,7 @@ enum LyricsTranslationPhase: Equatable {
 
 struct LyricsFollowTranslationPill: View {
     let showsFollowButton: Bool
-    let currentLineSymbol: String
+    let currentLineIsAbove: Bool
     let showsTranslationButton: Bool
     let isOn: Bool
     let phase: LyricsTranslationPhase
@@ -1595,9 +1592,15 @@ struct LyricsFollowTranslationPill: View {
             VStack(spacing: 0) {
                 if showsFollowButton {
                     Button(action: onFollow) {
-                        Image(systemName: currentLineSymbol)
+                        // One arrow that turns, rather than two that take each other's place: lyrics coasting back
+                        // and forth over the line turn it around halfway.
+                        Image(systemName: "arrow.up.to.line")
                             .font(.body.weight(.semibold))
-                            .contentTransition(.symbolEffect(.replace))
+                            .rotationEffect(.degrees(currentLineIsAbove ? 0 : 180))
+                            .animation(
+                                reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.85),
+                                value: currentLineIsAbove
+                            )
                             .frame(width: 44, height: 44)
                             .contentShape(.rect)
                             .accessibilityHidden(true)
@@ -1715,7 +1718,7 @@ private struct LyricsTranslationButton: View {
     @Previewable @State var isOn = false
     @Previewable @State var toggleFeedback = 0
     LyricsFollowTranslationPill(
-        showsFollowButton: isBrowsing, currentLineSymbol: "arrow.down.to.line",
+        showsFollowButton: isBrowsing, currentLineIsAbove: false,
         showsTranslationButton: true, isOn: isOn, phase: .done,
         toggleFeedback: toggleFeedback, failureFeedback: 0, foreground: LyricsPreview.palette.primaryText,
         onFollow: { isBrowsing = false },
