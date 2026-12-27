@@ -30,3 +30,12 @@ public struct ServerDateTranscoder: DateTranscoder {
     /// The client configuration every generated client in ServerKit uses.
     public static var configuration: Configuration { Configuration(dateTranscoder: ServerDateTranscoder()) }
 }
+
+extension Date {
+    /// The date, or nil for the year 1 that servers written in C# and Go send when they have none: Jellyfin does for a
+    /// playlist it has just renamed.
+    var known: Date? {
+        // The first century: a time zone can move year 1 by a day either way.
+        timeIntervalSince1970 > -60_000_000_000 ? self : nil
+    }
+}

@@ -443,7 +443,7 @@ extension JellyfinLibrary {
             artist: item.albumArtist ?? item.albumArtists?.first?.name ?? item.artists?.first ?? "",
             year: item.productionYear.map(Int.init),
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-            dateAdded: item.dateCreated
+            dateAdded: item.dateCreated?.known
         )
     }
 
@@ -485,7 +485,7 @@ extension JellyfinLibrary {
                 Double($0) / 10_000_000
             } ?? 0,
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-            dateCreated: item.dateCreated,
+            dateCreated: item.dateCreated?.known,
             source: PlaylistSource(allstarrKind: item.allstarrPlaylistKind)
         )
     }

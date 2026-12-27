@@ -136,7 +136,7 @@ extension SubsonicLibrary {
             }
             return Self.unique(values).compactMap { album -> JumpBackInItem? in
                 // A library addition date is not a playback date, and must not masquerade as one.
-                guard let played = album.played else { return nil }
+                guard let played = album.played?.known else { return nil }
                 return .album(albumSummary(album), playedAt: played)
             }.sorted { $0.playedAt > $1.playedAt }.prefix(12).map { $0 }
         } catch  where Self.isUnavailable(error) {
