@@ -252,6 +252,9 @@ private struct SearchAccountView: View {
                 try? await Task.sleep(for: .milliseconds(140))
             }
         }
+        .task(id: capabilities) {
+            await SearchAudit.runIfAsked(source: source, connection: connection, capabilities: capabilities)
+        }
         #endif
         .task(id: StartRequest(source: source, isOffline: OfflinePages.isOffline(accounts: accounts))) {
             // The start page's genres, albums and artists: drawn once for this account and its music libraries, and
