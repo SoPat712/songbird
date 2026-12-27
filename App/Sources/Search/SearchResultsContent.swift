@@ -41,6 +41,8 @@ struct SearchResultsContent: View {
     let open: @MainActor (SearchHit) -> Void
     let play: @MainActor (SearchHit) -> Void
     let retry: @MainActor () -> Void
+    /// What a tap on the top card beside its Play button does, where that isn't what a tap on a row does.
+    var openTop: (@MainActor (SearchHit) -> Void)?
     var lyricHits: [LyricSearchHit] = []
     var lyricArtworkURLs: [String: URL] = [:]
     /// The All tab's Lyrics section, under the top result.
@@ -287,7 +289,7 @@ struct SearchResultsContent: View {
             isInteracting: isTouchingResults || isScrollingResults, isAtTop: resultsAreAtTop,
             isFinished: rankedSnapshot?.done == true || !isSearchingServices,
             showsEmpty: isOver && !hasError,
-            provider: { provider(for: $0) }, open: open, play: play,
+            provider: { provider(for: $0) }, open: open, openTop: openTop ?? open, play: play,
             seeAll: { filter = $0 },
             lyrics: filter == .all && supportsLyricsSearch ? allLyrics : [], lyricArtworkURLs: allLyricArtworkURLs,
             awaitsLyrics: filter == .all && supportsLyricsSearch && awaitsAllLyrics,
@@ -356,6 +358,7 @@ private struct RankedSearchRows: View {
     let showsEmpty: Bool
     let provider: @MainActor (SearchHit) -> SearchResultOrigin?
     let open: @MainActor (SearchHit) -> Void
+    let openTop: @MainActor (SearchHit) -> Void
     let play: @MainActor (SearchHit) -> Void
     let seeAll: @MainActor (SearchFilter) -> Void
     /// Songs whose lyrics hold what was typed, for the section under the top result.
@@ -391,7 +394,8 @@ private struct RankedSearchRows: View {
         playingID: String?,
         isInteracting: Bool, isAtTop: Bool, isFinished: Bool, showsEmpty: Bool,
         provider: @escaping @MainActor (SearchHit) -> SearchResultOrigin?,
-        open: @escaping @MainActor (SearchHit) -> Void, play: @escaping @MainActor (SearchHit) -> Void,
+        open: @escaping @MainActor (SearchHit) -> Void, openTop: @escaping @MainActor (SearchHit) -> Void,
+        play: @escaping @MainActor (SearchHit) -> Void,
         seeAll: @escaping @MainActor (SearchFilter) -> Void,
         lyrics: [LyricSearchHit] = [], lyricArtworkURLs: [String: URL] = [:], awaitsLyrics: Bool = false,
         lyricPlayingID: String? = nil,
@@ -412,6 +416,7 @@ private struct RankedSearchRows: View {
         self.showsEmpty = showsEmpty
         self.provider = provider
         self.open = open
+        self.openTop = openTop
         self.play = play
         self.seeAll = seeAll
         self.lyrics = lyrics
@@ -472,7 +477,7 @@ private struct RankedSearchRows: View {
                 if let top = lead?.result {
                     SearchTopResult(
                         hit: top, provider: provider(top), isLoading: playingID == top.id,
-                        open: { open(top) }, play: { play(top) }, fromLink: searchIsLink(query)
+                        open: { openTop(top) }, play: { play(top) }, fromLink: searchIsLink(query)
                     )
                     .padding(.horizontal, pageMargin)
                     .padding(.top, 6)

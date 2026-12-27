@@ -85,6 +85,12 @@ public actor SongCache {
         return nil
     }
 
+    /// What the server said of the song when its file was kept.
+    func details(for key: SongCacheKey) async -> PlayableTrack? {
+        await prepare()
+        return track(accountId: key.accountId, itemId: key.itemId)
+    }
+
     /// Throws away a cached file that came back empty, short or unplayable, so its song streams.
     func discard(_ key: SongCacheKey) async {
         await prepare()

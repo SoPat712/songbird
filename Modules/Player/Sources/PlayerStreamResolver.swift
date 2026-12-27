@@ -130,6 +130,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     private var songCache: SongCache?
     private var prefetcher: SongPrefetcher?
     private var heads: SongHeads?
+    private var copyChecks: KeptCopyChecks?
     /// The songs after the playing one, whose first seconds `heads` fetches.
     private var upcoming: [PlayableTrack] = []
     private var cacheActivity: Task<Void, Never>?
@@ -146,6 +147,9 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
 
     /// The latest change to the songs kept on this iPhone, which tests can await.
     var cacheChanges: Task<Void, Never>? { cacheActivity }
+
+    /// The copies being compared with the server's files, which tests can await.
+    var copyComparisons: [Task<Void, Never>] { copyChecks?.tasks ?? [] }
 
     /// The upcoming songs whose first seconds are in memory, for tests.
     var headKeys: Set<SongCacheKey> { heads?.keys ?? [] }
@@ -175,9 +179,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     func enableSongCache(
         _ cache: SongCache = .shared, fetch: @escaping SongPrefetcher.Fetch = SongPrefetcher.download,
         headFetch: @escaping SongHeads.Fetch = SongHeads.download,
-        headWait: @escaping SongHeads.Wait = { try await Task.sleep(for: $0) }
+        headWait: @escaping SongHeads.Wait = { try await Task.sleep(for: $0) },
+        fileLength: @escaping KeptCopyChecks.Length = KeptCopyChecks.askServer, defaults: UserDefaults = .standard
     ) {
         guard songCache == nil, sourceResolver == nil else { return }
+        copyChecks = KeptCopyChecks(length: fileLength, defaults: defaults)
         songCache = cache
         prefetcher = SongPrefetcher(cache: cache, fetch: fetch)
         heads = SongHeads(cache: cache, fetch: headFetch, wait: headWait)
@@ -394,16 +400,20 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             }
         }
         let previous = cacheActivity
-        cacheActivity = Task { [songCache, downloads, connection] in
+        cacheActivity = Task { [downloads, connection] in
             await previous?.value
             guard let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) else {
                 return
             }
-            for id in ids {
-                await songCache?.discard(accountId: accountId, itemId: id)
-                await downloads.replaceRecording(accountId: accountId, itemId: id)
-            }
+            for id in ids { await self.dropCopies(of: id, accountId: accountId, downloads: downloads) }
         }
+    }
+
+    /// Every quality of the song leaves this iPhone, since each was made of the old file, and a download comes again.
+    private func dropCopies(of itemId: String, accountId: UUID, downloads: DownloadManager?) async {
+        await songCache?.discard(accountId: accountId, itemId: itemId)
+        await downloads?.replaceRecording(accountId: accountId, itemId: itemId)
+        copyChecks?.didReplace(itemId)
     }
 
     func albumGain(for track: PlayableTrack) async throws -> Float? {
@@ -455,12 +465,23 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         if let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) {
             if !streams, let source = await downloads.localSource(accountId: accountId, itemId: track.id) {
                 let copy = await Self.inspect(source, duration: track.duration)
-                if copy.isWhole {
+                var isReplaced = false
+                if copy.isWhole, await downloads.offlineReason(for: accountId) == nil,
+                    let kept = await downloads.keptCopy(accountId: accountId, itemId: track.id)
+                {
+                    isReplaced = await self.isReplaced(track, copy: kept, connection: connection)
+                }
+                if copy.isWhole, !isReplaced {
                     try Task.checkCancellation()
                     return Resolution(source: source, connection: connection, sound: copy.sound)
                 }
-                // An empty or cut-off download downloads again, and the song streams meanwhile.
-                await downloads.discardBrokenDownload(accountId: accountId, itemId: track.id)
+                // An empty or cut-off download, or one of a file the server has replaced, downloads again, and the
+                // song streams meanwhile.
+                if isReplaced {
+                    await dropCopies(of: track.id, accountId: accountId, downloads: downloads)
+                } else {
+                    await downloads.discardBrokenDownload(accountId: accountId, itemId: track.id)
+                }
             }
             if let reason = await downloads.offlineReason(for: accountId) {
                 // With no way to the server, any cached quality of the song will do.
@@ -494,15 +515,46 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         if !streams, let cached = await songCache.source(for: key) {
             let copy = await Self.inspect(cached, duration: track.duration)
             if copy.isWhole {
-                try Task.checkCancellation()
-                return Resolution(source: cached, connection: connection, cacheKey: key, sound: copy.sound)
+                let kept = KeptCopy(
+                    file: cached.url, isOriginal: variant == .original, details: await songCache.details(for: key))
+                if await !isReplaced(track, copy: kept, connection: connection) {
+                    try Task.checkCancellation()
+                    return Resolution(source: cached, connection: connection, cacheKey: key, sound: copy.sound)
+                }
+                await dropCopies(of: track.id, accountId: cacheAccount, downloads: downloads)
+            } else {
+                // An empty or cut-off file leaves the cache, and the song streams and fills it again.
+                await songCache.discard(key)
             }
-            // An empty or cut-off file leaves the cache, and the song streams and fills it again.
-            await songCache.discard(key)
         }
         // A prefetch still running gives way, so the song streams instead of waiting for the whole file.
         prefetcher?.yield(track.id)
         return Resolution(source: source, connection: connection, cacheKey: key)
+    }
+
+    /// Whether the server has another file for the song than the one on this iPhone. Its details tell at once, and
+    /// the server is asked before the old copy plays; with nothing against the copy it plays without waiting, and is
+    /// compared meanwhile, so another file plays from the next time on.
+    private func isReplaced(_ track: PlayableTrack, copy: KeptCopy, connection: MusicAccountConnection?) async -> Bool {
+        // A streamed song's file comes from whichever service answers, each with its own.
+        guard let copyChecks, let connection, !track.id.hasPrefix("ext-"), !track.id.hasPrefix("trk_"),
+            !lineIsWeak(), !copyChecks.isSettled(track.id)
+        else { return false }
+        let differs = copy.details.map { KeptCopyChecks.differ($0, track) } ?? false
+        // A smaller file the server made has a length of its own, which tells nothing.
+        guard copy.isOriginal else { return differs }
+        let resolver = connection.musicStreamResolver(
+            settings: StreamingQualitySettings(onWiFi: .original, onCellular: .original), networkKind: { .wifi })
+        guard let server = try? await resolver.source(for: track, startOffset: 0), case .file = server else {
+            return false
+        }
+        if differs {
+            return await copyChecks.isReplaced(track.id, copy: copy.file, on: server, policy: connection.securityPolicy)
+        }
+        copyChecks.check(track.id, copy: copy.file, on: server, policy: connection.securityPolicy) { [weak self] in
+            self?.recordingChanged(itemId: track.id)
+        }
+        return false
     }
 
     // MARK: Weak line

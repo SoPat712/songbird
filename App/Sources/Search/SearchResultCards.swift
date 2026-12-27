@@ -258,7 +258,13 @@ struct SearchTopResult: View {
         // A top song swipes like every song row: Add to Queue and the rest, as Settings › Swipe actions says.
         .modifier(SearchSongMenu(hit: hit))
         .modifier(SearchArtistLinkMenu(hit: hit, origin: provider))
-        .prefetchExternalAlbum(id: hit.prefetchAlbumID)
+        .prefetchExternalAlbum(id: hit.prefetchAlbumID ?? songAlbumID)
+    }
+
+    /// The album a song's card opens.
+    private var songAlbumID: String? {
+        guard case .song(let song) = hit else { return nil }
+        return song.track.albumId
     }
 }
 
