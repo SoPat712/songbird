@@ -19,18 +19,6 @@ func searchDisplayHits(results: SearchResults?, sections: RankedSearchSections?)
     return (songs + albums + artists + playlists).filter { seen.insert($0.id).inserted }
 }
 
-/// The top result's rule: when the server proposes an album, a song whose title is exactly what
-/// was typed wins, first one titled exactly so, then one whose title only adds a version note ("Smooth Criminal -
-/// 2012 Remaster", "Smooth Criminal (Radio Edit)"). An album titled exactly as typed stays. Otherwise the server's
-/// proposal stands; partial song matches never displace it. Whatever comes out of that is shown only when it is a
-/// sure match for what was typed (`searchIsSureMatch`); otherwise there is no top result.
-func searchTopResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> SearchHit? {
-    // A pasted link names one song, album or artist, and the server answers with it; its words are in no name.
-    if searchIsLink(query) { return proposed ?? hits.first }
-    guard let top = searchPreferredResult(query: query, proposed: proposed, hits: hits) else { return nil }
-    return searchIsSureMatch(top, for: query) ? top : nil
-}
-
 /// Whether the search is one web link. allstarr knows which services' links it can open, and answers one with the song,
 /// album or artist it names.
 func searchIsLink(_ query: String) -> Bool {
@@ -53,15 +41,16 @@ func searchAllIsEmpty(top: SearchHit?, hits: [SearchHit]) -> Bool {
     top == nil && searchAllSections(top: nil, hits: hits).isEmpty
 }
 
+/// Small words between names ("walk by griff", "hall and oates") are in no name and decide nothing.
+let searchJoiningWords: Set<String> = ["a", "an", "and", "by", "feat", "featuring", "ft", "the", "vs", "with", "x"]
+
 /// Whether every word typed is in the result's own names: its title or name, its artist, and for a song its album.
 /// A word still being typed counts by its start ("charl" for "Charli"). The server also proposes the nearest thing
 /// it has for words that are in no name, such as a line of lyrics, and that was shown as the top result
 /// (without a sure match there should be no top result).
 func searchIsSureMatch(_ hit: SearchHit, for query: String) -> Bool {
     let typed = searchWords(query)
-    // Small words between names ("walk by griff", "hall and oates") are in no name and decide nothing.
-    let joining: Set<String> = ["a", "an", "and", "by", "feat", "featuring", "ft", "the", "vs", "with", "x"]
-    let telling = typed.filter { !joining.contains($0) }
+    let telling = typed.filter { !searchJoiningWords.contains($0) }
     let words = telling.isEmpty ? typed : telling
     guard !words.isEmpty else { return true }
     let names: [String] =
@@ -127,22 +116,6 @@ func searchLead(query: String, top: SearchHit?, lyrics: [LyricSearchHit], awaits
     return awaitsLyrics && LyricSearchLine.readsAsSentence(query) ? nil : .result(top)
 }
 
-private func searchPreferredResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> SearchHit? {
-    guard let proposed, case .album(let album) = proposed else { return proposed }
-    let term = searchTitleKey(query)
-    guard !term.isEmpty else { return proposed }
-    let songs = hits.filter { if case .song = $0 { true } else { false } }
-    func song(where matches: (String) -> Bool) -> SearchHit? {
-        songs.first {
-            guard case .song(let song) = $0 else { return false }
-            return matches(song.track.title)
-        }
-    }
-    if let exact = song(where: { searchTitleKey($0) == term }) { return exact }
-    if searchTitleKey(album.title) == term { return proposed }
-    return song(where: { searchTitleKey(searchBaseTitle($0)) == term }) ?? proposed
-}
-
 /// A title without a trailing version note: "Song - 2012 Remaster", "Song (Live)" and "Song [Mono]" give "Song".
 func searchBaseTitle(_ title: String) -> String {
     var base = title
@@ -179,13 +152,6 @@ func searchWords(_ text: String) -> [String] {
     .replacingOccurrences(of: "'", with: "")
     .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
     .map(String.init)
-}
-
-private func searchTitleKey(_ text: String) -> String {
-    text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-        .replacingOccurrences(of: "\u{2019}", with: "'")
-        .replacingOccurrences(of: "\u{2018}", with: "'")
-        .split(whereSeparator: \.isWhitespace).joined(separator: " ")
 }
 
 enum SearchSectionKind: String, Identifiable, Sendable {

@@ -71,8 +71,9 @@ struct SearchSectionsTests {
         #expect(
             searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: [longer, remaster, edit]) == remaster)
         #expect(searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: [edit, exact]) == exact)
-        // Nothing is titled as typed, and the album proposed has none of the words: no top result at all.
-        #expect(searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: [longer]) == nil)
+        // Nothing is titled as typed, and the album proposed has none of the words: a song that has them all leads.
+        #expect(searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: [longer]) == longer)
+        #expect(searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: []) == nil)
         // An album titled exactly as typed gives way only to a song titled exactly so.
         #expect(searchTopResult(query: "Smooth Criminal", proposed: titled, hits: [remaster]) == titled)
         #expect(searchBaseTitle("Song [Mono] - Live") == "Song")
@@ -97,7 +98,7 @@ struct SearchSectionsTests {
         #expect(searchTopResult(query: "Housewife", proposed: album, hits: [partialSong]) == album)
         #expect(searchTopResult(query: "Housewife", proposed: exactSong, hits: [partialSong]) == exactSong)
         #expect(searchTopResult(query: "  ", proposed: album, hits: [exactSong]) == album)
-        #expect(searchTopResult(query: "Housewife", proposed: nil, hits: [exactSong]) == nil)
+        #expect(searchTopResult(query: "Housewife", proposed: nil, hits: [exactSong]) == exactSong)
     }
 
     /// Without a sure match there is no top result.

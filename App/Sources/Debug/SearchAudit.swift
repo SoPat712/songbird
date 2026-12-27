@@ -88,7 +88,8 @@ enum SearchAudit {
         watch.cancel()
 
         let hits = searchDisplayHits(results: model.results, sections: model.rankedSnapshot?.sections)
-        let top = searchTopResult(query: query, proposed: model.results?.top, hits: hits)
+        let top = searchTopResult(
+            query: query, proposed: model.results?.top, hits: hits, sources: model.results?.sources ?? [:])
         let lead = searchLead(query: query, top: top, lyrics: model.allLyricHits, awaitsLyrics: false)
         let sources = model.results?.sources ?? [:]
         let rows = hits.map { row($0, source: sources[$0.id]) }

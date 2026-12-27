@@ -77,6 +77,7 @@ struct SearchResultsContent: View {
     @State private var filterTakesFocus = false
     /// Kept here, over the tabs, so going from one to another doesn't split the same names again.
     @State private var names = SearchNameIndex()
+    @State private var topResult = SearchTopResultCache()
 
     private var shownResults: SearchResults? { placeAnswer?.results ?? results }
     private var displayHits: [SearchHit] {
@@ -86,7 +87,9 @@ struct SearchResultsContent: View {
     private var hits: [SearchHit] { displayHits.filter(filter.includes) }
 
     private var top: SearchHit? {
-        filter == .all ? searchTopResult(query: query, proposed: shownResults?.top, hits: displayHits) : nil
+        guard filter == .all else { return nil }
+        return topResult.top(
+            query: query, proposed: shownResults?.top, hits: displayHits, sources: shownResults?.sources ?? [:])
     }
     private var resultIDs: [String] { [top?.id].compactMap { $0 } + hits.map(\.id) }
     /// What stands at the top of All as things are now; the rows show it once the list rests at the top.
