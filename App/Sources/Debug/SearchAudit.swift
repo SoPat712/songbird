@@ -16,6 +16,8 @@ enum SearchAudit {
         var album: String?
         var year: Int?
         var seconds: Int?
+        var songCount: Int?
+        var isExplicit = false
         var source: String?
         var alsoOn: [String] = []
         var namesakes: [String] = []
@@ -29,6 +31,8 @@ enum SearchAudit {
         let late: [String]
         let lead: String
         let top: Row?
+        /// What the server put on top, before the tab's own rules.
+        let proposed: Row?
         let songs: [Row]
         let albums: [Row]
         let artists: [Row]
@@ -98,8 +102,9 @@ enum SearchAudit {
         return Answer(
             query: query, firstMs: firstMs, totalMs: totalMs, failed: model.hasError,
             late: model.rankedSnapshot?.late ?? [], lead: leadName,
-            top: lead?.result.map { row($0, source: sources[$0.id]) }, songs: first("song", 25),
-            albums: first("album", 20), artists: first("artist", 12), playlists: first("playlist", 6),
+            top: lead?.result.map { row($0, source: sources[$0.id]) },
+            proposed: model.results?.top.map { row($0, source: sources[$0.id]) }, songs: first("song", 40),
+            albums: first("album", 40), artists: first("artist", 12), playlists: first("playlist", 6),
             lyricSongs: model.allLyricHits.prefix(5).map { "\($0.title) - \($0.artist ?? "")" },
             counts: ["song", "album", "artist", "playlist"].map { kind in rows.count { $0.kind == kind } })
     }
@@ -111,11 +116,13 @@ enum SearchAudit {
             row = Row(kind: "song", id: song.id, title: song.track.title)
             row.artist = song.track.artist
             row.album = song.track.album
+            row.isExplicit = song.isExplicit == true
             row.seconds = song.track.duration.map { Int($0) }
         case .album(let album):
             row = Row(kind: "album", id: album.id, title: album.title)
             row.artist = album.artist
             row.year = album.year
+            row.songCount = album.songCount
         case .artist(let artist):
             row = Row(kind: "artist", id: artist.id, title: artist.name)
         case .playlist(let playlist):
