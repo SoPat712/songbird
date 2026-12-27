@@ -81,9 +81,10 @@ public protocol RemotePlaybackTarget: AnyObject {
     var onUpdate: (@MainActor (RemotePlaybackState) -> Void)? { get set }
     /// Reports a session ending; the player resumes its local timeline.
     var onDisconnect: (@MainActor () -> Void)? { get set }
-    /// Replaces the receiver queue after a skip, jump, queue edit, shuffle or repeat change.
+    /// Replaces the receiver queue after a skip or a jump.
     func load(_ queue: RemotePlaybackQueue)
-    /// Extends the queue after a natural advance without restarting the current song.
+    /// Brings the songs after the current one up to date, without restarting it: after a natural advance, a queue edit,
+    /// and a shuffle, repeat or Autoplay change.
     func updateQueue(_ queue: RemotePlaybackQueue)
     /// Starts or resumes receiver playback.
     func play()
