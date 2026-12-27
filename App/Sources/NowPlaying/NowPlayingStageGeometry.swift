@@ -180,7 +180,11 @@ struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
     func save() {
         #if DEBUG
         // The measuring tour drags the line and the cover about: the listener's own arrangement stays as it was.
-        guard !ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPlayerAudit") else { return }
+        // The same goes for a touch test on somebody's own iPad.
+        let arguments = ProcessInfo.processInfo.arguments
+        guard !arguments.contains("-SongbirdDebugPlayerAudit"), !arguments.contains("-SongbirdDebugKeepLayout") else {
+            return
+        }
         #endif
         guard let data = try? JSONEncoder().encode(self) else { return }
         UserDefaults.standard.set(data, forKey: Self.key)
