@@ -545,11 +545,13 @@ private struct PlaylistContent: View {
                     // each update of the page (the tab bar changing size, a reload) built every row of a long
                     // playlist, and froze for as long as that took.
                     ZStack {
-                        PlaylistSongRow(row: row, source: source) { play(row.index, false) }
+                        PlaylistSongRow(row: row, source: source) { if !isEditing { play(row.index, false) } }
                             .equatable()
                             // The skeleton row can't outlive the list's diff, so each song covers its own placeholder row.
                             .revealSlot(row.index, over: row.index < 6 ? ShimmerSkeletonRow(index: row.index) : nil)
-                            .disabled(isEditing || !isOrderReady)
+                            .disabled(!isOrderReady)
+                            // Not disabled while editing: grey names look like songs that can't be played.
+                            .allowsHitTesting(!isEditing)
                             .modifier(LovedSongMark(song: row.entry.song, gutterWidth: pageMargin))
                             // The trailing side is the list's delete only while editing; otherwise the row swipes
                             // both ways, as an album's rows do.
@@ -611,6 +613,7 @@ private struct PlaylistContent: View {
         .frame(maxWidth: .infinity)
         .contentMargins(.top, 0, for: .scrollContent)
         .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+        .environment(\.songListIsEdited, isEditing)
         .scrollContentBackground(.hidden)
         .refreshesItself(automatically: !isEditing && !isSaving) {
             guard !isSaving else { return }
@@ -627,33 +630,16 @@ private struct PlaylistContent: View {
     @ToolbarContentBuilder
     private var navigationControls: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            // Sort in the top bar, where every list page keeps it; it was inside the menu beside it.
-            Menu {
-                Picker(
-                    "Sort by",
-                    selection: Binding(
-                        get: { sort.option },
-                        set: { sort = PlaylistSortPreference(option: $0, isReversed: sort.isReversed) }
-                    )
-                ) {
-                    ForEach(PlaylistSortOption.allCases, id: \.self) { option in
-                        Text(option.title).tag(option)
-                    }
+            if isEditing {
+                // In the sort button's place: songs can only be moved in the playlist's own order.
+                Button(action: edit) {
+                    navigationIcon("checkmark")
                 }
-                .pickerStyle(.inline)
-                Toggle(
-                    "Reverse Order",
-                    isOn: Binding(
-                        get: { sort.isReversed },
-                        set: { sort = PlaylistSortPreference(option: sort.option, isReversed: $0) }
-                    ))
-            } label: {
-                navigationIcon("arrow.up.arrow.down")
+                .tint(nil)
+                .accessibilityLabel("Done editing playlist")
+            } else {
+                sortMenu
             }
-            .tint(nil)
-            .disabled(isSaving || (isRefreshing && !isReloadingInPlace))
-            .accessibilityLabel("Sort playlist")
-            .accessibilityValue(sort.option.title)
             // In the order of the menu a touch and hold on the playlist opens, with what only its own page can do.
             Menu {
                 let canQueue = isOrderReady && !rows.isEmpty && !isSaving && hasPlayableSongs
@@ -667,15 +653,11 @@ private struct PlaylistContent: View {
                     Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
                         .disabled(!canQueue)
                     if supportsEditing, detail?.canEdit == true {
-                        Button(
-                            isEditing ? String(localized: "Done Editing") : String(localized: "Edit Playlist"),
-                            systemImage: isEditing ? "checkmark" : "pencil"
-                        ) {
-                            edit()
+                        if !isEditing {
+                            Button("Edit Playlist", systemImage: "pencil", action: edit)
+                                .disabled(isSaving || isRefreshing || isPreparingSort)
+                                .accessibilityLabel("Edit playlist")
                         }
-                        .disabled(isSaving || isRefreshing || isPreparingSort)
-                        .accessibilityLabel(
-                            isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
                         Button("Rename…", systemImage: "character.cursor.ibeam", action: rename)
                             .disabled(isSaving || isRefreshing || isPreparingSort)
                     }
@@ -703,6 +685,36 @@ private struct PlaylistContent: View {
             .tint(nil)
             .accessibilityLabel("More playlist actions")
         }
+    }
+
+    /// In the top bar, where every list page keeps it; it was inside the menu beside it.
+    private var sortMenu: some View {
+        Menu {
+            Picker(
+                "Sort by",
+                selection: Binding(
+                    get: { sort.option },
+                    set: { sort = PlaylistSortPreference(option: $0, isReversed: sort.isReversed) }
+                )
+            ) {
+                ForEach(PlaylistSortOption.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+            Toggle(
+                "Reverse Order",
+                isOn: Binding(
+                    get: { sort.isReversed },
+                    set: { sort = PlaylistSortPreference(option: sort.option, isReversed: $0) }
+                ))
+        } label: {
+            navigationIcon("arrow.up.arrow.down")
+        }
+        .tint(nil)
+        .disabled(isSaving || (isRefreshing && !isReloadingInPlace))
+        .accessibilityLabel("Sort playlist")
+        .accessibilityValue(sort.option.title)
     }
 
     private func navigationIcon(_ name: String) -> some View {
