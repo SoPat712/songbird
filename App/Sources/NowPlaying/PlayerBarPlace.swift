@@ -17,7 +17,7 @@ struct PlayerBarPlace: ViewModifier {
     @MainActor private static var lastWindowWidth: CGFloat?
     /// From the bar to the window's lower edge. The tabs reach down to it past the safe area, so this clears the
     /// home indicator too.
-    private static let bottom: CGFloat = 20
+    static let bottom: CGFloat = 20
 
     @Environment(PageRoom.self) private var room: PageRoom?
     @ScaledMetric(relativeTo: .subheadline) private var titleScale: CGFloat = 1

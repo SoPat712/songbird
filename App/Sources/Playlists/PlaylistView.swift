@@ -120,6 +120,9 @@ struct PlaylistView: View {
                     && downloads.collections.contains { $0.kind == .playlist && $0.itemId == summary.id }
                 showsDeleteConfirmation = true
             },
+            deleteQuestion: PlaylistDeleteQuestion(
+                name: model.detail?.summary.name ?? summary.name, hasDownload: hasDownload,
+                isAsked: $showsDeleteConfirmation, delete: deletePlaylist),
             showsBackButton: showsBackButton,
             isRefreshing: model.isLoading,
             isReloadingInPlace: model.isReloadingInPlace,
@@ -181,30 +184,6 @@ struct PlaylistView: View {
             }
             .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        // Asked first, like every other removal: the playlist is gone from the server for every device.
-        .confirmationDialog(
-            "Delete \(model.detail?.summary.name ?? summary.name)?", isPresented: $showsDeleteConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Delete Playlist", role: .destructive) {
-                Task {
-                    guard await model.deletePlaylist() else { return }
-                    if pins.isPinned(summary.id) { pins.unpin(summary.id) }
-                    dismiss()
-                    // With its page gone, the saved songs could only be found and removed in Settings.
-                    if hasDownload { await DownloadManager.shared.remove(playlistId: summary.id) }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if hasDownload {
-                Text(
-                    "It's removed from your server for every device, and its download from this \(ThisDevice.name). The songs stay in your library."
-                )
-            } else {
-                Text("It's removed from your server for every device. The songs stay in your library.")
-            }
-        }
         .alert("Couldn't delete playlist", isPresented: $model.showsDeleteError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -230,6 +209,14 @@ struct PlaylistView: View {
         } message: {
             Text("Some of its songs couldn't be loaded. Check your connection and try again.")
         }
+    }
+
+    private func deletePlaylist() async {
+        guard await model.deletePlaylist() else { return }
+        if pins.isPinned(summary.id) { pins.unpin(summary.id) }
+        dismiss()
+        // With its page gone, the saved songs could only be found and removed in Settings.
+        if hasDownload { await DownloadManager.shared.remove(playlistId: summary.id) }
     }
 
     private func startPlayback(
@@ -421,6 +408,7 @@ private struct PlaylistContent: View {
     let delete: (IndexSet) -> Void
     var rename: () -> Void = {}
     var deletePlaylist: () -> Void = {}
+    var deleteQuestion: PlaylistDeleteQuestion?
     var showsBackButton = true
     var isRefreshing = false
     /// A reload behind the rows leaves Sort usable: choosing an order replaces the reload.
@@ -572,6 +560,15 @@ private struct PlaylistContent: View {
                 }
                 .onMove(perform: canEditEntries ? move : nil)
                 .onDelete(perform: canEditEntries ? delete : nil)
+                if rows.isEmpty, !isRefreshing, !isPreparingSort, !hasError {
+                    ContentUnavailableView(
+                        "No songs yet", systemImage: "music.note",
+                        description: Text("Add songs to this playlist to play it.")
+                    )
+                    .padding(.top, 24)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
                 if hasError {
                     InlineLoadError(
                         message: String(localized: "Couldn't load playlist"),
@@ -684,6 +681,7 @@ private struct PlaylistContent: View {
             }
             .tint(nil)
             .accessibilityLabel("More playlist actions")
+            .modifier(PlaylistDeleteQuestionPlace(question: deleteQuestion))
         }
     }
 
@@ -1233,3 +1231,34 @@ private struct PlaylistPreviewContent: View {
         .environment(\.usesTabletLayout, true)
 }
 #endif
+
+/// Asked before a playlist is deleted, like every other removal: it is gone from the server for every device.
+struct PlaylistDeleteQuestion {
+    let name: String
+    let hasDownload: Bool
+    @Binding var isAsked: Bool
+    let delete: @MainActor () async -> Void
+}
+
+/// Puts the question at the button whose menu asked it. On the whole page, an iPad pointed at the page's edge.
+private struct PlaylistDeleteQuestionPlace: ViewModifier {
+    let question: PlaylistDeleteQuestion?
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            "Delete \(question?.name ?? "")?", isPresented: question?.$isAsked ?? .constant(false),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Playlist", role: .destructive) { Task { await question?.delete() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if question?.hasDownload == true {
+                Text(
+                    "It's removed from your server for every device, and its download from this \(ThisDevice.name). The songs stay in your library."
+                )
+            } else {
+                Text("It's removed from your server for every device. The songs stay in your library.")
+            }
+        }
+    }
+}
