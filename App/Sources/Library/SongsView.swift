@@ -54,6 +54,7 @@ struct SongsView: View {
             loadMore: { await model.loadMore(near: $0) },
             fetchEarlier: { await model.fetchEarlier() },
             addEarlier: { model.addEarlier() },
+            hasEarlier: isCurrent && model.rows.hasEarlier,
             jump: { await model.loadThrough(letter: $0, backwards: $1) },
             // Reads the account and sort when tapped, so rows can keep this across redraws.
             play: { song in startPlayback(song: song, shuffle: false) },
@@ -207,6 +208,8 @@ struct SongsContent: View {
     let fetchEarlier: @MainActor @Sendable () async -> Bool
     /// False when the list has been loaded anew in the meantime.
     let addEarlier: @MainActor () -> Bool
+    /// The list begins at a letter, with songs before it that aren't loaded.
+    var hasEarlier = false
     let jump: @MainActor @Sendable (String, Bool) async -> LetterIndexNavigation.Target?
     let play: @MainActor (LibraryTrack) -> Void
     var canShuffle = false
@@ -261,7 +264,9 @@ struct SongsContent: View {
                                                 .foregroundStyle(.secondary)
                                                 .padding(.top, offset == 0 ? 2 : 6)
                                                 .padding(.bottom, 2)
-                                                .tellsTopRow(topRow, id: section.id) { geometry.frame(in: .global) }
+                                                .tellsTopRow(hasEarlier ? topRow : nil, id: section.id) {
+                                                    geometry.frame(in: .global)
+                                                }
                                                 .tellsLetterIndex(
                                                     indexMark, letter: section.id,
                                                     top: { geometry.frame(in: .global).minY },
@@ -272,7 +277,9 @@ struct SongsContent: View {
                                                 .revealSlot(slots[Self.headingSlotID(section.id)])
                                             ForEach(section.songs) { song in
                                                 row(song)
-                                                    .tellsTopRow(topRow, id: song.id) { geometry.frame(in: .global) }
+                                                    .tellsTopRow(hasEarlier ? topRow : nil, id: song.id) {
+                                                        geometry.frame(in: .global)
+                                                    }
                                                     .revealSlot(slots[song.id])
                                             }
                                         }
@@ -626,11 +633,13 @@ private final class SongsTopRow {
 
 extension View {
     /// Only the one row or heading under a line near the list's top has something to tell. `list` is the list's frame on
-    /// the screen.
+    /// the screen. Without a `topRow` no row reads its place, which each would do for every frame of a scroll.
     fileprivate func tellsTopRow(
-        _ topRow: SongsTopRow, id: String, list: @escaping @Sendable () -> CGRect
+        _ topRow: SongsTopRow?, id: String, list: @escaping @Sendable () -> CGRect
     ) -> some View {
-        onGeometryChange(for: UnitPoint?.self) { row in
+        let isAsked = topRow != nil
+        return onGeometryChange(for: UnitPoint?.self) { row in
+            guard isAsked else { return nil }
             let row = row.frame(in: .global)
             let list = list()
             guard row.minY - list.minY <= 80, row.maxY - list.minY > 80 else { return nil }
@@ -638,7 +647,7 @@ extension View {
                 x: (row.minX - list.minX) / max(1, list.width - row.width),
                 y: (row.minY - list.minY) / max(1, list.height - row.height))
         } action: { anchor in
-            guard let anchor else { return }
+            guard let anchor, let topRow else { return }
             topRow.id = id
             topRow.anchor = anchor
         }
