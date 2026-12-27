@@ -73,11 +73,17 @@ struct ArtistView: View {
                     shuffle: false
                 )
             },
-            showAlbums: {
+            showAll: { shelf in
                 guard currentSource == source, openedSource == source, let detail = model.detail else { return }
-                // The albums the page's own shelf holds, a service's included.
-                let albums = ArtistContent.shownAlbums(detail, page: isOffline ? nil : extras.page)
-                router.show(ArtistAlbumsPage(artist: artist, albums: albums, source: source))
+                // What the page's own shelf holds, a service's releases included.
+                let page = isOffline ? nil : extras.page
+                let albums =
+                    switch shelf {
+                    case .albums: ArtistContent.shownAlbums(detail, page: page)
+                    case .singles: page?.singles ?? []
+                    case .appearsOn: page?.appearsOn ?? []
+                    }
+                router.show(ArtistAlbumsPage(artist: artist, shelf: shelf, albums: albums, source: source))
             },
             retry: {
                 guard currentSource == source, openedSource == source else { return }

@@ -42,7 +42,7 @@ fi
 status=0
 xcodebuild \
   -workspace Songbird.xcworkspace \
-  -scheme Songbird \
+  -scheme "${SONGBIRD_SCHEME:-Songbird}" \
   -configuration Debug \
   -destination 'generic/platform=iOS' \
   -derivedDataPath "$DERIVED" \
@@ -51,6 +51,6 @@ xcodebuild \
   COMPILER_INDEX_STORE_ENABLE=NO \
   DEVELOPMENT_TEAM="$TEAM" \
   "$@" \
-  build || status=$?
+  "${SONGBIRD_ACTION:-build}" || status=$?
 echo "Xcode accounts after build: $(xcode_accounts)" >&2
 exit $status

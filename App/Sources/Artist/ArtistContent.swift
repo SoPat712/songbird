@@ -18,7 +18,8 @@ struct ArtistContent: View {
     let play: @MainActor (Bool) -> Void
     let radio: @MainActor () -> Void
     let playTopSong: @MainActor (Int) -> Void
-    let showAlbums: @MainActor () -> Void
+    /// Opens the page with everything one of the rows of covers holds.
+    let showAll: @MainActor (ArtistShelf) -> Void
     let retry: @MainActor @Sendable () async -> Void
     var supportsRadio = true
     /// Allstarr's artist page: singles and EPs apart from the albums, what the artist appears on, similar artists.
@@ -123,7 +124,7 @@ struct ArtistContent: View {
                                 .revealSlot(7)
                         }
                         if let page, page.hasShelves {
-                            ArtistPageShelves(page: page)
+                            ArtistPageShelves(page: page, showAll: showAll)
                                 .padding(.top, 16)
                                 .phoneLandscapeReadingWidth()
                                 .transition(.opacity)
@@ -519,7 +520,7 @@ struct ArtistContent: View {
     private func albums(_ detail: ArtistDetail) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             // The name opens every album and carries the arrow, as a section does on Home and For You.
-            SectionHeading(title: String(localized: "Albums"), size: .detail, opens: showAlbums)
+            SectionHeading(title: ArtistShelf.albums.title, size: .detail) { showAll(.albums) }
                 .padding(.horizontal, pageMargin)
 
             if let widePage {

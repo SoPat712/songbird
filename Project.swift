@@ -344,10 +344,10 @@ let project = Project(
             ],
             settings: .settings(base: swiftSettings)
         ),
-        // Touches on a real iPhone, for gestures the simulator doesn't reproduce: scripts/phone-touch-test.sh
+        // Touches on a real iPhone or iPad, for gestures the simulator doesn't reproduce: scripts/phone-touch-test.sh
         .target(
             name: "SongbirdUITests",
-            destinations: [.iPhone],
+            destinations: [.iPhone, .iPad],
             product: .uiTests,
             bundleId: "me.joshpatra.songbird.uitests",
             deploymentTargets: deploymentTargets,

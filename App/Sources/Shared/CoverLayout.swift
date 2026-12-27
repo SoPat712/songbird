@@ -8,6 +8,10 @@ enum CoverLayout: String, CaseIterable {
     /// Where a page keeps its choice.
     static let albumsKey = "library.albums.view"
     static let jumpBackInKey = "home.jumpBackIn.view"
+    static let artistsKey = "library.artists.view"
+    static let playlistsKey = "library.playlists.view"
+    static let mixesKey = "home.madeForYou.view"
+    static let releasesKey = "forYou.releases.view"
 
     /// What the button offers. The largest text leaves room for two covers across at most, which medium is then.
     static func choices(isAccessibilitySize: Bool) -> [CoverLayout] {
