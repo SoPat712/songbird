@@ -136,6 +136,8 @@ struct NowPlayingStageSurroundings: Equatable {
         isEnabled = values.isEnabled
         scenePhase = values.scenePhase
         accessibility = [
+            // Whether anything reads the screen: pieces that kept the value from before stayed empty for it.
+            values.accessibilityEnabled,
             values.accessibilityReduceMotion, values.accessibilityReduceTransparency,
             values.accessibilityVoiceOverEnabled, values.accessibilitySwitchControlEnabled,
             values.accessibilityDifferentiateWithoutColor, values.accessibilityShowButtonShapes,
