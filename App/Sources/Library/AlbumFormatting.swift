@@ -8,6 +8,11 @@ enum AlbumFormatting {
         }
     }
 
+    /// The first of the artists a release is credited to: a soundtrack's full credit ran past its cover.
+    static func leadArtist(_ album: AlbumSummary) -> String {
+        MediaTitleFormatting.artist(album.artist.components(separatedBy: ", ").first ?? album.artist)
+    }
+
     /// Singles, EPs and albums together.
     static func releaseCount(_ count: Int) -> String {
         CachedFormatting.count(count, noun: "release") {

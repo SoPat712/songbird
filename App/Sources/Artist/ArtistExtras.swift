@@ -68,11 +68,9 @@ struct ArtistPageShelves: View {
                 }
             }
             if !page.appearsOn.isEmpty {
-                // The lead artist alone: a soundtrack's full credit ran past the tile.
                 albumShelf(.appearsOn, albums: page.appearsOn) { album in
-                    let lead = album.artist.components(separatedBy: ", ").first ?? album.artist
-                    return [MediaTitleFormatting.artist(lead), album.year.map { String($0) }]
-                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                    [AlbumFormatting.leadArtist(album), album.year.map { String($0) } ?? ""]
+                        .filter { !$0.isEmpty }.joined(separator: " · ")
                 }
             }
             if !page.similar.isEmpty {
