@@ -193,6 +193,7 @@ struct ArtistMatchSheet: View {
                         isDisabled: picked.isEmpty || isChanging, send: send)
                 }
             }
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
         }
         .sheetShape(phone: [.large], pad: .form)
         .onChange(of: entries) { selected.formIntersection(entries.map(\.id)) }
