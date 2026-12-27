@@ -38,9 +38,15 @@ enum LyricsWordSpacing {
         else { return false }
         // "ha-" + "ha", "(" + "you", "know" + ")", "that" + "'s", "l'" + "amour".
         if "-‐‑([{¿¡“".contains(last) || ")]},.!?;:…”".contains(first) { return false }
+        // "M." + "A." + "F.": letters of one name.
+        if isInitial(word), isInitial(next) { return false }
         let (beginning, ending) = (plain(word), plain(next))
         return !["l'", "d'", "j'", "c'", "s'", "n'", "m'", "t'", "qu'"].contains(beginning)
             && !["'s", "'t", "'re", "'ve", "'ll", "'d", "'m"].contains(ending)
+    }
+
+    private static func isInitial(_ word: String) -> Bool {
+        word.count == 2 && word.last == "." && word.first?.isLetter == true
     }
 
     private static func plain(_ word: String) -> String { word.lowercased().replacing("’", with: "'") }
