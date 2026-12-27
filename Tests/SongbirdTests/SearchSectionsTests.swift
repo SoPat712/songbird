@@ -71,9 +71,8 @@ struct SearchSectionsTests {
         #expect(
             searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: [longer, remaster, edit]) == remaster)
         #expect(searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: [edit, exact]) == exact)
-        // Nothing is titled as typed, and the album proposed has none of the words: a song that has them all leads.
-        #expect(searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: [longer]) == longer)
-        #expect(searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: []) == nil)
+        // Nothing is titled as typed, and the album proposed has none of the words: no top result at all.
+        #expect(searchTopResult(query: "Smooth Criminal", proposed: unrelated, hits: [longer]) == nil)
         // An album titled exactly as typed gives way only to a song titled exactly so.
         #expect(searchTopResult(query: "Smooth Criminal", proposed: titled, hits: [remaster]) == titled)
         #expect(searchBaseTitle("Song [Mono] - Live") == "Song")
@@ -98,7 +97,7 @@ struct SearchSectionsTests {
         #expect(searchTopResult(query: "Housewife", proposed: album, hits: [partialSong]) == album)
         #expect(searchTopResult(query: "Housewife", proposed: exactSong, hits: [partialSong]) == exactSong)
         #expect(searchTopResult(query: "  ", proposed: album, hits: [exactSong]) == album)
-        #expect(searchTopResult(query: "Housewife", proposed: nil, hits: [exactSong]) == exactSong)
+        #expect(searchTopResult(query: "Housewife", proposed: nil, hits: [exactSong]) == nil)
     }
 
     /// Without a sure match there is no top result.
@@ -200,6 +199,22 @@ struct SearchSectionsTests {
         #expect(
             searchLead(query: "taylor swift cruel summer", top: short, lyrics: [], awaitsLyrics: true) == .result(short)
         )
+    }
+
+    @Test func aTitleManyArtistsSingIsKnown() {
+        func songs(_ count: Int, by artist: (Int) -> String) -> [SearchHit] {
+            (0..<count).map { index in
+                let title = index.isMultiple(of: 2) ? "Take the Lead" : "Take the Lead (Acoustic)"
+                return .song(
+                    LibraryTrack(track: PlayableTrack(id: "ext-\(index)", title: title, artist: artist(index))))
+            }
+        }
+        let covers = songs(12) { "Singer \($0)" }
+        #expect(searchTitleIsKnown(query: "take the lead", hits: covers))
+        #expect(!searchTitleIsKnown(query: "take the lead", hits: Array(covers.prefix(5))))
+        #expect(!searchTitleIsKnown(query: "take the lead now", hits: covers))
+        // One artist's many versions say nothing.
+        #expect(!searchTitleIsKnown(query: "take the lead", hits: songs(12) { _ in "Singer" }))
     }
 
     @Test func sectionsUseFixedOrderAndKeepRankedOrderWithinEachKind() {
