@@ -217,10 +217,12 @@ private struct SongContextMenuModifier: ViewModifier {
     /// Asks the server for a song's favorite only when the menu opens and the facts store doesn't know
     /// it. Rows don't ask as they scroll by, and offline the menu says so at once instead of timing out.
     private func loadFavorite() {
-        guard loadsFavorite, favoriteLoad == nil, loadedFavorite == nil,
-            factsStore?.isFavorite(for: song.id) == nil, let connection = accounts.currentMusicConnection
+        guard loadsFavorite, favoriteLoad == nil, loadedFavorite == nil, factsStore?.isFavorite(for: song.id) == nil
         else { return }
-        guard downloads.accountId != accounts.currentAccountId || !downloads.isOffline else {
+        // Opened in Offline mode there is no connection at all.
+        guard let connection = accounts.currentMusicConnection,
+            downloads.accountId != accounts.currentAccountId || !downloads.isOffline
+        else {
             favoriteLoadFailed = true
             return
         }
@@ -369,7 +371,7 @@ private struct SongContextMenuModifier: ViewModifier {
             song: currentSong, favoriteTitle: favoriteTitle, favoriteLabel: favoriteTitle,
             canToggleFavorite: favoriteRequest == nil && accounts.currentAccountId != nil && knowsFavorite,
             isUnavailable: isUnavailable, toggleFavorite: toggleFavorite,
-            present: { presentation = $0 }, accessibilityOnly: accessibilityOnly,
+            present: { presentation = $0 }, opened: loadFavorite, accessibilityOnly: accessibilityOnly,
             reportDownloadError: { message in
                 guard isVisible, downloadFeedbackGeneration == feedbackGeneration else { return false }
                 downloadError = message
@@ -590,6 +592,8 @@ struct SongMenuItems: View {
     let isUnavailable: Bool
     let toggleFavorite: @MainActor () -> Void
     let present: @MainActor (SongMenuPresentation) -> Void
+    /// The menu is on screen, however it was opened: a row that doesn't know its favorite asks for it now.
+    var opened: @MainActor () -> Void = {}
     var accessibilityOnly = false
     var reportDownloadError: @MainActor (String) -> Bool = { _ in false }
     /// Shows a failed Add to Library or Request for Library; false when it couldn't, so it's announced instead.
@@ -610,7 +614,7 @@ struct SongMenuItems: View {
         } else {
             // Favorite first, then Add to Library, then the queue's one action.
             ControlGroup {
-                favoriteButton
+                favoriteButton.onAppear { opened() }
                 libraryButton
                 queueButton
             }

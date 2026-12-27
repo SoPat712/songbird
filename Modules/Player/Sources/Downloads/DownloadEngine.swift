@@ -1382,7 +1382,8 @@ actor DownloadEngine {
                     }
                 return DownloadItem(
                     track: track, state: state, quality: DownloadQuality(rawValue: record.quality) ?? .original,
-                    addedAt: record.addedAt)
+                    addedAt: record.addedAt,
+                    container: record.path.map { URL(filePath: $0).pathExtension }.flatMap { $0.isEmpty ? nil : $0 })
             }
             if presentedAccountId != accountId || updatedItems != presentedItems {
                 let previous = Dictionary(uniqueKeysWithValues: presentedItems.map { ($0.id, $0) })

@@ -1,4 +1,5 @@
 import DesignSystem
+import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
@@ -18,6 +19,7 @@ struct SongDetailsSheet: View {
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.dismiss) private var dismiss
     @State private var detail: SongDetail?
+    @State private var isOfflineDetail = false
     @State private var isLoading = true
     @State private var hasError = false
     @State private var requestID = UUID()
@@ -70,7 +72,8 @@ struct SongDetailsSheet: View {
             playback: factsStore?.playback(for: song.id),
             match: factsStore?.match(for: song.id),
             lyricsSources: factsStore?.lyricsSources(for: song.id),
-            supportsLyrics: accounts.musicFeatures.showsLyrics
+            supportsLyrics: accounts.musicFeatures.showsLyrics,
+            isOffline: isOfflineDetail
         )
         .additionNoticeInSheet()
         .sheetShape(phone: [.large], cornerRadius: 36, pad: .form)
@@ -96,18 +99,29 @@ struct SongDetailsSheet: View {
         let request = UUID()
         requestID = request
         detail = nil
+        isOfflineDetail = false
         isLoading = true
         hasError = false
         defer {
             if requestID == request { isLoading = false }
         }
         if OfflinePages.isOffline(accounts: accounts) {
-            // What the song itself says, rather than an error over a song that is on the phone and plays.
+            // What the song itself says, rather than an error over a song that is on the phone and plays. Its file is
+            // the one on the phone, which can be a smaller copy of the server's.
+            let downloads = DownloadManager.shared
+            let kept =
+                downloads.accountId == accounts.currentAccountId
+                ? downloads.downloadedItems.first { $0.id == song.id } : nil
+            let size = kept.map(\.bytes).flatMap { $0 > 0 ? $0 : nil }
+            let seconds = song.track.duration ?? 0
+            isOfflineDetail = true
             detail = SongDetail(
                 song: song, albumTitle: song.track.album, year: nil,
-                quality: AudioQuality(codec: song.track.container, isLossless: false), lastPlayed: nil, credits: [],
-                genres: [], tags: [], trackNumber: song.track.trackNumber, discNumber: song.track.discNumber,
-                duration: song.track.duration, dateAdded: song.dateAdded
+                quality: AudioQuality(codec: kept?.container ?? song.track.container, isLossless: false),
+                lastPlayed: nil, credits: [], genres: [], tags: [], trackNumber: song.track.trackNumber,
+                discNumber: song.track.discNumber, duration: song.track.duration,
+                bitrate: size.flatMap { seconds > 0 ? Int(Double($0) * 8 / seconds) : nil }, fileSize: size,
+                dateAdded: song.dateAdded
             )
             return
         }
@@ -148,6 +162,8 @@ struct SongDetailsContent: View {
     var match: AllstarrMatch? = nil
     var lyricsSources: AllstarrLyricsSources? = nil
     var supportsLyrics = true
+    /// Drawn from the phone alone: the format is the kept file's, and plays nobody told are left out.
+    var isOffline = false
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -164,7 +180,12 @@ struct SongDetailsContent: View {
         factsStore?.source(for: facts, playback: playback).provider
             ?? SongFormatting.provider(facts: facts, playback: playback)
     }
-    private var audio: AllstarrAudioFacts? { playback?.delivered ?? facts?.audio }
+    private var audio: AllstarrAudioFacts? {
+        if isOffline, let codec = detail?.quality.codec {
+            return AllstarrAudioFacts(codec: codec, bitDepth: nil, sampleRate: nil, bitrate: nil)
+        }
+        return playback?.delivered ?? facts?.audio
+    }
     private var hasSource: Bool {
         guard let facts else { return false }
         return !facts.isExternal || provider != nil || playback != nil
@@ -215,10 +236,12 @@ struct SongDetailsContent: View {
                     damageTile(damage)
                 }
                 if isLoading || detail != nil {
-                    SongDetailsReveal(isLoading: isLoading, order: 2) {
-                        if let detail { statistics(detail) }
-                    } placeholder: {
-                        statistics(placeholderDetail)
+                    if isLoading || detail.map(hasStatistics) == true {
+                        SongDetailsReveal(isLoading: isLoading, order: 2) {
+                            if let detail { statistics(detail) }
+                        } placeholder: {
+                            statistics(placeholderDetail)
+                        }
                     }
                     if isLoading || detail.map({ !aboutRows($0).isEmpty }) == true {
                         SongDetailsReveal(isLoading: isLoading, order: 3) {
@@ -574,14 +597,25 @@ struct SongDetailsContent: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Nil where nobody has said. A song read from the phone alone carries a zero for plays it never heard of.
+    private var shownPlayCount: Int? {
+        let count = song.shownPlayCount(factsStore)
+        return isOffline && count == 0 ? nil : count
+    }
+
+    private func lastPlayed(_ detail: SongDetail) -> Date? {
+        guard let factsStore else { return detail.lastPlayed }
+        return factsStore.lastPlayedAt(for: song.id, fallback: detail.lastPlayed)
+    }
+
+    /// Three dashes say nothing.
+    private func hasStatistics(_ detail: SongDetail) -> Bool {
+        !isOffline || shownPlayCount != nil || lastPlayed(detail) != nil || detail.dateAdded != nil
+    }
+
     private func statistics(_ detail: SongDetail) -> some View {
-        let playCount = song.shownPlayCount(factsStore)
-        let lastPlayed =
-            if let factsStore {
-                factsStore.lastPlayedAt(for: song.id, fallback: detail.lastPlayed)
-            } else {
-                detail.lastPlayed
-            }
+        let playCount = shownPlayCount
+        let lastPlayed = lastPlayed(detail)
         let layout =
             dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8))
@@ -673,7 +707,10 @@ struct SongDetailsContent: View {
         append(
             hasTrackNumber ? String(localized: "Track") : String(localized: "Length"),
             SongDetailsFormatting.track(detail, fallback: song.track))
-        append(String(localized: "File"), SongDetailsFormatting.file(detail))
+        append(
+            String(localized: "File"),
+            SongDetailsFormatting.file(
+                detail, badge: SongFormatting.format(song: song, quality: detail.quality, audio: audio)))
         append(String(localized: "Loudness"), detail.loudness.flatMap(SongDetailsFormatting.loudness))
         append(String(localized: "ISRC"), SongDetailsFormatting.nonempty(facts?.isrc) ?? detail.isrc)
         return rows
@@ -958,8 +995,11 @@ private enum SongDetailsFormatting {
             localized: "Can't be played from \(time(first.lowerBound)) to \(time(first.upperBound.rounded(.up)))")
     }
 
-    static func file(_ detail: SongDetail) -> String? {
+    /// The server's own file. The badge above says what was sent of it, which can be a smaller copy: then the file
+    /// begins with its format, or "AAC" stood over the bitrate and size of a lossless file.
+    static func file(_ detail: SongDetail, badge: String? = nil) -> String? {
         var parts: [String] = []
+        if let badge, let codec = nonempty(detail.quality.codec)?.uppercased(), codec != badge { parts.append(codec) }
         if let bitrate = detail.bitrate, bitrate > 0 {
             parts.append(
                 String(localized: "\((Double(bitrate) / 1_000).formatted(.number.precision(.fractionLength(0)))) kbps"))
