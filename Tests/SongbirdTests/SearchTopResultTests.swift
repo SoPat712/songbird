@@ -89,8 +89,9 @@ struct SearchTopResultTests {
         // Nor does somebody who took the misspelled name, on far fewer services.
         let lookalike = artist("Olive Rodrgiuez", id: "ext-lookalike")
         #expect(top("olive rodrgiuez", lookalike, [upload, lookalike, meant], on: [meant: 9, lookalike: 4]) == meant)
-        #expect(
-            top("olive rodrgiuez", lookalike, [upload, lookalike, meant], on: [meant: 6, lookalike: 4]) == lookalike)
+        // Unless most of the songs found are theirs: then it is their name.
+        let theirs = (0..<4).map { song("Tune \($0)", by: "Olive Rodrgiuez", id: "ext-theirs-\($0)") }
+        #expect(top("olive rodrgiuez", lookalike, theirs + [lookalike, meant], on: [meant: 9]) == lookalike)
         // An album named after them with a number is the album.
         let numbered = album("Olive Rodriguez IV", by: "Olive Rodriguez", id: "ext-iv", songs: 8)
         #expect(top("olive rodriguez iv", nil, [numbered, meant], on: [meant: 9, numbered: 5]) == numbered)

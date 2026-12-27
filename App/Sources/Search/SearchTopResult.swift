@@ -244,7 +244,12 @@ private struct SearchTopChoice {
     /// "lana del ray" is on fewer than half the services Lana Del Rey is on. "Led Zeppelin IV" is their album.
     private func outweighsSameSpelling(_ artist: Entry) -> Bool {
         !titleIsKnown && !artists.contains { isNamed($0) && $0.services * 2 > artist.services }
-            && !(songs + albums).contains { isTitled($0) && $0.artists.contains(artist.title) }
+            && !hasNamesake(of: artist)
+    }
+
+    /// Whether a song or an album of the artist's own is titled what was typed.
+    private func hasNamesake(of artist: Entry) -> Bool {
+        (songs + albums).contains { isTitled($0) && $0.artists.contains(artist.title) }
     }
 
     private var titledSong: Entry? {
@@ -277,7 +282,7 @@ private struct SearchTopChoice {
     // MARK: Names spelled nearly as typed
 
     private var nearlyNamed: Entry? {
-        if let nearArtist { return nearArtist }
+        if let nearArtist, !hasNamesake(of: nearArtist) { return nearArtist }
         let artist = artists.first(where: isNamed)
         if let artist, artist.services > 2 { return artist }
         return titledSong ?? albums.prefix(3).first { $0.title == typed } ?? albums.prefix(3).first(where: isTitled)
