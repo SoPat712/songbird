@@ -100,6 +100,15 @@ struct SearchSectionsTests {
         #expect(searchTopResult(query: "Housewife", proposed: nil, hits: [exactSong]) == nil)
     }
 
+    /// The server knew what "smoth criminal" means; none of the words here would.
+    @Test func aRankedTopStandsAsItIs() {
+        let song = SearchHit.song(
+            LibraryTrack(track: PlayableTrack(id: "song", title: "Smooth Criminal", artist: "Juno Reyes")))
+        #expect(searchTopResult(query: "smoth criminal", proposed: song, hits: [song]) == nil)
+        #expect(searchTopResult(query: "smoth criminal", proposed: song, isRanked: true, hits: [song]) == song)
+        #expect(searchTopResult(query: "Smooth Criminal", proposed: nil, isRanked: true, hits: [song]) == nil)
+    }
+
     /// Without a sure match there is no top result.
     @Test func aTopResultNeedsEveryTypedWordInItsNames() {
         let song = SearchHit.song(

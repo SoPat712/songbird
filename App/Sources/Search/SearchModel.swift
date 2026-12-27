@@ -82,16 +82,19 @@ final class SearchModel {
         // More than the search of everything takes: here nothing else shares the list.
         try? await search.search(query, sources: place.sourceIDs.sorted(), limit: 100, capabilities: capabilities) {
             [weak self] snapshot in
-            await self?.receive(snapshot, of: place, query: query, source: source, request: request)
+            await self?.receive(
+                snapshot, of: place, query: query, source: source, request: request,
+                ranksTop: capabilities?.supports(.rankedSearch) == true)
         }
     }
 
     private func receive(
-        _ snapshot: RankedSearchSnapshot, of place: SearchPlace, query: String, source: LibrarySourceID, request: UUID
+        _ snapshot: RankedSearchSnapshot, of place: SearchPlace, query: String, source: LibrarySourceID, request: UUID,
+        ranksTop: Bool
     ) {
         guard placeRequest == request, !Task.isCancelled else { return }
         var ranked = RankedSearchResults()
-        ranked.receive(snapshot)
+        ranked.receive(snapshot, ranksTop: ranksTop)
         let answer = SearchPlaceAnswer(
             place: place, query: query, source: source, results: ranked.results, sections: snapshot.sections,
             isWhole: snapshot.done && snapshot.late.isEmpty)
@@ -262,6 +265,7 @@ final class SearchModel {
                 let search = AllstarrSearchStream(connection: jellyfin)
                 streamedResults = SearchStreamResults(requestID: request)
                 snapshotCoalescer = RankedSearchCoalescer(
+                    ranksTop: capabilities?.supports(.rankedSearch) == true,
                     keepsTop: { searchIsLink(query) || searchIsSureMatch($0, for: query) }
                 ) { [weak self] state in
                     guard let self, self.generation == request else { return }

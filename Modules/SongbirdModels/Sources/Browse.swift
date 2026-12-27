@@ -227,13 +227,18 @@ public enum SearchHit: Identifiable, Hashable, Sendable {
 public struct SearchResults: Hashable, Sendable {
     /// The single best match ("TOP RESULT"), also present in `merged`.
     public var top: SearchHit?
+    /// Whether the server settled on that match with everything it knows, so nothing here may second-guess it.
+    public var topIsRanked: Bool
     /// Every hit in one relevance order, for the "All" chip.
     public var merged: [SearchHit]
     /// Where each hit comes from, keyed by `SearchHit.id`; empty on plain Jellyfin.
     public var sources: [String: SearchResultSource]
 
-    public init(top: SearchHit?, merged: [SearchHit], sources: [String: SearchResultSource] = [:]) {
+    public init(
+        top: SearchHit?, merged: [SearchHit], sources: [String: SearchResultSource] = [:], topIsRanked: Bool = false
+    ) {
         self.top = top
+        self.topIsRanked = topIsRanked
         self.merged = merged
         self.sources = sources
     }

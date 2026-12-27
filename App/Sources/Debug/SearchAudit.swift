@@ -33,6 +33,8 @@ enum SearchAudit {
         let top: Row?
         /// What the server put on top, before the tab's own rules.
         let proposed: Row?
+        /// The top of the server's last snapshot, which the app may not have taken.
+        let raw: Row?
         let songs: [Row]
         let albums: [Row]
         let artists: [Row]
@@ -88,7 +90,8 @@ enum SearchAudit {
         watch.cancel()
 
         let hits = searchDisplayHits(results: model.results, sections: model.rankedSnapshot?.sections)
-        let top = searchTopResult(query: query, proposed: model.results?.top, hits: hits)
+        let top = searchTopResult(
+            query: query, proposed: model.results?.top, isRanked: model.results?.topIsRanked == true, hits: hits)
         let lead = searchLead(
             query: query, top: top, titleIsKnown: searchTitleIsKnown(query: query, hits: hits),
             lyrics: model.allLyricHits, awaitsLyrics: false)
@@ -105,7 +108,8 @@ enum SearchAudit {
             query: query, firstMs: firstMs, totalMs: totalMs, failed: model.hasError,
             late: model.rankedSnapshot?.late ?? [], lead: leadName,
             top: lead?.result.map { row($0, source: sources[$0.id]) },
-            proposed: model.results?.top.map { row($0, source: sources[$0.id]) }, songs: first("song", 40),
+            proposed: model.results?.top.map { row($0, source: sources[$0.id]) },
+            raw: model.rankedSnapshot?.top.map { row($0, source: sources[$0.id]) }, songs: first("song", 40),
             albums: first("album", 40), artists: first("artist", 12), playlists: first("playlist", 6),
             lyricSongs: model.allLyricHits.prefix(5).map { "\($0.title) - \($0.artist ?? "")" },
             counts: ["song", "album", "artist", "playlist"].map { kind in rows.count { $0.kind == kind } })

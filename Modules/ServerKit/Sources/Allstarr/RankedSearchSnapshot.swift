@@ -81,7 +81,8 @@ public struct RankedSearchSections: Sendable, Equatable {
     }
 }
 
-/// Replaces ranked results at increasing revisions while retaining the first chosen top match that can stand.
+/// Replaces ranked results at increasing revisions. From servers that don't rank their top match, the first chosen one
+/// that can stand is retained.
 public struct RankedSearchResults: Sendable {
     /// The latest accepted replacement, including its unmodified category orders.
     public private(set) var snapshot: RankedSearchSnapshot?
@@ -94,21 +95,28 @@ public struct RankedSearchResults: Sendable {
     public init() {}
 
     /// Accepts a newer revision and removes repeated underlying server item IDs. A top match that `keepsTop` turns down
-    /// is never shown, so a later revision's takes its place.
+    /// is never shown, so a later revision's takes its place. A server that `ranksTop` itself names one only once it is
+    /// sure and replaces it only by a surer one: the newest stands, and the last revision's is final, also when it has
+    /// none.
     @discardableResult
     public mutating func receive(
-        _ snapshot: RankedSearchSnapshot, keepsTop: (SearchHit) -> Bool = { _ in true }
+        _ snapshot: RankedSearchSnapshot, ranksTop: Bool = false, keepsTop: (SearchHit) -> Bool = { _ in true }
     ) -> Bool {
         if let previous = self.snapshot, snapshot.revision <= previous.revision { return false }
         self.snapshot = snapshot
-        if let top = snapshot.top, pinnedTop.map({ !keepsTop($0) }) ?? true { pinnedTop = top }
+        if ranksTop {
+            if snapshot.top != nil || snapshot.done { pinnedTop = snapshot.top }
+        } else if let top = snapshot.top, pinnedTop.map({ !keepsTop($0) }) ?? true {
+            pinnedTop = top
+        }
         // Earlier revisions' sources stay, so a pinned top keeps its icon after it leaves the snapshot.
         sources.merge(snapshot.sources) { _, new in new }
         var seen: Set<String> = []
         let merged = ([pinnedTop].compactMap { $0 } + snapshot.items).filter {
             seen.insert($0.rankedSearchID).inserted
         }
-        results = SearchResults(top: pinnedTop, merged: merged, sources: sources)
+        results = SearchResults(
+            top: pinnedTop, merged: merged, sources: sources, topIsRanked: ranksTop && pinnedTop != nil)
         return true
     }
 }
@@ -121,6 +129,7 @@ extension SearchResults {
         guard top == nil, let shown, let shownTop = shown.top else { return self }
         var kept = self
         kept.top = shownTop
+        kept.topIsRanked = shown.topIsRanked
         if kept.sources[shownTop.id] == nil { kept.sources[shownTop.id] = shown.sources[shownTop.id] }
         return kept
     }
