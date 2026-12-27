@@ -161,7 +161,7 @@ private struct MiniPlayerContent: View {
         let _ = DebugBodyCount.tick("MiniPlayerContent")
         HStack(spacing: 10) {
             song
-            MiniPlayerPlayButton(isPlaying: song.isPlaying, status: status, size: 26, action: onTogglePlayPause)
+            MiniPlayerPlayButton(isPlaying: song.isPlaying, status: status, size: 26, action: onTogglePlayPause) {}
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
@@ -200,12 +200,14 @@ struct MiniPlayerOpenButton: View {
     }
 }
 
-/// Play and Pause in the small player, with the ring round it while the song's audio is on its way.
-struct MiniPlayerPlayButton: View {
+/// Play and Pause in the small player, with the ring round it while the song's audio is on its way. The rest of the
+/// time another ring can stand there.
+struct MiniPlayerPlayButton<Ring: View>: View {
     let isPlaying: Bool
     let status: PlaybackStatus
     let size: CGFloat
     let action: @MainActor () -> Void
+    @ViewBuilder var ring: Ring
     @State private var feedback = false
 
     var body: some View {
@@ -213,8 +215,7 @@ struct MiniPlayerPlayButton: View {
             action()
             feedback.toggle()
         } label: {
-            PlayPauseGlyph(isPlaying: isPlaying, size: size)
-                .waitingRing(isWaitingForAudio)
+            glyph
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
@@ -223,6 +224,17 @@ struct MiniPlayerPlayButton: View {
         .keyboardShortcut(.space, modifiers: [])
         .hoverEffect(.highlight)
         .sensoryFeedback(.impact(weight: .light), trigger: feedback)
+    }
+
+    @ViewBuilder private var glyph: some View {
+        let glyph = PlayPauseGlyph(isPlaying: isPlaying, size: size)
+        if Ring.self == EmptyView.self {
+            glyph.waitingRing(isWaitingForAudio)
+        } else {
+            glyph.waitingRing(
+                isWaitingForAudio, side: PlayerBarPieces.ring, lineWidth: PlayerBarPieces.ringWidth
+            ) { ring }
+        }
     }
 
     private var isWaitingForAudio: Bool {
