@@ -221,16 +221,16 @@ struct LyricsStageModelTests {
         #expect(model.distancePastRest(firstRow: 0, lastRow: 0) > 0)
     }
 
-    @Test func aLineIsNearWhileItsMiddleIsOnScreen() {
+    @Test func aLineIsNearOnScreenAndOneLinePastItsEdge() {
         let model = makeModel()
         model.follow(firstRow: 4, lastRow: 4, at: 0, motion: .immediate)
-        #expect(model.isInSight(firstRow: 4, lastRow: 4))
+        #expect(model.isNear(firstRow: 4, lastRow: 4))
         model.beginPan(at: 0)
-        model.pan(translation: -170, at: 0.1)
-        #expect(model.isInSight(firstRow: 4, lastRow: 4))
-        model.pan(translation: -200, at: 0.2)
-        #expect(!model.isInSight(firstRow: 4, lastRow: 4))
-        #expect(!model.isInSight(firstRow: 99, lastRow: 99))
+        model.pan(translation: -230, at: 0.1)
+        #expect(model.isNear(firstRow: 4, lastRow: 4))
+        model.pan(translation: -270, at: 0.2)
+        #expect(!model.isNear(firstRow: 4, lastRow: 4))
+        #expect(!model.isNear(firstRow: 99, lastRow: 99))
     }
 
     @Test func aRestoredPlaceCountsAsLeftAloneFromThenOn() {
