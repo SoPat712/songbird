@@ -673,7 +673,10 @@ struct SongDetailsContent: View {
         append(
             hasTrackNumber ? String(localized: "Track") : String(localized: "Length"),
             SongDetailsFormatting.track(detail, fallback: song.track))
-        append(String(localized: "File"), SongDetailsFormatting.file(detail))
+        append(
+            String(localized: "File"),
+            SongDetailsFormatting.file(
+                detail, badge: SongFormatting.format(song: song, quality: detail.quality, audio: audio)))
         append(String(localized: "Loudness"), detail.loudness.flatMap(SongDetailsFormatting.loudness))
         append(String(localized: "ISRC"), SongDetailsFormatting.nonempty(facts?.isrc) ?? detail.isrc)
         return rows
@@ -958,8 +961,11 @@ private enum SongDetailsFormatting {
             localized: "Can't be played from \(time(first.lowerBound)) to \(time(first.upperBound.rounded(.up)))")
     }
 
-    static func file(_ detail: SongDetail) -> String? {
+    /// The server's own file. The badge above says what was sent of it, which can be a smaller copy: then the file
+    /// begins with its format, or "AAC" stood over the bitrate and size of a lossless file.
+    static func file(_ detail: SongDetail, badge: String? = nil) -> String? {
         var parts: [String] = []
+        if let badge, let codec = nonempty(detail.quality.codec)?.uppercased(), codec != badge { parts.append(codec) }
         if let bitrate = detail.bitrate, bitrate > 0 {
             parts.append(
                 String(localized: "\((Double(bitrate) / 1_000).formatted(.number.precision(.fractionLength(0)))) kbps"))
