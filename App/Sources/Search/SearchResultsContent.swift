@@ -480,22 +480,7 @@ private struct RankedSearchRows: View {
                 // A typed line's song, with the line: the answer when the words aren't in any name.
                 // See all opens the Lyrics tab, which also asks the lyrics services.
                 let listedLyrics = (listing?.lyrics ?? shownLyrics).filter { $0.id != lead?.lyric?.id }
-                if !listedLyrics.isEmpty {
-                    sectionHeader(.lyrics)
-                        .revealSlot(1)
-                        .transition(.opacity)
-                    ForEach(listedLyrics) { hit in
-                        LyricSearchRow(
-                            hit: hit, artworkURL: lyricArtworkURLs[hit.id], hasResolvedLine: true,
-                            play: { playLyric(hit, $0) }
-                        )
-                        .disabled(lyricPlayingID == hit.id)
-                        .padding(.leading, pageMargin)
-                        .padding(.trailing, rowEnd)
-                        .revealSlot(2)
-                        .transition(.opacity)
-                    }
-                }
+                if !titleIsKnown { lyricsSection(listedLyrics) }
                 // Each section takes the placeholder's place a moment after the one above it.
                 let songColumns = widePage?.searchSongColumns(at: dynamicTypeSize) ?? 1
                 let sections = searchAllSections(top: lead?.result, hits: listed, songLimit: 4 * songColumns)
@@ -530,6 +515,9 @@ private struct RankedSearchRows: View {
                         .revealSlot(slot + 1)
                     }
                 }
+                // Under a well-known title the songs are the answer: other songs' lines come last, where they don't
+                // push the songs down when they arrive.
+                if titleIsKnown { lyricsSection(listedLyrics) }
             case .songs:
                 songRows(listed, firstSlot: 0)
             case .albums:
@@ -611,6 +599,26 @@ private struct RankedSearchRows: View {
         return widePage.map {
             CoverLayout.large.columnCount(width: $0.contentWidth, isAccessibilitySize: isAccessibilitySize)
         } ?? (isAccessibilitySize ? 1 : 2)
+    }
+
+    @ViewBuilder
+    private func lyricsSection(_ hits: [LyricSearchHit]) -> some View {
+        if !hits.isEmpty {
+            sectionHeader(.lyrics)
+                .revealSlot(1)
+                .transition(.opacity)
+            ForEach(hits) { hit in
+                LyricSearchRow(
+                    hit: hit, artworkURL: lyricArtworkURLs[hit.id], hasResolvedLine: true,
+                    play: { playLyric(hit, $0) }
+                )
+                .disabled(lyricPlayingID == hit.id)
+                .padding(.leading, pageMargin)
+                .padding(.trailing, rowEnd)
+                .revealSlot(2)
+                .transition(.opacity)
+            }
+        }
     }
 
     /// Song rows; where they take a placeholder's place, the first few do so one after another from `firstSlot`.
