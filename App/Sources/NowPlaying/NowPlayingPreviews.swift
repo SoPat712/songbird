@@ -1173,6 +1173,7 @@ private struct DebugStageScreen: View {
                 onSize: resize, onTurn: { showsNotes = $0 }, onCoverShare: { sideways.layout.coverShare = $0 },
                 onLyricsSize: { sideways.layout.lyricsSize = $0 },
                 onHold: { withAnimation(.smooth(duration: 0.4)) { isArranging = true } },
+                onArranged: { withAnimation(.smooth(duration: 0.4)) { isArranging = false } },
                 onBarAway: { barIsAway = true }),
             cover: NowPlayingStageCover(
                 track: song.track, detail: NowPlayingPreviewData.detail, lyrics: NowPlayingPreviewData.lyrics,
