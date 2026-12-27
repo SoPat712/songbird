@@ -672,6 +672,7 @@ struct NowPlayingView: View {
                     .modifier(NowPlayingShrinksWithPage(isOn: isArranging, geometry: geometry))
             }
         }
+        .overlay(alignment: .top) { stageTimingBar(pane, geometry: geometry) }
         .animation(NowPlayingTransition.fade, value: stageSaysNoLyrics)
         .modifier(
             NowPlayingArranging(
@@ -953,8 +954,6 @@ struct NowPlayingView: View {
         let mode: NowPlayingMode
         let areShown: Bool
         let liesSideways: Bool
-        let showsTimingPill: Bool
-        let timingBarHeight: CGFloat
         let canAdjustTiming: Bool
     }
 
@@ -971,21 +970,18 @@ struct NowPlayingView: View {
             fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
             centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
         // Read out here: read inside the piece, the player and the loader redrew it by themselves in the middle of a skip.
-        let words = lyricsWords(overlayHeight: overlayHeight, topInset: topInset)
+        let words = lyricsWords(overlayHeight: overlayHeight, topInset: topInset, scale: placement.lyricsScale)
         let (playbackID, canAdjustTiming) = (player.playbackID, canAdjustTiming)
         return NowPlayingStagePiece(
             key: StageLyricsKey(
                 isMounted: isMounted, words: words, playbackID: playbackID, style: style, mode: mode,
-                areShown: showsLyrics, liesSideways: isPhoneLandscape, showsTimingPill: showsTimingPill,
-                timingBarHeight: timingBarHeight, canAdjustTiming: canAdjustTiming)
+                areShown: showsLyrics, liesSideways: isPhoneLandscape, canAdjustTiming: canAdjustTiming)
         ) {
             if isMounted {
-                lyricsContent(
-                    words, playbackID: playbackID, overlayHeight: overlayHeight, canAdjustTiming: canAdjustTiming
-                )
-                .environment(\.lyricsAreOnStage, showsLyrics)
-                .environment(\.lyricsPaneStyle, style)
-                .environment(\.lyricsPaneButtons, stagePaneButtons)
+                lyricsContent(words, playbackID: playbackID, canAdjustTiming: canAdjustTiming, holdsTimingBar: false)
+                    .environment(\.lyricsAreOnStage, showsLyrics)
+                    .environment(\.lyricsPaneStyle, style)
+                    .environment(\.lyricsPaneButtons, stagePaneButtons)
             }
         }
     }
@@ -1135,8 +1131,8 @@ struct NowPlayingView: View {
     private var lyricsPaneContent: some View {
         let topInset = isPhoneLandscape ? 0 : upNextLyricsInset
         return lyricsContent(
-            lyricsWords(overlayHeight: 0, topInset: topInset), playbackID: player.playbackID, overlayHeight: 0,
-            canAdjustTiming: canAdjustTiming
+            lyricsWords(overlayHeight: 0, topInset: topInset), playbackID: player.playbackID,
+            canAdjustTiming: canAdjustTiming, holdsTimingBar: true
         )
         .environment(\.lyricsAreOnStage, presentedPane == .lyrics)
         .modifier(
@@ -1152,8 +1148,11 @@ struct NowPlayingView: View {
         .modifier(NowPlayingPaneEffect(presentation: queuePane, reduceMotion: reduceMotion))
     }
 
-    /// `overlayHeight`: how much of the lyrics' lower part is covered or out of sight.
-    private func lyricsWords(overlayHeight: CGFloat, topInset: CGFloat) -> NowPlayingLyricsContent {
+    /// `overlayHeight`: how much of the lyrics' lower part is covered or out of sight, in their own layout, which is
+    /// shown `scale` times as large.
+    private func lyricsWords(
+        overlayHeight: CGFloat, topInset: CGFloat, scale: CGFloat = 1
+    ) -> NowPlayingLyricsContent {
         NowPlayingLyricsContent(
             lyrics: lyrics, isLoading: lyricsAreLoading, color: foreground,
             // A line tapped under a timing nudge plays where it shows.
@@ -1176,34 +1175,47 @@ struct NowPlayingView: View {
                 }
             },
             // The timing bar sits on top of the controls, so the current line stays above both.
-            controlsOverlayHeight: overlayHeight + (showsTimingPill ? timingBarHeight + 8 : 0),
+            controlsOverlayHeight: overlayHeight + (showsTimingPill ? (timingBarHeight + 8) / scale : 0),
             reveal: lyricsReveal,
             topInset: topInset,
             actionsKey: (isPhoneLandscape ? 1 : 0) + (scenePhase == .active ? 2 : 0) + (voiceOverIsRunning ? 4 : 0)
         )
     }
 
+    /// `holdsTimingBar`: false where the lyrics are shown scaled, which would scale the bar with them.
     private func lyricsContent(
-        _ words: NowPlayingLyricsContent, playbackID: UUID?, overlayHeight: CGFloat, canAdjustTiming: Bool
+        _ words: NowPlayingLyricsContent, playbackID: UUID?, canAdjustTiming: Bool, holdsTimingBar: Bool
     ) -> some View {
         words
             .equatable()
             .id(playbackID)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .bottom) {
-                if showsTimingPill, showsLyrics {
-                    NowPlayingLyricsTimingBar(
-                        color: foreground, onCommit: setTimingOffset, onDone: hideTimingPill,
-                        onHeightChange: { timingBarHeight = max(LyricsTimingBar.totalHeight, $0) }
-                    )
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, overlayHeight + 6)
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                }
-            }
+            .overlay(alignment: .bottom) { if holdsTimingBar { timingBar.padding(.horizontal, 24) } }
             .animation(reduceMotion ? NowPlayingTransition.fade : SongbirdMotion.list, value: showsTimingPill)
             .onChange(of: canAdjustTiming) { if !canAdjustTiming { showsTimingPill = false } }
             .onChange(of: mode) { if mode != .lyrics { showsTimingPill = false } }
+    }
+
+    /// Over the lower edge of the lyrics.
+    @ViewBuilder private var timingBar: some View {
+        if showsTimingPill, showsLyrics {
+            NowPlayingLyricsTimingBar(
+                color: foreground, onCommit: setTimingOffset, onDone: hideTimingPill,
+                onHeightChange: { timingBarHeight = max(LyricsTimingBar.totalHeight, $0) }
+            )
+            .padding(.bottom, 6)
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    /// At its own size while the lyrics under it are scaled.
+    private func stageTimingBar(_ pane: CGRect, geometry: NowPlayingStageGeometry) -> some View {
+        ZStack(alignment: .bottom) { timingBar }
+            .frame(width: pane.width, height: max(1, pane.maxY), alignment: .bottom)
+            .offset(x: pane.midX - geometry.size.width / 2)
+            .animation(reduceMotion ? NowPlayingTransition.fade : SongbirdMotion.list, value: showsTimingPill)
+            .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
+            .modifier(NowPlayingShrinksWithPage(isOn: isArranging, geometry: geometry))
     }
 
     private func showTimingPill() {
