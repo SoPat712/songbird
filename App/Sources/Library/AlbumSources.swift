@@ -25,6 +25,14 @@ extension AllstarrAlbumTwins {
     }
 }
 
+extension AlbumDetail {
+    /// The whole album's length, or nil while a song's is unknown: some services list their songs without one, and an
+    /// album with 4 of its 16 songs in the library said "16 songs · 16 min".
+    var knownDuration: TimeInterval? {
+        tracks.contains { ($0.track.duration ?? 0) <= 0 } ? nil : totalDuration
+    }
+}
+
 /// What the menu on an album's source line has to choose from.
 enum AlbumSourceChoices {
     /// Whether the line is a menu: there is another source or version to open, or more of them to search for.
