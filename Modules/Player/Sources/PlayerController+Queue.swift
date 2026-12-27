@@ -16,4 +16,13 @@ extension PlayerController {
     public func clearPlayingNext() {
         remove(Set(queue.playingNext.map(\.id)))
     }
+
+    /// Clears one upcoming section. Autoplay has its own switch instead.
+    public func clear(_ section: PlayQueue.Section) {
+        switch section {
+        case .playingNext: clearPlayingNext()
+        case .continuePlaying: clearContinuePlaying()
+        case .autoplay: break
+        }
+    }
 }
