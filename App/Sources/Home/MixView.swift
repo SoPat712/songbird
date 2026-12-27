@@ -253,7 +253,8 @@ private struct MixContent: View {
     private var headerSubtitle: String {
         mix.tracks.isEmpty && (isOffline || songsAnswer != .come)
             ? mix.reason
-            : [mix.reason, HomeFormatting.mixMetadata(mix, locale: locale)]
+            // The songs and their length first, as on a playlist's page: one line can't hold a long reason too.
+            : [HomeFormatting.mixMetadata(mix, locale: locale), mix.reason]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
