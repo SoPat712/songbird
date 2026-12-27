@@ -257,6 +257,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private var nameFadeID = UUID()
     /// The latest motion to a rest; only its end tidies up.
     private var motionID = UUID()
+    private var pageMoveID = UUID()
     /// Something came while a finger had the pieces, and has to be caught up with when it lets go.
     private var hasMissedUpdate = false
     private var hiddenPaneTask: Task<Void, Never>?
@@ -671,14 +672,34 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             self.pageFrame.alpha = small == nil ? 0 : 1
         }
         let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
+        let id = UUID()
+        pageMoveID = id
+        let arrive: (Bool) -> Void = { [weak self] _ in
+            guard let self, pageMoveID == id else { return }
+            tellPiecesWhereTheyAre()
+        }
         if let spring, !state.reduceMotion {
             UIView.animate(
                 springDuration: spring, bounce: 0, initialSpringVelocity: 0, delay: 0, options: options,
-                animations: place)
+                animations: place, completion: arrive)
         } else if spring != nil {
-            UIView.animate(withDuration: 0.2, delay: 0, options: options.union(.curveEaseOut), animations: place)
+            UIView.animate(
+                withDuration: 0.2, delay: 0, options: options.union(.curveEaseOut), animations: place,
+                completion: arrive)
         } else {
             UIView.performWithoutAnimation(place)
+            arrive(true)
+        }
+    }
+
+    /// Moved by its layer, the page tells nobody. Fingers still land right, but a piece laid out while the page was
+    /// small went on saying it was there, and VoiceOver pressed beside every button. Only a new center reaches the
+    /// pieces, and the same one again isn't new.
+    private func tellPiecesWhereTheyAre() {
+        let center = page.center
+        UIView.performWithoutAnimation {
+            page.center = CGPoint(x: center.x + 1, y: center.y)
+            page.center = center
         }
     }
 
