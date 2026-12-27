@@ -223,7 +223,8 @@ struct JellyfinDiscoverTests {
         }
         #expect(playlist.songCount == 32 && playlist.duration == 180)
         let requests = await transport.requests
-        #expect(requests.count == 1)
+        // The search, then the songs and the albums of the artists named exactly so.
+        #expect(requests.count == 3)
         let request = try #require(requests.first)
         #expect(request.operationID == "GetItems")
         let query = try discoverQuery(request.request)
@@ -254,6 +255,42 @@ struct JellyfinDiscoverTests {
         let short = try await library(transport).search("love", limit: 6)
         #expect(short.merged.count == 5)
         #expect(await transport.requests.count == 4)
+    }
+
+    /// The server finds an artist by name but none of their music, whose names don't hold it.
+    @Test func anArtistTypedInFullBringsTheirMusic() async throws {
+        let transport = JellyfinDiscoverTransport { request, _ in
+            let query = try discoverQuery(request)
+            if query["artistIds"] == "juno" {
+                return discoverPage([#"{"Id":"song","Type":"Audio","Name":"Northbound","AlbumArtist":"Juno"}"#])
+            }
+            if query["albumArtistIds"] == "juno" {
+                return discoverPage([#"{"Id":"album","Type":"MusicAlbum","Name":"Open Roads","AlbumArtist":"Juno"}"#])
+            }
+            return discoverPage([
+                #"{"Id":"juno","Type":"MusicArtist","Name":"Juno"}"#,
+                #"{"Id":"other","Type":"Audio","Name":"Juno Beach","AlbumArtist":"Someone"}"#,
+            ])
+        }
+        let results = try await library(transport).search("juno")
+        #expect(results.merged.map(\.id) == ["artist-juno", "song-other", "album-album", "song-song"])
+    }
+
+    /// "northbound juno" is in no name. The words before or after it are asked for as a title, and only what credits
+    /// the others stays.
+    @Test(arguments: ["northbound juno reyes", "juno reyes northbound", "northbound by juno"])
+    func aTitleTypedWithItsArtistIsFound(term: String) async throws {
+        let transport = JellyfinDiscoverTransport { request, _ in
+            guard try discoverQuery(request)["searchTerm"]?.lowercased() == "northbound" else {
+                return discoverPage([])
+            }
+            return discoverPage([
+                #"{"Id":"cover","Type":"Audio","Name":"Northbound","AlbumArtist":"Someone","UserData":{"PlayCount":9}}"#,
+                #"{"Id":"song","Type":"Audio","Name":"Northbound","Artists":["Juno Reyes"],"AlbumArtist":"Juno Reyes"}"#,
+            ])
+        }
+        let results = try await library(transport).search(term)
+        #expect(results.merged.map(\.id) == ["song-song"])
     }
 
     @Test(arguments: ["", " \n\t "])
