@@ -249,5 +249,8 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// A search can name the services to ask (`sources` on `GET /allstarr/v1/search`), and each of its snapshots
         /// says how many hits every service had before the limit cut them (`matches`).
         case searchSources
+        /// The server settles a search's order and its top match itself: the last snapshot's `top` is final, also when
+        /// it is nil, and may correct what was typed.
+        case rankedSearch
     }
 }

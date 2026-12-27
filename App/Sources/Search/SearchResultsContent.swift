@@ -89,7 +89,9 @@ struct SearchResultsContent: View {
     private var hits: [SearchHit] { displayHits.filter(filter.includes) }
 
     private var top: SearchHit? {
-        filter == .all ? searchTopResult(query: query, proposed: shownResults?.top, hits: displayHits) : nil
+        guard filter == .all else { return nil }
+        return searchTopResult(
+            query: query, proposed: shownResults?.top, isRanked: shownResults?.topIsRanked == true, hits: displayHits)
     }
     /// Only asked for a line's worth of words, which is when the lyrics are searched beside the names.
     private var titleIsKnown: Bool {

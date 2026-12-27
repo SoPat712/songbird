@@ -23,8 +23,10 @@ func searchDisplayHits(results: SearchResults?, sections: RankedSearchSections?)
 /// was typed wins, first one titled exactly so, then one whose title only adds a version note ("Smooth Criminal -
 /// 2012 Remaster", "Smooth Criminal (Radio Edit)"). An album titled exactly as typed stays. Otherwise the server's
 /// proposal stands; partial song matches never displace it. Whatever comes out of that is shown only when it is a
-/// sure match for what was typed (`searchIsSureMatch`); otherwise there is no top result.
-func searchTopResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> SearchHit? {
+/// sure match for what was typed (`searchIsSureMatch`); otherwise there is no top result. None of this applies to a top
+/// the server ranked itself (`isRanked`): it may be a name typed with a slip, which no word here would match.
+func searchTopResult(query: String, proposed: SearchHit?, isRanked: Bool = false, hits: [SearchHit]) -> SearchHit? {
+    if isRanked { return proposed }
     // A pasted link names one song, album or artist, and the server answers with it; its words are in no name.
     if searchIsLink(query) { return proposed ?? hits.first }
     guard let top = searchPreferredResult(query: query, proposed: proposed, hits: hits) else { return nil }

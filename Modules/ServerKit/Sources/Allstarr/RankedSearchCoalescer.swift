@@ -14,21 +14,24 @@ public final class RankedSearchCoalescer {
     private var generation = UUID()
     private let now: @Sendable () -> ContinuousClock.Instant
     private let wait: @Sendable (ContinuousClock.Instant) async throws -> Void
+    private let ranksTop: Bool
     private let keepsTop: @MainActor (SearchHit) -> Bool
     private let apply: @MainActor (RankedSearchResults) -> Void
 
     /// Uses a monotonic clock; tests can inject both its instant and cancellable deadline wait. `keepsTop` says whether
-    /// a top match can stand once chosen, or gives way to a later revision's.
+    /// a top match can stand once chosen, or gives way to a later revision's; it isn't asked where the server
+    /// `ranksTop` itself.
     public init(
         now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
         wait: @escaping @Sendable (ContinuousClock.Instant) async throws -> Void = {
             try await Task.sleep(until: $0, clock: .continuous)
         },
-        keepsTop: @escaping @MainActor (SearchHit) -> Bool = { _ in true },
+        ranksTop: Bool = false, keepsTop: @escaping @MainActor (SearchHit) -> Bool = { _ in true },
         apply: @escaping @MainActor (RankedSearchResults) -> Void
     ) {
         self.now = now
         self.wait = wait
+        self.ranksTop = ranksTop
         self.keepsTop = keepsTop
         self.apply = apply
     }
@@ -36,7 +39,7 @@ public final class RankedSearchCoalescer {
     /// Accepts only newer revisions, retaining the newest replacement and the first pinned top.
     @discardableResult
     public func receive(_ snapshot: RankedSearchSnapshot) -> Bool {
-        guard state.receive(snapshot, keepsTop: keepsTop) else { return false }
+        guard state.receive(snapshot, ranksTop: ranksTop, keepsTop: keepsTop) else { return false }
         pending = true
         let instant = now()
         guard let lastDelivery, instant < lastDelivery.advanced(by: .milliseconds(250)) else {
