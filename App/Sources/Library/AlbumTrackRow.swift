@@ -132,6 +132,7 @@ struct AlbumTrackRow: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(accessibilityLabel(isPlaying: isPlaying))
         .accessibilityHint("Play this song from the album")
     }

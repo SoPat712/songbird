@@ -258,6 +258,7 @@ struct SearchStartContent: View {
                     .buttonStyle(.plain)
                     .hoverEffect(.highlight, isEnabled: usesTabletLayout)
                     .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
                     .accessibilityLabel("\(entry.displayTitle), \(entry.displaySubtitle)")
                     .saysWhilePlaying(song?.track)
                     .accessibilityHint(accessibilityHint(for: entry))

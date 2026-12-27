@@ -625,6 +625,7 @@ struct WrongLyricsContent: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel(
                 Text(AttributedString(localized: "^[\(count) more source](inflect: true) had no lyrics"))
             )

@@ -423,6 +423,7 @@ struct ForYouReleaseTile: View {
             .buttonStyle(.plain)
             .disabled(isLoading)
             .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel(
                 "\(isNew ? String(localized: "New, ", comment: "Prefix identifying a new release in an accessibility label.") : "")\(MediaTitleFormatting.album(release.title)), \(metadata)"
             )

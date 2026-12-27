@@ -72,6 +72,7 @@ struct HomeMixCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel(
                 [mix.title, HomeFormatting.mixMetadata(mix, locale: locale), reason]
                     .compactMap { $0 }.joined(separator: ", ")
@@ -142,6 +143,7 @@ struct HomeStoredMixCard: View {
         .hoverEffect(.lift, isEnabled: isGridTile)
         .disabled(!mix.isReady || isLoading)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [mix.summary.name, mix.isReady ? metadata : subtitle, reason]
                 .compactMap { $0 }.joined(separator: ", ")

@@ -244,6 +244,7 @@ struct LibrarySongRow: View {
         .buttonStyle(.plain)
         .unlessSkipped("rowHover") { $0.hoverEffect(.highlight, isEnabled: usesTabletLayout) }
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [
                 MediaTitleFormatting.song(song.track.title),
