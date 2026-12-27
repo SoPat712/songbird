@@ -24,6 +24,14 @@ struct MediaTitleFormattingTests {
         #expect(MediaTitleFormatting.capitalizedGenre(name) == shown)
     }
 
+    @Test func aShownGenreHasItsCapitalsAndIsLeftOutWhenItSaysNothing() {
+        #expect(MediaTitleFormatting.shownGenre("indie folk") == "Indie Folk")
+        #expect(MediaTitleFormatting.shownGenre(" Hip-Hop ") == "Hip-Hop")
+        #expect(MediaTitleFormatting.shownGenre("<Unknown>") == nil)
+        #expect(MediaTitleFormatting.shownGenre("  ") == nil)
+        #expect(MediaTitleFormatting.shownGenre(nil) == nil)
+    }
+
     @Test(arguments: ["Paper Moons", "Juno Reyes", "Two Moons Over Ohio", "夜の歌", "  A title  "])
     func validTitlesKeepTheOriginalText(title: String) {
         #expect(MediaTitleFormatting.album(title) == title)

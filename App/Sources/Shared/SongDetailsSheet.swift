@@ -410,7 +410,7 @@ struct SongDetailsContent: View {
             .accessibilityHidden(true)
         } else if let genres = detail?.genres, !genres.isEmpty {
             SongTagLayout {
-                ForEach(Array(genres.compactMap(MediaTitleFormatting.knownGenre).enumerated()), id: \.offset) {
+                ForEach(Array(genres.compactMap(MediaTitleFormatting.shownGenre).enumerated()), id: \.offset) {
                     _, genre in
                     genreChip(genre)
                 }
