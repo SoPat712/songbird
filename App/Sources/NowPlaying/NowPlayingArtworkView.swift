@@ -87,11 +87,12 @@ private struct NowPlayingArtworkCover: View {
             )
             // One modifier turns a face and decides whether it shows, so the two can't come apart.
             .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion))
-            .accessibilityHidden(showsNotes)
+            .modifier(
+                NowPlayingCoverVoice(track: track, isSmall: isCompact, showsNotes: showsNotes, onActivate: onFlip)
+            )
             notes(side: side)
                 .modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
                 .allowsHitTesting(showsNotes && !isCompact)
-                .accessibilityHidden(!showsNotes)
         }
         .frame(width: side)
         .shadow(
@@ -107,21 +108,6 @@ private struct NowPlayingArtworkCover: View {
                 isEnabled: allowsSongSwipe && !showsNotes
             )
         )
-        .accessibilityElement(children: showsNotes ? .contain : .ignore)
-        .accessibilityLabel(
-            isCompact
-                ? String(localized: "Show cover")
-                : (showsNotes
-                    ? String(localized: "Liner notes")
-                    : String(localized: "\(MediaTitleFormatting.album(track.album ?? track.title)) artwork"))
-        )
-        .accessibilityHint(
-            isCompact || showsNotes
-                ? String(localized: "Shows the cover")
-                : String(localized: "Shows liner notes")
-        )
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onFlip() }
         .hoverEffect(.highlight)
         // Latched once it is on screen: left following `showsNotes`, the very first flip was drawn at its end before
         // the animation below could start.
@@ -136,6 +122,8 @@ private struct NowPlayingArtworkCover: View {
 
     private func notes(side: CGFloat) -> some View {
         notesContent(side: side)
+            // On the words alone: around the card as well it brought the card's picture back as an empty element.
+            .accessibilityHidden(!showsNotes || isCompact)
             .background {
                 SongTintedCard(artworkURL: track.artworkURL, palette: palette ?? .nowPlayingFallback)
             }
@@ -153,7 +141,7 @@ private struct NowPlayingArtworkCover: View {
             track: track, detail: detail, lyrics: lyrics, isLoading: isLoading,
             color: palette?.primaryText ?? .white,
             background: palette?.background ?? ArtworkPalette.nowPlayingFallback.background,
-            includesFlipHint: true
+            onTurnBack: onFlip
         )
         .frame(width: side, height: side)
     }
@@ -384,6 +372,29 @@ struct SongArtworkFace: AnimatableModifier, Sendable {
     }
 }
 
+/// The cover as VoiceOver meets it: one button that turns it over. The notes on its back are read line by line; a name
+/// for both sides together hid them.
+struct NowPlayingCoverVoice: ViewModifier {
+    let track: PlayableTrack
+    let isSmall: Bool
+    let showsNotes: Bool
+    let onActivate: @MainActor () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                isSmall
+                    ? String(localized: "Show cover")
+                    : String(localized: "\(MediaTitleFormatting.album(track.album ?? track.title)) artwork")
+            )
+            .accessibilityHint(isSmall ? String(localized: "Shows the cover") : String(localized: "Shows liner notes"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onActivate() }
+            .accessibilityHidden(showsNotes && !isSmall)
+    }
+}
+
 struct LinerNotesContent: View {
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     let track: PlayableTrack
@@ -392,7 +403,8 @@ struct LinerNotesContent: View {
     let isLoading: Bool
     let color: Color
     var background: Color = ArtworkPalette.nowPlayingFallback.background
-    var includesFlipHint = false
+    /// Turns the cover back over. Notes that aren't on a cover's back have none.
+    var onTurnBack: (@MainActor () -> Void)? = nil
     /// On a card as large as an iPad's, with more air between larger words.
     var isLarge = false
     @Environment(\.calendar) private var calendar
@@ -456,6 +468,8 @@ struct LinerNotesContent: View {
                         ], startPoint: .top, endPoint: .bottom)
                 }
             }
+            // Read before the buttons, which lie over its lower end.
+            .accessibilitySortPriority(1)
             VStack(spacing: 8) {
                 fixActions
                 flipHint
@@ -477,14 +491,17 @@ struct LinerNotesContent: View {
 
     @ViewBuilder
     private var flipHint: some View {
-        if includesFlipHint {
+        if let onTurnBack {
             Text("Tap the notes to flip back to the cover")
                 .font(.caption)
                 .foregroundStyle(color.dimmed(0.6))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
+                .accessibilityLabel("Show cover")
+                .accessibilityRemoveTraits(.isStaticText)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onTurnBack() }
         }
     }
 
