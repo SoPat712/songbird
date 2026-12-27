@@ -278,7 +278,8 @@ public struct AllstarrArtistLink: Equatable, Sendable, Decodable {
     public func matches(_ itemID: String) -> Bool { id == itemID || aliases.contains(itemID) }
 }
 
-public enum AllstarrArtistLinkError: Error, Equatable {
+/// Why an answer about two artists or two albums wasn't taken.
+public enum AllstarrLinkError: Error, Equatable {
     /// A listener can't undo the household's fix; only an admin can.
     case householdFix
 }
@@ -347,6 +348,12 @@ extension AllstarrService {
         method: String, path: [String], body: Data?, session: URLSession
     ) async throws -> AllstarrArtistLinks? {
         guard supports(.artistLinks) else { return nil }
+        let data = try await sendLinks(method: method, path: path, body: body, session: session)
+        return try data.map { try JSONDecoder().decode(AllstarrArtistLinks.self, from: $0) }
+    }
+
+    /// Reads or changes an artist's or an album's links; nil when the server doesn't know one of the two.
+    func sendLinks(method: String, path: [String], body: Data?, session: URLSession) async throws -> Data? {
         var request = URLRequest(url: try connection.url(path: path, query: []))
         request.httpMethod = method
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
@@ -358,10 +365,10 @@ extension AllstarrService {
         let (data, response) = try await connection.securityPolicy.data(for: request, session: session)
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         switch response.statusCode {
-        case 200: return try JSONDecoder().decode(AllstarrArtistLinks.self, from: data)
+        case 200: return data
         case 404: return nil
         case 403 where (try? JSONDecoder().decode([String: String].self, from: data))?["code"] == "household_fix":
-            throw AllstarrArtistLinkError.householdFix
+            throw AllstarrLinkError.householdFix
         default: throw AllstarrServiceError.response(status: response.statusCode, data: data)
         }
     }

@@ -17,6 +17,8 @@ struct AlbumVersionsMenu<Label: View>: View {
     var onlyService: AllstarrProvider? = nil
     /// What "Search for More" looks for, nil where the services can't be searched.
     var moreSearch: String? = nil
+    /// Opens the comparison with the services' albums of this name, where the server takes answers about them.
+    var reviewMatches: (@MainActor () -> Void)? = nil
     let open: @MainActor (AllstarrAlbumTwins.Twin) -> Void
     @ViewBuilder let label: () -> Label
     @Environment(AccountManager.self) private var accounts: AccountManager?
@@ -90,10 +92,15 @@ struct AlbumVersionsMenu<Label: View>: View {
                     }
                 }
             }
-            if let moreSearch {
+            if moreSearch != nil || reviewMatches != nil {
                 Section {
-                    Button("Search for More", systemImage: "magnifyingglass") {
-                        SearchHandoff.shared.open(moreSearch, filter: .albums)
+                    if let reviewMatches {
+                        Button("Same Album?", systemImage: "arrow.left.arrow.right", action: reviewMatches)
+                    }
+                    if let moreSearch {
+                        Button("Search for More", systemImage: "magnifyingglass") {
+                            SearchHandoff.shared.open(moreSearch, filter: .albums)
+                        }
                     }
                 }
             }

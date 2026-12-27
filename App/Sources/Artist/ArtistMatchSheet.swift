@@ -99,48 +99,9 @@ struct ArtistMatchLine: View {
     }
 
     var body: some View {
-        Button(action: review) {
-            HStack(spacing: 12) {
-                HStack(spacing: -10) {
-                    ForEach(Array(entries.prefix(3).enumerated()), id: \.element.id) { index, entry in
-                        ArtworkImage(url: entry.artworkURL, cornerRadius: 15, placeholder: .person)
-                            .frame(width: 30, height: 30)
-                            .padding(2)
-                            .background(Color(.secondarySystemBackground), in: .circle)
-                            .zIndex(Double(3 - index))
-                    }
-                }
-                .padding(.leading, -2)
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(places)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text("Review")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(SongbirdColor.accent)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 32)
-                    .background(SongbirdColor.accent.opacity(0.14), in: .capsule)
-            }
-            .padding(.vertical, 12)
-            .padding(.leading, 14)
-            .padding(.trailing, 12)
-            .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.card))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title). \(places)")
-        .accessibilityHint("Opens a sheet to say which are the same artist")
-        .accessibilityAddTraits(.isButton)
+        MatchLine(
+            artworkURLs: entries.map(\.artworkURL), placeholder: .person, title: title, places: places,
+            hint: String(localized: "Opens a sheet to say which are the same artist"), review: review)
     }
 }
 
@@ -163,7 +124,6 @@ struct ArtistMatchSheet: View {
     /// Picked as the sheet opens; only test builds' screenshots use it.
     var initialSelection: Set<String> = []
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selected: Set<String> = []
     @State private var failure: String?
 
@@ -178,35 +138,31 @@ struct ArtistMatchSheet: View {
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
                     if !entries.isEmpty {
-                        caption(Text("Select the ones that are the same artist. Tap › to look first."))
+                        MatchCaption(text: Text("Select the ones that are the same artist. Tap › to look first."))
                         VStack(spacing: 0) {
                             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                                 if index > 0 { Divider().padding(.leading, 112) }
                                 row(entry)
                             }
                         }
-                        .background(
-                            Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: SongbirdRadius.cardLarge)
-                        )
+                        .matchCard()
                         .padding(.horizontal, 16)
                     } else if isLoading {
                         LoadingDots()
                             .frame(maxWidth: .infinity, minHeight: 120)
                             .accessibilityLabel("Loading artists")
                     } else if answers.isEmpty {
-                        caption(Text("No other artist of this name found."))
+                        MatchCaption(text: Text("No other artist of this name found."))
                     }
                     if !answers.isEmpty {
-                        caption(Text("Your answers"))
+                        MatchCaption(text: Text("Your answers"))
                         VStack(spacing: 0) {
                             ForEach(Array(answers.enumerated()), id: \.element.id) { index, given in
                                 if index > 0 { Divider().padding(.leading, 64) }
                                 answerRow(given)
                             }
                         }
-                        .background(
-                            Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: SongbirdRadius.cardLarge)
-                        )
+                        .matchCard()
                         .padding(.horizontal, 16)
                     }
                 }
@@ -228,7 +184,14 @@ struct ArtistMatchSheet: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) { if !entries.isEmpty { answerButtons } }
+            .safeAreaInset(edge: .bottom) {
+                if !entries.isEmpty {
+                    MatchAnswerButtons(
+                        same: picked.isEmpty
+                            ? String(localized: "Same Artist") : String(localized: "Same Artist · \(picked.count)"),
+                        isDisabled: picked.isEmpty || isChanging, send: send)
+                }
+            }
         }
         .sheetShape(phone: [.large], pad: .form)
         .onChange(of: entries) { selected.formIntersection(entries.map(\.id)) }
@@ -245,54 +208,16 @@ struct ArtistMatchSheet: View {
 
     // MARK: - Parts
 
-    private func caption(_ text: Text) -> some View {
-        text
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 30)
-            .padding(.top, 16)
-            .padding(.bottom, 7)
-    }
-
     private func answerRow(_ given: ArtistMatchAnswer) -> some View {
         let provider = given.sourceID.map { DetailServicesRow.serviceProvider(id: $0, name: given.sourceName) }
-        let place = provider?.name ?? given.sourceName ?? String(localized: "Your library")
-        return HStack(spacing: 12) {
-            ArtworkImage(url: given.artworkURL, cornerRadius: 20, placeholder: .person)
-                .frame(width: 40, height: 40)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    if let provider { SongProviderIcon(provider: provider, size: 16) }
-                    Text(place)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                }
-                Text(given.isSame ? "Same artist" : "Not the same")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            Button {
-                Task { @MainActor in failure = await undo(given) }
-            } label: {
-                Text("Undo")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(SongbirdColor.accent)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 32)
-                    .background(SongbirdColor.accent.opacity(0.14), in: .capsule)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .disabled(isChanging)
-            .accessibilityLabel("Undo, \(place)")
+        return MatchSettledRow(
+            artworkURL: given.artworkURL, placeholder: .person, provider: provider,
+            place: provider?.name ?? given.sourceName ?? String(localized: "Your library"),
+            details: given.isSame ? String(localized: "Same artist") : String(localized: "Not the same"),
+            change: String(localized: "Undo"), isDisabled: isChanging
+        ) {
+            Task { @MainActor in failure = await undo(given) }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 12)
-        .padding(.vertical, 8)
     }
 
     private var subjectCard: some View {
@@ -322,7 +247,7 @@ struct ArtistMatchSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: SongbirdRadius.cardLarge))
+        .matchCard()
         .accessibilityElement(children: .combine)
     }
 
@@ -381,7 +306,7 @@ struct ArtistMatchSheet: View {
                                 .font(.footnote)
                                 // Green only on the mark: green text on a light row is too faint to read.
                                 .foregroundStyle(common.found ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                                .labelStyle(ArtistMatchHintStyle())
+                                .labelStyle(MatchHintStyle())
                             }
                             .padding(.top, 6)
                         } else if let reason = entry.reason {
@@ -431,55 +356,10 @@ struct ArtistMatchSheet: View {
         .accessibilityHidden(true)
     }
 
-    /// The two answers, kept at the bottom of the sheet, for the picked artists.
-    private var answerButtons: some View {
-        // Side by side, large words broke in the middle; one above the other they'd cover the artists at full size.
-        let layout =
-            dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            Button {
-                send(same: false)
-            } label: {
-                Text("Not the Same")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glass)
-            Button {
-                send(same: true)
-            } label: {
-                Text(
-                    picked.isEmpty
-                        ? String(localized: "Same Artist") : String(localized: "Same Artist · \(picked.count)")
-                )
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glassProminent)
-            .tint(SongbirdColor.accent)
-        }
-        .controlSize(.large)
-        .font(.body.weight(.semibold))
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .disabled(picked.isEmpty || isChanging)
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 6)
-    }
-
-    private func send(same: Bool) {
+    private func send(_ same: Bool) {
         let picked = picked
         Task { @MainActor in
             failure = await answer(picked, same)
-        }
-    }
-}
-
-/// A hint's icon beside its first line, the text wrapping under itself.
-private struct ArtistMatchHintStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            configuration.icon
-            configuration.title
         }
     }
 }

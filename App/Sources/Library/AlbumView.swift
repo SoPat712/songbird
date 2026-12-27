@@ -203,7 +203,8 @@ struct AlbumView: View {
                     if libraryOnly { router.opensLibraryOnly.insert(origin.summary.id) }
                     router.replaceTop(with: origin.summary)
                 }),
-            moreSearch: moreSearch
+            moreSearch: moreSearch,
+            matching: matching(source: source, origin: origin)
         )
         .songSelectionHost(selection, songs: shown?.tracks ?? [])
         .reloadsWhenShownAgain {
@@ -288,6 +289,54 @@ struct AlbumView: View {
             Text("Try again.")
         }
     }
+
+    /// What comparing this album with others of its name needs; nil where the server takes no answers about albums, and
+    /// offline. A service's page shown for a library album compares that library album.
+    private func matching(source: LibrarySourceID, origin: AlbumSourceOrigin?) -> AlbumMatching? {
+        let connection = accounts.currentMusicConnection
+        let capabilities = accounts.currentCapabilities
+        guard openedSource == source, !OfflinePages.isOffline(accounts: accounts),
+            AllstarrPresentation.supports(
+                .albumLinks, isAllstarr: connection?.isAllstarr == true, capabilities: capabilities)
+        else { return nil }
+        let yourLibrary = String(localized: "Your library")
+        let subject: AlbumMatchSubject
+        var offered: [AllstarrAlbumTwins.Twin] = []
+        if let origin {
+            subject = AlbumMatchSubject(album: origin.summary, isLibrary: true, place: yourLibrary)
+        } else if summary.id.hasPrefix("ext-") {
+            offered = model.twins?.libraryCouldBe ?? []
+            guard !offered.isEmpty else { return nil }
+            let provider = DetailServicesRow.externalProviderID(of: summary.id, kind: .album).map {
+                DetailServicesRow.serviceProvider(id: $0, name: nil)
+            }
+            subject = AlbumMatchSubject(
+                album: model.detail?.summary ?? summary, isLibrary: false,
+                place: provider?.name ?? String(localized: "This album"))
+        } else if summary.id.hasPrefix("alb_") {
+            return nil
+        } else {
+            offered = model.twins?.couldBe ?? []
+            subject = AlbumMatchSubject(album: model.detail?.summary ?? summary, isLibrary: true, place: yourLibrary)
+        }
+        return AlbumMatching(
+            subject: subject, offered: offered,
+            changed: {
+                if let origin { AlbumModel.forgetTwins(id: origin.summary.id, accountID: source.accountID) }
+                await model.loadTwins(
+                    id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+            },
+            closed: { changed, opens in
+                guard openedSource == source else { return }
+                if let opens {
+                    router.show(opens)
+                } else if changed, let picked = router.albumOrigins[summary.id], picked.accountID == source.accountID {
+                    // This page was picked from the library album's sources, which may no longer hold it.
+                    router.albumOrigins[summary.id] = nil
+                    router.replaceTop(with: picked.summary)
+                }
+            })
+    }
 }
 
 struct AlbumContent: View {
@@ -329,6 +378,8 @@ struct AlbumContent: View {
     var libraryChoice: AlbumLibraryChoice? = nil
     /// What the source menu's "Search for More" looks for, nil where the services can't be searched.
     var moreSearch: String? = nil
+    var matching: AlbumMatching? = nil
+    @State private var isReviewingMatches = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -364,7 +415,8 @@ struct AlbumContent: View {
             twins: detail == nil && libraryChoice?.servicePageID == nil ? nil : twins,
             openTwin: openTwin,
             libraryChoice: libraryChoice,
-            moreSearch: moreSearch
+            moreSearch: moreSearch,
+            reviewMatches: matching?.subject.isLibrary == true ? { isReviewingMatches = true } : nil
         )
     }
 
@@ -401,6 +453,12 @@ struct AlbumContent: View {
                         } action: { height in
                             headerHeight = height
                         }
+                }
+
+                if let matching {
+                    AlbumMatchSection(matching: matching, isReviewing: $isReviewingMatches)
+                        .padding(.horizontal, pageMargin)
+                        .frame(maxWidth: readingContentWidth, alignment: .leading)
                 }
 
                 PlaceholderReveal(isPlaceholder: detail == nil && isLoading) {
@@ -681,6 +739,7 @@ private struct AlbumHeader: View {
     var openTwin: @MainActor (AllstarrAlbumTwins.Twin) -> Void = { _ in }
     var libraryChoice: AlbumLibraryChoice? = nil
     var moreSearch: String? = nil
+    var reviewMatches: (@MainActor () -> Void)? = nil
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.detailSearchOrigin) private var searchOrigin
@@ -816,10 +875,11 @@ private struct AlbumHeader: View {
                 }
             }
             // Where the album is, and when there are other versions of it or services to search for them, a menu.
-            if AlbumSourceChoices.offersChoices(twins, moreSearch: offeredSearch) {
+            if AlbumSourceChoices.offersChoices(twins, moreSearch: offeredSearch) || reviewMatches != nil {
                 AlbumVersionsMenu(
                     twins: twins ?? AllstarrAlbumTwins(), shownSongCount: detail?.tracks.count,
-                    libraryChoice: libraryChoice, onlyService: onlyService, moreSearch: offeredSearch, open: openTwin
+                    libraryChoice: libraryChoice, onlyService: onlyService, moreSearch: offeredSearch,
+                    reviewMatches: reviewMatches, open: openTwin
                 ) {
                     HStack(alignment: .bottom, spacing: 6) {
                         sourceLine
@@ -1069,6 +1129,11 @@ private final class AlbumModel {
             else { return }
             await loadTwins(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
         }
+    }
+
+    /// An answer about the album changed its sources, so the next visit asks instead of showing the old ones first.
+    static func forgetTwins(id: String, accountID: UUID?) {
+        knownTwins[twinsKey(id: id, accountID: accountID)] = nil
     }
 
     private static func twinsKey(id: String, accountID: UUID?) -> String {
