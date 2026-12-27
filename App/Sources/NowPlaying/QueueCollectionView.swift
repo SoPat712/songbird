@@ -215,7 +215,7 @@ struct QueueCollectionView: UIViewRepresentable {
             hold.delegate = self
             collectionView.addGestureRecognizer(hold)
             reorderHold = hold
-            collectionView.accessibilityLabel = String(localized: "Playback queue")
+            // The list has no name of its own: with one, VoiceOver found a single group here and none of its rows.
             collectionView.register(QueueFixedHeightCell.self, forCellWithReuseIdentifier: QueueFixedHeightCell.reuseID)
             collectionView.isAtStart = { [weak self] in self?.hasAnchored == true && self?.isAtAnchor == true }
             collectionView.onViewportChange = { [weak self] in self?.viewportChanged(wasAtStart: $0) }
