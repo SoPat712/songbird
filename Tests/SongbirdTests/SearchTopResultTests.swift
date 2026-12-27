@@ -58,6 +58,12 @@ struct SearchTopResultTests {
         #expect(top("blue rooms", nil, [song, theirs, known, deluxe], on: [song: 3, known: 6]) == song)
     }
 
+    @Test func anArticleDoesNotHideAnArtist() {
+        let band = artist("The Tin Orchards", id: "own")
+        let selfTitled = album("The Tin Orchards", by: "The Tin Orchards", id: "own-album", songs: 12)
+        #expect(top("tin orchards", selfTitled, [selfTitled, band]) == band)
+    }
+
     @Test func anArticleDoesNotHideAnAlbum() {
         let known = album("The Far Side of the Hill (Remastered)", by: "The Tin Orchard", id: "ext-album", songs: 10)
         let other = song("Money Trees", by: "The Tin Orchard", id: "ext-other")
@@ -80,6 +86,14 @@ struct SearchTopResultTests {
         // An upload titled with the same slip doesn't lead over an artist who is everywhere.
         let upload = song("Olive Rodrgiuez", by: "Uploader", id: "ext-upload")
         #expect(top("olive rodrgiuez", upload, [upload, meant], on: [meant: 6]) == meant)
+        // Nor does somebody who took the misspelled name, on far fewer services.
+        let lookalike = artist("Olive Rodrgiuez", id: "ext-lookalike")
+        #expect(top("olive rodrgiuez", lookalike, [upload, lookalike, meant], on: [meant: 9, lookalike: 4]) == meant)
+        #expect(
+            top("olive rodrgiuez", lookalike, [upload, lookalike, meant], on: [meant: 6, lookalike: 4]) == lookalike)
+        // An album named after them with a number is the album.
+        let numbered = album("Olive Rodriguez IV", by: "Olive Rodriguez", id: "ext-iv", songs: 8)
+        #expect(top("olive rodriguez iv", nil, [numbered, meant], on: [meant: 9, numbered: 5]) == numbered)
         // Short names are too close to each other.
         #expect(top("muse", nil, [artist("Mute", id: "ext-mute")], on: [:]) == nil)
     }
@@ -102,6 +116,16 @@ struct SearchTopResultTests {
         let cover = song("Harbor", by: "Cover Club", id: "ext-cover")
         #expect(top("harbor", nil, [live, cover], on: [live: 3, cover: 3]) == cover)
         #expect(top("harbor", nil, [laterEdition, cover], on: [laterEdition: 3, cover: 3]) == laterEdition)
+    }
+
+    @Test func aTitleManyArtistsSingIsKnown() {
+        let covers = (0..<12).map { song("Take the Lead", by: "Singer \($0)", id: "ext-\($0)") }
+        #expect(searchTitleIsKnown(query: "take the lead", hits: covers))
+        #expect(!searchTitleIsKnown(query: "take the lead", hits: Array(covers.prefix(5))))
+        #expect(!searchTitleIsKnown(query: "take the", hits: covers))
+        // One artist's many versions say nothing.
+        let versions = (0..<12).map { song("Take the Lead", by: "Singer", id: "ext-\($0)") }
+        #expect(!searchTitleIsKnown(query: "take the lead", hits: versions))
     }
 
     private func top(

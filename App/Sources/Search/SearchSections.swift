@@ -95,15 +95,19 @@ enum SearchLead: Equatable {
 /// The top of the All tab. A typed line found whole in a song's lyrics leads with that song when
 /// no name is a sure match. It also leads over a sure match that is another song and only on a service: a line from
 /// "Housewife" brought up a stranger's single titled with that very line, and the song itself was left out.
-/// A song of the library, an artist, an album or a playlist that is a sure match stands as before.
+/// A song of the library, an artist, an album or a playlist that is a sure match stands as before, and so does a song
+/// with a well-known title (`searchTitleIsKnown`): somebody else's chorus had "take me out" in it.
 ///
 /// The lyric answer comes a second or more after the names. While it is on its way (`awaitsLyrics`), a search long
 /// enough to be a sentence shows no song from a service at the top, so the top doesn't show one song and then
 /// another; a shorter search shows its top result at once.
-func searchLead(query: String, top: SearchHit?, lyrics: [LyricSearchHit], awaitsLyrics: Bool) -> SearchLead? {
+func searchLead(
+    query: String, top: SearchHit?, titleIsKnown: Bool = false, lyrics: [LyricSearchHit], awaitsLyrics: Bool
+) -> SearchLead? {
     let line = lyrics.first
     guard let top else { return line.map { .lyric($0) } }
-    guard LyricSearchLine.readsAsLine(query), case .song(let song) = top, song.id.hasPrefix("ext-") else {
+    guard !titleIsKnown, LyricSearchLine.readsAsLine(query), case .song(let song) = top, song.id.hasPrefix("ext-")
+    else {
         return .result(top)
     }
     if let line {

@@ -19,6 +19,13 @@ func searchTopResult(
     return SearchTopChoice(query: query, proposed: proposed, hits: hits, sources: sources, names: &names).pick()
 }
 
+/// Whether what was typed is a well-known title: many artists have recorded a song called that. Nearly every song people
+/// know has dozens of covers, while a line out of a song's lyrics is the title of a handful of uploads at most.
+func searchTitleIsKnown(query: String, hits: [SearchHit]) -> Bool {
+    var names = SearchTopNames()
+    return SearchTopChoice(query: query, proposed: nil, hits: hits, sources: [:], names: &names).titleIsKnown
+}
+
 /// Keeps the last pick, so a page that is drawn again doesn't compare all the names again.
 @MainActor
 final class SearchTopResultCache {
@@ -28,6 +35,8 @@ final class SearchTopResultCache {
     private var sources: [String: SearchResultSource] = [:]
     private var top: SearchHit?
     private var names = SearchTopNames()
+    /// Whether the search picked for last is a well-known title (`searchTitleIsKnown`).
+    private(set) var titleIsKnown = false
 
     func top(
         query: String, proposed: SearchHit?, hits: [SearchHit], sources: [String: SearchResultSource]
@@ -36,9 +45,12 @@ final class SearchTopResultCache {
         (self.query, self.proposed, self.hits, self.sources) = (query, proposed, hits, sources)
         if searchIsLink(query) {
             top = searchTopResult(query: query, proposed: proposed, hits: hits, sources: sources)
+            titleIsKnown = false
         } else {
-            top =
-                SearchTopChoice(query: query, proposed: proposed, hits: hits, sources: sources, names: &names).pick()
+            let choice = SearchTopChoice(
+                query: query, proposed: proposed, hits: hits, sources: sources, names: &names)
+            top = choice.pick()
+            titleIsKnown = choice.titleIsKnown
         }
         return top
     }
@@ -166,6 +178,10 @@ private struct SearchTopChoice {
         return (own ?? titleAndArtist ?? named ?? nearlyNamed ?? fitting)?.hit
     }
 
+    var titleIsKnown: Bool {
+        !typed.isEmpty && Set(songs.filter(isTitled).map(\.artist)).count >= 10
+    }
+
     // MARK: The listener's own, and artists people know
 
     private var own: Entry? {
@@ -215,12 +231,20 @@ private struct SearchTopChoice {
 
     private var named: Entry? {
         let song = titledSong
+        if let meant = nearArtist, outweighsSameSpelling(meant) { return meant }
         if let album = knownAlbum(over: song) { return album }
         guard let song, song.services == 1 else { return song }
         // On a single service a song called what was typed can be anybody's upload, unless the answer has more by
         // the same artist.
         if (songs + albums).count(where: { $0.artist == song.artist }) > 1 { return song }
         return nearArtist == nil && !artists.contains { isNamed($0) && $0.services > 2 } ? song : nil
+    }
+
+    /// Whether the artist was meant, though somebody unknown is called or titled a song exactly what was typed:
+    /// "lana del ray" is on fewer than half the services Lana Del Rey is on. "Led Zeppelin IV" is their album.
+    private func outweighsSameSpelling(_ artist: Entry) -> Bool {
+        !titleIsKnown && !artists.contains { isNamed($0) && $0.services * 2 > artist.services }
+            && !(songs + albums).contains { isTitled($0) && $0.artists.contains(artist.title) }
     }
 
     private var titledSong: Entry? {
@@ -296,8 +320,9 @@ private struct SearchTopChoice {
     // MARK: Names
 
     private func isNamed(_ artist: Entry) -> Bool {
-        // "black pink" is BLACKPINK.
-        artist.title == typed || artist.title.replacing(" ", with: "") == typed.replacing(" ", with: "")
+        // "black pink" is BLACKPINK, and "beatles" The Beatles.
+        artist.title == typed || Self.withoutArticle(artist.title) == Self.withoutArticle(typed)
+            || artist.title.replacing(" ", with: "") == typed.replacing(" ", with: "")
     }
 
     private func isTitled(_ entry: Entry) -> Bool {
