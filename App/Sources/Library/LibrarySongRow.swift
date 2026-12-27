@@ -53,6 +53,14 @@ struct SongRowLabel: View {
     private var albumWidth: CGFloat? {
         besideAlbum == nil ? nil : rowWidth.flatMap(WidePage.albumColumnWidth)
     }
+    /// Less than a title ever gets beside an album's column. When the sidebar leaves, a list measures its rows' new
+    /// heights with the wider column in a row that is still narrow: the title broke into two lines and back, and the
+    /// rows slid over each other.
+    private var leastTitleWidth: CGFloat? {
+        guard let rowWidth, let albumWidth else { return nil }
+        let others = 300 + (searchedOrigin == nil ? 0 : SongAlsoOnMarks.columnWidth)
+        return max(0, rowWidth - albumWidth - others)
+    }
     private var secondLine: String {
         guard rowWidth != nil else {
             return SongRowFormatting.subtitle(subtitle, duration: showsLength ? song.track.duration : nil)
@@ -81,7 +89,7 @@ struct SongRowLabel: View {
             .fixedSize(horizontal: false, vertical: true)
             // A title that needs a line more or fewer than before stays with its row while the sidebar moves.
             .unlessSkipped("rowTitleGroup") { $0.geometryGroup() }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: leastTitleWidth, maxWidth: .infinity, alignment: .leading)
             if let albumWidth {
                 Text(MediaTitleFormatting.knownAlbum(song.track.album) ?? "")
                     .font(.footnote)
@@ -92,10 +100,12 @@ struct SongRowLabel: View {
                     // broke into others, which slid over each other.
                     .transaction(value: albumWidth) { $0.animation = nil }
                     .geometryGroup()
-                    // The column around it grows and shrinks with the row. When it took its new width at once too, the
-                    // title was left too little room for a moment and slid out of its row.
+                    // The column around it grows and shrinks with the row, and shows only what fits in it. A second line
+                    // that the row isn't high enough for yet stays whole.
                     .frame(width: albumWidth, alignment: .leading)
+                    .padding(.vertical, 20)
                     .clipped()
+                    .padding(.vertical, -20)
             }
             if rowWidth != nil {
                 if let searchedOrigin {
