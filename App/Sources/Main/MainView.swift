@@ -497,7 +497,18 @@ struct MainView: View {
                 \.playerBarRoom,
                 usesTabletLayout && player.currentTrack != nil ? PlayerBarPieces.height + PlayerBarPieces.margin : 0
             )
-            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { cornerPlayer }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if usesTabletLayout, player.currentTrack != nil {
+                    Color.clear.frame(height: PlayerBarPieces.height + PlayerBarPlace.bottom).allowsHitTesting(false)
+                }
+            }
+            // Not in the inset itself, which rises with the keyboard: a small floating one pushed the bar up into the
+            // middle of the page.
+            .overlay(alignment: .bottom) {
+                cornerPlayer
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea([.container, .keyboard], edges: .bottom)
+            }
             .environment(pageRoom)
             .modifier(
                 NewPlaylistPrompt(isPresented: $asksForNewPlaylist, isCreating: $isCreatingPlaylist) { playlist in

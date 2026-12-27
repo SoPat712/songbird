@@ -270,4 +270,105 @@ final class PadPlayerTouchTests: XCTestCase {
         }
         app.terminate()
     }
+
+    // MARK: The pages around the player
+
+    /// Presses the first button or sidebar row whose name starts so, and lists what is there instead when it's missing.
+    @discardableResult
+    private func go(_ name: String, exactly: Bool = false, in stage: String, rest: UInt32 = 2) -> Bool {
+        let match = NSPredicate(format: exactly ? "label == %@" : "label BEGINSWITH %@", name)
+        let found = [app.buttons, app.cells].map { $0.matching(match).firstMatch }
+        for _ in 0..<12 where !found.contains(where: \.exists) { usleep(500_000) }
+        guard let target = found.first(where: \.exists) else {
+            note("\(stage): \(name) isn't there")
+            for button in buttons().prefix(30) { note("  \(button.label.prefix(44)) \(button.frame.integral)") }
+            keep("\(stage)-missing")
+            return false
+        }
+        target.tap()
+        sleep(rest)
+        note("\(stage): pressed \(name)")
+        return true
+    }
+
+    /// Takes a row out of the sidebar and brings it back.
+    func testEditsTheSidebar() {
+        launch("home")
+        sleep(4)
+        fillScreen()
+        if !app.buttons["Edit"].exists { go("Show Sidebar", in: "sidebar") }
+        keep("sidebar")
+        for round in ["hides", "shows"] {
+            guard go("Edit", in: round) else { break }
+            keep("sidebar-\(round)-editing")
+            for element in [app.switches, app.images, app.buttons, app.cells] {
+                for row in element.matching(NSPredicate(format: "label CONTAINS 'Genres'")).allElementsBoundByIndex {
+                    note("\(round): \(row.elementType.rawValue) \(row.label) \(row.value ?? "") \(row.frame.integral)")
+                }
+            }
+            app.cells.matching(NSPredicate(format: "label CONTAINS 'Genres'")).firstMatch.tap()
+            sleep(1)
+            keep("sidebar-\(round)-changed")
+            go("Done", in: round)
+            keep("sidebar-\(round)")
+        }
+        app.terminate()
+    }
+
+    /// Makes a playlist from the sidebar, fills it from an album, puts it in another order and deletes it again.
+    func testMakesAndEditsAPlaylist() {
+        let name = "Touch Test \(Int(Date.now.timeIntervalSince1970) % 100_000)"
+        launch("home")
+        sleep(4)
+        fillScreen()
+        if !app.buttons["Edit"].exists { go("Show Sidebar", in: "playlist") }
+        guard go("New Playlist", in: "playlist") else { return }
+        keep("playlist-name")
+        app.textFields.firstMatch.typeText(name)
+        guard go("Create", in: "playlist", rest: 5) else { return }
+        keep("playlist-empty")
+        launch("album-first:0")
+        sleep(4)
+        if go("More", exactly: true, in: "album"), go("Add to Playlist", in: "album", rest: 3),
+            go(name, in: "album", rest: 4)
+        {
+            keep("playlist-added")
+        }
+        launch("playlists")
+        sleep(5)
+        guard go(name, in: "playlist", rest: 4) else { return note("LEFT BEHIND: \(name)") }
+        keep("playlist-page")
+        if go("More playlist actions", in: "playlist"), go("Edit Playlist", in: "playlist") {
+            keep("playlist-editing")
+            let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+            if handles.count > 2 {
+                handles.element(boundBy: 2).press(
+                    forDuration: 0.4, thenDragTo: handles.element(boundBy: 0), withVelocity: .slow,
+                    thenHoldForDuration: 0.3)
+                sleep(1)
+                keep("playlist-moved")
+            }
+            go("Done", in: "playlist", rest: 4)
+            keep("playlist-edited")
+        }
+        if go("More playlist actions", in: "playlist"), go("Delete Playlist", in: "playlist") {
+            keep("playlist-deleting")
+            go("Delete Playlist", in: "playlist", rest: 4)
+        }
+        keep("playlist-gone")
+        launch("playlists")
+        sleep(5)
+        let left = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.exists
+        note(left ? "LEFT BEHIND" : "gone")
+        app.terminate()
+    }
+
+    /// Opens the sheet that says which services' albums are the same one, and changes nothing there.
+    func testOpensTheAlbumMatches() {
+        launch("album-first:0")
+        sleep(5)
+        fillScreen()
+        if go("Source", in: "matches"), go("Same Album?", in: "matches", rest: 6) { keep("matches-album") }
+        app.terminate()
+    }
 }

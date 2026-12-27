@@ -112,25 +112,6 @@ struct AccountsView: View {
         .navigationTitle("Accounts")
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
-        .confirmationDialog(
-            "Remove this address?",
-            isPresented: Binding(get: { addressToRemove != nil }, set: { if !$0 { addressToRemove = nil } }),
-            presenting: addressToRemove
-        ) { address in
-            Button("Remove \(Self.label(for: address))", role: .destructive) {
-                guard let account = accounts.currentAccount else { return }
-                Task {
-                    do {
-                        try await accounts.removeAddress(address, from: account.id)
-                    } catch {
-                        // Only saving on this device can fail; the address stays and is still tried.
-                        removeAddressFailed = true
-                    }
-                }
-            }
-        } message: { _ in
-            Text("Songbird stops trying this address. You can add it again later.")
-        }
         .alert("Couldn't remove the address", isPresented: $removeAddressFailed) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -190,6 +171,18 @@ struct AccountsView: View {
         #if DEBUG
         .task { UITestRouteSession.shared.loaded("accounts") }
         #endif
+    }
+
+    private func remove(_ address: URL) {
+        guard let account = accounts.currentAccount else { return }
+        Task {
+            do {
+                try await accounts.removeAddress(address, from: account.id)
+            } catch {
+                // Only saving on this device can fail; the address stays and is still tried.
+                removeAddressFailed = true
+            }
+        }
     }
 
     private func needsSignIn(_ account: Account) -> Bool {
@@ -305,6 +298,16 @@ struct AccountsView: View {
                             row
                         }
                         .buttonStyle(.plain)
+                        // At its own row: asked by the whole page, an iPad pointed at the page's edge.
+                        .confirmationDialog(
+                            "Remove this address?",
+                            isPresented: Binding(
+                                get: { addressToRemove == address }, set: { if !$0 { addressToRemove = nil } })
+                        ) {
+                            Button("Remove \(Self.label(for: address))", role: .destructive) { remove(address) }
+                        } message: {
+                            Text("Songbird stops trying this address. You can add it again later.")
+                        }
                     } else {
                         // The last address always stays, so it offers nothing to remove.
                         row.accessibilityElement(children: .ignore)
