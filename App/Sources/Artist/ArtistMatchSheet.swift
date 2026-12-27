@@ -184,7 +184,7 @@ struct ArtistMatchSheet: View {
                     }
                 }
             }
-            // A bar, so the rows fade out under it: laid over them, a name showed through "Not the Same".
+            // A bar, so the last row can be scrolled clear of the buttons.
             .safeAreaBar(edge: .bottom) {
                 if !entries.isEmpty {
                     MatchAnswerButtons(
@@ -193,7 +193,8 @@ struct ArtistMatchSheet: View {
                         isDisabled: picked.isEmpty || isChanging, send: send)
                 }
             }
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            // The buttons bring their own fade.
+            .scrollEdgeEffectHidden(true, for: .bottom)
         }
         .sheetShape(phone: [.large], pad: .form)
         .onChange(of: entries) { selected.formIntersection(entries.map(\.id)) }

@@ -226,10 +226,23 @@ struct MatchAnswerButtons: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .disabled(isDisabled)
         .padding(.horizontal, 16)
-        .padding(.top, 10)
+        .padding(.top, Self.fade)
         // An iPad's sheet has no home bar under it: 6 points left the buttons at its very edge.
         .padding(.bottom, isPadDevice ? 16 : 6)
+        // The sheet's own color: the buttons are glass, and a row's words showed through "Not the Same".
+        .background {
+            let ground = Color(.systemGroupedBackground)
+            VStack(spacing: 0) {
+                LinearGradient(colors: [ground.opacity(0), ground], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.fade)
+                ground
+            }
+            .ignoresSafeArea(edges: .bottom)
+        }
     }
+
+    /// The height over which the rows fade out above the buttons.
+    private static let fade: CGFloat = 24
 }
 
 /// A hint's icon beside its first line, the text wrapping under itself.

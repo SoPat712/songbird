@@ -319,11 +319,15 @@ final class LyricsStageModel {
         return scrollOffset - followOffset(first: firstRow, last: lastRow, adjustment: 0)
     }
 
-    /// Whether the middle of these rows is on screen, clear of the controls and of what lies over the top.
-    func isInSight(firstRow: Int, lastRow: Int) -> Bool {
+    /// How far past the edge the rows' middle still counts as beside them: about one line. On its side a phone shows
+    /// two or three lines, and lyrics stopped a single line off never followed the song again.
+    private static let nearReach: CGFloat = 64
+
+    /// Whether these rows are on screen, or just past its edge.
+    func isNear(firstRow: Int, lastRow: Int) -> Bool {
         guard rows.indices.contains(firstRow), rows.indices.contains(lastRow) else { return false }
         let middle = (frame(at: firstRow).minY + frame(at: lastRow).maxY) / 2
-        return middle > coveredHeight && middle < visibleHeight
+        return middle > coveredHeight - Self.nearReach && middle < visibleHeight + Self.nearReach
     }
 
     var isDecelerating: Bool {

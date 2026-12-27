@@ -917,7 +917,7 @@ struct LyricsStage: View {
     /// into sight later. Further off somebody is reading: the lyrics stay, and the arrow leads back.
     private func returnIfNear() {
         guard following.isBrowsing, isVisible, !followingIsPaused, !userIsScrolling, let scene,
-            !scene.model.isDecelerating, scene.currentLineIsInSight,
+            !scene.model.isDecelerating, scene.currentLineIsNear,
             let idleSince = scene.model.scrollingIdleSince, now - idleSince > Self.returnDelay - 0.05
         else { return }
         resumeFollowing(explicitly: false)
@@ -1427,9 +1427,9 @@ final class LyricsStageScene {
         if abs(distance) >= 1 { following.pointArrow(up: distance > 0) }
     }
 
-    var currentLineIsInSight: Bool {
+    var currentLineIsNear: Bool {
         guard let rows = followedRange else { return false }
-        return model.isInSight(firstRow: rows.lowerBound, lastRow: rows.upperBound - 1)
+        return model.isNear(firstRow: rows.lowerBound, lastRow: rows.upperBound - 1)
     }
 
     func row(at position: TimeInterval) -> Int? {
