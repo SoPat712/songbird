@@ -104,6 +104,16 @@ struct SearchTopResultTests {
         #expect(top("harbor", nil, [laterEdition, cover], on: [laterEdition: 3, cover: 3]) == laterEdition)
     }
 
+    @Test func aTitleManyArtistsSingIsKnown() {
+        let covers = (0..<12).map { song("Take the Lead", by: "Singer \($0)", id: "ext-\($0)") }
+        #expect(searchTitleIsKnown(query: "take the lead", hits: covers))
+        #expect(!searchTitleIsKnown(query: "take the lead", hits: Array(covers.prefix(5))))
+        #expect(!searchTitleIsKnown(query: "take the", hits: covers))
+        // One artist's many versions say nothing.
+        let versions = (0..<12).map { song("Take the Lead", by: "Singer", id: "ext-\($0)") }
+        #expect(!searchTitleIsKnown(query: "take the lead", hits: versions))
+    }
+
     private func top(
         _ query: String, _ proposed: SearchHit?, _ hits: [SearchHit], on services: [SearchHit: Int] = [:]
     ) -> SearchHit? {

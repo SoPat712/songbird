@@ -90,7 +90,9 @@ enum SearchAudit {
         let hits = searchDisplayHits(results: model.results, sections: model.rankedSnapshot?.sections)
         let top = searchTopResult(
             query: query, proposed: model.results?.top, hits: hits, sources: model.results?.sources ?? [:])
-        let lead = searchLead(query: query, top: top, lyrics: model.allLyricHits, awaitsLyrics: false)
+        let lead = searchLead(
+            query: query, top: top, titleIsKnown: searchTitleIsKnown(query: query, hits: hits),
+            lyrics: model.allLyricHits, awaitsLyrics: false)
         let sources = model.results?.sources ?? [:]
         let rows = hits.map { row($0, source: sources[$0.id]) }
         func first(_ kind: String, _ count: Int) -> [Row] { Array(rows.filter { $0.kind == kind }.prefix(count)) }

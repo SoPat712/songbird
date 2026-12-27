@@ -19,6 +19,13 @@ func searchTopResult(
     return SearchTopChoice(query: query, proposed: proposed, hits: hits, sources: sources, names: &names).pick()
 }
 
+/// Whether what was typed is a well-known title: many artists have recorded a song called that. Nearly every song people
+/// know has dozens of covers, while a line out of a song's lyrics is the title of a handful of uploads at most.
+func searchTitleIsKnown(query: String, hits: [SearchHit]) -> Bool {
+    var names = SearchTopNames()
+    return SearchTopChoice(query: query, proposed: nil, hits: hits, sources: [:], names: &names).titleIsKnown
+}
+
 /// Keeps the last pick, so a page that is drawn again doesn't compare all the names again.
 @MainActor
 final class SearchTopResultCache {
@@ -28,6 +35,8 @@ final class SearchTopResultCache {
     private var sources: [String: SearchResultSource] = [:]
     private var top: SearchHit?
     private var names = SearchTopNames()
+    /// Whether the search picked for last is a well-known title (`searchTitleIsKnown`).
+    private(set) var titleIsKnown = false
 
     func top(
         query: String, proposed: SearchHit?, hits: [SearchHit], sources: [String: SearchResultSource]
@@ -36,9 +45,12 @@ final class SearchTopResultCache {
         (self.query, self.proposed, self.hits, self.sources) = (query, proposed, hits, sources)
         if searchIsLink(query) {
             top = searchTopResult(query: query, proposed: proposed, hits: hits, sources: sources)
+            titleIsKnown = false
         } else {
-            top =
-                SearchTopChoice(query: query, proposed: proposed, hits: hits, sources: sources, names: &names).pick()
+            let choice = SearchTopChoice(
+                query: query, proposed: proposed, hits: hits, sources: sources, names: &names)
+            top = choice.pick()
+            titleIsKnown = choice.titleIsKnown
         }
         return top
     }
@@ -164,6 +176,10 @@ private struct SearchTopChoice {
     func pick() -> SearchHit? {
         guard !typed.isEmpty else { return proposed?.hit }
         return (own ?? titleAndArtist ?? named ?? nearlyNamed ?? fitting)?.hit
+    }
+
+    var titleIsKnown: Bool {
+        !typed.isEmpty && Set(songs.filter(isTitled).map(\.artist)).count >= 10
     }
 
     // MARK: The listener's own, and artists people know

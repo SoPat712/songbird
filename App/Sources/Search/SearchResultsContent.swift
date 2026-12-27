@@ -96,7 +96,8 @@ struct SearchResultsContent: View {
     private var lead: SearchLead? {
         guard filter == .all else { return nil }
         return searchLead(
-            query: query, top: top, lyrics: supportsLyricsSearch ? allLyrics : [],
+            query: query, top: top, titleIsKnown: topResult.titleIsKnown,
+            lyrics: supportsLyricsSearch ? allLyrics : [],
             awaitsLyrics: supportsLyricsSearch && awaitsAllLyrics
         )
     }
@@ -265,7 +266,8 @@ struct SearchResultsContent: View {
             .padding(.vertical, 8)
         }
         RankedSearchRows(
-            query: query, hits: hits, top: top, filter: filter, playingID: playingID,
+            query: query, hits: hits, top: top, titleIsKnown: topResult.titleIsKnown, filter: filter,
+            playingID: playingID,
             isInteracting: isTouchingResults || isScrollingResults, isAtTop: resultsAreAtTop,
             isFinished: rankedSnapshot?.done == true || !isSearchingServices,
             showsEmpty: isOver && !hasError,
@@ -328,6 +330,8 @@ private struct RankedSearchRows: View {
     let query: String
     let hits: [SearchHit]
     let top: SearchHit?
+    /// What was typed is the title of a song many artists sing, so a line of lyrics doesn't take its place.
+    let titleIsKnown: Bool
     let filter: SearchFilter
     let playingID: String?
     let isInteracting: Bool
@@ -367,7 +371,8 @@ private struct RankedSearchRows: View {
     @State private var returnedToTop = false
 
     init(
-        query: String, hits: [SearchHit], top: SearchHit?, filter: SearchFilter, playingID: String?,
+        query: String, hits: [SearchHit], top: SearchHit?, titleIsKnown: Bool, filter: SearchFilter,
+        playingID: String?,
         isInteracting: Bool, isAtTop: Bool, isFinished: Bool, showsEmpty: Bool,
         provider: @escaping @MainActor (SearchHit) -> SearchResultOrigin?,
         open: @escaping @MainActor (SearchHit) -> Void, play: @escaping @MainActor (SearchHit) -> Void,
@@ -382,6 +387,7 @@ private struct RankedSearchRows: View {
         self.query = query
         self.hits = hits
         self.top = top
+        self.titleIsKnown = titleIsKnown
         self.filter = filter
         self.playingID = playingID
         self.isInteracting = isInteracting
@@ -443,7 +449,9 @@ private struct RankedSearchRows: View {
                 // Narrowed, the best match for the search alone isn't the answer any more.
                 let lead =
                     listing == nil
-                    ? searchLead(query: query, top: shownTop, lyrics: shownLyrics, awaitsLyrics: shownAwaitsLyrics)
+                    ? searchLead(
+                        query: query, top: shownTop, titleIsKnown: titleIsKnown, lyrics: shownLyrics,
+                        awaitsLyrics: shownAwaitsLyrics)
                     : nil
                 if let top = lead?.result {
                     SearchTopResult(
