@@ -86,6 +86,10 @@ struct SongRowLabel: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(oneLine ? 1 : 2)
                     .frame(width: albumWidth, alignment: .leading)
+                    // While the sidebar moves, the name takes its new width at once and only its place glides: at every
+                    // width between it broke into other lines, which slid over each other.
+                    .transaction(value: albumWidth) { $0.animation = nil }
+                    .geometryGroup()
             }
             if rowWidth != nil {
                 if let searchedOrigin {
