@@ -474,6 +474,7 @@ final class PlaylistModel {
         let entries = self.entries
         let preference = sort
         let date = updatedDate
+        let isWhole = nextStartIndex >= total
         #if DEBUG
         let padTo = Self.debugRowCount
         #endif
@@ -485,7 +486,13 @@ final class PlaylistModel {
             let ordered = sorted
             #endif
             let rows = ordered.enumerated().map { PlaylistDisplayRow(entry: $0.element, index: $0.offset) }
-            let metadata = PlaylistFormatting.metadata(detail.summary)
+            var summary = detail.summary
+            // allstarr's length leaves out the songs it streams. With all of them here, they are added up instead.
+            if isWhole {
+                summary.duration = max(
+                    summary.duration, entries.entries.reduce(0) { $0 + ($1.song.track.duration ?? 0) })
+            }
+            let metadata = PlaylistFormatting.metadata(summary)
             let subtitle =
                 date.map { date in
                     let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
