@@ -1061,7 +1061,7 @@ private final class AlbumModel {
     func loadLateTwins(
         id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
     ) async {
-        for wait in [3, 6] {
+        for wait in [3, 6, 15] {
             guard !id.hasPrefix("ext-"), cacheItemID == id, detail != nil, twins?.isRecognized != true,
                 Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
                 (try? await Task.sleep(for: .seconds(wait))) != nil
