@@ -237,7 +237,8 @@ private struct HomeMixCardPanel<Content: View>: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 10)
-        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 12 : 0)
+        // Shows only once the words outgrow the panel's usual height: a name on two lines in large text touched its edges.
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 12 : 9)
         .frame(maxWidth: .infinity, minHeight: 76)
         // Dark in light mode too: the words are white, and on light glass over a pale cover they were unreadable.
         .glassEffect(.regular.tint(tint), in: .rect(cornerRadius: SongbirdRadius.card))

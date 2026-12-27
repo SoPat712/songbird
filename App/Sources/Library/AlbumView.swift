@@ -1032,6 +1032,9 @@ private final class AlbumModel {
     private(set) var openingMixID: String?
     /// The service albums this library album is or could be (allstarr), nil until known or where nothing is.
     private(set) var twins: AllstarrAlbumTwins?
+    /// Songs from the services that the saved page showed and the server's new answer came without. They stay until it is
+    /// known which songs the album lacks: the page went from 12 songs to 8 and back to 12 in its first seconds.
+    private var heldSongs: [LibraryTrack] = []
     /// The listener picked the media server's own songs over allstarr's whole album in the source menu.
     var showsLibraryOnly = false
     /// The last twins per album and account, so coming back to an album shows its full song list at once.
@@ -1079,14 +1082,16 @@ private final class AlbumModel {
         openingMixID = nil
         mixRequest = nil
         twins = nil
+        heldSongs = []
     }
 
     /// The album as the page lists it: with a proven service album, its songs the library lacks join the library's
     /// own in album order, so a library album of two songs plays as the whole album. Rows keep the library's songs
     /// first where two share a place.
     var shownDetail: AlbumDetail? {
-        guard let detail, !showsLibraryOnly, let twins else { return detail }
-        return twins.wholeAlbum(detail)
+        guard let detail else { return nil }
+        guard !showsLibraryOnly else { return detail.libraryOnly }
+        return (twins?.wholeAlbum(detail) ?? detail).joined(by: heldSongs)
     }
 
     /// Asks allstarr where else this album is, once the page is up: the server asks the services for up to 2.5 s,
@@ -1110,8 +1115,11 @@ private final class AlbumModel {
         }
         guard generation == request, cacheItemID == id, !Task.isCancelled else { return }
         Self.knownTwins[key] = found
-        if twins != found {
-            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) { twins = found }
+        if twins != found || !heldSongs.isEmpty {
+            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) {
+                twins = found
+                if found?.isRecognized == true { heldSongs = [] }
+            }
         }
     }
 
@@ -1129,6 +1137,9 @@ private final class AlbumModel {
             else { return }
             await loadTwins(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
         }
+        // No service has the album after all, or an answer about it took the songs away.
+        guard cacheItemID == id, !heldSongs.isEmpty else { return }
+        withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) { heldSongs = [] }
     }
 
     /// An answer about the album changed its sources, so the next visit asks instead of showing the old ones first.
@@ -1261,6 +1272,11 @@ private final class AlbumModel {
             try Task.checkCancellation()
             guard generation == request else { return }
             loaded.moreFromArtist = detail?.moreFromArtist ?? []
+            if twins?.isRecognized != true, let shown = shownDetail,
+                Self.supports(.albumTwins, connection: connection, capabilities: capabilities)
+            {
+                heldSongs = AllstarrAlbumTwins.songs(shown.joinedSongs, missingFrom: loaded.tracks)
+            }
             if detail != loaded { detail = loaded }
             isLoading = false
             if let more = await shelf.value {
