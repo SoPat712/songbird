@@ -16,6 +16,10 @@ struct PlayerBarPieces: Equatable, Sendable {
     /// The least the page shows at both ends of the bar.
     static let margin: CGFloat = 16
     static let button: CGFloat = 44
+    /// Every symbol beside the title and beside Play is drawn alike, whether it switches something or opens a page.
+    static let symbol: CGFloat = 19
+    /// Behind Shuffle and Repeat while they are on.
+    static let disc: CGFloat = 36
     static let cover: CGFloat = 46
     /// Around Play: how much of the song has played.
     static let ring: CGFloat = 38
