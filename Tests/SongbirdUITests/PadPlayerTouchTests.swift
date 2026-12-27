@@ -37,29 +37,27 @@ final class PadPlayerTouchTests: XCTestCase {
         sleep(3)
     }
 
-    /// An app can be a window on an iPad, which a pull from the top edge moves. Two taps on its upper edge make it fill
-    /// the screen again.
+    /// An app can be a window on an iPad, which a pull from the top edge moves. The system's own buttons on it make it
+    /// fill the screen again.
     private func fillScreen() {
         let screen = XCUIScreen.main.screenshot().image.size
         let whole = max(screen.width, screen.height)
         guard app.frame.width < whole - 1 else { return }
-        let corner = app.coordinate(withNormalizedOffset: .zero)
-        let tries: [(String, () -> Void)] = [
-            ("two taps", { corner.withOffset(CGVector(dx: self.app.frame.width * 0.78, dy: 8)).doubleTap() }),
-            ("hold", { corner.withOffset(CGVector(dx: 40, dy: 31)).press(forDuration: 1.2) }),
-        ]
-        for (name, act) in tries where app.frame.width < whole - 1 {
-            act()
-            sleep(1)
-            keep(name)
-            let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-            for owner in [app, board] {
-                for button in owner.buttons.allElementsBoundByIndex.suffix(12) {
-                    note("  \(name): \(button.label.prefix(30)) \(button.identifier.prefix(40)) \(button.frame)")
-                }
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let controls = board.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'window-controls'")).firstMatch
+        guard controls.exists else { return note("the window has no buttons") }
+        controls.tap()
+        sleep(1)
+        let shown = board.buttons.allElementsBoundByIndex.suffix(8)
+        for button in shown { note("  \(button.label) \(button.identifier) \(button.frame)") }
+        let fill = shown.first { button in
+            ["full", "fill", "zoom", "maximi", "enter"].contains { word in
+                button.label.lowercased().contains(word) || button.identifier.lowercased().contains(word)
             }
-            note("\(name): the window is \(app.frame.size) of \(screen)")
         }
+        fill?.tap()
+        sleep(2)
+        note("the window is \(app.frame.size) of \(screen)")
     }
 
     private struct Found {
