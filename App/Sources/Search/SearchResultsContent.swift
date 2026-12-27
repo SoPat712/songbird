@@ -73,6 +73,9 @@ struct SearchResultsContent: View {
     @State private var isTouchingResults = false
     @State private var isScrollingResults = false
     @State private var resultsAreAtTop = true
+    /// The library artist whose namesakes are being compared.
+    @State private var reviewedArtist: ArtistSummary?
+    @State private var reviewChangedArtists = false
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var filterTakesFocus = false
     /// Kept here, over the tabs, so going from one to another doesn't split the same names again.
@@ -91,6 +94,12 @@ struct SearchResultsContent: View {
     /// Only asked for a line's worth of words, which is when the lyrics are searched beside the names.
     private var titleIsKnown: Bool {
         filter == .all && supportsLyricsSearch && searchTitleIsKnown(query: query, hits: displayHits)
+    }
+    /// Not while the sheet is open: a search of its own would move the rows behind it.
+    private func searchAfterReview() {
+        guard reviewChangedArtists else { return }
+        reviewChangedArtists = false
+        retry()
     }
     private var resultIDs: [String] { [top?.id].compactMap { $0 } + hits.map(\.id) }
     /// What stands at the top of All as things are now; the rows show it once the list rests at the top.
@@ -241,6 +250,10 @@ struct SearchResultsContent: View {
             .onChange(of: narrowing.words) { scrollPosition.scrollTo(edge: .top) }
             .onChange(of: narrowing.place) { scrollPosition.scrollTo(edge: .top) }
             .environment(\.searchRefresh, retry)
+            .environment(\.searchArtistReview) { reviewedArtist = $0 }
+            .sheet(item: $reviewedArtist, onDismiss: searchAfterReview) { artist in
+                ArtistMatchReview(artist: artist) { reviewChangedArtists = true }
+            }
             .task(id: isSearching) {
                 guard isSearching else {
                     isSlow = false

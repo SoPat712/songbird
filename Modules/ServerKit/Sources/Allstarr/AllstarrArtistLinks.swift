@@ -271,6 +271,9 @@ public struct AllstarrArtistLink: Equatable, Sendable, Decodable {
         album = (try? fields.decodeIfPresent(String.self, forKey: .album)) ?? nil
     }
 
+    /// The id the artist's page opens by: its older service id when it has one.
+    public var pageID: String { aliases.first { $0.hasPrefix("ext-") } ?? aliases.first ?? id }
+
     /// Whether `itemID` names this service artist, by allstarr's id or an alias.
     public func matches(_ itemID: String) -> Bool { id == itemID || aliases.contains(itemID) }
 }

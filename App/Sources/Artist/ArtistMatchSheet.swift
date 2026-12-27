@@ -15,6 +15,23 @@ struct ArtistMatchSubject: Equatable {
     let coverURLs: [URL?]
 }
 
+extension ArtistMatchSubject {
+    /// `detail` can arrive late; until then the card has the name and picture.
+    init(_ artist: ArtistSummary, detail: ArtistDetail?, place: String) {
+        let summary = detail?.summary ?? artist
+        let albums = detail?.albums ?? []
+        self.init(
+            name: summary.name, artworkURL: summary.artworkURL, place: place,
+            albumCount: summary.albumCount ?? (albums.isEmpty ? nil : albums.count), songCount: summary.songCount,
+            genres: detail?.genres ?? [], coverURLs: albums.prefix(4).map(\.artworkURL)
+        )
+    }
+
+    init(library artist: ArtistSummary, detail: ArtistDetail?) {
+        self.init(artist, detail: detail, place: String(localized: "Your library"))
+    }
+}
+
 /// Words shared by the line and the sheet.
 enum ArtistMatchFormatting {
     /// "38 albums · 412 songs · Hip-Hop/Rap", leaving out what isn't known.
@@ -129,14 +146,19 @@ struct ArtistMatchLine: View {
 
 /// Every same-named artist under the page's own, each with what tells them apart: picture, where it is, how much
 /// music, a few covers and what the two share. Any number are picked, then answered together. Opening one's page
-/// from here only looks; it never joins them.
+/// from here only looks; it never joins them. The answers given before are listed below, each with Undo: a wrong
+/// "Not the Same" took the artist out of every list, and nothing brought it back.
 struct ArtistMatchSheet: View {
     let subject: ArtistMatchSubject
     let entries: [ArtistCouldBeEntry]
+    var answers: [ArtistMatchAnswer] = []
     let isServiceArtist: Bool
     let isChanging: Bool
+    var isLoading = false
     /// Sends the answer for the picked artists; returns what to tell the listener when any wasn't saved.
     let answer: @MainActor ([ArtistCouldBeEntry], Bool) async -> String?
+    /// Takes one answer back; returns what to tell the listener when that wasn't saved.
+    var undo: @MainActor (ArtistMatchAnswer) async -> String? = { _ in nil }
     let open: @MainActor (ArtistCouldBeEntry) -> Void
     /// Picked as the sheet opens; only test builds' screenshots use it.
     var initialSelection: Set<String> = []
@@ -155,22 +177,38 @@ struct ArtistMatchSheet: View {
                     subjectCard
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
-                    Text("Select the ones that are the same artist. Tap › to look first.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 30)
-                        .padding(.top, 16)
-                        .padding(.bottom, 7)
-                    VStack(spacing: 0) {
-                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                            if index > 0 { Divider().padding(.leading, 112) }
-                            row(entry)
+                    if !entries.isEmpty {
+                        caption(Text("Select the ones that are the same artist. Tap › to look first."))
+                        VStack(spacing: 0) {
+                            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                                if index > 0 { Divider().padding(.leading, 112) }
+                                row(entry)
+                            }
                         }
+                        .background(
+                            Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: SongbirdRadius.cardLarge)
+                        )
+                        .padding(.horizontal, 16)
+                    } else if isLoading {
+                        LoadingDots()
+                            .frame(maxWidth: .infinity, minHeight: 120)
+                            .accessibilityLabel("Loading artists")
+                    } else if answers.isEmpty {
+                        caption(Text("No other artist of this name found."))
                     }
-                    .background(
-                        Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: SongbirdRadius.cardLarge)
-                    )
-                    .padding(.horizontal, 16)
+                    if !answers.isEmpty {
+                        caption(Text("Your answers"))
+                        VStack(spacing: 0) {
+                            ForEach(Array(answers.enumerated()), id: \.element.id) { index, given in
+                                if index > 0 { Divider().padding(.leading, 64) }
+                                answerRow(given)
+                            }
+                        }
+                        .background(
+                            Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: SongbirdRadius.cardLarge)
+                        )
+                        .padding(.horizontal, 16)
+                    }
                 }
                 .padding(.bottom, 16)
             }
@@ -181,14 +219,16 @@ struct ArtistMatchSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { dismiss() }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(allSelected ? "Deselect All" : "Select All") {
-                        selected = allSelected ? [] : Set(entries.map(\.id))
+                if !entries.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(allSelected ? "Deselect All" : "Select All") {
+                            selected = allSelected ? [] : Set(entries.map(\.id))
+                        }
+                        .disabled(isChanging)
                     }
-                    .disabled(entries.isEmpty || isChanging)
                 }
             }
-            .safeAreaInset(edge: .bottom) { answers }
+            .safeAreaInset(edge: .bottom) { if !entries.isEmpty { answerButtons } }
         }
         .sheetShape(phone: [.large], pad: .form)
         .onChange(of: entries) { selected.formIntersection(entries.map(\.id)) }
@@ -204,6 +244,56 @@ struct ArtistMatchSheet: View {
     }
 
     // MARK: - Parts
+
+    private func caption(_ text: Text) -> some View {
+        text
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 30)
+            .padding(.top, 16)
+            .padding(.bottom, 7)
+    }
+
+    private func answerRow(_ given: ArtistMatchAnswer) -> some View {
+        let provider = given.sourceID.map { DetailServicesRow.serviceProvider(id: $0, name: given.sourceName) }
+        let place = provider?.name ?? given.sourceName ?? String(localized: "Your library")
+        return HStack(spacing: 12) {
+            ArtworkImage(url: given.artworkURL, cornerRadius: 20, placeholder: .person)
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    if let provider { SongProviderIcon(provider: provider, size: 16) }
+                    Text(place)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                }
+                Text(given.isSame ? "Same artist" : "Not the same")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Button {
+                Task { @MainActor in failure = await undo(given) }
+            } label: {
+                Text("Undo")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(SongbirdColor.accent)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 32)
+                    .background(SongbirdColor.accent.opacity(0.14), in: .capsule)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(isChanging)
+            .accessibilityLabel("Undo, \(place)")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 12)
+        .padding(.vertical, 8)
+    }
 
     private var subjectCard: some View {
         HStack(spacing: 14) {
@@ -342,7 +432,7 @@ struct ArtistMatchSheet: View {
     }
 
     /// The two answers, kept at the bottom of the sheet, for the picked artists.
-    private var answers: some View {
+    private var answerButtons: some View {
         // Side by side, large words broke in the middle; one above the other they'd cover the artists at full size.
         let layout =
             dynamicTypeSize.isAccessibilitySize
