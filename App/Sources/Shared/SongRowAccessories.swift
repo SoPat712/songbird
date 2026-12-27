@@ -379,7 +379,8 @@ struct SongProviderIcon: View {
 
     enum Style {
         case neutral
-        case nowPlaying(tint: Color)
+        /// On a cover's own color, in the color its text has there.
+        case nowPlaying(tint: Color, ink: Color)
     }
 
     private var markSize: CGFloat { size * 0.58 }
@@ -391,18 +392,21 @@ struct SongProviderIcon: View {
         if case .nowPlaying = style { return true }
         return false
     }
-    private var markColor: Color { isNowPlaying || colorScheme == .dark ? .white : Color(.label) }
+    private var markColor: Color {
+        if case .nowPlaying(_, let ink) = style { return ink }
+        return colorScheme == .dark ? .white : Color(.label)
+    }
     private var fillColor: Color {
-        if reduceTransparency { return isNowPlaying ? Color(white: 0.12) : Color(.secondarySystemBackground) }
         switch style {
         case .neutral:
+            if reduceTransparency { return Color(.secondarySystemBackground) }
             return (colorScheme == .dark ? Color.white : Color(.label)).opacity(0.1)
-        case .nowPlaying(let tint):
-            return tint.mix(with: .white, by: 0.4).opacity(0.4)
+        case .nowPlaying(let tint, _):
+            return reduceTransparency ? tint : tint.mix(with: .white, by: 0.4).opacity(0.4)
         }
     }
     private var borderColor: Color {
-        if reduceTransparency { return isNowPlaying ? .white : Color(.label) }
+        if reduceTransparency { return isNowPlaying ? markColor : Color(.label) }
         return isNowPlaying ? .white.opacity(0.45) : (colorScheme == .dark ? .white.opacity(0.22) : .black.opacity(0.1))
     }
     private var highlightColor: Color {

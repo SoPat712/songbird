@@ -762,9 +762,9 @@ private struct AlbumHeader: View {
         if environment.colorSchemeContrast == .increased { return primaryText }
         return palette?.secondaryText ?? .white.opacity(0.85)
     }
-    /// A mark drawn for the phone's strong color is white and would vanish on the wide header's pale one.
+    /// The phone's header has the cover's own color, which can be pale with dark text on it.
     private var sourceIconStyle: SongProviderIcon.Style {
-        widePage == nil ? .nowPlaying(tint: background) : .neutral
+        widePage == nil ? .nowPlaying(tint: background, ink: primaryText) : .neutral
     }
     private var keep: ItemFacts.Keep? { factsStore?.keep(for: detail?.tracks.map(\.id) ?? []) }
 
