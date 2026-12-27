@@ -20,7 +20,7 @@ final class PlaybackLog {
 
     private nonisolated static let categories: Set<String> = [
         "stream", "engine", "network", "audio-session", "playback-reporting", "launch", "search", "autoplay", "artwork",
-        "page",
+        "page", "cast",
     ]
     private var player: PlayerController?
     private var lastState = ""

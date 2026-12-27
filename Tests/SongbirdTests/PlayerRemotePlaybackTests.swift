@@ -155,7 +155,8 @@ struct PlayerRemotePlaybackTests {
         #expect(target.stopCount == 1)
     }
 
-    @Test func queueEditsShuffleAndRepeatReloadTheReceiverAtTheCurrentPosition() async throws {
+    /// Loaded again for them, the speaker dropped the playing song whenever one was queued.
+    @Test func queueEditsShuffleRepeatAndAutoplayLeaveThePlayingSongAlone() async throws {
         let songs = tracks()
         let fixture = try PlayerRegressionFixture(tracks: songs)
         defer { fixture.cleanUp() }
@@ -168,19 +169,25 @@ struct PlayerRemotePlaybackTests {
         let currentID = player.queue.current?.id
 
         player.playNext([songs[3]])
-        #expect(target.loads.last?.entries.dropFirst().first?.track == songs[3])
+        #expect(target.updates.last?.entries.dropFirst().first?.track == songs[3])
         let insertionID = try #require(player.queue.playingNext.first?.id)
         player.move(entryID: insertionID, to: .continuePlaying, at: 1)
-        #expect(target.loads.last?.entries.dropFirst(2).first?.id == insertionID)
+        #expect(target.updates.last?.entries.dropFirst(2).first?.id == insertionID)
         player.remove(insertionID)
-        #expect(target.loads.last?.entries.contains(where: { $0.id == insertionID }) == false)
+        #expect(target.updates.last?.entries.contains(where: { $0.id == insertionID }) == false)
         player.setShuffle(true)
-        #expect(target.loads.last?.isShuffled == true)
+        #expect(target.updates.last?.isShuffled == true)
         player.setRepeat(.all)
-        #expect(target.loads.last?.repeatMode == .all)
-        #expect(target.loads.last?.entries.first?.id == currentID)
-        #expect(target.loads.last?.position == 15)
-        #expect(Set(target.loads.map(\.revision)).count == target.loads.count)
+        #expect(target.updates.last?.repeatMode == .all)
+        player.setAutoplay(false)
+        #expect(target.loads.count == 1)
+        #expect(target.updates.allSatisfy { $0.revision == target.loads.last?.revision })
+        #expect(target.updates.allSatisfy { $0.entries.first?.id == currentID })
+
+        // Another song is another load.
+        player.next()
+        #expect(target.loads.count == 2)
+        #expect(target.loads.last?.position == 0)
     }
 
     @Test func naturalAdvancesRequestMoreUpcomingEntriesWithoutReloading() async throws {
@@ -224,10 +231,9 @@ struct PlayerRemotePlaybackTests {
         #expect(target.updates.last?.revision == target.loads.last?.revision)
         #expect(target.updates.last?.entries.map(\.track) == Array(songs.prefix(5)))
 
-        // Added among the songs that are coming, the receiver's own order no longer stands.
         player.insertIntoContext([songs[5]], atContextIndex: 1)
-        #expect(target.loads.count == 2)
-        #expect(target.loads.last?.position == 15)
+        #expect(target.loads.count == 1)
+        #expect(target.updates.last?.entries.dropFirst().first?.track == songs[5])
     }
 
     /// Queued by hand behind the last song, they come after what the receiver has just as well.
@@ -248,11 +254,9 @@ struct PlayerRemotePlaybackTests {
         #expect(target.loads.count == 1)
         #expect(target.updates.last?.entries.map(\.track) == Array(songs.prefix(3)))
 
-        // Ahead of a song the receiver has already been told about, it needs the new order.
         player.playNext([songs[3]])
-        #expect(target.loads.count == 2)
-        #expect(target.loads.last?.position == 15)
-        #expect(target.loads.last?.entries.map(\.track) == [songs[0], songs[3], songs[1], songs[2]])
+        #expect(target.loads.count == 1)
+        #expect(target.updates.last?.entries.map(\.track) == [songs[0], songs[3], songs[1], songs[2]])
     }
 
     /// The receiver is idle after its last song and refuses additions, which would end the connection.

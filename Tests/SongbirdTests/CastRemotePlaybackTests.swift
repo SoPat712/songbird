@@ -61,6 +61,103 @@ struct CastRemotePlaybackTests {
         #expect(final.inserts.map(\.count) == [10, 10, 10])
     }
 
+    /// The song plays on while the ones after it change: the receiver is told what to put in and what to take out.
+    @Test func aChangedQueueReachesTheReceiverWithoutLoadingItAgain() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let revision = UUID()
+        var queue = PlayQueue()
+        queue.start(makeTracks(8))
+        func update() -> RemotePlaybackQueue {
+            RemotePlaybackQueue(revision: revision, queue: queue, position: 3, isPlaying: true)
+        }
+        target.load(update())
+        try await waitUntil { await session.receiverEntries() == update().entries.map(\.id.uuidString) }
+
+        queue.playNext([PlayableTrack(id: "next", title: "Next", artist: "Artist", duration: 60)])
+        target.updateQueue(update())
+        try await waitUntil { await session.receiverEntries() == update().entries.map(\.id.uuidString) }
+        #expect(await session.receiverEntries().count == 9)
+        #expect(await session.snapshot().inserts.count == 1)
+
+        let moved = try #require(queue.continuePlaying.last?.id)
+        queue.move(moved, to: .continuePlaying, at: 0)
+        target.updateQueue(update())
+        try await waitUntil { await session.receiverEntries() == update().entries.map(\.id.uuidString) }
+
+        queue.remove(Set(queue.continuePlaying.prefix(3).map(\.id)))
+        target.updateQueue(update())
+        try await waitUntil { await session.receiverEntries() == update().entries.map(\.id.uuidString) }
+
+        queue.setShuffle(true)
+        target.updateQueue(update())
+        try await waitUntil { await session.receiverEntries() == update().entries.map(\.id.uuidString) }
+
+        queue.setRepeat(.one)
+        target.updateQueue(update())
+        try await waitUntil { await session.receiverEntries().count == 1 }
+        #expect(await session.snapshot().loads.count == 1)
+    }
+
+    /// A speaker that won't say what its queue holds gets it afresh, from where the song is.
+    @Test func aSpeakerThatCannotChangeItsQueueLoadsItAgainWhereTheSongIs() async throws {
+        let session = RemoteSessionFixture()
+        await session.keepItemIDsSecret()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.onFailure = { observations.failures += 1 }
+        let revision = UUID()
+        var queue = PlayQueue()
+        queue.start(makeTracks(4))
+        let first = RemotePlaybackQueue(revision: revision, queue: queue, position: 3, isPlaying: true)
+        target.load(first)
+        try await waitUntil { await session.snapshot().commands.contains(.play) }
+        await session.publish(status(first, index: 0, position: 31, state: .paused))
+        try await waitUntil { observations.states.last?.position == 31 }
+
+        queue.playNext([PlayableTrack(id: "next", title: "Next", artist: "Artist", duration: 60)])
+        target.updateQueue(RemotePlaybackQueue(revision: revision, queue: queue, position: 3, isPlaying: true))
+        try await waitUntil { await session.snapshot().loads.count == 2 }
+        let load = try #require(await session.snapshot().loads.last)
+        #expect(load.currentTime == 31)
+        let current = try #require(queue.current)
+        let wanted = [current] + queue.playingNext + queue.continuePlaying
+        #expect(load.items.compactMap { $0.customData?["entryID"] } == wanted.map(\.id.uuidString))
+        try await remainsTrue { await session.snapshot().loads.count == 2 }
+        #expect(observations.failures == 0)
+    }
+
+    /// Whatever changes, the songs ahead are the wanted ones afterwards, and those that stay are left alone.
+    @Test func anEditTurnsTheSongsAheadIntoTheWantedOnes() {
+        var random = SystemRandomNumberGenerator()
+        for _ in 0..<500 {
+            let songs = (0..<40).map { _ in UUID() }
+            let ahead = Array(songs.shuffled(using: &random).prefix(Int.random(in: 0...29, using: &random)))
+            let wanted = Array(songs.shuffled(using: &random).prefix(Int.random(in: 0...40, using: &random)))
+            guard let edit = CastQueueEdit(ahead: ahead, wanted: wanted) else {
+                #expect(wanted.starts(with: ahead))
+                continue
+            }
+            var list = ahead.map { (entry: $0, wasThere: true) }
+            for insertion in edit.insertions {
+                #expect(insertion.entries.count <= CastQueueEdit.batch)
+                let index = list.firstIndex { $0.wasThere && $0.entry == insertion.before }
+                #expect((index == nil) == (insertion.before == nil))
+                list.insert(contentsOf: insertion.entries.map { (entry: $0, wasThere: false) }, at: index ?? list.count)
+            }
+            list.removeAll { $0.wasThere && edit.removals.contains($0.entry) }
+            #expect(wanted.starts(with: list.map(\.entry)))
+            #expect(list.count >= min(wanted.count, CastQueueEdit.batch))
+        }
+        let songs = (0..<13).map { _ in UUID() }
+        let next = CastQueueEdit(ahead: Array(songs[1...10]), wanted: songs)
+        #expect(next?.insertions == [.init(entries: [songs[0]], before: songs[1])])
+        #expect(next?.removals.isEmpty == true)
+    }
+
     @Test func repeatOneLoadsOnlyTheCurrentOccurrence() async throws {
         let session = RemoteSessionFixture()
         let target = makeTarget(session)
@@ -505,6 +602,10 @@ struct CastRemotePlaybackTests {
         }
     }
 
+    private func makeTracks(_ count: Int) -> [PlayableTrack] {
+        (0..<count).map { PlayableTrack(id: "song-\($0)", title: "Song", artist: "Artist", duration: 60) }
+    }
+
     private func makeQueue(
         count: Int, repeatMode: RepeatMode = .off, duplicateSongs: Bool = false, isPlaying: Bool = true
     ) -> RemotePlaybackQueue {
@@ -599,6 +700,8 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     private var loadGate: CheckedContinuation<Void, any Error>?
     private var loads: [Load] = []
     private var inserts: [[CastQueueItem]] = []
+    private var receiverItems: [(id: Int, entry: String?)] = []
+    private var tellsItemIDs = true
     private var commands: [Command] = []
 
     init(blockLoad: Bool = false, supportsStreamVolume: Bool = true) {
@@ -631,6 +734,7 @@ private actor RemoteSessionFixture: CastPlaybackSession {
             }
         }
         try Task.checkCancellation()
+        receiverItems = items.enumerated().map { (id: $0 + 101, entry: $1.customData?["entryID"]) }
         let current = items[startIndex]
         mediaPair.continuation.yield(
             CastMediaStatus(
@@ -655,7 +759,21 @@ private actor RemoteSessionFixture: CastPlaybackSession {
         continuation?.resume(throwing: CancellationError())
     }
 
-    func insertQueueItems(_ items: [CastQueueItem]) { inserts.append(items) }
+    func insertQueueItems(_ items: [CastQueueItem], before itemID: Int?) {
+        inserts.append(items)
+        let start = (receiverItems.map(\.id).max() ?? 100) + 1
+        let place = receiverItems.firstIndex { $0.id == itemID } ?? receiverItems.endIndex
+        receiverItems.insert(
+            contentsOf: items.enumerated().map { (id: start + $0, entry: $1.customData?["entryID"]) }, at: place)
+    }
+    func removeQueueItems(_ itemIDs: [Int]) { receiverItems.removeAll { itemIDs.contains($0.id) } }
+    func queueItemIDs() throws -> [Int] {
+        guard tellsItemIDs else { throw CastError.timedOut }
+        return receiverItems.map(\.id)
+    }
+    func keepItemIDsSecret() { tellsItemIDs = false }
+    /// The songs the receiver holds, in order.
+    func receiverEntries() -> [String] { receiverItems.compactMap(\.entry) }
     func play() { commands.append(.play) }
     func pause() throws {
         try takeCommand()
