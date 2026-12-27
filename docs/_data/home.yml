@@ -18,7 +18,7 @@ player:
   heading: "A player you can take apart"
   text: "The background is made from the cover's colors and moves with the music. The rest is yours to arrange."
   upright: "**Upright.** Pull up on the cover and the lyrics fill the screen. Swipe down, and the controls leave too."
-  sideways: "**Sideways.** Drag the line beside the cover to size it, pinch the lyrics, or start from one of four layouts."
+  sideways: "**Sideways.** Drag the line beside the cover to size it, pinch the lyrics, or pick one of two layouts."
   behind: "**Behind the cover.** Drag the big cover sideways and it turns over. On the back are the liner notes: who wrote and produced the song, when it came out, its sound quality and how often you've played it."
   upright_picture: "Now Playing on an iPhone held upright: the big cover, the song's name and the first lines of the lyrics under it."
   sideways_picture: "Now Playing on an iPhone on its side: the cover with the controls on it, a line to drag, and the lyrics."
