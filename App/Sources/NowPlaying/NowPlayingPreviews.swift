@@ -484,7 +484,7 @@ private struct NowPlayingPreview: View {
             QueueContent(
                 queue: queue, color: palette.primaryText, background: palette.background,
                 onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
-                onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clearPlayingNext() },
+                onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clear($0) },
                 onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
                 onAutoplay: { queue.setAutoplay($0) }
             )
@@ -680,7 +680,7 @@ private struct DebugQueueSkipsScreen: View {
                 QueueContent(
                     queue: queue, color: palette.primaryText, background: palette.background,
                     onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
-                    onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clearPlayingNext() },
+                    onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clear($0) },
                     onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
                     onAutoplay: { queue.setAutoplay($0) }, presentation: presentation, showsNextCard: followsCover
                 )
@@ -1206,7 +1206,7 @@ private struct DebugStageScreen: View {
                 QueueContent(
                     queue: queue, color: palette.primaryText, background: palette.background,
                     onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
-                    onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clearPlayingNext() },
+                    onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clear($0) },
                     onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
                     onAutoplay: { queue.setAutoplay($0) })
             },

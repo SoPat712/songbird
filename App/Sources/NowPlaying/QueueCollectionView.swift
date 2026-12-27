@@ -22,7 +22,7 @@ struct QueueCollectionView: UIViewRepresentable {
     let onJump: @MainActor (UUID) -> Void
     let onRemove: @MainActor (UUID) -> Void
     let onMove: @MainActor ([QueueListOrder.Move]) -> Void
-    let onClear: @MainActor () -> Void
+    let onClear: @MainActor (PlayQueue.Section) -> Void
     var showsNextCard = false
     let onShuffle: @MainActor (Bool) -> Void
     let onRepeat: @MainActor (RepeatMode) -> Void
@@ -75,7 +75,12 @@ struct QueueCollectionView: UIViewRepresentable {
                 entry = item.entry
                 section = item.section
                 contextTitle = item.id == .header(.continuePlaying) ? queue.context?.displayTitle : nil
-                canClear = item.id == .header(.playingNext) && !queue.playingNext.isEmpty
+                canClear =
+                    switch item.id {
+                    case .header(.playingNext): !queue.playingNext.isEmpty
+                    case .header(.continuePlaying): !queue.continuePlaying.isEmpty
+                    default: false
+                    }
                 isEnabled = item.entry == nil || item.section != .autoplay || queue.isAutoplayOn
                 controls =
                     item.id == .afterThat || item.id == .nextCard
@@ -469,7 +474,10 @@ struct QueueCollectionView: UIViewRepresentable {
             } else {
                 QueueCollectionHeader(
                     id: row.id, contextTitle: row.contextTitle, canClear: row.canClear,
-                    color: parent.color, onClear: { [weak self] in self?.parent.onClear() },
+                    color: parent.color,
+                    onClear: { [weak self] in
+                        if let section = row.section { self?.parent.onClear(section) }
+                    },
                     showsNextCard: parent.showsNextCard
                 )
             }
@@ -1390,23 +1398,35 @@ private struct QueueCollectionHeader: View {
                 .modifier(QueueHeaderFit())
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            Button(action: onClear) {
-                Text("Clear")
-                    .font(.system(size: clearSize, weight: .semibold))
-                    .foregroundStyle(color.dimmed(0.75))
-                    // Its text ends where the handles below it do.
-                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Clear Playing Next")
-            .disabled(!canClear)
+            clearButton(spoken: "Clear Playing Next")
         }
         .frame(minHeight: 44)
         .contentShape(.rect)
     }
 
+    private func clearButton(spoken: LocalizedStringKey) -> some View {
+        Button(action: onClear) {
+            Text("Clear")
+                .font(.system(size: clearSize, weight: .semibold))
+                .foregroundStyle(color.dimmed(0.75))
+                // Its text ends where the handles below it do.
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spoken)
+        .disabled(!canClear)
+    }
+
     private var continuePlayingHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            continuePlayingTitle
+            clearButton(spoken: "Clear Continue Playing")
+        }
+        .contentShape(.rect)
+    }
+
+    private var continuePlayingTitle: some View {
         VStack(alignment: .leading, spacing: 2) {
             if showsNextCard {
                 Text(contextTitle.map { String(localized: "From \($0)") } ?? String(localized: "Continue Playing"))

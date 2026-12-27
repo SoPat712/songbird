@@ -436,6 +436,26 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         playingNext.removeAll()
     }
 
+    /// Removes all upcoming songs in Continue Playing. They leave the context as well, so neither Shuffle nor Repeat
+    /// brings them back; the songs of it that have played, and those moved to other sections, stay.
+    public mutating func clearContinuePlaying() {
+        let cleared = Set(continuePlaying.map(\.id))
+        guard !cleared.isEmpty else { return }
+        discardDestinations(for: continuePlaying)
+        continuePlaying.removeAll()
+        if leftOutByOrder != nil { leftOutByOrder = [] }
+        // The next cycle keeps the order it was planned in.
+        var places: [Int: Int] = [:]
+        for (index, entry) in originalContext.enumerated() where !cleared.contains(entry.id) {
+            places[index] = places.count
+        }
+        restartOrder = restartOrder.compactMap { places[$0] }
+        originalContext.removeAll { cleared.contains($0.id) }
+    }
+
+    /// The songs of the starting context, in its own order.
+    public var contextTracks: [PlayableTrack] { originalContext.map(\.track) }
+
     /// Removes the songs Autoplay picked from its section. Songs the listener moved there stay.
     public mutating func clearAutoplay() {
         let picked = autoplay.filter { $0.origin == .autoplay }

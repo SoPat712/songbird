@@ -140,6 +140,7 @@ struct CachedPlaylist: Codable, Sendable {
     let dateCreated: Date?
     /// Optional, so snapshots saved before playlist kinds still load.
     let source: PlaylistSource?
+    let isKeptByAllstarr: Bool
 
     init(_ value: PlaylistSummary) {
         id = value.id
@@ -149,6 +150,20 @@ struct CachedPlaylist: Codable, Sendable {
         artworkURL = value.artworkURL
         dateCreated = value.dateCreated
         source = value.source
+        isKeptByAllstarr = value.isKeptByAllstarr
+    }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        songCount = try values.decode(Int.self, forKey: .songCount)
+        duration = try values.decode(TimeInterval.self, forKey: .duration)
+        artworkURL = try values.decodeIfPresent(URL.self, forKey: .artworkURL)
+        dateCreated = try values.decodeIfPresent(Date.self, forKey: .dateCreated)
+        source = try values.decodeIfPresent(PlaylistSource.self, forKey: .source)
+        // A page saved before this was told still loads.
+        isKeptByAllstarr = try values.decodeIfPresent(Bool.self, forKey: .isKeptByAllstarr) ?? (source != nil)
     }
 }
 
@@ -163,7 +178,7 @@ extension PlaylistSummary: ResponseCacheable {
             duration: snapshot.duration,
             artworkURL: snapshot.artworkURL,
             dateCreated: snapshot.dateCreated,
-            source: snapshot.source
+            source: snapshot.source, isKeptByAllstarr: snapshot.isKeptByAllstarr
         )
     }
 }

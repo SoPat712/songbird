@@ -514,6 +514,9 @@ public actor AllstarrService {
         }
     }
 
+    /// Whether the server can say which of its own playlists hold a song.
+    public nonisolated var answersAppearances: Bool { supports(.appearances) }
+
     /// The same for one song. A song allstarr doesn't know (404) appears nowhere: an empty list, not an error.
     public func appearances(of itemId: String) async throws -> [AllstarrAppearance] {
         guard supports(.appearances) else { return [] }

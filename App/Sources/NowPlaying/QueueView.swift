@@ -27,7 +27,7 @@ struct QueueView: View {
             onJump: player.jump,
             onRemove: { player.remove($0) },
             onMove: { player.move(entryID: $0, to: $1, at: $2) },
-            onClear: player.clearPlayingNext,
+            onClear: player.clear,
             onShuffle: player.setShuffle,
             onRepeat: player.setRepeat,
             onAutoplay: player.setAutoplay,
@@ -46,7 +46,7 @@ struct QueueContent: View {
     let onJump: @MainActor (UUID) -> Void
     let onRemove: @MainActor (UUID) -> Void
     let onMove: @MainActor (UUID, PlayQueue.Section, Int) -> Void
-    let onClear: @MainActor () -> Void
+    let onClear: @MainActor (PlayQueue.Section) -> Void
     let onShuffle: @MainActor (Bool) -> Void
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
@@ -97,11 +97,11 @@ struct QueueContent: View {
         }
     }
 
-    private func clear() {
+    private func clear(_ section: PlayQueue.Section) {
         var next = displayed
-        next.clearPlayingNext()
+        next.clear(section)
         state.update(next, isPresented: isPresented, reduceMotion: reduceMotion)
-        onClear()
+        onClear(section)
     }
 
     private func move(_ moves: [QueueListOrder.Move]) {
@@ -117,6 +117,17 @@ struct QueueContent: View {
         next.remove(Set(entryIDs))
         state.update(next, isPresented: isPresented, reduceMotion: reduceMotion)
         for entryID in entryIDs { onRemove(entryID) }
+    }
+}
+
+extension PlayQueue {
+    /// What a section's Clear does; Autoplay has its own switch instead.
+    mutating func clear(_ section: Section) {
+        switch section {
+        case .playingNext: clearPlayingNext()
+        case .continuePlaying: clearContinuePlaying()
+        case .autoplay: break
+        }
     }
 }
 

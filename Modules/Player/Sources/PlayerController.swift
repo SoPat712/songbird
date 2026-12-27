@@ -1293,6 +1293,20 @@ public final class PlayerController {
         queueDidChange(keepsSong: true)
     }
 
+    /// Clears what is left of the album, playlist or other list playback started from; the playing song plays on, and
+    /// Autoplay follows it where it is on.
+    func clearContinuePlaying() {
+        if deferUntilQueueRestored({ $0.clearContinuePlaying() }) { return }
+        guard !queue.continuePlaying.isEmpty || contextIsLoading else { return }
+        queue.clearContinuePlaying()
+        contextTracks = queue.contextTracks
+        lastAutoplayRequest = nil
+        // A long list still coming in page by page would fill the section again.
+        playGeneration = UUID()
+        setContextLoading(false)
+        queueDidChange(keepsSong: true)
+    }
+
     func move(_ entryID: UUID, to section: PlayQueue.Section, at index: Int) {
         if deferUntilQueueRestored({ $0.move(entryID, to: section, at: index) }) { return }
         guard (queue.playingNext + queue.continuePlaying + queue.autoplay).contains(where: { $0.id == entryID }) else {

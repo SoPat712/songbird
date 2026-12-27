@@ -162,7 +162,7 @@ private struct NowPlayingRehearsalParts {
         dressed(
             QueueContent(
                 queue: queue, color: palette.primaryText, background: palette.background, onJump: { _ in },
-                onRemove: { _ in }, onMove: { _, _, _ in }, onClear: {}, onShuffle: { _ in }, onRepeat: { _ in },
+                onRemove: { _ in }, onMove: { _, _, _ in }, onClear: { _ in }, onShuffle: { _ in }, onRepeat: { _ in },
                 onAutoplay: { _ in }))
     }
 
