@@ -100,7 +100,10 @@ final class ServerReconnector {
         paceTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: pause) } catch { return }
-                await self?.lookForServer()
+                guard let self else { return }
+                // Off the screen each look only wakes the phone's radio; a song that finds no server asks for one.
+                if self.downloads.isInBackground, !self.downloads.isOffline, !pace.songIsWaiting { continue }
+                await self.lookForServer()
             }
         }
     }
