@@ -468,6 +468,24 @@ struct SongPrefetcherTests {
         #expect(await fixture.cache.contains(fixture.key("b")))
     }
 
+    @Test func aSongShorterThanTheLibrarySaysIsFetchedOnlyOnce() async throws {
+        let fixture = try SongCacheFixture()
+        defer { fixture.cleanUp() }
+        let fetches = Mutex(0)
+        let prefetcher = SongPrefetcher(
+            cache: fixture.cache,
+            fetch: { _ in
+                fetches.withLock { $0 += 1 }
+                throw SongPrefetcher.ShorterThanStated()
+            }, wait: { _ in })
+
+        prefetcher.update(next: songTrack("b"), playingIsLoaded: true, plan: fixture.plan)
+        await prefetcher.task?.value
+
+        #expect(fetches.withLock { $0 } == 1)
+        #expect(await !fixture.cache.contains(fixture.key("b")))
+    }
+
     @Test func yieldingStopsTheDownloadWithoutStartingItAgain() async throws {
         let fixture = try SongCacheFixture()
         defer { fixture.cleanUp() }
