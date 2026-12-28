@@ -289,7 +289,7 @@ private struct SongContextMenuModifier: ViewModifier {
                                     menuItems(accessibilityOnly: true)
                                 }
                             }
-                        SongRowMoreLabel().hidden().unlessSkipped("rowMore") { _ in wholeRowMore }
+                        SongRowMoreLabel().hidden().reachesIntoMargin().unlessSkipped("rowMore") { _ in wholeRowMore }
                     }
                 }
             }
@@ -336,6 +336,7 @@ private struct SongContextMenuModifier: ViewModifier {
             SongRowMoreLabel()
         }
         .buttonStyle(.plain)
+        .reachesIntoMargin()
         .accessibilityLabel(SongRowMoreButton.name(of: song))
         // While selecting it waits, and the row would take its name and kind.
         .accessibilityHidden(selection?.isSelecting == true)
@@ -351,6 +352,7 @@ private struct SongContextMenuModifier: ViewModifier {
                     SongRowMoreLabel()
                 }
                 .buttonStyle(.plain)
+                .reachesIntoMargin()
                 .accessibilityLabel(SongRowMoreButton.name(of: song))
                 // A list being edited would also name its handles after it: "Reorder More".
                 .accessibilityHidden(selection?.isSelecting == true || songListIsEdited)

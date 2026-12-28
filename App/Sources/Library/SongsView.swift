@@ -294,7 +294,11 @@ struct SongsContent: View {
                                 .padding(
                                     .trailing,
                                     sort == .title && !dynamicTypeSize.isAccessibilitySize
-                                        ? max(32, pageMargin) : pageMargin)
+                                        ? max(32, pageMargin) : pageMargin
+                                )
+                                .environment(
+                                    \.songRowsAreBesideLetters,
+                                    sort == .title && !dynamicTypeSize.isAccessibilitySize)
                                 if isLoading {
                                     MoreRowsLoading(spokenLabel: String(localized: "Loading more songs"))
                                 } else if hasError {
