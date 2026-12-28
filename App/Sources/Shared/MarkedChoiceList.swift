@@ -41,6 +41,9 @@ struct MarkedChoiceList<Rows: View>: View {
                 }
         }
         .scrollBounceBehavior(.basedOnSize)
+        // The list stands on glass of its own. It inherited the text color of the button it opens from: black, from the
+        // header of an album with a pale cover, on a dark page's glass.
+        .foregroundStyle(Color.primary, Color.primary.opacity(0.7), Color(.tertiaryLabel))
         .frame(width: width)
         .frame(idealHeight: height, maxHeight: height)
         .presentationSizing(.fitted)

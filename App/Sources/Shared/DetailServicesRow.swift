@@ -131,8 +131,8 @@ struct DetailServicesRow: View {
         let icon = URL(string: "allstarr/v1/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
         return AllstarrProvider(
             id: id, name: name ?? ForYouFormatting.serviceProvider(id)?.name ?? id,
-            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
-        )
+            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")]),
+            isNamedByServer: false)
     }
 
     /// Older service IDs explicitly name their provider. allstarr's own opaque IDs are never decoded or guessed here.

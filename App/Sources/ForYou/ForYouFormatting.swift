@@ -92,7 +92,7 @@ enum ForYouFormatting {
             .appending(queryItems: [
                 URLQueryItem(name: "variant", value: "glyph"), URLQueryItem(name: "format", value: "png"),
             ])
-        return AllstarrProvider(id: source, name: name, iconURL: nil, glyphURL: route)
+        return AllstarrProvider(id: source, name: name, iconURL: nil, glyphURL: route, isNamedByServer: false)
     }
 
     static func kind(_ release: AllstarrRelease) -> String {
