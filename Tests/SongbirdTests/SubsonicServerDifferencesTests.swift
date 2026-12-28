@@ -145,6 +145,26 @@ struct SubsonicServerDifferencesTests {
         #expect(server.requests(to: "getAlbumList2").map(\.offset) == [0, 300, 600, 700])
     }
 
+    @Test func mostPlayedAlbumsEndWhereTheUnplayedOnesBegin() async throws {
+        let server = StubSubsonicServer { request in
+            guard request.endpoint == "getAlbumList2", let offset = request.offset else { return nil }
+            // Five played albums in pages of three, then the rest of the library.
+            let albums = (offset..<min(offset + 3, 9)).map {
+                #"{"id":"\#($0)","name":"Album \#($0)","songCount":10,"playCount":\#(max(0, 5 - $0))}"#
+            }
+            return .payload(#""albumList2":{"album":[\#(albums.joined(separator: ","))]}"#)
+        }
+        let library = server.library()
+        let first = try await library.albums(sort: .mostPlayed, startIndex: 0, limit: 3)
+        #expect(first.albums.map(\.id) == ["0", "1", "2"])
+        // One more than has come says that others may follow.
+        #expect(first.total == 4)
+        let second = try await library.albums(sort: .mostPlayed, startIndex: 3, limit: 3)
+        #expect(second.albums.map(\.id) == ["3", "4"])
+        #expect(second.total == 5)
+        #expect(Set(server.requests(to: "getAlbumList2").map { $0.values["type"] }) == [["frequent"]])
+    }
+
     @Test func aDroppedConnectionIsNotTakenForTheEndOfTheCatalog() async throws {
         let server = StubSubsonicServer { request in
             guard request.endpoint == "getAlbumList2" else { return nil }

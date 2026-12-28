@@ -105,7 +105,7 @@ struct DebugAlbumsScreen: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    AlbumsLayoutMenu(sort: $sort)
+                    AlbumsLayoutMenu(sort: $sort, choices: AlbumSort.allCases)
                     Button {
                     } label: {
                         Image(systemName: "shuffle").accessibilityHidden(true)

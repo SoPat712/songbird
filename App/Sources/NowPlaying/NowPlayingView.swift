@@ -247,11 +247,13 @@ struct NowPlayingView: View {
     }
     /// Sideways the controls keep their places and turn faint while nobody needs them, unless the listener has asked
     /// for more contrast. Those on the cover leave it altogether, so the whole picture shows. Under Up next without
-    /// the cover they stay: there is no picture to uncover, and the list is there to work with.
+    /// the cover they stay: there is no picture to uncover, and the list is there to work with. Under the cover they
+    /// stay too: they are in the way of nothing there, and faint ones looked switched off.
     private var canDimControls: Bool {
         controlsCanRest && usesStage && stageLiesSideways && !(showsQueue && stageSize == .full) && !isArranging
-            && colorSchemeContrast != .increased
+            && !controlsAreUnderCover && colorSchemeContrast != .increased
     }
+    private var controlsAreUnderCover: Bool { stageSize == .half && sideways.layout.controls == .underCover }
     private struct ControlRules: Equatable {
         let canHide: Bool
         let canDim: Bool
@@ -2671,9 +2673,14 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
             ?? (neighbour == nil ? matchingDetail?.song.isExplicit : nil) ?? false
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(MediaTitleFormatting.song(shown.title))
-                    .font(.system(size: tablet ? tabletTitleSize : titleSize, weight: tablet ? .heavy : .semibold))
-                    .lineLimit(tablet || dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                Group {
+                    if tablet || dynamicTypeSize.isAccessibilitySize {
+                        Text(MediaTitleFormatting.song(shown.title))
+                    } else {
+                        GlidingLine(text: MediaTitleFormatting.song(shown.title), moves: neighbour == nil)
+                    }
+                }
+                .font(.system(size: tablet ? tabletTitleSize : titleSize, weight: tablet ? .heavy : .semibold))
                 if !tablet, isExplicit {
                     ExplicitBadge()
                         .fixedSize()
@@ -2686,7 +2693,7 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
                 } else {
                     NowPlayingArtistMenu(
                         artist: MediaTitleFormatting.artist(shown.artist),
-                        limitsLines: !tablet && !dynamicTypeSize.isAccessibilitySize
+                        limitsLines: !tablet && !dynamicTypeSize.isAccessibilitySize, glides: false
                     )
                 }
             }

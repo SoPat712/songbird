@@ -228,7 +228,9 @@ struct HomeSections: View {
                 albumRow(String(localized: "Recently added"), albums: feed.albums.recentlyAdded, slot: 0) {
                     router?.show(LibraryChipPage(selection: .albums, visitAlbumSort: .recentlyAdded))
                 }
-                albumRow(String(localized: "Most played"), albums: feed.albums.mostPlayed, slot: 4)
+                albumRow(String(localized: "Most played"), albums: feed.albums.mostPlayed, slot: 4) {
+                    router?.show(LibraryChipPage(selection: .albums, visitAlbumSort: .mostPlayed))
+                }
             }
             .transition(.opacity)
         }

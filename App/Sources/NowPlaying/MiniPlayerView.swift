@@ -433,6 +433,7 @@ private struct MiniPlayerTrackLabel: View {
     let track: PlayableTrack
     var rows = MiniPlayerRows.standard
     @Environment(\.miniPlayerQuietColor) private var quietColor
+    @Environment(\.miniPlayerIsCovered) private var isCovered
 
     var body: some View {
         let shown = rows.needsLyrics ? MiniPlayerRows.standard : rows
@@ -443,7 +444,8 @@ private struct MiniPlayerTrackLabel: View {
     }
 
     private func row(_ row: MiniPlayerRow, isTop: Bool) -> some View {
-        Text(track.miniPlayerText(for: row))
+        // Once for each song: it is on every page, and the listener is there for the page.
+        GlidingLine(text: track.miniPlayerText(for: row), repeats: false, moves: !isCovered)
             .font(.subheadline.weight(isTop ? .semibold : .regular))
             .miniPlayerWords(isProminent: row == .title || row == .titleAndArtist, quiet: quietColor)
     }
