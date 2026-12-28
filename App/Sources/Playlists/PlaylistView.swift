@@ -427,10 +427,9 @@ private struct PlaylistContent: View {
     @State private var palette: ArtworkPalette?
     @State private var coverIsUnderStatusBar = true
 
-    /// The cover's colors, from the shared cache when the cover was sampled before, so a wide page's header opens in
-    /// them.
+    /// The cover's colors, at once when the cover was on screen before, so a wide page's header opens in them.
     private var shownPalette: ArtworkPalette? {
-        palette ?? (widePage == nil ? nil : ArtworkPalette.cached(for: coverURLs.first))
+        palette ?? (widePage == nil ? nil : ArtworkPalette.known(for: coverURLs.first))
     }
 
     /// The phone's cover reaches under the bar, whose buttons then take their color from it. A wide page's header is as
