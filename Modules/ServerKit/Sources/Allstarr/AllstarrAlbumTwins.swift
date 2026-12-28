@@ -112,14 +112,19 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
             service.itemID.map { !$0.hasPrefix("ext-") && !$0.hasPrefix("alb_") } ?? false
         }
         guard album.id.hasPrefix("ext-"), !source.alsoOn.isEmpty, !isInLibrary else { return nil }
-        self.init(
-            versions: ([source] + source.alsoOn).enumerated().map { index, service in
-                // allstarr's own ids open no page.
-                let pageID = index == 0 ? album.id : service.itemID.flatMap { $0.hasPrefix("ext-") ? $0 : nil }
-                return Twin(
-                    id: pageID ?? service.id, pageID: pageID, title: album.title, artworkURL: album.artworkURL,
-                    provider: provider(service), year: album.year)
-            })
+        var names: Set<String> = []
+        let versions = ([source] + source.alsoOn).enumerated().compactMap { index, service -> Twin? in
+            let provider = provider(service)
+            // One service reached two ways is one service to the listener, as in Search's own line.
+            guard names.insert(provider.name.lowercased()).inserted else { return nil }
+            // allstarr's own ids open no page.
+            let pageID = index == 0 ? album.id : service.itemID.flatMap { $0.hasPrefix("ext-") ? $0 : nil }
+            return Twin(
+                id: pageID ?? service.id, pageID: pageID, title: album.title, artworkURL: album.artworkURL,
+                provider: provider, year: album.year)
+        }
+        guard versions.count > 1 else { return nil }
+        self.init(versions: versions)
         joinsServices = true
         isPending = true
     }
