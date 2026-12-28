@@ -14,8 +14,8 @@ import UniformTypeIdentifiers
 
 /// The playing song's lyric on the Lock Screen, in the Dynamic Island, on the car's Dashboard and on the Apple Watch.
 /// One Live Activity follows a listening session: iOS lets an app start one only while the app is open, on the phone
-/// or in the car, so it changes with each song instead of ending and starting again, and shows the song itself while a song has no
-/// timed lyrics. It is updated only when what it shows changes (a new line, a break, a new song, play or pause, a
+/// or in the car, so it changes with each song instead of ending and starting again, and shows the song itself while a
+/// song has no timed lyrics. It is updated only when what it shows changes (a new line, a break, a new song, play or pause, a
 /// seek), at the moment the line changes on the player's own lyrics clock, so it costs nothing between lines.
 @MainActor
 final class LyricsActivityBridge {
