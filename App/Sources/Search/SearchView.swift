@@ -8,7 +8,7 @@ import SwiftUI
 import os
 
 /// What the Search tab saves to its recent searches, and taps it turns away, so a missing recent can be traced.
-private let searchLog = Logger(subsystem: "me.joshpatra.songbird", category: "search")
+private let searchLog = AppLog("search")
 
 /// The Search tab's start page and merged library results.
 struct SearchView: View {
@@ -362,13 +362,13 @@ private struct SearchAccountView: View {
 
     private func remember(_ entry: SearchRecent) {
         guard source.accountID != nil, source.accountID == accounts.currentAccountId else {
-            searchLog.notice("recent not saved: another account's page kind=\(entry.kind.rawValue, privacy: .public)")
+            searchLog.notice("recent not saved: another account's page kind=\(entry.kind.rawValue)")
             return
         }
         let saved = [entry] + recent.filter { $0.identity != entry.identity }
         recentJSON = SearchRecent.encode(saved)
         searchLog.notice(
-            "recent saved kind=\(entry.kind.rawValue, privacy: .public) count=\(SearchRecent.decode(recentJSON).count, privacy: .public)"
+            "recent saved kind=\(entry.kind.rawValue) count=\(SearchRecent.decode(recentJSON).count)"
         )
     }
 
@@ -396,7 +396,7 @@ private struct SearchAccountView: View {
 
     private func open(_ hit: SearchHit) {
         guard source.accountID == accounts.currentAccountId, model.source == source else {
-            searchLog.notice("result tap ignored: results belong to another library id=\(hit.id, privacy: .public)")
+            searchLog.notice("result tap ignored: results belong to another library id=\(hit.id)")
             return
         }
         dismissKeyboard()
@@ -448,7 +448,7 @@ private struct SearchAccountView: View {
 
     private func beginPlayback(_ entry: SearchRecent) {
         guard source.accountID == accounts.currentAccountId else {
-            searchLog.notice("play tap ignored: another account's page id=\(entry.id, privacy: .public)")
+            searchLog.notice("play tap ignored: another account's page id=\(entry.id)")
             return
         }
         dismissKeyboard()

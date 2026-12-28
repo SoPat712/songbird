@@ -1,4 +1,5 @@
 import Foundation
+import SongbirdModels
 
 /// System changes that require the app to pause, resume, or rebuild playback.
 public enum AudioSessionEvent: Sendable, Equatable {
@@ -121,7 +122,7 @@ public final class AudioSessionController {
 // Session configuration and activation can block, so they run on this actor.
 private actor AudioSessionWorker {
     private let session = AVAudioSession.sharedInstance()
-    private let logger = Logger(subsystem: "me.joshpatra.songbird", category: "audio-session")
+    private let logger = AppLog("audio-session")
     private var isConfigured = false
     private var isActive = false
 
@@ -131,7 +132,7 @@ private actor AudioSessionWorker {
             try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
             isConfigured = true
         } catch {
-            logger.error("Could not configure audio session: \(error.localizedDescription, privacy: .public)")
+            logger.error("Could not configure audio session: \(error.localizedDescription)")
             throw error
         }
     }
@@ -142,7 +143,7 @@ private actor AudioSessionWorker {
             try session.setActive(true)
             isActive = true
         } catch {
-            logger.error("Could not activate audio session: \(error.localizedDescription, privacy: .public)")
+            logger.error("Could not activate audio session: \(error.localizedDescription)")
             throw error
         }
     }
@@ -153,7 +154,7 @@ private actor AudioSessionWorker {
             try session.setActive(false, options: .notifyOthersOnDeactivation)
             isActive = false
         } catch {
-            logger.error("Could not deactivate audio session: \(error.localizedDescription, privacy: .public)")
+            logger.error("Could not deactivate audio session: \(error.localizedDescription)")
         }
     }
 

@@ -205,7 +205,8 @@ let project = Project(
             ], resources: privacyManifest("DesignSystem")),
         // Artwork-driven visuals, kept in their own module so their licensing can differ later.
         module(
-            "Ambience", dependencies: [.target(name: "DesignSystem")], resources: privacyManifest("Ambience")),
+            "Ambience", dependencies: [.target(name: "DesignSystem"), .target(name: "SongbirdModels")],
+            resources: privacyManifest("Ambience")),
         module(
             "Casting", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
             dependencies: [

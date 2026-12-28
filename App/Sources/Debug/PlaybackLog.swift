@@ -1,9 +1,9 @@
 #if DEBUG
 import Foundation
 import Observation
-import OSLog
 import PlaybackEngine
 import Player
+import SongbirdModels
 import UIKit
 
 // What playback did, kept for when a song didn't play and nobody was watching. Test phones run Debug builds, so
@@ -11,26 +11,20 @@ import UIKit
 // (pulled the same way as the stall log, see `StallRecorder`), one line an event, tab-separated (time, event):
 // - `state …`: the player's song, status, error, connection wait and notice, each time one of them changes;
 // - `page …`: how long an album's songs took and what became of the wait;
-// - `<category> …`: the app's own stream, engine, network, audio-session and playback-reporting messages, copied
-//   from the system log every few seconds and when the app leaves the screen. The system log keeps them only
-//   minutes on a busy phone and isn't read off it over Wi-Fi; this file is.
+// - `<category> …`: the app's own stream, engine, network, audio-session and playback-reporting messages, handed over
+//   as they are logged (`AppLog`). The system log keeps them only minutes on a busy phone and isn't read off
+//   it over Wi-Fi; this file is.
 @MainActor
 final class PlaybackLog {
     static let shared = PlaybackLog()
 
-    private nonisolated static let categories: Set<String> = [
-        "stream", "engine", "network", "audio-session", "playback-reporting", "launch", "search", "autoplay", "artwork",
-        "page", "cast",
-    ]
     private var player: PlayerController?
     private var lastState = ""
-    private var copiedThrough = Date.now
-    private var isCopying = false
-    private var copyTask: Task<Void, Never>?
 
     func start(player: PlayerController) {
         guard self.player == nil else { return }
         self.player = player
+        AppLog.keep { category, message in PlaybackLogFile.append([(.now, "\(category) \(message)")]) }
         let info = Bundle.main.infoDictionary
         let version = "\(info?["CFBundleShortVersionString"] ?? "?") (\(info?["CFBundleVersion"] ?? "?"))"
         PlaybackLogFile.append([(.now, "launch \(version)"), (.now, Self.describeHeat())])
@@ -46,17 +40,6 @@ final class PlaybackLog {
         ) { _ in
             PlaybackLogFile.append([(.now, Self.describeHeat())])
         }
-        copyTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(10))
-                self?.copySystemLog()
-            }
-        }
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.copySystemLog() }
-        }
     }
 
     /// Writes the player's state, then watches it again: Observation reports one change at a time.
@@ -70,14 +53,6 @@ final class PlaybackLog {
         guard state != lastState else { return }
         lastState = state
         PlaybackLogFile.append([(.now, "state " + state)])
-        // iOS puts the app to sleep soon after a pause in the background, before the next copy, and why the music
-        // stopped was lost with it.
-        if player.status != .playing {
-            Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(500))
-                self?.copySystemLog()
-            }
-        }
     }
 
     private nonisolated static func describeHeat() -> String {
@@ -119,39 +94,6 @@ final class PlaybackLog {
         case .buffering: "buffering"
         case .failed(let message): "failed \"\(message)\""
         }
-    }
-
-    /// Copies the app's own messages logged since the last copy. Reading the log store takes a moment, so it runs
-    /// off the main thread, one copy at a time.
-    private func copySystemLog() {
-        guard !isCopying else { return }
-        isCopying = true
-        let since = copiedThrough
-        Task.detached(priority: .utility) { [weak self] in
-            let (lines, newest) = Self.messages(since: since)
-            if !lines.isEmpty { PlaybackLogFile.append(lines) }
-            await MainActor.run {
-                if let newest { self?.copiedThrough = newest }
-                self?.isCopying = false
-            }
-        }
-    }
-
-    private nonisolated static func messages(since: Date) -> ([(Date, String)], Date?) {
-        guard let store = try? OSLogStore(scope: .currentProcessIdentifier),
-            let entries = try? store.getEntries(
-                at: store.position(date: since),
-                matching: NSPredicate(format: "subsystem == %@", "me.joshpatra.songbird")
-            )
-        else { return ([], nil) }
-        var lines: [(Date, String)] = []
-        var newest: Date?
-        for case let entry as OSLogEntryLog in entries where entry.date > since {
-            newest = max(newest ?? entry.date, entry.date)
-            guard categories.contains(entry.category) else { continue }
-            lines.append((entry.date, "\(entry.category) \(entry.composedMessage)"))
-        }
-        return (lines, newest)
     }
 }
 
