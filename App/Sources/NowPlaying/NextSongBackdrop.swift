@@ -7,6 +7,8 @@ import SwiftUI
 /// field grows out of the card. Up Next's card and the one over the lyrics share it. Clear without a cover and until
 /// its colors are ready.
 struct NextSongBackdrop: View {
+    /// The song's place in the queue.
+    let song: UUID
     /// The cover the player will show for the song.
     let cover: URL?
     let cornerRadius: CGFloat
@@ -80,7 +82,10 @@ struct NextSongBackdrop: View {
             }
         }
         let window = Window(cover: cover, colors: colors)
-        let fade = reduceMotion ? 0.2 : (windows.isEmpty && !pageIsWaiting ? 0.6 : Self.turn)
+        // A song the listener went back from is on the page still and shrinks into this card: the card turns to it at
+        // once, or it would stand in the middle of that field with another song's colors.
+        let returns = AmbientPlace.shared.isReturning(song)
+        let fade = reduceMotion ? 0.2 : returns ? 0.3 : (windows.isEmpty && !pageIsWaiting ? 0.6 : Self.turn)
         withAnimation(.easeInOut(duration: fade)) {
             // Skips faster than a fade leave at most the one being covered and the one covering it underneath.
             if windows.count > 2 { windows.removeFirst(windows.count - 2) }

@@ -36,8 +36,9 @@ struct AmbientRenderer: View {
     #endif
 
     let contributions: [AmbientContribution]
-    /// A new scene growing out of the card that stood for its song, in place of the fade in `contributions`.
-    var spread: AmbientBlend<AmbientScene>.Spread? = nil
+    /// Scenes growing out of the card that stood for their song or going back into it, in place of the fade in
+    /// `contributions`.
+    var layers: AmbientBlend<AmbientScene>.Layers? = nil
     let appearance: AmbientAppearance
     let phase: TimeInterval
     /// What the beat does to this frame: clouds grow and colors brighten a touch at its height, and with
@@ -67,12 +68,12 @@ struct AmbientRenderer: View {
     }()
 
     init(
-        contributions: [AmbientContribution], spread: AmbientBlend<AmbientScene>.Spread? = nil,
+        contributions: [AmbientContribution], layers: AmbientBlend<AmbientScene>.Layers? = nil,
         appearance: AmbientAppearance, phase: TimeInterval, look: AmbientBeatLook, grain: CGImage?,
         displayScale: CGFloat
     ) {
         self.contributions = contributions
-        self.spread = spread
+        self.layers = layers
         self.appearance = appearance
         self.phase = phase
         self.look = look
@@ -111,7 +112,7 @@ struct AmbientRenderer: View {
     private func canvas(reduction: CGFloat) -> some View {
         // The asynchronous canvas reads immutable snapshots, never view state.
         let contributions = self.contributions
-        let spread = self.spread
+        let layers = self.layers
         let appearance = self.appearance
         let phase = self.phase
         let look = self.look
@@ -134,13 +135,15 @@ struct AmbientRenderer: View {
             let shape = turningShape ?? size
             let bounds = CGRect(origin: .zero, size: size)
             context.fill(Path(bounds), with: .color(.black))
-            if let spread {
-                // What was there, whole, and over it the new field inside a soft-edged oval grown out of the card.
-                AmbientDrawing.draw(spread.base, in: &context, size: size, shape: shape, phase: phase, look: look)
-                context.drawLayer { layer in
-                    AmbientDrawing.draw(
-                        spread.incoming, in: &layer, size: size, shape: shape, phase: phase, look: look)
-                    AmbientDrawing.keepSpread(from: spread.origin, grown: spread.fraction, in: &layer, size: size)
+            if let layers {
+                // What is under them, whole, and over it each field inside a soft-edged oval grown out of the card.
+                AmbientDrawing.draw(layers.base, in: &context, size: size, shape: shape, phase: phase, look: look)
+                for oval in layers.ovals {
+                    context.drawLayer { layer in
+                        AmbientDrawing.draw(
+                            oval.scene, in: &layer, size: size, shape: shape, phase: phase, look: look)
+                        AmbientDrawing.keepSpread(from: oval.origin, grown: oval.grown, in: &layer, size: size)
+                    }
                 }
             } else {
                 AmbientDrawing.draw(contributions, in: &context, size: size, shape: shape, phase: phase, look: look)
@@ -204,10 +207,8 @@ enum AmbientDrawing {
     }
 
     /// Keeps of what the layer holds only an oval with a soft edge, grown out of `origin`: at first it lies inside
-    /// the card it starts from, at the end its solid middle reaches past the farthest corner of the field. It
-    /// grows at nearly an even pace, a little quicker at first: with a sharper start the color had covered most
-    /// of the page within a tenth of a second, which read as a flash and not as leaving the card.
-    static func keepSpread(from origin: CGRect, grown fraction: Double, in layer: inout GraphicsContext, size: CGSize) {
+    /// the card it starts from, at the end its solid middle reaches past the farthest corner of the field.
+    static func keepSpread(from origin: CGRect, grown: Double, in layer: inout GraphicsContext, size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         let center = CGPoint(x: origin.midX, y: origin.midY)
         let corners = [
@@ -215,11 +216,10 @@ enum AmbientDrawing {
             CGPoint(x: size.width, y: size.height),
         ]
         let farthest = corners.map { hypot($0.x - center.x, $0.y - center.y) }.max() ?? max(size.width, size.height)
-        let eased = 1 - pow(1 - min(1, max(0, fraction)), 1.5)
         // The edge is soft over the oval's outer 30%.
         let end = farthest / 0.7 * 1.04
-        let width = max(1, origin.width / 2 + (end - origin.width / 2) * eased)
-        let height = max(1, origin.height / 2 + (end - origin.height / 2) * eased)
+        let width = max(1, origin.width / 2 + (end - origin.width / 2) * grown)
+        let height = max(1, origin.height / 2 + (end - origin.height / 2) * grown)
         var mask = layer
         mask.blendMode = .destinationIn
         mask.translateBy(x: center.x, y: center.y)

@@ -19,6 +19,8 @@ public struct AmbientBackground: View {
     /// The page in front shows a card for the coming song, and its field should grow out of that card.
     let place: AmbientPlace?
     let spreadsFromCard: Bool
+    let song: UUID?
+    let nextSong: UUID?
     private let previewCover: CGImage?
     /// A way of answering the beat with colors for this field alone, for comparing them side by side.
     private let beatColors: AmbientBeatColors?
@@ -44,8 +46,19 @@ public struct AmbientBackground: View {
     @State private var fieldFrame = CGRect.zero
     /// While the phone turns, the field is drawn once more over itself, as a square of the longer side.
     @State private var turn: Turn?
-    /// The card the cover that just arrived stood on, in the field's own points, and when it arrived.
-    @State private var spreadFrom: (origin: CGRect, at: TimeInterval)?
+    /// The song on the field and how it came.
+    @State private var arrival: Arrival?
+
+    private struct Arrival {
+        let song: UUID?
+        /// The song before it.
+        let left: UUID?
+        /// The card it stood on, in the field's own points.
+        let origin: CGRect?
+        /// The card the song before returns to, when the listener went back.
+        let returnsTo: CGRect?
+        let at: TimeInterval
+    }
 
     /// - Parameters:
     ///   - artworkURL: The playing song's cover; its colors drive the backdrop.
@@ -61,16 +74,21 @@ public struct AmbientBackground: View {
     ///   - levels: The playing audio, which the field swells and quickens with. Nil keeps the usual motion.
     ///   - place: Where this field tells cards in front of it how big it is and where (`AmbientWindow`). Only
     ///     the one field behind Now Playing has one.
-    ///   - spreadsFromCard: While true, a cover that arrives having stood on `place`'s card grows out of that
-    ///     card instead of fading in everywhere.
+    ///   - spreadsFromCard: While true, a song that arrives having stood on `place`'s card grows out of that
+    ///     card instead of fading in everywhere, and one that is left for an earlier song goes back into it.
+    ///   - song: The place in the queue that plays, by which `place`'s card knows its song.
+    ///   - nextSong: The one that comes next, which the card stands for or is about to.
     public init(
         artworkURL: URL?, palette: ArtworkPalette?, isPlaying: Bool = true, dimming: Double = 0.08,
         legibilityRegion: CGRect = CGRect(x: 0, y: 0.14, width: 1, height: 0.86),
         motionEnabled: Bool = true, crossfadePalette: ArtworkPalette? = nil, crossfade: AmbientCrossfade? = nil,
-        levels: (any AmbientLevelSource)? = nil, place: AmbientPlace? = nil, spreadsFromCard: Bool = false
+        levels: (any AmbientLevelSource)? = nil, place: AmbientPlace? = nil, spreadsFromCard: Bool = false,
+        song: UUID? = nil, nextSong: UUID? = nil
     ) {
         self.place = place
         self.spreadsFromCard = spreadsFromCard
+        self.song = song
+        self.nextSong = nextSong
         self.artworkURL = artworkURL
         self.palette = palette
         self.crossfadePalette = crossfadePalette
@@ -111,6 +129,8 @@ public struct AmbientBackground: View {
         self.levels = levels
         place = nil
         spreadsFromCard = false
+        song = nil
+        nextSong = nil
         self.previewCover = previewCover
         self.beatColors = beatColors
     }
@@ -142,15 +162,15 @@ public struct AmbientBackground: View {
             let frame = isActive ? nil : stillFrame
             let beat = beatFrame(at: now, responds: respondsToBeat && frame == nil)
             #if DEBUG
-            let _ = AmbientSpreadTrace.drawn(composition.spread(at: now)?.fraction, at: now)
+            let _ = AmbientSpreadTrace.drawn(composition.layers(at: now)?.ovals.map(\.fraction), at: now)
             #endif
             let field = AmbientRenderer(
                 contributions: frame?.contributions
                     ?? composition.contributions(
                         at: now, progress: reduceMotion ? 1 : crossfade?.progress(at: now)
                     ),
-                spread: frame == nil && !reduceMotion
-                    ? composition.spread(at: now, progress: crossfade?.progress(at: now)) : nil,
+                layers: frame == nil && !reduceMotion
+                    ? composition.layers(at: now, progress: crossfade?.progress(at: now)) : nil,
                 appearance: frame?.appearance ?? appearance,
                 phase: frame?.phase ?? motion.phase(at: now) + beat.phaseOffset, look: frame?.look ?? beat.look,
                 grain: grain, displayScale: displayScale
@@ -202,9 +222,7 @@ public struct AmbientBackground: View {
                 pause(appearance: appearance)
             }
         }
-        .onChange(of: AmbientCardWatch(artworkURL: artworkURL, card: spreadsFromCard ? place?.card : nil)) { old, new in
-            spreadFromCard(old: old, new: new, appearance: sceneAppearance)
-        }
+        .onChange(of: song, initial: true) { songChanged(appearance: sceneAppearance) }
         .onChange(of: crossfade?.id, initial: true) {
             if let crossfade {
                 beginCrossfade(
@@ -332,52 +350,81 @@ public struct AmbientBackground: View {
         return (beat.phaseOffset, beat.look(colors: beatColors ?? AmbientBeatColors.current))
     }
 
-    /// The cover changed to the one the card in front stood for: its field grows out of that card.
-    private func spreadFromCard(old: AmbientCardWatch, new: AmbientCardWatch, appearance: AmbientAppearance) {
-        #if DEBUG
-        if AmbientSpreadTrace.isOn, new.artworkURL != old.artworkURL {
-            AmbientSpreadTrace.log(
-                "SPREADTRACE cover \(old.artworkURL?.lastPathComponent ?? "none") -> \(new.artworkURL?.lastPathComponent ?? "none"); card \(old.card?.artworkURL?.lastPathComponent ?? "none") at \(old.card?.frame ?? .null), now \(place?.cardFrameNow?() ?? .null); field \(fieldFrame)"
-            )
+    /// Notes that another song plays and whether a card has to do with it: its field grows out of the card that stood for
+    /// it, or the song before goes back into the card that stands for that one again. Songs are known by their place in
+    /// the queue. A cover's address can change while the card shows it (a streamed song's does when the server names
+    /// the cover), and those songs used to fade in instead.
+    private func followSong() {
+        guard arrival?.song != song else { return }
+        let left = arrival?.song
+        var origin: CGRect?
+        var returnsTo: CGRect?
+        if spreadsFromCard, let place, isVisible, scenePhase == .active, !reduceMotion {
+            if let song, let card = place.card(for: song) {
+                origin = onField(card)
+            } else if let left, left == nextSong {
+                // The card itself turns a moment later; it stays where it is.
+                returnsTo = place.newestCard.flatMap(onField)
+            }
         }
-        #endif
-        guard new.artworkURL != old.artworkURL, new.artworkURL != nil, let card = old.card,
-            card.artworkURL == new.artworkURL, isVisible, scenePhase == .active, !reduceMotion,
-            fieldFrame.width > 0
-        else { return }
-        // The card may have been scrolled since it last said where it was.
-        let onScreen = place?.cardFrameNow?() ?? card.frame
-        guard onScreen.intersects(fieldFrame) else { return }
-        let origin = onScreen.offsetBy(dx: -fieldFrame.minX, dy: -fieldFrame.minY)
-        let now = ProcessInfo.processInfo.systemUptime
-        spreadFrom = (origin, now)
-        // The new colors may have begun fading in a moment ago, in this same update.
-        if var composition = blend {
-            composition.spreadFadeJustBegun(from: origin, at: now)
-            blend = composition
-        }
-        // The card had this cover's texture made already, so the field that grows is the finished one.
-        let source = AmbientArtworkSource(
-            url: new.artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: new.artworkURL)
-        )
+        arrival = Arrival(
+            song: song, left: left, origin: origin, returnsTo: returnsTo, at: ProcessInfo.processInfo.systemUptime)
+        place?.returningSong = returnsTo == nil ? nil : left
         #if DEBUG
         if AmbientSpreadTrace.isOn {
             AmbientSpreadTrace.log(
-                "SPREADTRACE spreads from \(origin); texture ready \(AmbientMemo.texture(for: source) != nil), already loaded \(loadedSource == source)"
+                "SPREADTRACE another song; from \(origin.map { "\($0)" } ?? "none"), back to \(returnsTo.map { "\($0)" } ?? "none")"
             )
         }
         #endif
-        if loadedSource != source, let ready = AmbientMemo.texture(for: source) {
+    }
+
+    /// Where a card is in the field's own points; nil for one that isn't in front of it.
+    private func onField(_ card: AmbientPlace.Card) -> CGRect? {
+        guard fieldFrame.width > 0 else { return nil }
+        // The card may have been scrolled since it last said where it was.
+        let onScreen = place?.cardFrameNow?() ?? card.frame
+        guard onScreen.intersects(fieldFrame) else { return nil }
+        return onScreen.offsetBy(dx: -fieldFrame.minX, dy: -fieldFrame.minY)
+    }
+
+    /// The card had its cover's texture made already, so the field that grows is the finished one, and an earlier song's
+    /// is usually still kept.
+    private func songChanged(appearance: AmbientAppearance) {
+        followSong()
+        // Its colors may have begun to fade in already.
+        if let song, let origin = arrival?.origin, var composition = blend {
+            composition.spreadFadeJustBegun(of: song, at: ProcessInfo.processInfo.systemUptime, from: origin)
+            blend = composition
+        }
+        let source = AmbientArtworkSource(
+            url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL)
+        )
+        guard blend != nil, loadedSource != source else { return }
+        if let ready = AmbientMemo.texture(for: source) {
             texture = ready
             loadedSource = source
             present(AmbientScene(texture: ready, appearance: latestAppearance ?? appearance))
+        } else if arrival?.origin != nil, let cover = song.flatMap({ place?.card(for: $0) })?.artworkURL,
+            let ready = AmbientMemo.newest(for: AmbientArtworkSource(url: cover, revision: 0))
+        {
+            // The same picture under the address the card knew, until the newest is loaded.
+            texture = ready.texture
+            present(AmbientScene(texture: ready.texture, appearance: latestAppearance ?? appearance))
         }
     }
 
-    /// Where a scene arriving now grows from: the card its cover stood on, if that was a moment ago.
-    private func spreadOrigin(at time: TimeInterval) -> CGRect? {
-        guard let spreadFrom, time - spreadFrom.at < 2 else { return nil }
-        return spreadFrom.origin
+    /// Takes the field to a scene of the song that plays: out of its card, from under the song that returns to its own,
+    /// or with a fade.
+    private func change(_ composition: inout AmbientBlend<AmbientScene>, to scene: AmbientScene, at time: TimeInterval)
+    {
+        followSong()
+        let arrival = self.arrival.flatMap { time - $0.at < 2 ? $0 : nil }
+        if let arrival, let returnsTo = arrival.returnsTo, let left = arrival.left, let song, composition.song != song {
+            composition.rewind(to: scene, of: song, from: left, at: time, into: returnsTo)
+        } else {
+            composition.transition(to: scene, of: song, at: time, spreadingFrom: arrival?.origin)
+        }
     }
 
     private func appearance(for colors: ArtworkPalette) -> AmbientAppearance {
@@ -489,20 +536,21 @@ public struct AmbientBackground: View {
 
     private func present(_ scene: AmbientScene) {
         guard isVisible, scenePhase == .active, !reduceMotion, var composition = blend else {
-            blend = AmbientBlend(scene: scene)
+            blend = AmbientBlend(scene: scene, song: song)
             isCrossFading = false
             return
         }
         if activeCrossfadeID != nil {
             // Loading can outlive the view inputs that started it; use the active overlap's state.
-            composition.updateTarget(scene)
+            composition.update(to: scene, of: song)
         } else {
             let now = ProcessInfo.processInfo.systemUptime
-            composition.transition(to: scene, at: now, spreadingFrom: spreadOrigin(at: now))
+            change(&composition, to: scene, at: now)
             #if DEBUG
             if AmbientSpreadTrace.isOn {
+                let ovals = composition.layers(at: now)?.ovals.map { String(format: "%.2f", $0.fraction) } ?? []
                 AmbientSpreadTrace.log(
-                    "SPREADTRACE present texture \(scene.texture != nil) at \(String(format: "%.3f", now)); origin \(spreadOrigin(at: now).map { "\($0)" } ?? "none"); spreading \(composition.spread(at: now) != nil)"
+                    "SPREADTRACE present texture \(scene.texture != nil) at \(String(format: "%.3f", now)); ovals \(ovals)"
                 )
             }
             #endif
@@ -516,10 +564,10 @@ public struct AmbientBackground: View {
         guard activeCrossfadeID != id else { return }
         if isVisible, scenePhase == .active, !reduceMotion, var composition = blend {
             let now = ProcessInfo.processInfo.systemUptime
-            composition.transition(to: scene, at: now, spreadingFrom: spreadOrigin(at: now))
+            change(&composition, to: scene, at: now)
             blend = composition
         } else {
-            blend = AmbientBlend(scene: scene)
+            blend = AmbientBlend(scene: scene, song: song)
         }
         activeCrossfadeID = id
         isCrossFading = false
@@ -560,10 +608,12 @@ struct AmbientArtworkSource: Hashable {
 enum AmbientSpreadTrace {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSpreadTrace")
 
-    /// Each picture of a spread: how far it had grown when it was drawn.
-    static func drawn(_ fraction: Double?, at time: TimeInterval) {
-        guard isOn, let fraction else { return }
-        log("SPREADTRACE drawn \(String(format: "%.3f", fraction)) at \(String(format: "%.3f", time))")
+    /// Each picture of a spread: how far each oval had grown when it was drawn.
+    static func drawn(_ fractions: [Double]?, at time: TimeInterval) {
+        guard isOn, let fractions else { return }
+        log(
+            "SPREADTRACE drawn \(fractions.map { String(format: "%.3f", $0) }.joined(separator: " ")) at \(String(format: "%.3f", time))"
+        )
     }
 
     /// To the error stream, which isn't held back in a buffer when the app is ended.
@@ -572,13 +622,6 @@ enum AmbientSpreadTrace {
     }
 }
 #endif
-
-/// The cover behind the field and the card in front of it, watched together: when the cover becomes the one the
-/// card stood for a moment before, the new field grows out of the card.
-private struct AmbientCardWatch: Equatable {
-    let artworkURL: URL?
-    let card: AmbientPlace.Card?
-}
 
 /// The last few prepared covers, the grain and the newest motion, so a backdrop created over another one
 /// (a sheet over Now Playing) shows the same textured, moving field from its first frame.
@@ -607,7 +650,8 @@ enum AmbientMemo {
         guard source.url != nil else { return }
         textures.removeAll { $0.source.url == source.url }
         textures.insert((source, texture), at: 0)
-        if textures.count > 4 { textures.removeLast() }
+        // The song that plays, the two that come and the few before it, for going back.
+        if textures.count > 8 { textures.removeLast() }
     }
 }
 

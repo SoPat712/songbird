@@ -428,6 +428,30 @@ struct PlayQueueTests {
         #expect(queue.continuePlaying.map(\.track) == Array(album.dropFirst()))
     }
 
+    /// Up Next's card and the page's colors know by this that a song which was left waits in the card again.
+    @Test func aSongThatWasLeftComesNextAgain() throws {
+        var queue = PlayQueue()
+        queue.start(songs(3))
+        let first = try #require(queue.current)
+        let second = try #require(queue.nextEntry)
+        queue.advance(userInitiated: true)
+        #expect(queue.current == second)
+        #expect(queue.nextEntry?.id != first.id)
+        queue.previous()
+        #expect(queue.current == first)
+        #expect(queue.nextEntry == second)
+
+        // The listener's own songs come before the rest of the album, and Autoplay's only while it is on.
+        queue.playNext([track("chosen")])
+        #expect(queue.nextEntry?.track == track("chosen"))
+        var last = PlayQueue()
+        last.start(songs(1))
+        last.appendAutoplay([track("similar")])
+        #expect(last.nextEntry?.track == (last.isAutoplayOn ? track("similar") : nil))
+        last.setAutoplay(false)
+        #expect(last.nextEntry == nil)
+    }
+
     @Test func previousInAShuffledAlbumOnlyReturnsToPlayedSongs() {
         var queue = PlayQueue()
         queue.start(songs(4), at: 2, shuffle: true)
