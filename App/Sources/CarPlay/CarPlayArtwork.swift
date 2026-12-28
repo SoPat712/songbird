@@ -164,8 +164,14 @@ final class CarPlayArtwork {
     private nonisolated static func image(for urls: [URL], pixelSize: Int) async -> CGImage? {
         let covers = MixPresentation.mosaicCovers(urls)
         guard covers.count == 4 else {
-            guard let url = covers.first else { return nil }
-            return try? await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: pixelSize)
+            guard let url = covers.first,
+                let cover = try? await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: pixelSize)
+            else { return nil }
+            guard cover.width != cover.height else { return cover }
+            // A row is as tall as its picture: a wide cover made its row lower than its neighbours. Its short side
+            // has to fill the square, so it is read larger.
+            let larger = try? await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: pixelSize * 2)
+            return square(pixelSize) { fill($0, with: larger ?? cover, in: $1) }
         }
         let tiles = await withTaskGroup(of: (Int, CGImage?).self) { group in
             for (index, url) in covers.enumerated() {
@@ -181,31 +187,56 @@ final class CarPlayArtwork {
     }
 
     private nonisolated static func mosaic(_ tiles: [CGImage?], pixelSize: Int) -> CGImage? {
-        guard tiles.contains(where: { $0 != nil }), let space = CGColorSpace(name: CGColorSpace.sRGB),
+        guard tiles.contains(where: { $0 != nil }) else { return nil }
+        return square(pixelSize) { context, _ in
+            let half = CGFloat(pixelSize) / 2
+            for (index, tile) in tiles.enumerated() {
+                guard let tile else { continue }
+                // Core Graphics counts up from the bottom, so the first cover lands top left.
+                let cell = CGRect(x: CGFloat(index % 2) * half, y: index < 2 ? half : 0, width: half, height: half)
+                fill(context, with: tile, in: cell)
+            }
+        }
+    }
+
+    private nonisolated static func square(_ pixelSize: Int, draw: (CGContext, CGRect) -> Void) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
             let context = CGContext(
                 data: nil, width: pixelSize, height: pixelSize, bitsPerComponent: 8, bytesPerRow: 0,
                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             )
         else { return nil }
         context.interpolationQuality = .high
-        let half = CGFloat(pixelSize) / 2
-        for (index, tile) in tiles.enumerated() {
-            guard let tile else { continue }
-            // Core Graphics counts up from the bottom, so the first cover lands top left.
-            let cell = CGRect(x: CGFloat(index % 2) * half, y: index < 2 ? half : 0, width: half, height: half)
-            let width = CGFloat(tile.width)
-            let height = CGFloat(tile.height)
-            let fill = max(cell.width / max(1, width), cell.height / max(1, height))
-            let drawn = CGRect(
-                x: cell.midX - width * fill / 2, y: cell.midY - height * fill / 2,
-                width: width * fill, height: height * fill
-            )
-            context.saveGState()
-            context.clip(to: cell)
-            context.draw(tile, in: drawn)
-            context.restoreGState()
-        }
+        draw(context, CGRect(x: 0, y: 0, width: pixelSize, height: pixelSize))
         return context.makeImage()
+    }
+
+    /// Draws a cover over the whole of a square, its long sides cut off alike.
+    private nonisolated static func fill(_ context: CGContext, with cover: CGImage, in cell: CGRect) {
+        let width = CGFloat(cover.width)
+        let height = CGFloat(cover.height)
+        let scale = max(cell.width / max(1, width), cell.height / max(1, height))
+        context.saveGState()
+        context.clip(to: cell)
+        context.draw(
+            cover,
+            in: CGRect(
+                x: cell.midX - width * scale / 2, y: cell.midY - height * scale / 2,
+                width: width * scale, height: height * scale))
+        context.restoreGState()
+    }
+
+    /// A row's symbol in the middle of a picture that is as wide as its neighbours': symbols have widths of their own,
+    /// and each row's text begins where its picture ends.
+    func symbol(_ name: String, besideCovers: Bool) -> UIImage? {
+        guard let symbol = UIImage(systemName: name) else { return nil }
+        let size = besideCovers ? CPListItem.maximumImageSize : CGSize(width: 26, height: 26)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            symbol.draw(
+                at: CGPoint(x: (size.width - symbol.size.width) / 2, y: (size.height - symbol.size.height) / 2))
+        }.withRenderingMode(.alwaysTemplate)
     }
 
     private func makePlaceholder() -> UIImage {
