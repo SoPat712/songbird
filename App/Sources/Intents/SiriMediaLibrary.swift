@@ -9,6 +9,9 @@ struct SiriMediaItem: Hashable, Sendable {
     let identifier: SiriPlayIdentifier
     let title: String
     let artist: String?
+    var album: String? = nil
+    var albumID: String? = nil
+    var artistID: String? = nil
 }
 
 /// Why a Siri request can't go ahead, so Siri says something sensible instead of waiting.
@@ -45,6 +48,8 @@ final class SiriMediaLibrary {
     private static let deadline = Duration.seconds(8)
     /// Songs found while resolving, so playing or saving one needs no second request.
     private var foundSongs: [String: PlayableTrack] = [:]
+    /// What requests found, by the identifiers Siri keeps, so naming one again needs no second request.
+    private var foundItems: [String: SiriMediaItem] = [:]
     private var playlists: LoadedPlaylists?
     private var downloadsActivation: DownloadsActivation?
     private var favoritesTask: Task<Void, Never>?
@@ -99,6 +104,67 @@ final class SiriMediaLibrary {
         return await answer {
             try await self.item(for: query, in: self.session())
         }
+    }
+
+    /// What a play request means from the words alone, as iOS 27 hands them over: the first reading of them that names
+    /// something exactly, otherwise the nearest of the readings that made sense as a sentence.
+    func resolveSpoken(_ words: String) async -> Result<SiriMediaItem, SiriMediaFailure> {
+        let readings = SiriSpokenRequest.readings(of: words)
+        guard let plain = readings.first else { return await resolvePlay(SiriMediaQuery()) }
+        if let collection = Self.collectionItem(for: plain) { return .success(collection) }
+        return await answer {
+            let session = try await self.session()
+            var nearest: SiriMediaItem?
+            var nearestToTheWords: SiriMediaItem?
+            var failure = SiriMediaFailure.notFound
+            for reading in readings {
+                do {
+                    // The words of a sentence would match a genre by one of them ("rock songs by …").
+                    let isPlain = reading == plain
+                    let found = try await self.find(reading, in: session, triesGenre: !isPlain || readings.count == 1)
+                    if found.isSure { return found.item }
+                    if isPlain { nearestToTheWords = found.item } else if nearest == nil { nearest = found.item }
+                } catch let missing as SiriMediaFailure where missing == .notFound || session.isOffline {
+                    failure = missing
+                }
+            }
+            guard let item = nearest ?? nearestToTheWords else { throw failure }
+            return item
+        }
+    }
+
+    /// Names again what Siri kept by its identifiers. What is gone, or can't be asked for now, is left out.
+    func items(for identifiers: [String]) async -> [SiriMediaItem] {
+        var items: [SiriMediaItem] = []
+        for identifier in identifiers {
+            if let known = foundItems[identifier] {
+                items.append(known)
+            } else if case .success(let item) = await answer({
+                try await self.item(for: identifier, in: self.session())
+            }) {
+                items.append(item)
+            }
+        }
+        return items
+    }
+
+    /// The listener's playlists, or those a name could mean.
+    func playlists(matching name: String? = nil) async -> [SiriMediaItem] {
+        let found: Result<[SiriMediaItem], SiriMediaFailure> = await answer {
+            let session = try await self.session()
+            var lists = await self.knownPlaylists(in: session) ?? []
+            if let name {
+                switch try await self.playlistMatch(named: name, in: session) {
+                case .one(let playlist): lists = [playlist]
+                case .several(let playlists): lists = playlists
+                case .missing: lists = []
+                }
+            } else if lists.isEmpty, let connection = session.connection {
+                lists = try await connection.musicLibrary.allPlaylists()
+            }
+            return lists.map { self.remember(.playlist($0)) }
+        }
+        return (try? found.get()) ?? []
     }
 
     /// The song "I like this" or "add this to …" means: the one playing, or the one named.
@@ -183,6 +249,11 @@ final class SiriMediaLibrary {
             } catch {
                 throw SiriMediaFailure.unavailable
             }
+            // In the background the app's screens don't update, so the lock screen's star is told directly. It shows only
+            // while there's a server to save to.
+            if session.player.currentTrack?.id == track.id, session.connection != nil {
+                session.player.setRemoteLoved(liked)
+            }
         }
     }
 
@@ -197,19 +268,83 @@ final class SiriMediaLibrary {
             guard case .one(let playlist) = try await self.playlistMatch(named: name, in: session) else {
                 throw SiriMediaFailure.notFound
             }
-            let library = connection.musicLibrary
+            try await self.append([track.id], to: playlist.id, of: connection, in: session)
+        }
+    }
+
+    /// Adds a song, or an album's songs, to a playlist Siri already knows.
+    func add(
+        _ item: SiriPlayIdentifier, toPlaylist playlist: SiriPlayIdentifier
+    ) async -> Result<Void, SiriMediaFailure> {
+        await answer {
+            let session = try await self.session()
+            guard case .media(.playlist(let playlistID)) = playlist else { throw SiriMediaFailure.unsupported }
+            guard !session.isOffline, let connection = session.connection else { throw SiriMediaFailure.unavailable }
+            let songs: [String]
+            switch item {
+            case .media(.song(let id)): songs = [try await self.song(.song(id), in: session).id]
+            case .media(.album): songs = try await self.queue(for: item, in: session).tracks.map(\.id)
+            default: throw SiriMediaFailure.unsupported
+            }
+            try await self.append(songs, to: playlistID, of: connection, in: session)
+        }
+    }
+
+    private func append(
+        _ songs: [String], to playlistID: String, of connection: MusicAccountConnection, in session: Session
+    ) async throws {
+        let library = connection.musicLibrary
+        do {
+            let (_, missing) = try await PlaylistAdditions.check(songs, in: playlistID, library: library)
+            guard SongbirdIntentRuntime.shared.isCurrent(session.accountID, connection: connection) else {
+                throw SiriMediaFailure.unavailable
+            }
+            guard !missing.isEmpty else { return }
+            try await PlaylistAdditions.write(missing, to: playlistID, library: library)
+        } catch let failure as SiriMediaFailure {
+            throw failure
+        } catch {
+            throw SiriMediaFailure.unavailable
+        }
+    }
+
+    /// Adds a streaming song or album to the library as the song menu does. Everything else is the library's already.
+    func addToLibrary(_ item: SiriPlayIdentifier) async -> Result<Void, SiriMediaFailure> {
+        await answer {
+            let session = try await self.session()
+            let capabilities = session.accounts.currentCapabilities
+            let id: String
+            let unit: AllstarrLibraryUnit
+            switch item {
+            case .media(.song(let song)): (id, unit) = (song, LibraryAdditionPresentation.songUnit(capabilities))
+            case .media(.album(let album)): (id, unit) = (album, .album)
+            default: throw SiriMediaFailure.unsupported
+            }
+            guard LibraryAdditionPresentation.isStreaming(id) else { return }
+            guard !session.isOffline else { throw SiriMediaFailure.unavailable }
+            guard let facts = SongbirdIntentRuntime.shared.itemFacts,
+                LibraryAdditionPresentation.isAvailable(
+                    isAllstarr: session.connection?.isAllstarr == true, capabilities: capabilities)
+            else { throw SiriMediaFailure.unsupported }
             do {
-                let (_, missing) = try await PlaylistAdditions.check([track.id], in: playlist.id, library: library)
-                guard SongbirdIntentRuntime.shared.isCurrent(session.accountID, connection: connection) else {
-                    throw SiriMediaFailure.unavailable
-                }
-                guard !missing.isEmpty else { return }
-                try await PlaylistAdditions.write(missing, to: playlist.id, library: library)
-            } catch let failure as SiriMediaFailure {
-                throw failure
+                try await facts.addToLibrary(id, unit: unit, title: self.foundItems[item.rawValue]?.title)
             } catch {
                 throw SiriMediaFailure.unavailable
             }
+        }
+    }
+
+    /// Starts a radio from the song that's playing.
+    func startStation() async -> Result<Void, SiriMediaFailure> {
+        await answer {
+            let session = try await self.session()
+            await session.player.waitForQueueRestoration()
+            try self.checkSession(session)
+            guard let track = session.player.currentTrack else { throw SiriMediaFailure.notFound }
+            guard !session.isOffline else { throw SiriMediaFailure.unavailable }
+            guard session.accounts.musicFeatures.showsRadio else { throw SiriMediaFailure.unsupported }
+            session.player.startRadio(from: track)
+            await SongbirdIntentRuntime.shared.publish()
         }
     }
 
@@ -316,6 +451,13 @@ final class SiriMediaLibrary {
     /// The best match for a named request: the server's search (with allstarr's sources only when the account
     /// has allstarr, exactly as Search), or the downloads while offline.
     private func match(_ query: SiriMediaQuery, in session: Session) async throws -> SiriMediaItem {
+        try await find(query, in: session, triesGenre: true).item
+    }
+
+    /// The best match, and whether it is exactly what was named.
+    private func find(
+        _ query: SiriMediaQuery, in session: Session, triesGenre: Bool
+    ) async throws -> (item: SiriMediaItem, isSure: Bool) {
         guard let target = query.target else { throw SiriMediaFailure.notFound }
         if session.isOffline {
             guard target.kind != .genre,
@@ -324,11 +466,14 @@ final class SiriMediaLibrary {
             else {
                 throw SiriMediaFailure.unavailable
             }
-            return remember(hit)
+            return (remember(hit), SiriMediaMatching.isSure(hit, for: query))
         }
         guard let connection = session.connection else { throw SiriMediaFailure.unavailable }
         let library = connection.musicLibrary
-        if target.kind == .genre { return try await genre(target.term, library: library) }
+        if target.kind == .genre {
+            let genre = try await genre(target.term, library: library)
+            return (genre, SiriMediaMatching.closeness(of: genre.title, to: target.term) <= .core)
+        }
         let results: SearchResults
         do {
             results = try await library.search(target.term, limit: 40)
@@ -339,11 +484,11 @@ final class SiriMediaLibrary {
             throw SiriMediaFailure.unavailable
         }
         if let hit = SiriMediaMatching.rank(results.merged, for: query, allowsAllstarr: connection.isAllstarr).first {
-            return remember(hit)
+            return (remember(hit), SiriMediaMatching.isSure(hit, for: query))
         }
         // "Play jazz" can arrive without a kind; a genre by that name is the next best answer.
-        if target.kind == .unspecified, query.artist == nil, query.album == nil {
-            return try await genre(target.term, library: library)
+        if triesGenre, target.kind == .unspecified, query.artist == nil, query.album == nil {
+            return (try await genre(target.term, library: library), false)
         }
         throw SiriMediaFailure.notFound
     }
@@ -373,7 +518,36 @@ final class SiriMediaLibrary {
             if foundSongs.count >= 100 { foundSongs.removeAll() }
             foundSongs[song.id] = song.track
         }
-        return Self.item(for: hit)
+        let item = Self.item(for: hit)
+        if foundItems.count >= 300 { foundItems.removeAll() }
+        foundItems[item.identifier.rawValue] = item
+        return item
+    }
+
+    private func item(for identifier: String, in session: Session) async throws -> SiriMediaItem {
+        guard let known = SiriPlayIdentifier(identifier) else { throw SiriMediaFailure.notFound }
+        switch known {
+        case .yourMusic, .media(.resume), .media(.library):
+            return SiriMediaItem(identifier: known, title: String(localized: "Your music"), artist: nil)
+        case .favorites:
+            return SiriMediaItem(identifier: known, title: String(localized: "Favorites"), artist: nil)
+        case .media(.genre(let name)):
+            return SiriMediaItem(identifier: known, title: name, artist: nil)
+        case .media(.song(let id)):
+            return remember(.song(LibraryTrack(track: try await song(.song(id), in: session))))
+        case .media(.playlist(let id)):
+            if let playlist = await knownPlaylists(in: session)?.first(where: { $0.id == id }) {
+                return remember(.playlist(playlist))
+            }
+            guard let library = session.connection?.musicLibrary else { throw SiriMediaFailure.unavailable }
+            return remember(.playlist(try await library.playlist(id: id, entryLimit: 1).summary))
+        case .media(.album(let id)):
+            guard let library = session.connection?.musicLibrary else { throw SiriMediaFailure.unavailable }
+            return remember(.album(try await library.album(id: id).summary))
+        case .media(.artist(let id)):
+            guard let library = session.connection?.musicLibrary else { throw SiriMediaFailure.unavailable }
+            return remember(.artist(try await library.artistSummary(id: id)))
+        }
     }
 
     private static func item(for hit: SearchHit) -> SiriMediaItem {
@@ -382,7 +556,9 @@ final class SiriMediaLibrary {
         case .song(let song):
             SiriMediaItem(
                 identifier: identifier, title: MediaTitleFormatting.song(song.track.title),
-                artist: MediaTitleFormatting.artist(song.track.artist)
+                artist: MediaTitleFormatting.artist(song.track.artist),
+                album: song.track.album.map { MediaTitleFormatting.album($0) },
+                albumID: song.track.albumId, artistID: song.track.artistId
             )
         case .album(let album):
             SiriMediaItem(

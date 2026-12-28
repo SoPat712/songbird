@@ -42,6 +42,7 @@ final class SongbirdIntentRuntime {
         self.player = player
         self.pins = pins
         self.writer = writer
+        if #available(iOS 27.0, *) { SiriNowPlaying.start() }
     }
 
     func ready() async throws -> (AccountManager, PlayerController) { try await ready(needsServer: true) }
@@ -93,7 +94,7 @@ final class SongbirdIntentRuntime {
 }
 
 enum PlaybackIntentError: LocalizedError {
-    case unavailable, signedOut, offline, empty, nothingPlaying
+    case unavailable, signedOut, offline, empty, nothingPlaying, unsupported
 
     var errorDescription: String? {
         switch self {
@@ -102,6 +103,7 @@ enum PlaybackIntentError: LocalizedError {
         case .offline: String(localized: "Your music server is unavailable. Try again when it is connected.")
         case .empty: String(localized: "There are no songs to play.")
         case .nothingPlaying: String(localized: "Nothing is playing in Songbird.")
+        case .unsupported: String(localized: "Songbird can't do that here.")
         }
     }
 }
