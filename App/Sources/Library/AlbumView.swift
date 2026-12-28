@@ -269,11 +269,13 @@ struct AlbumView: View {
             await model.loadLateTwins(
                 id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
         }
-        .onChange(of: shown?.tracks.map(\.id), initial: true) { requestFacts(joined: twins?.joinsServices == true) }
-        .onChange(of: twins?.joinsServices == true) { _, joined in requestFacts(joined: joined) }
+        .onChange(of: shown?.tracks.map(\.id), initial: true) {
+            requestFacts(joined: twins?.isOnSeveralServices == true)
+        }
+        .onChange(of: twins?.isOnSeveralServices == true) { _, joined in requestFacts(joined: joined) }
         .onChange(of: factsStore?.generation) {
             guard openedSource?.accountID == accounts.currentAccountId else { return }
-            requestFacts(joined: twins?.joinsServices == true)
+            requestFacts(joined: twins?.isOnSeveralServices == true)
         }
         .onChange(of: accounts.currentAccountId) {
             mixMessage = nil
