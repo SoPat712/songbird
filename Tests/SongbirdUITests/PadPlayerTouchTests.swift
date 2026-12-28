@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 
 /// Real touches on every button of an iPad's player: as it opens, while it is arranged, after that, and after a pull
@@ -432,6 +433,79 @@ final class PadPlayerTouchTests: XCTestCase {
         }
         do { look(try app.snapshot()) } catch { lines.append("can't be read: \(error.localizedDescription)") }
         return lines
+    }
+
+    /// An artist's songs, found by name: the magnifying glass on the artist's page, typing, and the list on its side and
+    /// upright. Nothing is played.
+    func testFindsAnArtistsSong() {
+        launch("artist-first")
+        sleep(6)
+        fillScreen()
+        keep("artist")
+        let find = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Find a song by'")).firstMatch
+        guard find.waitForExistence(timeout: 10) else { return note("no magnifying glass") }
+        find.tap()
+        sleep(3)
+        keep("songs-keyboard")
+        let field = [app.searchFields, app.textFields].map(\.firstMatch).first(where: \.exists)
+        guard let field else { return note("no field to type in") }
+        note("ready to type \(field.value(forKey: "hasKeyboardFocus") as? Bool ?? false)")
+        field.typeText("a")
+        sleep(4)
+        keep("songs-found")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        keep("songs-found-upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.terminate()
+    }
+
+    /// Opening the app must leave another app's music alone. The test plays silence as that other app; a song in Songbird,
+    /// muted, shows that an interruption would be noticed. Only an app allowed to play in the background is told of one,
+    /// and Xcode's test runner isn't: add `audio` to `UIBackgroundModes` in the built runner's Info.plist and sign it again.
+    func testOpeningLeavesOtherMusicAlone() throws {
+        queueFile("keep")
+        let session = AVAudioSession.sharedInstance()
+        var interruptions = 0
+        var counted: [String: Int] = [:]
+        let watch = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: nil
+        ) { note in
+            let kind = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard kind == AVAudioSession.InterruptionType.began.rawValue else { return }
+            MainActor.assumeIsolated { interruptions += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+        let silence = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
+        silence.frameLength = 48_000
+        let runner = XCUIApplication(bundleIdentifier: try XCTUnwrap(Bundle.main.bundleIdentifier))
+        for route in ["home", "play-first-album"] {
+            // Only the app in front may start to play.
+            runner.activate()
+            sleep(2)
+            let engine = AVAudioEngine()
+            let player = AVAudioPlayerNode()
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
+            try session.setCategory(.playback)
+            try session.setActive(true)
+            try engine.start()
+            player.scheduleBuffer(silence, at: nil, options: .loops)
+            player.play()
+            sleep(2)
+            interruptions = 0
+            launch(route)
+            for _ in 0..<12 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 1)) }
+            note("\(route): interruptions \(interruptions), the other app still plays \(engine.isRunning)")
+            counted[route] = interruptions
+            app.terminate()
+            engine.stop()
+            try session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        queueFile("restore")
+        try XCTSkipIf(counted["play-first-album"] == 0, "The runner isn't told when another app takes the sound.")
+        XCTAssertEqual(counted["home"], 0)
     }
 
     /// Opens the sheet that says which services' albums are the same one, and changes nothing there.
