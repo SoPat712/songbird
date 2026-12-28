@@ -413,6 +413,9 @@ public final class AudioPlayer {
         service()
     }
 
+    /// Another file stands for the song from now on, so nothing made from the old one is used again.
+    public func recordingChanged(ofTrackID id: String) { karaokePlayback.recordingChanged(ofTrackID: id) }
+
     /// The server has another file for the song than the copy it is playing from: it goes on from the server's, within
     /// the same play, and one that has only just begun begins again.
     public func playServersFile(ofTrackID id: String) {

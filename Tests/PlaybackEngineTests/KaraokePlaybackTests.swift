@@ -515,6 +515,30 @@ struct KaraokePlaybackTests {
         #expect(rms(cached) / (0.2 / sqrt(2)) < 0.001)
     }
 
+    @Test func aChangedRecordingIsSplitAnew() async throws {
+        let separations = Mutex(0)
+        let audio = player(signal: .sine(frequency: 997, amplitude: 0.2))
+        defer { audio.stop() }
+        audio.useKaraokeSeparator {
+            separations.withLock { $0 += 1 }
+            return try await stemStreamIdentity($0)
+        }
+        audio.karaoke = KaraokeSettings(vocals: 0)
+        audio.load(track(), next: nil)
+        try await audio.prepareKaraokeForRendering()
+        let once = separations.withLock { $0 }
+        try #require(once > 0)
+
+        audio.seek(to: 0)
+        try await audio.prepareKaraokeForRendering()
+        #expect(separations.withLock { $0 } == once)
+
+        audio.recordingChanged(ofTrackID: track().id)
+        audio.seek(to: 0)
+        try await audio.prepareKaraokeForRendering()
+        #expect(separations.withLock { $0 } > once)
+    }
+
     @Test func reenablingKeepsAlreadyQueuedStemsBehindTheActivationLead() async throws {
         let audio = player(signal: .constant(0.25))
         defer { audio.stop() }

@@ -14,7 +14,8 @@ struct ArtistAtServiceTests {
     private func detail(albums: [String], songs: [String] = []) -> ArtistDetail {
         let albums = albums.map { AlbumSummary(id: $0, title: $0, artist: "Artist") }
         return ArtistDetail(
-            summary: ArtistSummary(id: "a1b2", name: "Artist", artworkURL: nil), genres: [], playCount: 0,
+            summary: ArtistSummary(id: "a1b2", name: "Artist", artworkURL: nil, albumCount: 28), genres: [],
+            playCount: 0,
             latestRelease: albums.first,
             topSongs: songs.map {
                 LibraryTrack(track: PlayableTrack(id: $0, title: $0, artist: "Artist", duration: 180))
@@ -30,6 +31,7 @@ struct ArtistAtServiceTests {
         #expect(shown.albums.map(\.id) == ["ext-orbit-album-2", "ext-orbit-album-3"])
         #expect(shown.latestRelease?.id == "ext-orbit-album-2")
         #expect(shown.topSongs.count == 2)
+        #expect(shown.summary.albumCount == 2)
         #expect(
             place("ext-orbit-relay-artist-9", "orbit-relay").only(all).albums.map(\.id) == ["ext-orbit-relay-album-1"])
     }
