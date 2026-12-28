@@ -61,7 +61,7 @@ struct LyricSearchServiceSection: View {
                     .task(id: hit) { await resolve(hit) }
                 }
             }
-            .songRowEnd(4)
+            .songRowEnd()
             .songListMargins()
             if group.isSearching {
                 // Rows of the group's own shape stand in while the services answer, so nothing jumps when they do.
@@ -122,6 +122,7 @@ struct ServiceLyricRow: View {
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
+                .reachesIntoMargin()
             }
         }
         .buttonStyle(.plain)
@@ -195,7 +196,7 @@ struct ServiceLyricRow: View {
     }
 
     private var trailingSlot: some View {
-        ZStack {
+        ZStack(alignment: .trailing) {
             if isMatching {
                 LoadingDots(size: .small, color: .secondary)
                     .transition(.opacity)
@@ -207,9 +208,8 @@ struct ServiceLyricRow: View {
                     .transition(.opacity)
             }
         }
-        .frame(width: 44, height: 44)
-        // The dots are wider than the play glyph; at the row's edge they ran into the scroll bar.
-        .padding(.trailing, 10)
+        // Ends where the other rows' play glyph does. The dots are wider: centered over it they ran into the scroll bar.
+        .frame(width: 44, height: 44, alignment: .trailing)
         .accessibilityHidden(true)
     }
 }

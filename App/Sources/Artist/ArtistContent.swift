@@ -610,14 +610,14 @@ struct ArtistSongRow: View {
         HStack(spacing: 0) {
             button
             SongRowMoreButton(song: song)
-                .songRowEnd(16)
+                .songRowEnd()
         }
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))
                 .frame(height: 0.5)
                 .padding(.leading, 56)
-                .songRowEnd(16)
+                .songRowEnd()
         }
     }
 

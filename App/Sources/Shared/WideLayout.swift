@@ -50,8 +50,8 @@ extension View {
         environment(\.narrowedSongRow, width)
     }
 
-    /// A list's side margins. On a phone the end is left to the rows, whose … button reaches toward the screen's edge
-    /// (`songRowEnd`); on a wide page the rows end at the same line as the headings.
+    /// A list's side margins. On a phone the end is left to the rows (`songRowEnd`), so a swiped row's buttons come from
+    /// the screen's edge; on a wide page the list has a margin at both sides.
     func songListMargins() -> some View {
         modifier(SongListMargins())
     }
@@ -61,9 +61,9 @@ extension View {
         modifier(WideButtons())
     }
 
-    /// The phone's own space after a row's … button; none on a wide page, where the list has a margin.
-    func songRowEnd(_ phone: CGFloat) -> some View {
-        modifier(SongRowEnd(phone: phone))
+    /// A phone's page margin at the end of a row; none on a wide page, where the list has it.
+    func songRowEnd() -> some View {
+        modifier(SongRowEnd())
     }
 }
 
@@ -203,11 +203,10 @@ private struct WideButtons: ViewModifier {
 }
 
 private struct SongRowEnd: ViewModifier {
-    let phone: CGFloat
     @Environment(\.wideSongRow) private var wideSongRow
 
     func body(content: Content) -> some View {
-        content.padding(.trailing, wideSongRow == nil ? phone : 0)
+        content.padding(.trailing, wideSongRow == nil ? SongbirdSpacing.page : 0)
     }
 }
 

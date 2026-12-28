@@ -120,7 +120,7 @@ struct LyricSearchResults: View {
                     .transition(.opacity.combined(with: .offset(y: 8)))
             }
         }
-        .songRowEnd(4)
+        .songRowEnd()
         .songListMargins()
 
         if !hasError, !(isLoading && hits.isEmpty) {
@@ -576,6 +576,7 @@ struct LyricSearchRow: View {
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
+                .reachesIntoMargin()
             }
         }
         .buttonStyle(.plain)
