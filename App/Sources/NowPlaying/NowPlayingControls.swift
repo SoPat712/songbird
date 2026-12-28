@@ -850,6 +850,9 @@ struct NowPlayingScrubber: View {
     @State private var holdProgress: CGFloat = 0
     @State private var dragStartPosition: TimeInterval?
     @State private var draggedPosition: TimeInterval?
+    /// Where the song was when the app left the screen. The position changes ten times a second, and each change drew
+    /// the times and the bar again with nobody to see them. The first look back reads the player's own position.
+    @State private var positionOffScreen: TimeInterval?
     @State private var scrubPublisher = NowPlayingScrubPublisher()
     @State private var showsSourceDetails = false
     @State private var sourceBounds = CGRect.zero
@@ -862,6 +865,7 @@ struct NowPlayingScrubber: View {
     @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.reportsControlHold) private var reportsControlHold
     @Environment(\.nowPlayingScrubPreview) private var scrubPreview
+    @Environment(\.scenePhase) private var scenePhase
 
     private var total: TimeInterval { duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0 }
     /// How much of the playing song is on this iPhone, shown as a lighter fill (updates at most twice a second).
@@ -874,11 +878,13 @@ struct NowPlayingScrubber: View {
     }
     /// The song moves on and nothing else holds the bar.
     private var runsWithSong: Bool {
-        guard draggedPosition == nil, position == nil, let player, player.timingAnchor.rate > 0 else { return false }
+        guard draggedPosition == nil, position == nil, positionOffScreen == nil, let player,
+            player.timingAnchor.rate > 0
+        else { return false }
         return track == nil || player.currentTrack?.id == track?.id
     }
     private var elapsed: TimeInterval {
-        let value = draggedPosition ?? position ?? player?.position ?? 0
+        let value = draggedPosition ?? position ?? positionOffScreen ?? player?.position ?? 0
         guard value.isFinite else { return 0 }
         return total > 0 ? min(max(0, value), total) : max(0, value)
     }
@@ -938,6 +944,9 @@ struct NowPlayingScrubber: View {
         .onChange(of: isTouching) {
             reportsControlHold(isTouching)
             if !isTouching { endTouch() }
+        }
+        .onChange(of: scenePhase, initial: true) {
+            positionOffScreen = scenePhase == .background ? player?.position : nil
         }
         .onDisappear {
             reportsControlHold(false)
