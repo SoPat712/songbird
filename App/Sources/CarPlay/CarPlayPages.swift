@@ -20,69 +20,6 @@ final class CarPlayTracks {
     }
 }
 
-// MARK: Rows
-
-extension CarPlayContext {
-    func songRow(_ track: PlayableTrack, showsArtwork: Bool = true, play: @escaping @MainActor () -> Void) -> CarPlayRow
-    {
-        row(
-            MediaTitleFormatting.song(track.title), detail: MediaTitleFormatting.artist(track.artist),
-            image: showsArtwork ? .artwork([track.artworkURL].compactMap { $0 }) : .none, key: .song(track.id)
-        ) { done in
-            play()
-            done()
-        }
-    }
-
-    func albumRow(_ album: AlbumSummary) -> CarPlayRow {
-        row(
-            MediaTitleFormatting.album(album.title), detail: MediaTitleFormatting.artist(album.artist),
-            image: .artwork([album.artworkURL].compactMap { $0 }), key: .collection(.album, album.id), opens: true
-        ) { [weak self] done in
-            guard let self else { return done() }
-            self.openAlbum(id: album.id, title: album.title, then: done)
-        }
-    }
-
-    func artistRow(_ artist: ArtistSummary) -> CarPlayRow {
-        row(
-            MediaTitleFormatting.artist(artist.name), image: .artwork([artist.artworkURL].compactMap { $0 }),
-            key: .collection(.artist, artist.id), opens: true
-        ) { [weak self] done in
-            guard let self else { return done() }
-            self.openArtist(id: artist.id, name: artist.name, then: done)
-        }
-    }
-
-    func playlistRow(_ playlist: PlaylistSummary) -> CarPlayRow {
-        row(
-            playlist.name, detail: PlaylistFormatting.songs(playlist.songCount),
-            image: .artwork([playlist.artworkURL].compactMap { $0 }), key: .collection(.playlist, playlist.id),
-            opens: true
-        ) { [weak self] done in
-            guard let self else { return done() }
-            self.openPlaylist(playlist, then: done)
-        }
-    }
-
-    /// A mix's row, as Home shows it: "Mix · 50 songs" under its name.
-    func mixRow(_ mix: Mix) -> CarPlayRow {
-        row(
-            mix.title, detail: Self.mixDetail(songs: mix.tracks.count), image: .artwork(mix.coverURLs),
-            key: .collection(.mix, mix.id), opens: true
-        ) { [weak self] done in
-            guard let self else { return done() }
-            self.openMix(mix, then: done)
-        }
-    }
-
-    static func mixDetail(songs: Int) -> String {
-        String(
-            localized: "Mix · \(HomeFormatting.songCount(songs))",
-            comment: "A CarPlay mix row's subtitle, such as Mix · 50 songs.")
-    }
-}
-
 // MARK: Pages
 
 extension CarPlayContext {
@@ -116,16 +53,25 @@ extension CarPlayContext {
             }
             let songs = CarPlayTracks(detail.tracks.map(\.track))
             let albumContext = QueueContext(kind: .album, id: detail.id, title: detail.summary.title)
+            let top = CarPlayPageTop(Self.facts(of: detail), context: self)
+            top.play = { [weak self] shuffled in
+                self?.playAll(songs.tracks, shuffled: shuffled, context: albumContext, source: source)
+            }
+            let albumArtist = detail.summary.artist
             let page = CarPlayPagedList(
                 title: MediaTitleFormatting.album(detail.summary.title), context: self, items: detail.tracks,
-                empty: CarPlayMessage(String(localized: "No songs in this album")), fetch: nil
+                top: top, empty: CarPlayMessage(String(localized: "No songs in this album")), fetch: nil
             ) { context, song, index, _ in
                 // Every song shares the album's cover, so album rows go without one.
-                context.songRow(song.track, showsArtwork: false) { [weak context] in
-                    context?.play(
-                        songs.tracks, startingAt: songs.index(of: song.id, listedAt: index), context: albumContext,
-                        source: source)
-                }
+                context.row(
+                    context.songEntry(
+                        song.track, detail: Self.albumRowDetail(song.track, albumArtist: albumArtist),
+                        showsArtwork: false
+                    ) { [weak context] in
+                        context?.play(
+                            songs.tracks, startingAt: songs.index(of: song.id, listedAt: index), context: albumContext,
+                            source: source)
+                    })
             }
             push(page.list.template, owner: page, then: done)
             guard cached != nil else {
@@ -134,9 +80,44 @@ extension CarPlayContext {
             // The cached copy showed at once; a fresh one replaces it in place if anything changed.
             guard let fresh = try? await library.album(id: id), source == self.source, fresh != cached else { return }
             songs.tracks = fresh.tracks.map(\.track)
+            top.update(Self.facts(of: fresh))
             page.replace(fresh.tracks)
             await ScreenResponseCache.save(fresh, accountID: source.accountID, key: key)
         }
+    }
+
+    private static func facts(of album: AlbumDetail) -> CarPlayPageTop.Facts {
+        CarPlayPageTop.Facts(
+            title: MediaTitleFormatting.album(album.summary.title),
+            subtitle: MediaTitleFormatting.artist(album.summary.artist),
+            detail: [
+                album.summary.year.map { $0.formatted(.number.grouping(.never)) },
+                AlbumFormatting.metadata(
+                    songCount: album.songCount, duration: album.totalDuration > 0 ? album.totalDuration : nil,
+                    playCount: nil),
+            ].compactMap { $0 }.joined(separator: " · "),
+            covers: [album.summary.artworkURL].compactMap { $0 })
+    }
+
+    /// An album's page names its artist once, at the top; a row says how long its song is, after an artist of its own.
+    private static func albumRowDetail(_ track: PlayableTrack, albumArtist: String) -> String {
+        [
+            track.artist == albumArtist ? nil : MediaTitleFormatting.artist(track.artist),
+            PlaylistFormatting.duration(track.duration),
+        ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The top of a page made of songs: how many there are and how long they play.
+    static func facts(
+        title: String, subtitle: String? = nil, tracks: [PlayableTrack], cover: URL? = nil, covers: [URL] = []
+    ) -> CarPlayPageTop.Facts {
+        let duration = tracks.reduce(0) { $0 + ($1.duration ?? 0) }
+        let own = [cover].compactMap { $0 }
+        return CarPlayPageTop.Facts(
+            title: title, subtitle: subtitle,
+            detail: AlbumFormatting.metadata(
+                songCount: tracks.count, duration: duration >= 60 ? duration : nil, playCount: nil),
+            covers: own.isEmpty ? (covers.isEmpty ? tracks.compactMap(\.artworkURL) : covers) : own)
     }
 
     /// The album's songs on this iPhone. Songs kept from listening count as much as downloads, as on the phone's page.
@@ -182,8 +163,9 @@ extension CarPlayContext {
             }
             let id = summary.id
             let title = detail.summary.name
+            let top = CarPlayPageTop(Self.facts(of: detail.summary, listed: summary), context: self)
             let page = CarPlayPagedList(
-                title: title, context: self, items: detail.entries, total: detail.summary.songCount,
+                title: title, context: self, items: detail.entries, total: detail.summary.songCount, top: top,
                 empty: CarPlayMessage(String(localized: "No songs in this playlist")),
                 fetch: { [weak self] start, limit in
                     guard let self else { throw CancellationError() }
@@ -197,18 +179,33 @@ extension CarPlayContext {
                 },
                 join: { ($0 + $1).numberingCopies() }
             ) { context, entry, index, list in
-                context.songRow(entry.song.track) { [weak context, weak list] in
-                    guard let list else { return }
-                    context?.playPlaylist(
-                        id: id, title: title, entries: list.items, base: list.base, nextStart: list.nextStart,
-                        total: list.total ?? list.nextStart, index: index, source: source
-                    )
+                context.row(
+                    context.songEntry(entry.song.track) { [weak context, weak list] in
+                        guard let list else { return }
+                        context?.playPlaylist(
+                            id: id, title: title, entries: list.items, base: list.base, nextStart: list.nextStart,
+                            total: list.total ?? list.nextStart, index: index, source: source
+                        )
+                    })
+            }
+            top.play = { [weak self, weak page] shuffled in
+                guard let page else { return }
+                let total = page.total ?? page.nextStart
+                if shuffled {
+                    self?.shufflePlaylist(
+                        id: id, title: title, entries: page.items, nextStart: page.nextStart, total: total,
+                        source: source)
+                } else {
+                    self?.playPlaylist(
+                        id: id, title: title, entries: page.items, base: page.base, nextStart: page.nextStart,
+                        total: total, index: page.base, source: source)
                 }
             }
-            page.onFirstPage = { entries, total in
+            page.onFirstPage = { [weak top] entries, total in
                 var first = detail
                 first.entries = entries
                 first.summary.songCount = total
+                top?.update(Self.facts(of: first.summary, listed: summary))
                 await ScreenResponseCache.save(first, accountID: source.accountID, key: key)
             }
             push(page.list.template, owner: page, then: done)
@@ -220,7 +217,16 @@ extension CarPlayContext {
         }
     }
 
-    /// An artist's albums, newest first.
+    /// A saved copy can be behind the list the playlist was opened from, which has its newest cover and length.
+    private static func facts(of playlist: PlaylistSummary, listed: PlaylistSummary) -> CarPlayPageTop.Facts {
+        var shown = playlist
+        if shown.duration <= 0 { shown.duration = listed.duration }
+        return CarPlayPageTop.Facts(
+            title: shown.name, subtitle: PlaylistFormatting.metadata(shown),
+            covers: [shown.artworkURL ?? listed.artworkURL].compactMap { $0 })
+    }
+
+    /// An artist's top songs, then their albums, newest first.
     func openArtist(id: String, name: String, then done: @escaping () -> Void) {
         let source = self.source
         let opening = startOpening()
@@ -241,16 +247,13 @@ extension CarPlayContext {
                 guard library != nil else { return showStillLooking() }
                 return showFailure(String(localized: "Couldn't open this artist. Try again."))
             }
-            let page = CarPlayPagedList(
-                title: MediaTitleFormatting.artist(detail.summary.name), context: self, items: detail.albums,
-                empty: CarPlayMessage(String(localized: "No albums by this artist")), fetch: nil
-            ) { context, album, _, _ in context.albumRow(album) }
+            let page = CarPlayArtistPage(detail, context: self, source: source)
             push(page.list.template, owner: page, then: done)
             guard cached != nil else {
                 return await ScreenResponseCache.save(detail, accountID: source.accountID, key: key)
             }
             guard let fresh = try? await library.artist(id: id), source == self.source, fresh != cached else { return }
-            page.replace(fresh.albums)
+            page.show(fresh)
             await ScreenResponseCache.save(fresh, accountID: source.accountID, key: key)
         }
     }
@@ -264,7 +267,7 @@ extension CarPlayContext {
         let page = CarPlayPagedList(
             title: MediaTitleFormatting.artist(name), context: self, items: here.albums,
             empty: CarPlayMessage(.nothingDownloaded), fetch: nil
-        ) { context, album, _, _ in context.albumRow(album) }
+        ) { context, album, _, _ in context.row(context.albumEntry(album)) }
         push(page.list.template, owner: page, then: done)
         return true
     }
@@ -276,15 +279,21 @@ extension CarPlayContext {
         let source = self.source
         let mixContext = QueueContext(kind: .mix, id: mix.id, title: mix.title)
         let songs = CarPlayTracks(mix.tracks)
+        let top = CarPlayPageTop(
+            Self.facts(title: mix.title, tracks: mix.tracks, covers: mix.coverURLs), context: self)
+        top.play = { [weak self] shuffled in
+            self?.playAll(songs.tracks, shuffled: shuffled, context: mixContext, source: source)
+        }
         let page = CarPlayPagedList(
-            title: mix.title, context: self, items: mix.tracks,
+            title: mix.title, context: self, items: mix.tracks, top: top,
             empty: CarPlayMessage(String(localized: "No songs in this mix yet")), fetch: nil
         ) { context, track, index, _ in
-            context.songRow(track) { [weak context] in
-                context?.play(
-                    songs.tracks, startingAt: songs.index(of: track.id, listedAt: index), context: mixContext,
-                    source: source)
-            }
+            context.row(
+                context.songEntry(track) { [weak context] in
+                    context?.play(
+                        songs.tracks, startingAt: songs.index(of: track.id, listedAt: index), context: mixContext,
+                        source: source)
+                })
         }
         push(page.list.template, owner: page, then: done)
         guard refreshes, !isOffline, let jellyfin = connection?.jellyfin, jellyfin.isAllstarr,
@@ -296,6 +305,7 @@ extension CarPlayContext {
                 source == self.source
             else { return }
             songs.tracks = tracks
+            top.update(Self.facts(title: mix.title, tracks: tracks, covers: mix.coverURLs))
             page.replace(tracks)
             let fresh = Mix(id: mix.id, title: mix.title, reason: mix.reason, tracks: tracks, coverURLs: mix.coverURLs)
             await SavedMixes.keep(fresh, accountID: source.accountID)
@@ -307,19 +317,30 @@ extension CarPlayContext {
         guard let first = tracks.first else { return done() }
         let source = self.source
         let albumContext = QueueContext(kind: .album, id: first.albumId ?? first.id, title: first.album ?? first.title)
+        let title = MediaTitleFormatting.album(first.album ?? first.title)
+        let artist = first.artist
+        let top = CarPlayPageTop(
+            Self.facts(
+                title: title, subtitle: MediaTitleFormatting.artist(artist), tracks: tracks, cover: first.artworkURL),
+            context: self)
+        top.play = { [weak self] shuffled in
+            self?.playAll(tracks, shuffled: shuffled, context: albumContext, source: source, onPhoneOnly: true)
+        }
         let page = CarPlayPagedList(
-            title: MediaTitleFormatting.album(first.album ?? first.title), context: self, items: tracks,
+            title: title, context: self, items: tracks, top: top,
             empty: CarPlayMessage(.nothingDownloaded), fetch: nil
         ) { context, track, _, _ in
-            context.songRow(track, showsArtwork: false) { [weak context] in
-                // Only songs on this iPhone play, as offline Home does; one removed since stays out.
-                let tapped = tracks.firstIndex { $0.id == track.id }
-                guard let context,
-                    let here = OfflinePages.onPhone(tracks, startingAt: tapped, accountID: source.accountID),
-                    let start = here.start
-                else { return }
-                context.play(here.tracks, startingAt: start, context: albumContext, source: source)
-            }
+            let detail = Self.albumRowDetail(track, albumArtist: artist)
+            return context.row(
+                context.songEntry(track, detail: detail, showsArtwork: false) { [weak context] in
+                    // Only songs on this iPhone play, as offline Home does; one removed since stays out.
+                    let tapped = tracks.firstIndex { $0.id == track.id }
+                    guard let context,
+                        let here = OfflinePages.onPhone(tracks, startingAt: tapped, accountID: source.accountID),
+                        let start = here.start
+                    else { return }
+                    context.play(here.tracks, startingAt: start, context: albumContext, source: source)
+                })
         }
         push(page.list.template, owner: page, then: done)
     }
@@ -331,15 +352,21 @@ extension CarPlayContext {
         let tracks = collection.tracks.filter { here.contains($0.id) }
         let songs = CarPlayTracks(tracks)
         let playlistContext = QueueContext(kind: .playlist, id: collection.itemId, title: collection.title)
+        let top = CarPlayPageTop(
+            Self.facts(title: collection.title, tracks: tracks, cover: collection.artworkURL), context: self)
+        top.play = { [weak self] shuffled in
+            self?.playAll(songs.tracks, shuffled: shuffled, context: playlistContext, source: source, onPhoneOnly: true)
+        }
         let page = CarPlayPagedList(
-            title: collection.title, context: self, items: tracks,
+            title: collection.title, context: self, items: tracks, top: top,
             empty: CarPlayMessage(.nothingDownloaded), fetch: nil
         ) { context, track, index, _ in
-            context.songRow(track) { [weak context] in
-                context?.play(
-                    songs.tracks, startingAt: songs.index(of: track.id, listedAt: index), context: playlistContext,
-                    source: source)
-            }
+            context.row(
+                context.songEntry(track) { [weak context] in
+                    context?.play(
+                        songs.tracks, startingAt: songs.index(of: track.id, listedAt: index), context: playlistContext,
+                        source: source)
+                })
         }
         push(page.list.template, owner: page, then: done)
     }
@@ -354,12 +381,12 @@ extension CarPlayContext {
         guard isWanted() else { return nil }
         // Every downloaded playlist is here, mixes saved as playlists among them.
         let playlists = CarPlayListSection(
-            header: String(localized: "Downloaded playlists").carPlayHeader,
+            header: String(localized: "Downloaded playlists"),
             rows: playlistOnPhoneRows(downloadedPlaylists(in: library))
         )
         return CarPlayPagedList(
             title: title, in: list, context: self, items: library.albums.compactMap(CarPlayPhoneAlbum.init),
-            header: String(localized: "On this iPhone").carPlayHeader, leading: [playlists],
+            header: String(localized: "On this iPhone"), leading: [playlists],
             empty: CarPlayMessage(.nothingDownloaded), fetch: nil
         ) { context, album, _, _ in
             context.row(

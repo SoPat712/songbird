@@ -9,6 +9,8 @@ struct LyricsActivityMoment: Equatable, Sendable {
     var line: String?
     /// The line after it, or the dots when a break comes first, or in a break the line to come.
     var next: String?
+    /// The line in the listener's language, while lyrics are translated.
+    var translation: String?
     /// An intro or a break between lines: dots stand in for the line.
     var isBreak: Bool
 
@@ -16,11 +18,16 @@ struct LyricsActivityMoment: Equatable, Sendable {
     static let song = LyricsActivityMoment(line: nil, next: nil, isBreak: false)
 
     /// The moment at a song position.
-    static func at(_ position: TimeInterval, in timeline: MiniPlayerLyricsTimeline?) -> LyricsActivityMoment {
+    ///
+    /// - Parameter translations: The translated lines, by the line's id.
+    static func at(
+        _ position: TimeInterval, in timeline: MiniPlayerLyricsTimeline?, translations: [Int: String] = [:]
+    ) -> LyricsActivityMoment {
         guard let timeline, position.isFinite else { return .song }
         if let lines = timeline.lines(at: position) {
             let next = timeline.breakFollows(lines.current) ? LyricsActivityText.breakMark : lines.next?.text
-            return LyricsActivityMoment(line: lines.current.text, next: next, isBreak: false)
+            return LyricsActivityMoment(
+                line: lines.current.text, next: next, translation: translations[lines.current.id], isBreak: false)
         }
         if let gap = timeline.gap(at: position) {
             return LyricsActivityMoment(line: nil, next: gap.next.text, isBreak: true)
@@ -78,13 +85,14 @@ struct LyricsActivityPlan: Equatable, Sendable {
     ///   - duration: The song's length, if known.
     static func make(
         position: TimeInterval, isPlaying: Bool, rate: Double, duration: TimeInterval?,
-        timeline: MiniPlayerLyricsTimeline?
+        timeline: MiniPlayerLyricsTimeline?, translations: [Int: String] = [:]
     ) -> LyricsActivityPlan {
         let rate = rate.isFinite && rate > 0 ? rate : 1
         let position = position.isFinite ? max(0, position) : 0
         guard isPlaying else {
             return LyricsActivityPlan(
-                moment: LyricsActivityMoment.at(position, in: timeline), staleAfter: pausedLimit, wakeIn: nil
+                moment: LyricsActivityMoment.at(position, in: timeline, translations: translations),
+                staleAfter: pausedLimit, wakeIn: nil
             )
         }
         let reading = position + lead
@@ -92,7 +100,7 @@ struct LyricsActivityPlan: Equatable, Sendable {
         let untilChange = change.map { max(0, $0 - reading) / rate }
         let untilEnd = duration.flatMap { $0.isFinite ? max(0, $0 - position) / rate : nil }
         return LyricsActivityPlan(
-            moment: LyricsActivityMoment.at(reading, in: timeline),
+            moment: LyricsActivityMoment.at(reading, in: timeline, translations: translations),
             staleAfter: (untilChange ?? untilEnd ?? unknownLength) + staleGrace,
             wakeIn: change.map { max(shortestWait, ($0 + LyricsActivityMoment.epsilon * 10 - reading) / rate) }
         )

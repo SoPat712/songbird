@@ -29,6 +29,8 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable>: CarPlay
     var onFirstPage: (@MainActor (_ items: [Item], _ total: Int) async -> Void)?
     private let title: String?
     private let header: String?
+    /// What the page is and its Play and Shuffle, once there is a song to play. A continued list goes without.
+    private let top: CarPlayPageTop?
     private let leading: [CarPlayListSection]
     private let empty: CarPlayMessage
     private let fetch: Fetch?
@@ -46,7 +48,8 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable>: CarPlay
     init(
         title: String?, in list: CarPlayList? = nil, context: CarPlayContext, base: Int = 0, items: [Item] = [],
         nextStart: Int? = nil,
-        total: Int? = nil, header: String? = nil, leading: [CarPlayListSection] = [], empty: CarPlayMessage,
+        total: Int? = nil, top: CarPlayPageTop? = nil, header: String? = nil, leading: [CarPlayListSection] = [],
+        empty: CarPlayMessage,
         fetch: Fetch?, join: @escaping Join = { $0 + $1 }, makeRow: @escaping MakeRow
     ) {
         self.nextStart = nextStart ?? base + items.count
@@ -58,7 +61,8 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable>: CarPlay
         self.items = items
         self.total = fetch == nil ? base + items.count : total
         self.header = header
-        self.leading = leading
+        self.top = top
+        self.leading = (top.map { [CarPlayListSection(rows: $0.rows)] } ?? []) + leading
         self.empty = empty
         self.fetch = fetch
         self.join = join
@@ -141,7 +145,7 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable>: CarPlay
                     self.continueInNewList(after: shown, done)
                 })
         }
-        if rows.isEmpty, leading.allSatisfy(\.rows.isEmpty) {
+        if rows.isEmpty, top != nil || leading.allSatisfy(\.rows.isEmpty) {
             if isLoading {
                 list.showEmpty(.loading)
             } else if hasFailed {
@@ -151,6 +155,7 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable>: CarPlay
             }
             return
         }
+        top?.attach(to: list.template)
         list.show(leading + [CarPlayListSection(header: header, rows: rows)], ifEmpty: empty)
     }
 

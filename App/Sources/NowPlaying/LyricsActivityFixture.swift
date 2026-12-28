@@ -30,6 +30,12 @@ struct LyricsActivityFixtureScreen: View {
                 next: "I never learned the names of the stars"), true
         ),
         (
+            "translated",
+            .init(
+                title: "Dos Lunas", artist: "Juno Reyes", line: "Toda la noche con las ventanas abiertas",
+                next: "Dos lunas sobre el río", translation: "All night with the windows open"), true
+        ),
+        (
             "break",
             .init(
                 title: "Two Moons Over Ohio", artist: "Juno Reyes", next: "I never learned the names of the stars",
@@ -84,6 +90,18 @@ struct LyricsActivityFixtureScreen: View {
                     LyricsActivityLockScreenView(display: display, cover: hasCover ? cover : nil)
                         .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    // The car's Dashboard and the Watch: the two widest sizes and the narrow one.
+                    LyricsActivitySmallView(display: display, cover: hasCover ? cover : nil)
+                        .frame(width: 240, height: 100)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    HStack {
+                        LyricsActivitySmallView(display: display, cover: hasCover ? cover : nil)
+                            .frame(width: 170, height: 78)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        LyricsActivitySmallView(display: display, cover: hasCover ? cover : nil)
+                            .frame(width: 152, height: 69.5)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
                     // The opened Dynamic Island: its regions stacked as iOS lays them out.
                     VStack(spacing: 6) {
                         HStack(alignment: .top) {

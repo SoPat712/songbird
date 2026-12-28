@@ -23,8 +23,8 @@ public struct CarPlayAccountState: Equatable, Sendable {
     public var isSignedIn: Bool { accountID != nil }
 }
 
-/// A Home section on the car screen. Online it's the phone's Home in the same order; offline, the phone's
-/// offline Home.
+/// A Home section on the car screen. Online it's the phone's Home with the things played last on top, where a tap
+/// away counts most; offline, the phone's offline Home.
 public enum CarPlayHomeSection: Equatable, Sendable {
     case madeForYou, recentlyPlayed, recentlyAdded, mostPlayed, downloadedMixes, downloadedAlbums
 }
@@ -60,9 +60,9 @@ public enum CarPlayEmptyState: Equatable, Sendable {
     case loading, failed, nothingPlayed, nothingDownloaded, offline
 }
 
-/// The library pages, in the phone's order.
+/// The library pages, in the phone's order, then Favorites, which the phone keeps on Home.
 public enum CarPlayLibraryCategory: String, CaseIterable, Sendable {
-    case playlists, albums, artists, songs, downloaded
+    case playlists, albums, artists, songs, downloaded, favorites
 }
 
 public enum CarPlayLayout {
@@ -90,8 +90,8 @@ public enum CarPlayLayout {
             ].compactMap { $0 }
         }
         return [
-            content.mixes > 0 ? .madeForYou : nil,
             content.recentlyPlayed > 0 ? .recentlyPlayed : nil,
+            content.mixes > 0 ? .madeForYou : nil,
             content.recentlyAdded > 0 ? .recentlyAdded : nil,
             content.mostPlayed > 0 ? .mostPlayed : nil,
         ].compactMap { $0 }

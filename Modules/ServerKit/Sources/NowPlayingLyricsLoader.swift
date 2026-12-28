@@ -4,7 +4,7 @@ import Observation
 import SongbirdModels
 
 /// The song, effective selection and cache revisions displayed by Now Playing.
-public struct NowPlayingLyricsRequest: Hashable {
+public struct NowPlayingLyricsRequest: Hashable, Sendable {
     /// The current song, or nil when playback has no song.
     public let itemId: String?
     /// The account and connection snapshot, without authentication headers.

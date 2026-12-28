@@ -20,15 +20,8 @@ final class WatchBridge {
     private let player: PlayerController
     private let connection: WatchConnection
     private let browser: WatchBrowseResponder
-    private weak var sharedLyrics: NowPlayingLyricsLoader?
-    /// The phone's OpenSubsonic lyrics, which come from their own loader; the Watch only followed the Jellyfin one.
-    private weak var sharedSubsonicLyrics: SubsonicLyricsLoader?
+    private let lyrics: PlayingLyrics
     private weak var sharedFacts: ItemFactsStore?
-    /// Loads the playing song's lyrics while the Watch is open and no phone screen does (Songbird woken in the
-    /// background by the Watch).
-    private var fallbackLyrics: NowPlayingLyricsLoader?
-    /// The same for an OpenSubsonic account, whose lyrics have their own loader.
-    private var fallbackSubsonicLyrics: SubsonicLyricsLoader?
     private let playback = ObservedValue<PlaybackKey>()
     private let upcoming = ObservedValue<QueueKey>()
     private let lyricsState = ObservedValue<LyricsKey>()
@@ -37,7 +30,6 @@ final class WatchBridge {
     private var publishTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
     private var exported: ExportedLyrics?
-    private var fallbackTask: Task<Void, Never>?
     private var savedLookup: Task<Void, Never>?
     private var resyncTask: Task<Void, Never>?
     /// Saves from the Watch still on their way to the server, shown meanwhile.
@@ -51,27 +43,24 @@ final class WatchBridge {
     }
 
     init(
-        accounts: AccountManager, player: PlayerController, pins: PinnedPlaylists, connection: WatchConnection = .shared
+        accounts: AccountManager, player: PlayerController, pins: PinnedPlaylists, lyrics: PlayingLyrics,
+        connection: WatchConnection = .shared
     ) {
         self.accounts = accounts
         self.player = player
+        self.lyrics = lyrics
         self.connection = connection
         browser = WatchBrowseResponder(accounts: accounts, pins: pins)
         Self.current = self
+        lyrics.needs.append { [weak self] in self?.isActive == true && self?.connection.isReachable == true }
         watchChanged(resetsDelivery: true)
     }
 
-    /// Lets the bridge follow the lyrics and song facts the phone's screens already load, instead of its own.
-    func share(lyrics: NowPlayingLyricsLoader, subsonicLyrics: SubsonicLyricsLoader? = nil, facts: ItemFactsStore) {
-        guard sharedLyrics !== lyrics || sharedSubsonicLyrics !== subsonicLyrics || sharedFacts !== facts else {
-            return
-        }
-        sharedLyrics = lyrics
-        sharedSubsonicLyrics = subsonicLyrics
+    /// Lets the bridge follow the song facts the phone's screens already load, instead of its own.
+    func share(facts: ItemFactsStore) {
+        guard sharedFacts !== facts else { return }
         sharedFacts = facts
-        guard isActive else { return }
-        followLyrics()
-        followFavorite()
+        if isActive { followFavorite() }
     }
 
     /// Starts or stops all the work as a Watch with Songbird comes and goes, and catches up when its app opens.
@@ -262,7 +251,7 @@ final class WatchBridge {
     private func lyricsReply(for songID: String) -> WatchReply {
         if let exported, exported.songID == songID { return .lyrics(exported.lyrics) }
         guard player.currentTrack?.id == songID, accounts.musicFeatures.showsLyrics else { return .noLyrics }
-        switch currentLyricsState() {
+        switch lyrics.state {
         case .none?, .failed?, .waiting?:
             return .noLyrics
         default:
@@ -341,30 +330,11 @@ final class WatchBridge {
         if let exported, exported.songID == songID { return .available(revision: exported.revision) }
         // A server without lyrics has none to wait for, as the phone hides its Lyrics button there.
         guard accounts.musicFeatures.showsLyrics else { return .none }
-        switch currentLyricsState() {
+        switch lyrics.state {
         // Waiting is offline with nothing kept: the Watch said "Loading lyrics" until the server came back.
         case .none?, .failed?, .waiting?: return .none
         default: return .loading
         }
-    }
-
-    /// The playing song's lyrics from whichever loader is on that song, the phone screens' first.
-    private func currentLyricsState() -> NowPlayingLyricsLoader.State? {
-        guard let id = player.currentTrack?.id else { return nil }
-        // Both states are read before asking which song they are for: that answer isn't observable, so a loader still on
-        // the last song has to be followed by its state for the new one's lyrics to be noticed.
-        if accounts.currentServerKind == .subsonic {
-            let shared = sharedSubsonicLyrics.map { (state: $0.state, follows: $0.follows(id)) }
-            let fallback = fallbackSubsonicLyrics.map { (state: $0.state, follows: $0.follows(id)) }
-            if let shared, shared.follows { return shared.state }
-            if let fallback, fallback.follows { return fallback.state }
-            return nil
-        }
-        let shared = sharedLyrics.map { (state: $0.state, follows: $0.follows(id)) }
-        let fallback = fallbackLyrics.map { (state: $0.state, follows: $0.follows(id)) }
-        if let shared, shared.follows { return shared.state }
-        if let fallback, fallback.follows { return fallback.state }
-        return nil
     }
 
     /// Whether the accounts and the account's saved queue are read. Woken by the Watch, Songbird first told it that
@@ -421,20 +391,17 @@ final class WatchBridge {
         upcoming.stop()
         lyricsState.stop()
         favorite.stop()
-        for task in [publishTask, exportTask, fallbackTask, savedLookup, resyncTask] { task?.cancel() }
+        for task in [publishTask, exportTask, savedLookup, resyncTask] { task?.cancel() }
         publishTask = nil
         exportTask = nil
-        fallbackTask = nil
         savedLookup = nil
         resyncTask = nil
-        fallbackLyrics = nil
-        fallbackSubsonicLyrics = nil
         exported = nil
     }
 
     private func followLyrics() {
         lyricsState.start { [unowned self] in
-            LyricsKey(songID: player.currentTrack?.id, state: currentLyricsState())
+            LyricsKey(songID: player.currentTrack?.id, state: lyrics.state)
         } changed: { [unowned self] _, _ in
             lyricsChanged()
         }
@@ -449,8 +416,6 @@ final class WatchBridge {
     }
 
     private func songChanged() {
-        fallbackTask?.cancel()
-        fallbackTask = nil
         savedLookup?.cancel()
         savedLookup = nil
         if connection.isReachable { fetchMissing() }
@@ -459,7 +424,7 @@ final class WatchBridge {
     /// Exports new lyrics for the Watch off the main actor; the state then tells the Watch to fetch them.
     private func lyricsChanged() {
         defer { schedulePublish() }
-        guard let track = player.currentTrack, case .showing(let lyrics, _)? = currentLyricsState(),
+        guard let track = player.currentTrack, case .showing(let lyrics, _)? = self.lyrics.state,
             exported?.songID != track.id || exported?.source != lyrics
         else { return }
         exportTask?.cancel()
@@ -486,15 +451,7 @@ final class WatchBridge {
     /// phone screen is loading them.
     private func fetchMissing() {
         guard isActive, let track = player.currentTrack else { return }
-        if !followsLyrics(of: track.id), fallbackTask == nil {
-            fallbackTask = Task { [weak self] in
-                // An open phone screen picks the new song up within a moment; only a missing one needs this.
-                do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
-                guard let self else { return }
-                self.fallbackTask = nil
-                self.loadFallbackLyrics(for: track)
-            }
-        }
+        lyrics.loadIfMissing()
         if isSaved(track.id) == nil, savedLookup == nil, !OfflinePages.isOffline(accounts: accounts),
             let connection = accounts.currentMusicConnection
         {
@@ -510,55 +467,6 @@ final class WatchBridge {
                 self.schedulePublish()
             }
         }
-    }
-
-    /// Whether some loader is already on this song.
-    private func followsLyrics(of songID: String) -> Bool {
-        if accounts.currentServerKind == .subsonic {
-            return sharedSubsonicLyrics?.follows(songID) == true || fallbackSubsonicLyrics?.follows(songID) == true
-        }
-        return sharedLyrics?.itemId == songID || fallbackLyrics?.itemId == songID
-    }
-
-    private func loadFallbackLyrics(for track: PlayableTrack) {
-        guard isActive, player.currentTrack?.id == track.id, !followsLyrics(of: track.id) else { return }
-        guard accounts.currentServerKind != .subsonic else { return loadFallbackSubsonicLyrics(for: track) }
-        let loader = fallbackLyrics ?? NowPlayingLyricsLoader()
-        if fallbackLyrics == nil {
-            fallbackLyrics = loader
-            followLyrics()
-        }
-        let downloads = DownloadManager.shared
-        let usesCurrentDownloads = downloads.accountId == accounts.currentAccountId
-        loader.update(
-            NowPlayingLyricsRequest(
-                itemId: track.id,
-                source: ItemFactsConnectionID(
-                    accountId: accounts.currentAccountId, connection: accounts.currentConnection,
-                    capabilities: accounts.currentCapabilities
-                ),
-                allstarrRich: accounts.currentCapabilities?.supports(.lyricsRich) == true,
-                selection: sharedFacts?.lyricsSources(for: track.id)?.chosen,
-                generation: sharedFacts?.generation,
-                isOffline: usesCurrentDownloads && downloads.isOffline,
-                isDownloaded: usesCurrentDownloads && downloads.isDownloaded(track.id)
-            ), connection: accounts.currentConnection)
-    }
-
-    /// Songbird in the background runs none of the phone's screens, so an OpenSubsonic song had no lyrics on the Watch.
-    private func loadFallbackSubsonicLyrics(for track: PlayableTrack) {
-        let loader = fallbackSubsonicLyrics ?? SubsonicLyricsLoader()
-        if fallbackSubsonicLyrics == nil {
-            fallbackSubsonicLyrics = loader
-            followLyrics()
-        }
-        let request = SubsonicLyricsRequest(
-            itemID: track.id, source: accounts.currentLibrarySource, isEnabled: accounts.musicFeatures.showsLyrics,
-            isOffline: OfflinePages.isOffline(accounts: accounts),
-            networkRevision: DownloadManager.shared.networkChanges
-        )
-        let connection = accounts.currentMusicConnection
-        Task { await loader.load(request, connection: connection) }
     }
 
     /// While the Watch app is open during playback, a state every half minute catches drift no event reports

@@ -31,6 +31,15 @@ enum LyricsTimingOffsets {
         (UserDefaults.standard.dictionary(forKey: defaultsKey)?[key] as? Double).map(clamped) ?? 0
     }
 
+    /// The song's own nudge and the output's together; none for lyrics without times.
+    static func offset(
+        accountId: UUID?, itemId: String?, lyrics: Lyrics?, device: LyricsDeviceDelays.Device?
+    ) -> TimeInterval {
+        guard let itemId, let lyrics, lyrics.timing != .plain else { return 0 }
+        return offset(for: key(accountId: accountId, itemId: itemId, lyrics: lyrics))
+            + LyricsDeviceDelays.delay(for: device)
+    }
+
     static func setOffset(_ offset: TimeInterval, for key: String) {
         var saved = UserDefaults.standard.dictionary(forKey: defaultsKey) ?? [:]
         saved[key] = offset == 0 ? nil : offset
@@ -137,14 +146,10 @@ struct LyricsTimingSync: ViewModifier {
                 savedRevision: savedRevision),
             initial: true
         ) { _, subject in
-            guard let itemId = subject.itemId, let lyrics = subject.lyrics, lyrics.timing != .plain else {
-                player.setLyricsOffset(0)
-                return
-            }
             player.setLyricsOffset(
                 LyricsTimingOffsets.offset(
-                    for: LyricsTimingOffsets.key(accountId: subject.accountId, itemId: itemId, lyrics: lyrics)
-                ) + LyricsDeviceDelays.delay(for: subject.device))
+                    accountId: subject.accountId, itemId: subject.itemId, lyrics: subject.lyrics, device: subject.device
+                ))
         }
         .onReceive(LyricsDeviceDelays.routeChanges) {
             let now = LyricsDeviceDelays.current

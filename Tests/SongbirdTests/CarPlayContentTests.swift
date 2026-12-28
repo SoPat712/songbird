@@ -41,9 +41,9 @@ struct CarPlayLayoutTests {
                 downloadsMatchAccount: false, offlineMode: true, isCheckingServer: false, downloadsAreOffline: true))
     }
 
-    @Test func homeKeepsThePhonesOrderAndDropsEmptySections() {
+    @Test func homeStartsWithThePlayedLastAndDropsEmptySections() {
         let full = CarPlayHomeContent(mixes: 2, recentlyPlayed: 5, downloadedMixes: 1, downloadedAlbums: 3)
-        #expect(CarPlayLayout.homeSections(full, isOffline: false) == [.madeForYou, .recentlyPlayed])
+        #expect(CarPlayLayout.homeSections(full, isOffline: false) == [.recentlyPlayed, .madeForYou])
         #expect(CarPlayLayout.homeSections(full, isOffline: true) == [.downloadedMixes, .downloadedAlbums])
         let noMixes = CarPlayHomeContent(recentlyPlayed: 5, downloadedAlbums: 3)
         #expect(CarPlayLayout.homeSections(noMixes, isOffline: false) == [.recentlyPlayed])
@@ -64,8 +64,8 @@ struct CarPlayLayoutTests {
         #expect(CarPlayLayout.homeEmptyState(online, isOffline: true) == .nothingDownloaded)
     }
 
-    @Test func libraryPagesFollowThePhone() {
-        #expect(CarPlayLibraryCategory.allCases == [.playlists, .albums, .artists, .songs, .downloaded])
+    @Test func libraryPagesFollowThePhoneAndEndWithFavorites() {
+        #expect(CarPlayLibraryCategory.allCases == [.playlists, .albums, .artists, .songs, .downloaded, .favorites])
     }
 }
 

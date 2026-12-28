@@ -25,8 +25,8 @@ protocol CarPlayTabContent: AnyObject {
     func didSelect()
 }
 
-/// Home: Made for you, then Recently played, from the phone's
-/// own Home loaders and snapshots. Offline, the phone's offline Home: downloaded mixes and albums.
+/// Home: what was played last as small tiles, then Made for you, Recently added and Most played as covers, from the
+/// phone's own Home loaders and snapshots. A heading opens the whole list. Offline, the phone's offline Home: downloaded mixes and albums.
 @MainActor
 final class CarPlayHomeTab: CarPlayTabContent {
     private struct Rows: Hashable {
@@ -44,8 +44,8 @@ final class CarPlayHomeTab: CarPlayTabContent {
         var hasError: Bool
     }
 
-    /// Rows of each album section: both fit in the twelve rows some cars stop at.
-    private static let albumLimit = 6
+    /// Two beside each other in two lines, so the first covers are on screen with them.
+    private static let recentTiles = 4
 
     private let list: CarPlayList
     private weak var context: CarPlayContext?
@@ -63,7 +63,7 @@ final class CarPlayHomeTab: CarPlayTabContent {
 
     init(context: CarPlayContext) {
         self.context = context
-        list = CarPlayList(title: String(localized: "Home"), context: context, asksSiri: true)
+        list = CarPlayList(title: String(localized: "Home"), context: context)
         list.template.tabTitle = String(localized: "Home")
         list.template.tabImage = UIImage(systemName: "house")
     }
@@ -101,8 +101,8 @@ final class CarPlayHomeTab: CarPlayTabContent {
                     mixes: model.source?.musicCapabilities.mixes == true ? model.feed?.madeForYou ?? [] : [],
                     recent: model.source?.musicCapabilities.jumpBackIn == true ? model.feed?.jumpBackIn ?? [] : [],
                     recentSongs: model.source?.supportsHistory == true ? model.feed?.recentlyPlayed ?? [] : nil,
-                    addedAlbums: Array((model.feed?.albums.recentlyAdded ?? []).prefix(Self.albumLimit)),
-                    playedAlbums: Array((model.feed?.albums.mostPlayed ?? []).prefix(Self.albumLimit))
+                    addedAlbums: model.feed?.albums.recentlyAdded ?? [],
+                    playedAlbums: model.feed?.albums.mostPlayed ?? []
                 ),
                 isLoading: model.isLoading, hasError: model.hasError
             )
@@ -149,39 +149,66 @@ final class CarPlayHomeTab: CarPlayTabContent {
         retry.stop()
         // Loading finishing with the same rows changes nothing on screen.
         guard !list.isShowing(display.rows) else { return }
-        let counts = CarPlayPaging.fit(
-            [content.mixes, content.recentlyPlayed, content.recentlyAdded, content.mostPlayed],
-            maximumItemCount: context.maximumItemCount, maximumSectionCount: context.maximumSectionCount
-        )
-        let mixes =
-            display.rows.storedMixes.map { $0.prefix(counts[0]).map { storedMixRow($0, context: context) } }
-            ?? display.rows.mixes.prefix(counts[0]).map(context.mixRow)
-        let source = context.source
-        let recent =
-            display.rows.recentSongs.map { songs in
-                songs.prefix(counts[1]).map { recent in
-                    context.songRow(recent.song.track) { [weak context] in
-                        context?.play([recent.song.track], startingAt: 0, context: nil, source: source)
+        let rows = display.rows
+        let shelves = CarPlayLayout.homeSections(content, isOffline: false).compactMap { section -> CarPlayRow? in
+            switch section {
+            case .recentlyPlayed:
+                recentRow(rows, context: context)
+            case .madeForYou:
+                rows.storedMixes.map { mixes in
+                    context.shelf(String(localized: "Made for you"), mixes) { [weak self] _, mix in
+                        self?.entry(for: mix) ?? CarPlayEntry(title: mix.summary.name) { $0() }
                     }
-                }
-            } ?? display.rows.recent.prefix(counts[1]).map { recentRow($0, context: context) }
-        list.show(
-            [
-                CarPlayListSection(header: String(localized: "Made for you").carPlayHeader, rows: mixes),
-                CarPlayListSection(header: String(localized: "Recently played").carPlayHeader, rows: recent),
-                CarPlayListSection(
-                    header: String(localized: "Recently added").carPlayHeader,
-                    rows: display.rows.addedAlbums.prefix(counts[2]).map { context.albumRow($0) }),
-                CarPlayListSection(
-                    header: String(localized: "Most played").carPlayHeader,
-                    rows: display.rows.playedAlbums.prefix(counts[3]).map { context.albumRow($0) }),
-            ], version: display.rows, ifEmpty: CarPlayMessage(.nothingPlayed))
+                } ?? context.shelf(String(localized: "Made for you"), rows.mixes) { $0.mixEntry($1) }
+            case .recentlyAdded:
+                context.covers(
+                    CarPlayHeading(title: String(localized: "Recently added")) { [weak context] done in
+                        guard let context else { return done() }
+                        context.openAlbums(sort: .recentlyAdded, title: String(localized: "Recently added"), then: done)
+                    }, rows.addedAlbums.map { context.albumEntry($0) })
+            case .mostPlayed:
+                context.shelf(String(localized: "Most played"), rows.playedAlbums) { $0.albumEntry($1) }
+            case .downloadedMixes, .downloadedAlbums:
+                nil
+            }
+        }
+        list.show([CarPlayListSection(rows: shelves)], version: rows, ifEmpty: CarPlayMessage(.nothingPlayed))
+    }
+
+    /// The last things played, with nothing but a picture and a name: they are known by sight.
+    private func recentRow(_ rows: Rows, context: CarPlayContext) -> CarPlayRow {
+        let title = String(localized: "Recently played")
+        let source = context.source
+        guard let songs = rows.recentSongs else {
+            return recentTiles(title, rows.recent, context: context) { $0.recentEntry($1) }
+        }
+        return recentTiles(title, songs, context: context) { context, recent in
+            context.songEntry(recent.song.track) { [weak context] in
+                context?.play([recent.song.track], startingAt: 0, context: nil, source: source)
+            }
+        }
+    }
+
+    private func recentTiles<Item: Identifiable & Equatable & Sendable>(
+        _ title: String, _ items: [Item], context: CarPlayContext,
+        entry: @escaping @MainActor (CarPlayContext, Item) -> CarPlayEntry
+    ) -> CarPlayRow where Item.ID == String {
+        context.tiles(
+            CarPlayHeading(title: title) { [weak context] done in
+                guard let context else { return done() }
+                context.openList(title, items, entry: entry, then: done)
+            },
+            items.prefix(Self.recentTiles).map { item in
+                var tile = entry(context, item)
+                tile.detail = nil
+                return tile
+            })
     }
 
     /// An allstarr mix; one still being made shows why and can't be opened yet.
-    private func storedMixRow(_ mix: HomeStoredMix, context: CarPlayContext) -> CarPlayRow {
-        context.row(
-            mix.summary.name,
+    private func entry(for mix: HomeStoredMix) -> CarPlayEntry {
+        CarPlayEntry(
+            title: mix.summary.name,
             detail: mix.isReady ? CarPlayContext.mixDetail(songs: mix.summary.itemCount) : mix.unavailableReason,
             image: .mix(mix.summary), key: .collection(.mix, mix.id), opens: true, isEnabled: mix.isReady
         ) { [weak self] done in
@@ -205,32 +232,6 @@ final class CarPlayHomeTab: CarPlayTabContent {
         }
     }
 
-    /// Recently played albums, playlists and artists, newest first (the phone's Jump back in).
-    private func recentRow(_ item: JumpBackInItem, context: CarPlayContext) -> CarPlayRow {
-        switch item {
-        case .album(let album, _):
-            return context.albumRow(album)
-        case .playlist(let playlist, _):
-            return context.row(
-                playlist.name, detail: String(localized: "Playlist · \(HomeFormatting.songCount(playlist.songCount))"),
-                image: .artwork([playlist.artworkURL].compactMap { $0 }),
-                key: .collection(.playlist, playlist.id), opens: true
-            ) { [weak context] done in
-                guard let context else { return done() }
-                context.openPlaylist(playlist, then: done)
-            }
-        case .artist(let artist, _):
-            return context.row(
-                MediaTitleFormatting.artist(artist.name), detail: String(localized: "Artist"),
-                image: .artwork([artist.artworkURL].compactMap { $0 }),
-                key: .collection(.artist, artist.id), opens: true
-            ) { [weak context] done in
-                guard let context else { return done() }
-                context.openArtist(id: artist.id, name: artist.name, then: done)
-            }
-        }
-    }
-
     private func followMusicOnPhone() {
         list.showEmpty(.loading)
         onPhoneObservation = CarPlayObservation({ [weak context] in context?.onPhoneKey }) { [weak self] _ in
@@ -244,6 +245,21 @@ final class CarPlayHomeTab: CarPlayTabContent {
                 ) { self.renderID == id }
                 if let page { self.musicOnPhone = page }
             }
+        }
+    }
+}
+
+extension CarPlayContext {
+    /// Something played lately (the phone's Jump back in), with what it is under its name.
+    fileprivate func recentEntry(_ item: JumpBackInItem) -> CarPlayEntry {
+        switch item {
+        case .album(let album, _):
+            albumEntry(album)
+        case .playlist(let playlist, _):
+            playlistEntry(
+                playlist, detail: String(localized: "Playlist · \(HomeFormatting.songCount(playlist.songCount))"))
+        case .artist(let artist, _):
+            artistEntry(artist, detail: String(localized: "Artist"))
         }
     }
 }
