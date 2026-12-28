@@ -111,6 +111,16 @@ public enum SiriMediaMatching {
         return ranked.sorted { $0.key.lexicographicallyPrecedes($1.key) }.map(\.hit)
     }
 
+    /// Whether a result is what was asked for beyond doubt: the kind, the name, and the artist and album where they were
+    /// named. Anything less is only the nearest there is.
+    public static func isSure(_ hit: SearchHit, for query: SiriMediaQuery) -> Bool {
+        guard let target = query.target else { return false }
+        let facts = Candidate(hit)
+        return (target.kind == .unspecified || target.kind == facts.kind)
+            && closeness(of: facts.title, to: target.term) <= .core
+            && contextMismatch(facts, query: query, target: target) == 0
+    }
+
     /// The genre that best matches a spoken one, preferring the server's order among equals.
     public static func bestGenre(_ names: [String], spoken: String) -> String? {
         names.enumerated()

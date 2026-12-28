@@ -78,10 +78,6 @@ final class WidgetSnapshotWriter {
                 if changed.contains(WidgetSnapshot.nowPlayingKind) {
                     ControlCenter.shared.reloadControls(ofKind: WidgetSnapshot.controlKind)
                 }
-                if changed.contains(WidgetSnapshot.playlistsKind) || changed.contains(WidgetSnapshot.recentlyPlayedKind)
-                {
-                    SongbirdShortcuts.updateAppShortcutParameters()
-                }
                 self.cacheArtwork()
             }
             self.pendingWrite = nil
@@ -107,7 +103,6 @@ final class WidgetSnapshotWriter {
         defer {
             WidgetCenter.shared.reloadAllTimelines()
             ControlCenter.shared.reloadControls(ofKind: WidgetSnapshot.controlKind)
-            SongbirdShortcuts.updateAppShortcutParameters()
         }
         try await store.clear(accountID: accountID, revision: revision)
     }

@@ -42,6 +42,7 @@ final class SongbirdIntentRuntime {
         self.player = player
         self.pins = pins
         self.writer = writer
+        if #available(iOS 27.0, *) { SiriNowPlaying.start() }
     }
 
     func ready() async throws -> (AccountManager, PlayerController) { try await ready(needsServer: true) }
@@ -93,7 +94,7 @@ final class SongbirdIntentRuntime {
 }
 
 enum PlaybackIntentError: LocalizedError {
-    case unavailable, signedOut, offline, empty, changedAccount, missingPlaylist, nothingPlaying, favoriteRefused
+    case unavailable, signedOut, offline, empty, nothingPlaying, unsupported
 
     var errorDescription: String? {
         switch self {
@@ -101,26 +102,9 @@ enum PlaybackIntentError: LocalizedError {
         case .signedOut: String(localized: "Sign in to a music server in Songbird first.")
         case .offline: String(localized: "Your music server is unavailable. Try again when it is connected.")
         case .empty: String(localized: "There are no songs to play.")
-        case .changedAccount: String(localized: "The account changed. Try again.")
-        case .missingPlaylist: String(localized: "This playlist belongs to another account or is no longer available.")
         case .nothingPlaying: String(localized: "Nothing is playing in Songbird.")
-        case .favoriteRefused: String(localized: "Your music server didn't save the favorite. Try again later.")
+        case .unsupported: String(localized: "Songbird can't do that here.")
         }
-    }
-}
-
-/// For Shortcuts and the Action button, which show no state to ask for.
-struct TogglePlaybackIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Play or Pause"
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        let player = try await SongbirdIntentRuntime.shared.readyPlayer()
-        guard player.currentTrack != nil else { throw PlaybackIntentError.nothingPlaying }
-        player.notePause(askedBy: "Shortcuts")
-        player.togglePlayPause()
-        await SongbirdIntentRuntime.shared.publish()
-        return .result()
     }
 }
 
@@ -128,6 +112,8 @@ struct TogglePlaybackIntent: AudioPlaybackIntent {
 /// extension dispatches execution to this app process.
 struct SetPlaybackIntent: AudioPlaybackIntent, SetValueIntent {
     static let title: LocalizedStringResource = "Set Playback"
+    /// Only the widget's and Control Center's: Siri pauses and resumes any app by itself.
+    static let isDiscoverable = false
     @Parameter(title: LocalizedStringResource("Playing", comment: "Whether audio playback is active.")) var value: Bool
 
     init() {}
@@ -140,90 +126,10 @@ struct SetPlaybackIntent: AudioPlaybackIntent, SetValueIntent {
             guard player.currentTrack != nil else { throw PlaybackIntentError.nothingPlaying }
             player.resume()
         } else {
-            player.notePause(askedBy: "a widget, Control Center or Shortcuts")
+            player.notePause(askedBy: "a widget or Control Center")
             player.pause()
         }
         await SongbirdIntentRuntime.shared.publish()
         return .result()
-    }
-}
-
-struct PauseSongbirdIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Pause"
-    static let description = IntentDescription("Pause the current song in Songbird.")
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        let player = try await SongbirdIntentRuntime.shared.readyPlayer()
-        player.notePause(askedBy: "a widget, Control Center or Shortcuts")
-        player.pause()
-        await SongbirdIntentRuntime.shared.publish()
-        return .result()
-    }
-}
-
-struct NextSongIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Next Song"
-    static let description = IntentDescription("Skip to the next song in Songbird's queue.")
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        let player = try await SongbirdIntentRuntime.shared.readyPlayer()
-        guard player.currentTrack != nil else { throw PlaybackIntentError.nothingPlaying }
-        player.next()
-        await SongbirdIntentRuntime.shared.publish()
-        return .result()
-    }
-}
-
-struct WhatsPlayingIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "What's Playing"
-    static let description = IntentDescription("Get the current song's title and artist.")
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let player = try await SongbirdIntentRuntime.shared.readyPlayer()
-        guard let track = player.currentTrack else {
-            return .result(value: String(localized: "Nothing is playing."), dialog: "Nothing is playing in Songbird.")
-        }
-        let description = String(
-            localized: "\(MediaTitleFormatting.song(track.title)) by \(MediaTitleFormatting.artist(track.artist))")
-        return .result(
-            value: description,
-            dialog: "\(MediaTitleFormatting.song(track.title)) by \(MediaTitleFormatting.artist(track.artist)).")
-    }
-}
-
-struct ShuffleLibraryIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Shuffle My Library"
-    static let description = IntentDescription("Shuffle all songs in the current account's library.")
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        try await SongbirdIntentRuntime.shared.shuffleLibrary()
-        return .result()
-    }
-}
-
-extension SongbirdIntentRuntime {
-    /// Uses the same library shuffle for shortcuts and Siri, including downloaded songs while offline.
-    func shuffleLibrary() async throws { try await play(.media(.library), shuffle: true) }
-
-    /// Siri's "play my favorites": every favorite, fetched behind the first page, or the downloaded ones offline.
-    func shuffleFavorites() async throws { try await play(.favorites, shuffle: true) }
-
-    /// A downloaded playlist's songs, when there is no server to ask.
-    func playDownloadedPlaylist(id: String) async throws { try await play(.media(.playlist(id)), shuffle: false) }
-
-    private func play(_ item: SiriPlayIdentifier, shuffle: Bool) async throws {
-        let result = await SiriMediaLibrary.shared.play(
-            SiriPlayRequest(items: [item], query: nil, location: .now, shuffle: shuffle, repeatMode: .unspecified))
-        switch result {
-        case .success: return
-        case .failure(.signedOut): throw PlaybackIntentError.signedOut
-        case .failure(.notFound): throw PlaybackIntentError.empty
-        case .failure(.unavailable): throw PlaybackIntentError.offline
-        case .failure(.unsupported): throw PlaybackIntentError.unavailable
-        }
     }
 }
