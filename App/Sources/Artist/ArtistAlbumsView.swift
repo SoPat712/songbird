@@ -37,6 +37,8 @@ struct ArtistAlbumsPage: Hashable {
     let shelf: ArtistShelf
     let albums: [AlbumSummary]
     let source: LibrarySourceID
+    /// The albums of one service, which open as that service has them.
+    var isAtService = false
 }
 
 struct ArtistAlbumsView: View {
@@ -52,6 +54,7 @@ struct ArtistAlbumsView: View {
                 OfflinePages.isOffline(accounts: accounts)
                     ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil
             )
+            .environment(\.opensAlbumsAtService, page.isAtService)
             .task(id: source) {
                 // A new address or music library is the same artist's page; another account's isn't.
                 if source.accountID != page.source.accountID { dismiss() }
@@ -108,6 +111,7 @@ struct ArtistAlbumsContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.onPhoneIndex) private var onPhone
+    @Environment(\.opensAlbumsAtService) private var opensAtService
 
     private var layout: CoverLayout {
         chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
@@ -165,7 +169,7 @@ struct ArtistAlbumsContent: View {
                     alignment: .leading, spacing: layout.rowSpacing
                 ) {
                     ForEach(shown) { album in
-                        NavigationLink(value: AnyHashable(album)) { tile(album) }
+                        NavigationLink(value: album.page(atService: opensAtService)) { tile(album) }
                             .buttonStyle(.plain)
                             .albumContextMenu(album)
                             .accessibilityLabel(
@@ -173,7 +177,8 @@ struct ArtistAlbumsContent: View {
                             )
                             .prefetchExternalAlbum(id: album.id)
                             .offlineDimmed(
-                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                                onPhone.map { !$0.holds(album: album) } ?? false,
+                                opening: album.page(atService: opensAtService))
                     }
                 }
                 .scrollTargetLayout()

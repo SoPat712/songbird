@@ -17,6 +17,17 @@ final class BrowseRouter {
     /// Library albums to open with only the library's own songs, picked on a service's page.
     @ObservationIgnored var opensLibraryOnly: Set<String> = []
 
+    /// The album whose page is on top, however it was opened.
+    var shownAlbumID: String? {
+        switch path.last?.base {
+        case let album as AlbumSummary: album.id
+        case let page as AlbumAtService: page.album.id
+        case let found as SearchDetailDestination:
+            if case .album(let album) = found.hit { album.id } else { nil }
+        default: nil
+        }
+    }
+
     /// Pushes a page by value: AlbumSummary, ArtistSummary, PlaylistSummary, Mix or Decade.
     func show(_ value: some Hashable) {
         path.append(AnyHashable(value))

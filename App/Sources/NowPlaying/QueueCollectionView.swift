@@ -231,7 +231,7 @@ struct QueueCollectionView: UIViewRepresentable {
             self.layout = layout
             // The field behind the page grows the coming song's colors out of its card, wherever the list has
             // scrolled it to.
-            AmbientPlace.shared.cardFrameNow = { [weak self] in self?.nextCardFrameOnScreen() }
+            AmbientPlace.shared.followCard(on: .upNext) { [weak self] in self?.nextCardFrameOnScreen() }
             let dataSource = DataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, id in
                 guard let self,
                     let row = self.rowsByID[id],

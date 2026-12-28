@@ -478,7 +478,7 @@ struct NowPlayingView: View {
                         crossfadePalette: crossfadePalette,
                         crossfade: ambientCrossfade,
                         levels: colorsMoveWithMusic ? NowPlayingBeatLevels.following(player) : nil,
-                        place: .shared, spreadsFromCard: showsQueue || upNextCardShows,
+                        place: .shared, cardInFront: showsQueue ? .upNext : upNextCardShows ? .lyrics : nil,
                         song: player.queue.current?.id, nextSong: player.queue.nextEntry?.id
                     )
                 }

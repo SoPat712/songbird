@@ -9,6 +9,8 @@ import UIKit
 
 struct AlbumView: View {
     let summary: AlbumSummary
+    /// Opened from the artist's page at one service: the album as that service has it, or only the library's songs.
+    var opensAtService = false
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
     @Environment(BrowseRouter.self) private var router
@@ -47,7 +49,8 @@ struct AlbumView: View {
         // An album that isn't in the library has no other page to have come from: allstarr's list and its own service's
         // are both this one.
         let isOwnOrigin = picked?.summary.id == summary.id
-        let showsOwnService = joinedSource == .ownService || joinedSource == .asOpened && isOwnOrigin
+        let showsOwnService =
+            joinedSource == .ownService || joinedSource == .asOpened && (isOwnOrigin || opensAtService)
         let origin =
             (isOwnOrigin ? nil : picked)
             ?? model.twins.flatMap {
@@ -250,8 +253,13 @@ struct AlbumView: View {
                 dismiss()
                 return
             }
+            let isFirstLoad = openedSource == nil
             openedSource = source
-            if router.opensLibraryOnly.remove(summary.id) != nil { model.showsLibraryOnly = true }
+            if router.opensLibraryOnly.remove(summary.id) != nil
+                || opensAtService && isFirstLoad && !summary.isFromService
+            {
+                model.showsLibraryOnly = true
+            }
             // Coming back from a page pushed on top shows what loaded moments ago; pull to refresh reloads.
             if model.isFresh(id: summary.id, source: source, capabilities: capabilities) {
                 #if DEBUG
@@ -575,7 +583,10 @@ struct AlbumContent: View {
         .scrollClipDisabled(isPhoneLandscape)
         .onScrollGeometryChange(for: Bool.self) { [isWide = widePage != nil] geometry in
             // Only the phone's header changes the bar, so a wide page needn't be drawn again for it.
-            isWide || geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
+            // Until its lower end has passed the middle of the buttons, not only the end of the bar.
+            isWide
+                || geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
+                    + HeaderUnderBar.buttonsAboveBarEnd
         } action: { _, isVisible in
             headerIsVisible = isVisible
         }

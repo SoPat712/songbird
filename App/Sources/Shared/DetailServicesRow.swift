@@ -34,6 +34,12 @@ struct DetailServicesRow: View {
     var tiedLibraryArtistID: String? = nil
     /// Goes up when the listener changes which artists are the same, so the links are read again.
     var linksRevision = 0
+    /// The one service an artist's page is about, which the line then names alone.
+    var only: AllstarrProvider? = nil
+    /// An artist's services as the server's joined page names them.
+    var services: [AllstarrArtistPage.Service] = []
+    /// Opens the artist's page at one of the places, by the artist's id there.
+    var open: (@MainActor (AllstarrProvider, String) -> Void)? = nil
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.detailSearchOrigin) private var searchOrigin
     @State private var resolvedLinks: ResolvedLinks?
@@ -63,7 +69,20 @@ struct DetailServicesRow: View {
             linksRevision: linksRevision)
     }
 
+    /// The artist's id at one of the places; nil until the server has said it.
+    private func artistID(at provider: AllstarrProvider) -> String? {
+        guard kind == .artist else { return nil }
+        if Self.externalProviderID(of: itemID, kind: .artist) == provider.id { return itemID }
+        let links = resolvedLinks.flatMap { $0.request.itemID == itemID ? $0 : nil }
+        if provider.id == request.capabilities?.library?.provider.id {
+            return links?.linksArtistID ?? (itemID.hasPrefix("ext-") ? nil : itemID)
+        }
+        return links?.links.links.first { $0.source == provider.id }?.aliases.first { $0.hasPrefix("ext-") }
+            ?? services.first { $0.source == provider.id && $0.artistID.hasPrefix("ext-") }?.artistID
+    }
+
     private var providers: [AllstarrProvider] {
+        if let only { return [only] }
         guard accounts?.currentMusicConnection?.isAllstarr == true else { return [] }
         let request = request
         let library = request.capabilities?.library?.provider
@@ -166,11 +185,15 @@ struct DetailServicesRow: View {
             if !providers.isEmpty {
                 // One line, wrapping onto a second when there are many: as a column, seven services took seven
                 // rows above the artist's music.
-                DetailServicesFlow(spacing: 12, lineSpacing: 6) { labels(providers) }
+                // Each opens the artist at that place alone, unless there is only the one.
+                let opens = providers.count > 1 && open != nil
+                DetailServicesFlow(spacing: 12, lineSpacing: opens ? 0 : 6) { labels(providers, opens: opens) }
                     .font(.caption)
-                    .padding(.top, 8)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(String(localized: "Services: \(providers.map(\.name).joined(separator: ", "))"))
+                    // The labels bring this much of their own to be touched by.
+                    .padding(.top, opens ? 8 - Self.touchPadding : 8)
+                    .modifier(
+                        SpokenServices(
+                            names: opens ? nil : providers.map(\.name).joined(separator: ", ")))
             }
         }
         .task(id: request) {
@@ -181,7 +204,7 @@ struct DetailServicesRow: View {
             if resolvedLinks?.linksArtistID != linksArtistID || resolvedLinks?.request.source != request.source {
                 resolvedLinks = nil
             }
-            guard kind == .artist, let linksArtistID,
+            guard kind == .artist, only == nil, let linksArtistID,
                 accounts?.currentMusicConnection?.isAllstarr == true,
                 request.capabilities?.supports(.artistLinks) == true,
                 let connection = accounts?.currentConnection
@@ -197,12 +220,50 @@ struct DetailServicesRow: View {
         }
     }
 
-    private func labels(_ providers: [AllstarrProvider]) -> some View {
+    /// Above and below a label that can be tapped, so that two lines of them are 36 points apart.
+    private static let touchPadding: CGFloat = 8
+
+    private func labels(_ providers: [AllstarrProvider], opens: Bool) -> some View {
         ForEach(providers, id: \.id) { provider in
-            HStack(spacing: 5) {
-                SongProviderIcon(provider: provider, size: 20, style: iconStyle)
-                Text(provider.name).lineLimit(1)
+            if opens {
+                let artistID = artistID(at: provider)
+                Button {
+                    if let artistID { open?(provider, artistID) }
+                } label: {
+                    label(provider)
+                        .padding(.vertical, Self.touchPadding)
+                        .contentShape(.rect.inset(by: -6))
+                }
+                .buttonStyle(.plain)
+                // Nothing dims while the server hasn't said yet where it leads.
+                .allowsHitTesting(artistID != nil)
+                .accessibilityLabel(provider.name)
+                .accessibilityHint(String(localized: "Shows only what is there"))
+            } else {
+                label(provider)
             }
+        }
+    }
+
+    private func label(_ provider: AllstarrProvider) -> some View {
+        HStack(spacing: 5) {
+            SongProviderIcon(provider: provider, size: 20, style: iconStyle)
+            Text(provider.name).lineLimit(1)
+        }
+    }
+}
+
+/// The services as one sentence, where none of them can be opened by itself.
+private struct SpokenServices: ViewModifier {
+    let names: String?
+
+    func body(content: Content) -> some View {
+        if let names {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(String(localized: "Services: \(names)"))
+        } else {
+            content
         }
     }
 }
