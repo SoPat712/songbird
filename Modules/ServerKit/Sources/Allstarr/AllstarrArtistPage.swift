@@ -90,7 +90,12 @@ extension AllstarrService {
         if let artist = page.artist?.value {
             ids.formUnion([artist.id, artist.libraryId].compactMap { $0 } + (artist.aliases ?? []))
         }
-        for service in services { ids.formUnion([service.id] + (service.aliases ?? [])) }
+        for service in services {
+            ids.formUnion([service.id] + (service.aliases ?? []))
+            for alias in service.aliases ?? [] {
+                ServiceNames.shared.remember(service.provider?.name, forItem: alias)
+            }
+        }
         return AllstarrArtistPage(
             bio: bio, albums: albums(page.albums), singles: singles, appearsOn: albums(page.appearsOn),
             similar: (page.similar ?? []).compactMap(\.value).map { artist in
@@ -153,7 +158,10 @@ private struct PageAnswer: Decodable {
     }
 
     struct ServiceArtist: Decodable {
-        struct Provider: Decodable { let id: String }
+        struct Provider: Decodable {
+            let id: String
+            let name: String?
+        }
 
         let id: String
         let aliases: [String]?

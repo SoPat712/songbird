@@ -167,6 +167,21 @@ struct ForYouMixTileTests {
         #expect(ForYouFormatting.serviceName("relay-orbit", names: names) == "Orbit")
     }
 
+    /// An album's page opened by its id alone said "Orbit Download": the ids of a service's items are spelled otherwise
+    /// than the service's own.
+    @Test func aServicesItemsTeachItsNameForTheirSpelling() {
+        let names = ServiceNames()
+        names.remember("Orbit Music", forItem: "ext-orbit-download-album-12")
+        names.remember("Comet", forItem: "ext-comet-kit-artist-7")
+        #expect(ForYouFormatting.serviceName("orbit-download", names: names) == "Orbit Music")
+        #expect(ForYouFormatting.serviceName("comet-kit", names: names) == "Comet")
+        // A song's first id can be another service's, and a library id or a missing name says nothing.
+        names.remember("Orbit Music", forItem: "ext-lantern-song-3")
+        names.remember("Orbit Music", forItem: "a-album-3")
+        names.remember(nil, forItem: "ext-lantern-album-3")
+        #expect(names.name(for: "lantern") == nil && names.name(for: "a") == nil)
+    }
+
     @Test func theServersOwnNameForAServiceComesFirst() {
         let names = ServiceNames()
         names.remember("Orbit", for: "relay-orbit-web")

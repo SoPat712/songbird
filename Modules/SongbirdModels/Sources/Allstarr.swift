@@ -58,6 +58,16 @@ public final class ServiceNames: Observable, Sendable {
         Task { @MainActor in registrar.withMutation(of: self, keyPath: \.known) {} }
     }
 
+    /// Keeps a service's name for the spelling its album and artist ids carry too, which isn't always its id:
+    /// `ext-apple-download-album-…` is Apple Music's, which goes by another id, and a page that knew only the album's
+    /// id said "Apple Download". A song teaches none: its first id can be another service's.
+    public func remember(_ name: String?, forItem itemID: String) {
+        guard let name, itemID.hasPrefix("ext-"),
+            let kind = itemID.range(of: "-(album|artist)-", options: .regularExpression)
+        else { return }
+        remember(name, for: String(itemID[..<kind.lowerBound].dropFirst("ext-".count)))
+    }
+
     /// The name the server sent for this id, if any answer has carried one.
     public func name(for id: String) -> String? {
         registrar.access(self, keyPath: \.known)

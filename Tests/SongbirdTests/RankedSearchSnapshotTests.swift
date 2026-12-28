@@ -306,6 +306,27 @@ struct RankedSearchSnapshotTests {
         #expect(ServiceNames.shared.name(for: "quietgrid") == "QuietGrid")
     }
 
+    /// The ids of a service's albums and artists can be spelled otherwise than the service's own id.
+    @Test func hitsNameTheServiceTheirIdsAreSpelledBy() async throws {
+        let body = #"""
+            {"revision":1,"done":true,"sections":{"albums":[
+            {"type":"album","source":"lantern-kit","sourceName":"Lantern","album":{"id":"alb_1","aliases":["ext-lantern-download-album-1"],"title":"Moon"}},
+            {"type":"album","source":"orbit-kit","sourceName":"Orbit","album":{"id":"alb_2","aliases":["ext-orbit-download-album-2"],"title":"Sun"},
+            "alsoOn":[{"source":"comet-kit","sourceName":"Comet","id":"alb_3","aliases":["ext-comet-download-album-3"]}]}]}}
+            """#.replacingOccurrences(of: "\n", with: "") + "\n"
+        let server = ServerTestSession { request in
+            let responseBody = request.url?.path(percentEncoded: false) == "/Items" ? #"{"Items":[]}"# : body
+            return (try rankedTestResponse(request), Data(responseBody.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        await AllstarrSearchStream(connection: rankedTestConnection(server), session: server.session)
+            .search("moon", capabilities: Self.capabilities) { _ in }
+        #expect(ServiceNames.shared.name(for: "lantern-download") == "Lantern")
+        #expect(ServiceNames.shared.name(for: "comet-download") == "Comet")
+        // Found in several places, only each copy's own id counts.
+        #expect(ServiceNames.shared.name(for: "orbit-download") == nil)
+    }
+
     private static let capabilities = AllstarrCapabilities(
         serverVersion: "test", apiVersion: 2, features: ["search": true])
 
