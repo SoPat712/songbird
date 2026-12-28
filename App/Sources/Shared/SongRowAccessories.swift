@@ -24,7 +24,9 @@ struct SongAlsoOnMarks: View {
     static let columnWidth: CGFloat = 80
 
     var body: some View {
-        let services = origin.combinedServices(besides: factsStore?.facts(for: itemId), itemId: itemId)
+        let services = origin.combinedServices(
+            isStreamed: factsStore?.facts(for: itemId)?.isExternal ?? SongRowAccessories.isServiceID(itemId),
+            isUnmatched: factsStore?.unmatchedService(for: itemId) != nil)
         if !services.isEmpty {
             HStack(spacing: 3) {
                 ForEach(services.prefix(Self.limit), id: \.id) { SongProviderIcon(provider: $0, size: 16) }
@@ -106,7 +108,7 @@ struct SongRowAccessories: View {
                         .modifier(SongAccessoryAppearance())
                         .accessibilityHidden(true)
                 }
-                if let service = albumService ?? (isKept ? nil : facts?.unmatchedService) {
+                if let service = albumService ?? (isKept ? nil : factsStore?.unmatchedService(for: itemId)) {
                     opensDetails(
                         SongProviderIcon(provider: service, size: 26),
                         label: isKept
@@ -159,12 +161,6 @@ struct SongRowAccessories: View {
     }
 }
 
-extension ItemFacts {
-    /// The service a streamed song was found on, while the server hasn't matched it to a recording. A matched song can
-    /// play from any service it is linked to, so a row that named one was wrong as often as not.
-    var unmatchedService: AllstarrProvider? { isExternal && canonicalRecordingId == nil ? provider : nil }
-}
-
 struct SongRowFactsAccessibility: ViewModifier {
     let song: LibraryTrack
     var showsDetailsAction = false
@@ -178,7 +174,7 @@ struct SongRowFactsAccessibility: ViewModifier {
         var parts: [String] = []
         if facts?.isExternal == true {
             parts.append(
-                facts?.unmatchedService.map { String(localized: "Streamed, found on \($0.name)") }
+                factsStore?.unmatchedService(for: song.id).map { String(localized: "Streamed, found on \($0.name)") }
                     ?? String(localized: "Streamed"))
             if facts?.keep.state == .kept { parts.append(String(localized: "Copy kept on your server")) }
             if facts?.keep.state == .inProgress { parts.append(String(localized: "Keeping a copy on your server")) }

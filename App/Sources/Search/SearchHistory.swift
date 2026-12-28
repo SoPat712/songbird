@@ -57,7 +57,6 @@ struct SearchRecent: Codable, Hashable, Identifiable {
         case .artist, .playlist: storedArtist = nil
         }
         if case .playlist(let playlist) = hit { storedSongCount = playlist.songCount } else { storedSongCount = nil }
-        if case .song(let song) = hit { keepPlace(of: song.track) }
         switch hit {
         case .song(let song):
             kind = .song
@@ -72,6 +71,7 @@ struct SearchRecent: Codable, Hashable, Identifiable {
             kind = .playlist
             id = playlist.id
         }
+        if case .song(let song) = hit { keepPlace(of: song.track) }
     }
 
     /// The entry with the artist and album of its song, as the server has them now.

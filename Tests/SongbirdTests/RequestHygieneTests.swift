@@ -196,6 +196,36 @@ struct RequestHygieneTests {
         #expect(store.detailsCompletion != nil)
     }
 
+    /// The server matches a service's song moments after it is first shown and sends no event about it: its rows went on
+    /// naming the service for the whole session.
+    @Test func aSongWithoutAMatchIsAskedForAgainAfterHalfAMinute() async throws {
+        let transport = HygieneTransport()
+        let store = ItemFactsStore(service: hygieneService(transport))
+        let start = ContinuousClock.now
+        store.clock = { start }
+        store.request(["ext-orbit-song-1"])
+        try await waitForFacts(store, ["ext-orbit-song-1"])
+        await store.finishDetails()
+        #expect(store.unmatchedService(for: "ext-orbit-song-1")?.name == "Orbit")
+
+        store.clock = { start.advanced(by: .seconds(29)) }
+        store.request(["ext-orbit-song-1"])
+        #expect(store.detailsCompletion == nil)
+        store.clock = { start.advanced(by: .seconds(31)) }
+        store.request(["ext-orbit-song-1"])
+        #expect(store.detailsCompletion != nil)
+    }
+
+    /// An album on several services is allstarr's on its own page; Up Next named the service of the same songs.
+    @Test func theSongsOfAJoinedAlbumNameNoServiceAnywhere() async throws {
+        let store = ItemFactsStore(service: hygieneService(HygieneTransport()))
+        store.request(["ext-orbit-song-1", "ext-orbit-song-2"])
+        try await waitForFacts(store, ["ext-orbit-song-1", "ext-orbit-song-2"])
+        store.join(["ext-orbit-song-1"])
+        #expect(store.unmatchedService(for: "ext-orbit-song-1") == nil)
+        #expect(store.unmatchedService(for: "ext-orbit-song-2")?.name == "Orbit")
+    }
+
     @Test func aSongAllstarrDoesNotKnowHasNoAppearances() async throws {
         let transport = HygieneTransport(status: { $0 == "appearances" ? .notFound : .ok })
         let service = hygieneService(transport)
@@ -497,6 +527,7 @@ private actor HygieneTransport: ClientTransport {
                         id,
                         [
                             "isExternal": true, "explicit": false, "provider": ["id": "orbit", "name": "Orbit"],
+                            "canonicalRecordingId": id.hasPrefix("ext-") ? NSNull() : "recording-\(id)",
                             "lyrics": ["available": true, "format": "line", "source": "server"],
                         ])
                 }

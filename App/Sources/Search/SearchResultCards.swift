@@ -368,11 +368,10 @@ struct SearchResultOrigin: Equatable {
 
     /// The services beside a combined song's own mark. That mark names the library or the one service a song is known
     /// from; a matched song's mark is allstarr's and names none, so the service it was found on comes first.
-    func combinedServices(besides facts: ItemFacts?, itemId: String) -> [AllstarrProvider] {
+    func combinedServices(isStreamed: Bool, isUnmatched: Bool) -> [AllstarrProvider] {
         let others = shownAlsoOn
         guard !others.isEmpty else { return [] }
-        let isStreamed = facts?.isExternal ?? SongRowAccessories.isServiceID(itemId)
-        return isStreamed && facts?.unmatchedService == nil ? [provider] + others : others
+        return isStreamed && !isUnmatched ? [provider] + others : others
     }
 
     /// What VoiceOver says for those marks.

@@ -56,6 +56,8 @@ public final class ItemFactsStore {
     @ObservationIgnored private var items: [String: ItemFacts] = [:]
     @ObservationIgnored private var restoredRows: [String: ItemFacts] = [:]
     @ObservationIgnored private var favorites: [String: Bool] = [:]
+    /// Streamed songs of an album the server brings together from several services, whether or not it has matched each.
+    @ObservationIgnored private var joinedSongs: Set<String> = []
     @ObservationIgnored private var matches: [String: AllstarrMatch] = [:]
     @ObservationIgnored private var sources: [String: AllstarrLyricsSources] = [:]
     @ObservationIgnored private var entries: [String: ItemFactsEntry] = [:]
@@ -256,6 +258,25 @@ public final class ItemFactsStore {
         return items[itemId] ?? restoredRows[itemId]
     }
 
+    /// The service a streamed song was found on, while the server hasn't matched it to a recording. A matched song can
+    /// play from any service it is linked to, and so can one from an album the server joined from several, so a row that
+    /// named one was wrong as often as not.
+    public func unmatchedService(for itemId: String) -> AllstarrProvider? {
+        access(itemId)
+        guard !entry(for: itemId).isJoined, let facts = facts(for: itemId), facts.isUnmatched else { return nil }
+        return facts.provider
+    }
+
+    /// Notes the streamed songs of an album the server knows on several services, so they carry one mark on the album's
+    /// page, in Up Next and everywhere else. The server matches such songs while the album is open: what was read of
+    /// them before is asked for again.
+    public func join(_ ids: [String]) {
+        let songs = ids.filter { $0.hasPrefix("ext-") }
+        let new = songs.filter { joinedSongs.insert($0).inserted }
+        for id in new { publish(id) }
+        request(songs)
+    }
+
     /// Whether allstarr counts the listener's plays, imported listens included. The media server's own counts leave
     /// those out, so the two never stand in for each other.
     public var countsPlays: Bool {
@@ -434,9 +455,13 @@ public final class ItemFactsStore {
     /// Whether a song's details are current. While the event stream is connected it reports every change, and a
     /// reconnect after a gap reloads, so a song allstarr returned stays loaded for the session;
     /// without the stream it's asked for again after ten minutes. A song allstarr didn't return, or
-    /// a failed request, is asked for again after ten seconds.
+    /// a failed request, is asked for again after ten seconds. No event tells that a service's song was matched, which
+    /// often happens moments after it is first shown, so one without a match is asked for again after half a minute.
     private func isLoaded(_ id: String) -> Bool {
         guard let entry = loaded[id] else { return false }
+        if entry.found, items[id]?.isUnmatched == true {
+            return entry.at.duration(to: clock()) < ItemFacts.unmatchedLifetime
+        }
         if entry.found, events?.isConnected == true { return true }
         return entry.at.duration(to: clock()) < .seconds(entry.found ? 600 : 10)
     }
@@ -820,6 +845,7 @@ public final class ItemFactsStore {
         restoredRows = [:]
         restorationInvalidated = []
         favorites = [:]
+        joinedSongs = []
         matches = [:]
         sources = [:]
         // Library adds and requests belong to the account, like everything else here.
@@ -1076,7 +1102,7 @@ public final class ItemFactsStore {
         let entry = ItemFactsEntry()
         entry.update(
             facts: items[id] ?? restoredRows[id], favorite: favorites[id] ?? items[id]?.saved,
-            match: matches[id], sources: sources[id], library: libraryStates[id]
+            match: matches[id], sources: sources[id], library: libraryStates[id], isJoined: joinedSongs.contains(id)
         )
         entry.lastRead = entryReads
         entries[id] = entry
@@ -1094,7 +1120,7 @@ public final class ItemFactsStore {
         guard let entry = entries[id] else { return }
         entry.update(
             facts: items[id] ?? restoredRows[id], favorite: favorites[id] ?? items[id]?.saved,
-            match: matches[id], sources: sources[id], library: libraryStates[id]
+            match: matches[id], sources: sources[id], library: libraryStates[id], isJoined: joinedSongs.contains(id)
         )
     }
 
@@ -1901,6 +1927,13 @@ private struct LibrarySnapshot: Codable, Sendable {
     var requestIds: Set<String>
 }
 
+extension ItemFacts {
+    /// A service's song the server hasn't matched to a recording, or not yet.
+    var isUnmatched: Bool { isExternal && canonicalRecordingId == nil }
+    /// How long that stays believed.
+    static let unmatchedLifetime = Duration.seconds(30)
+}
+
 /// One song's observed values, so a write for one song never redraws another song's rows.
 @MainActor
 @Observable
@@ -1910,12 +1943,14 @@ private final class ItemFactsEntry {
     private(set) var match: AllstarrMatch?
     private(set) var sources: AllstarrLyricsSources?
     private(set) var library: AllstarrLibraryState?
+    private(set) var isJoined = false
     @ObservationIgnored var lastRead: UInt64 = 0
 
     func update(
         facts: ItemFacts?, favorite: Bool?, match: AllstarrMatch?, sources: AllstarrLyricsSources?,
-        library: AllstarrLibraryState?
+        library: AllstarrLibraryState?, isJoined: Bool
     ) {
+        if self.isJoined != isJoined { self.isJoined = isJoined }
         if self.facts != facts { self.facts = facts }
         if self.favorite != favorite { self.favorite = favorite }
         if self.match != match { self.match = match }
@@ -1930,5 +1965,6 @@ private final class ItemFactsEntry {
         withMutation(keyPath: \.match) {}
         withMutation(keyPath: \.sources) {}
         withMutation(keyPath: \.library) {}
+        withMutation(keyPath: \.isJoined) {}
     }
 }
