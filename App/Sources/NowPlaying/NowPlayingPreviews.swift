@@ -704,7 +704,7 @@ private struct DebugQueueSkipsScreen: View {
             if followsCover {
                 AmbientBackground(
                     artworkURL: queue.current?.track.artworkURL, palette: coverColors ?? palette, dimming: 0.10,
-                    place: .shared, spreadsFromCard: true, song: queue.current?.id,
+                    place: .shared, cardInFront: .upNext, song: queue.current?.id,
                     nextSong: queue.nextEntry?.id
                 )
             } else if !NowPlayingDebugSkip.skips("background") {

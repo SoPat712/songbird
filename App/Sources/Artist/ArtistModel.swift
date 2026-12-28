@@ -19,6 +19,11 @@ final class ArtistModel {
     private var albums: [String: AlbumDetail] = [:]
     private var cacheAccountID: UUID?
     private var cacheItemID: String?
+    /// The one service the page is about, whose albums are kept apart from those of the artist's whole page.
+    private var place: ArtistAtService?
+    private var pageKey: String {
+        "artist:\(cacheItemID ?? "")" + (place.map { ":only:\($0.provider.id)" } ?? "")
+    }
     private var generation = UUID()
     /// The songs being asked for by Play or Shuffle. A reload of the same page, as when the server's address
     /// changes, leaves it be.
@@ -42,8 +47,8 @@ final class ArtistModel {
     /// `isOffline` draws the page from what the phone kept and asks the server nothing: the page as it was last
     /// loaded or, failing that, `fromPhone`, the artist's songs on this iPhone.
     func load(
-        id: String, connection: MusicAccountConnection?, accountID: UUID?, isOffline: Bool = false,
-        fromPhone: ArtistDetail? = nil
+        id: String, at place: ArtistAtService? = nil, connection: MusicAccountConnection?, accountID: UUID?,
+        isOffline: Bool = false, fromPhone: ArtistDetail? = nil
     ) async {
         if cacheAccountID != accountID || cacheItemID != id {
             clear()
@@ -55,16 +60,17 @@ final class ArtistModel {
         }
         cacheAccountID = accountID
         cacheItemID = id
+        self.place = place
         isSavingFavorite = false
         actionError = nil
         let request = generation
         if detail == nil {
-            let cached = await ScreenResponseCache.load(ArtistDetail.self, accountID: accountID, key: "artist:\(id)")
+            let cached = await ScreenResponseCache.load(ArtistDetail.self, accountID: accountID, key: pageKey)
             guard generation == request, !Task.isCancelled else { return }
             detail = cached
         }
         if detail == nil, isOffline {
-            let saved = await SavedPages.page(ArtistDetail.self, accountID: accountID, key: "artist:\(id)").value
+            let saved = await SavedPages.page(ArtistDetail.self, accountID: accountID, key: pageKey).value
             guard generation == request, !Task.isCancelled else { return }
             detail = saved ?? fromPhone
         }
@@ -91,14 +97,15 @@ final class ArtistModel {
         let library = connection.musicLibrary
         self.library = library
         do {
-            let loaded = try await library.artist(id: id)
+            let answer = try await library.artist(id: id)
+            let loaded = place?.only(answer) ?? answer
             try Task.checkCancellation()
             guard generation == request else { return }
             if latestReleaseDetail?.id != loaded.latestRelease?.id { latestReleaseDetail = nil }
             if detail != loaded { detail = loaded }
             isLoading = false
-            await ScreenResponseCache.save(loaded, accountID: accountID, key: "artist:\(id)")
-            await SavedPages.save(loaded, accountID: accountID, key: "artist:\(id)")
+            await ScreenResponseCache.save(loaded, accountID: accountID, key: pageKey)
+            await SavedPages.save(loaded, accountID: accountID, key: pageKey)
         } catch {
             guard generation == request, !Task.isCancelled else { return }
             hasError = detail == nil
@@ -176,13 +183,13 @@ final class ArtistModel {
             if let accountID { await KeptLibraryWrites.shared.forget(.artist, itemId: id, accountId: accountID) }
             try Task.checkCancellation()
             guard generation == request else { return }
-            await showFavorite(favorite, id: id)
+            await showFavorite(favorite)
         } catch  where KeptLibraryWrites.isUnreachable(error) && accountID != nil {
             if let accountID {
                 await KeptLibraryWrites.shared.keep(.artist, itemId: id, isOn: favorite, accountId: accountID)
             }
             guard generation == request else { return }
-            await showFavorite(favorite, id: id)
+            await showFavorite(favorite)
         } catch {
             guard generation == request, !Task.isCancelled else { return }
             actionError = String(localized: "Couldn't update this artist's favorite status. Try again.")
@@ -190,10 +197,10 @@ final class ArtistModel {
     }
 
     /// The star as asked, in the page and in its saved copies, so the page opened offline shows it too.
-    private func showFavorite(_ favorite: Bool, id: String) async {
+    private func showFavorite(_ favorite: Bool) async {
         detail?.isFavorite = favorite
         guard let updated = detail else { return }
-        await ScreenResponseCache.save(updated, accountID: cacheAccountID, key: "artist:\(id)")
-        await SavedPages.save(updated, accountID: cacheAccountID, key: "artist:\(id)")
+        await ScreenResponseCache.save(updated, accountID: cacheAccountID, key: pageKey)
+        await SavedPages.save(updated, accountID: cacheAccountID, key: pageKey)
     }
 }

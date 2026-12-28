@@ -64,6 +64,7 @@ struct SongRowAccessories: View {
     @Environment(\.redactionReasons) private var redactionReasons
     @Environment(\.wideSongRow) private var wideSongRow
     @Environment(\.searchedOrigin) private var searchedOrigin
+    @Environment(\.pageService) private var pageService
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showsDetails = false
 
@@ -109,7 +110,8 @@ struct SongRowAccessories: View {
                         .modifier(SongAccessoryAppearance())
                         .accessibilityHidden(true)
                 }
-                if let service = albumService ?? (isKept || isJoined ? nil : factsStore?.unmatchedService(for: itemId))
+                if let service = albumService ?? pageService
+                    ?? (isKept || isJoined ? nil : factsStore?.unmatchedService(for: itemId))
                 {
                     opensDetails(
                         SongProviderIcon(provider: service, size: 26),

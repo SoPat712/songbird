@@ -8,6 +8,8 @@ import SwiftUI
 
 struct ArtistView: View {
     let summary: ArtistSummary
+    /// The one service the page is about, for an artist opened from the services under their name.
+    var place: ArtistAtService?
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
     @Environment(LibraryPlaybackCoordinator.self) private var playbackCoordinator
@@ -24,7 +26,7 @@ struct ArtistView: View {
         let connection = accounts.currentMusicConnection
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         let artist = model.detail?.summary ?? summary
-        let follow = followAction(artist: artist, source: source, connection: connection?.jellyfin)
+        let follow = followAction(artist: place?.whole ?? artist, source: source, connection: connection?.jellyfin)
         // Offline the page is what the phone kept of the artist, and only the songs on the phone play.
         let isOffline = OfflinePages.isOffline(accounts: accounts)
         let onPhone = isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil
@@ -83,7 +85,9 @@ struct ArtistView: View {
                     case .singles: page?.singles ?? []
                     case .appearsOn: page?.appearsOn ?? []
                     }
-                router.show(ArtistAlbumsPage(artist: artist, shelf: shelf, albums: albums, source: source))
+                router.show(
+                    ArtistAlbumsPage(
+                        artist: artist, shelf: shelf, albums: albums, source: source, isAtService: place != nil))
             },
             showSongs: { showSongs(artist, source: source, isOffline: isOffline) },
             retry: {
@@ -92,9 +96,17 @@ struct ArtistView: View {
                 await load(connection: connection, source: source, isOffline: isOffline)
             },
             supportsRadio: accounts.musicFeatures.showsRadio && !isOffline,
-            page: isOffline ? nil : extras.page
+            page: isOffline ? nil : extras.page,
+            place: place,
+            showService: { provider, id in
+                guard currentSource == source, openedSource == source else { return }
+                let there = ArtistSummary(id: id, name: artist.name, artworkURL: artist.artworkURL)
+                router.show(ArtistAtService(artist: there, provider: provider, whole: artist))
+            }
         )
         .environment(\.artistFollowAction, follow)
+        .environment(\.opensAlbumsAtService, place != nil)
+        .environment(\.pageService, place?.streamed)
         .environment(\.onPhoneIndex, onPhone)
         .songSelectionHost(selection, songs: Array((model.detail?.topSongs ?? []).prefix(5)))
         .toolbar {
@@ -163,7 +175,8 @@ struct ArtistView: View {
                 artistID: summary.id, source: source, isOffline: isOffline,
                 artistPages: accounts.currentCapabilities?.supports(.artistPages) == true
             )
-            guard request.artistPages else { return }
+            // The joined page is the same whichever of the artist's ids it is asked for.
+            guard request.artistPages, place == nil else { return }
             await extras.load(request, connection: connection?.jellyfin, capabilities: accounts.currentCapabilities)
         }
         .task(id: ArtistLoad(source: source, isOffline: isOffline)) {
@@ -218,11 +231,11 @@ struct ArtistView: View {
                         LibraryTrack(track: $0)
                     }
                     : page.flatMap { $0.topSongs.isEmpty ? nil : $0.topSongs } ?? detail.topSongs,
-                services: page?.services ?? [],
+                services: place.map { $0.service.map { [$0] } ?? [] } ?? page?.services ?? [],
                 credit: ArtistSongCredit(
                     name: artist.name, ids: (page?.artistIDs ?? []).union([artist.id, summary.id])),
-                source: source, findsAtOnce: findsAtOnce, isFromPhone: isOffline,
-                awaitsServices: page?.complete != true))
+                source: source, place: place, findsAtOnce: findsAtOnce, isFromPhone: isOffline,
+                awaitsServices: place == nil && page?.complete != true))
     }
 
     private var currentSource: LibrarySourceID {
@@ -264,7 +277,7 @@ struct ArtistView: View {
     private func load(connection: MusicAccountConnection?, source: LibrarySourceID, isOffline: Bool) async {
         await SavedPages.use(accounts)
         await model.load(
-            id: summary.id, connection: connection, accountID: source.accountID, isOffline: isOffline,
+            id: summary.id, at: place, connection: connection, accountID: source.accountID, isOffline: isOffline,
             fromPhone: isOffline ? OnPhoneLibrary.shared.artist(summary, accountID: source.accountID) : nil
         )
     }

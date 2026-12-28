@@ -161,16 +161,16 @@ struct QueueNextCard: View {
                 $0.frame(in: .global)
             } action: { frame in
                 cardFrame = frame
-                AmbientPlace.shared.card = AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: frame)
+                sayPlace(frame)
             }
             .onChange(of: PlayingCover(song: entry.id, cover: playingCover)) {
                 // The same card now stands for another song, where it was, or its cover has a newer address.
                 guard let cardFrame else { return }
-                AmbientPlace.shared.card = AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: cardFrame)
+                sayPlace(cardFrame)
             }
             .onDisappear {
                 // Only its own word: the card for the song after may already have said where it is.
-                if AmbientPlace.shared.card?.id == entry.id { AmbientPlace.shared.card = nil }
+                AmbientPlace.shared.removeCard(of: entry.id, on: .upNext)
             }
             .task(id: followingCover) { await prepareFollowing(followingCover) }
         }
@@ -179,6 +179,11 @@ struct QueueNextCard: View {
         // and the room kept for it indented every card without one.
         .modifier(LovedSongMark(song: song))
         .foregroundStyle(color)
+    }
+
+    private func sayPlace(_ frame: CGRect) {
+        AmbientPlace.shared.setCard(
+            AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: frame), on: .upNext)
     }
 
     private var countdownLabel: String {

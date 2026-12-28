@@ -110,6 +110,9 @@ enum WeakLine: Int, Comparable, Sendable {
 @MainActor
 final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopyDiscarding {
     var onResolved: ((PlayerStreamSession) -> Void)?
+    /// The server turned out to have another file for a song whose copy on this iPhone was just opened. The second
+    /// argument says whether it was opened a moment ago, so that changing files now is hardly heard.
+    var onReplacedCopy: ((_ itemId: String, _ justOpened: Bool) -> Void)?
     private(set) var current: PlayerStreamSession?
     private(set) var next: PlayerStreamSession?
     private var connection: MusicAccountConnection?
@@ -367,8 +370,12 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             session.isFullyLoaded = false
         }
         streamsOnly.insert(track.id)
+        // Of a file the server has replaced nothing on this iPhone is of use, whichever copy was playing.
+        let isOutdated = outdated.remove(track.id) != nil
         return Task { [songCache, downloads, connection] in
-            if let cacheKey {
+            if isOutdated, let accountId = await downloads?.resolverAccountId(musicConnection: connection) {
+                await self.dropCopies(of: track.id, accountId: accountId, downloads: downloads)
+            } else if let cacheKey {
                 await songCache?.discard(cacheKey)
             } else if source?.isLocalFile == true, let downloads,
                 let accountId = await downloads.resolverAccountId(musicConnection: connection)
@@ -535,9 +542,12 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         return Resolution(source: source, connection: connection, cacheKey: key)
     }
 
+    /// A slower answer comes over a line that can't be trusted with the song a copy is playing well.
+    private static let changesFilesWithin: Duration = .seconds(5)
+
     /// Whether the server has another file for the song than the one on this iPhone. Its details tell at once, and
     /// the server is asked before the old copy plays; with nothing against the copy it plays without waiting, and is
-    /// compared meanwhile, so another file plays from the next time on.
+    /// compared meanwhile: another file takes its place as soon as the server names it.
     private func isReplaced(_ track: PlayableTrack, copy: KeptCopy, connection: MusicAccountConnection?) async -> Bool {
         // A streamed song's file comes from whichever service answers, each with its own.
         guard let copyChecks, let connection, !track.id.hasPrefix("ext-"), !track.id.hasPrefix("trk_"),
@@ -556,8 +566,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         if differs {
             return await copyChecks.isReplaced(track.id, copy: copy, on: server, policy: connection.securityPolicy)
         }
+        let opened = ContinuousClock.now
         copyChecks.check(track.id, copy: copy, on: server, policy: connection.securityPolicy) { [weak self] in
-            self?.recordingChanged(itemId: track.id)
+            guard let self else { return }
+            guard let onReplacedCopy else { return recordingChanged(itemId: track.id) }
+            onReplacedCopy(track.id, opened.duration(to: .now) < Self.changesFilesWithin)
         }
         return false
     }

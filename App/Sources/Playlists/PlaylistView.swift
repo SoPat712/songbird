@@ -426,6 +426,8 @@ private struct PlaylistContent: View {
     @State private var headerScroll = PlaylistHeaderScroll()
     @State private var palette: ArtworkPalette?
     @State private var coverIsUnderStatusBar = true
+    /// What the phone's top buttons stand on.
+    @State private var headerUnderBar = HeaderUnderBar.picture(eighth: 1)
 
     /// The cover's colors, at once when the cover was on screen before, so a wide page's header opens in them.
     private var shownPalette: ArtworkPalette? {
@@ -437,8 +439,11 @@ private struct PlaylistContent: View {
     private var coverIsUnderBar: Bool { coverIsUnderStatusBar && widePage == nil && !isPhoneLandscape }
 
     private var navigationColorScheme: ColorScheme? {
-        guard coverIsUnderBar, let palette else { return nil }
-        return palette.isTopDark ? .dark : .light
+        // The cover fades into the page's own color.
+        guard widePage == nil, !isPhoneLandscape, case .picture(let eighth) = headerUnderBar, let palette else {
+            return nil
+        }
+        return palette.isDark(inEighth: eighth) ? .dark : .light
     }
 
     var body: some View {
@@ -462,11 +467,21 @@ private struct PlaylistContent: View {
                         return !isPhoneLandscape
                             && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
                     } action: { _, isUnderStatusBar in
-                        // The buttons over the cover change from its colors to the page's: eased, they turned black
-                        // in one frame.
                         withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
                             coverIsUnderStatusBar = isUnderStatusBar
                         }
+                    }
+                    .onScrollGeometryChange(for: HeaderUnderBar.self) {
+                        [isPhonePage = widePage == nil && !isPhoneLandscape] scrollGeometry in
+                        guard isPhonePage else { return .picture(eighth: 1) }
+                        return HeaderUnderBar(
+                            scrolled: scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top,
+                            topInset: geometry.safeAreaInsets.top,
+                            height: PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width),
+                            pictureEnds: PlaylistCoverHeader.pictureEnds)
+                    } action: { _, part in
+                        // Eased: the buttons turned black in one frame.
+                        withAnimation(reduceMotion ? nil : SongbirdMotion.quick) { headerUnderBar = part }
                     }
                     .onScrollGeometryChange(for: CGFloat.self) { geometry in
                         max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
@@ -490,9 +505,8 @@ private struct PlaylistContent: View {
             .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
         }
         .background(Color(.systemBackground))
-        .task(id: coverURLs.first) {
-            palette = nil
-            let loaded = await ArtworkPalette.load(from: coverURLs.first)
+        .task(id: MixPresentation.mosaicCovers(coverURLs)) {
+            let loaded = await PlaylistMosaic.palette(for: coverURLs)
             guard !Task.isCancelled else { return }
             palette = loaded
         }
@@ -905,6 +919,10 @@ struct PlaylistCoverHeader: View {
     static func portraitCoverHeight(for width: CGFloat) -> CGFloat {
         (max(1, width) * 1.15).rounded()
     }
+
+    /// Where, from 0 to 1, more of the page's color shows than of the cover: its fade begins at 0.68, and the shade under
+    /// the name covers it about there.
+    static let pictureEnds: CGFloat = 0.74
 
     private var secondaryText: Color {
         let text = Color.secondary.resolve(in: environment)

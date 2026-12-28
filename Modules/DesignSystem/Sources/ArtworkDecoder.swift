@@ -39,8 +39,8 @@ enum ArtworkDecoder {
         }
         guard drawn else { return nil }
         var pixels: [ArtworkColorMath.Pixel] = []
-        // On a phone the status bar covers the upper sixth of a cover as wide as the screen.
-        var top: (light: Double, weight: Double) = (0, 0)
+        // Buttons lie over the outer thirds of a cover as wide as the screen.
+        var sides = Array(repeating: (light: 0.0, weight: 0.0), count: 8)
         pixels.reserveCapacity(side * side)
         for offset in stride(from: 0, to: bytes.count, by: 4) {
             let alpha = Double(bytes[offset + 3]) / 255
@@ -53,9 +53,11 @@ enum ArtworkDecoder {
                 blue: min(1, Double(bytes[offset + 2]) / divisor)
             )
             pixels.append(ArtworkColorMath.Pixel(color: color, alpha: alpha))
-            if offset < side / 6 * bytesPerRow {
-                top.light += ArtworkColorMath.relativeLuminance(color) * alpha
-                top.weight += alpha
+            let column = offset % bytesPerRow / 4
+            if column < side / 3 || column >= side - side / 3 {
+                let eighth = offset / bytesPerRow * 8 / side
+                sides[eighth].light += ArtworkColorMath.relativeLuminance(color) * alpha
+                sides[eighth].weight += alpha
             }
         }
         guard let dominant = ArtworkColorMath.dominantColor(in: pixels) else { return nil }
@@ -67,8 +69,7 @@ enum ArtworkDecoder {
             primaryText: palette.isDark ? .white : Color(.sRGB, red: text.red, green: text.green, blue: text.blue),
             secondaryText: palette.isDark ? .white.opacity(0.7) : .black.opacity(0.6),
             isDark: palette.isDark,
-            // Below this white text has the better contrast, above it black.
-            isTopDark: top.weight > 0 ? top.light / top.weight < 0.18 : palette.isDark
+            sides: sides.contains { $0.weight == 0 } ? [] : sides.map { $0.light / $0.weight }
         )
     }
 }

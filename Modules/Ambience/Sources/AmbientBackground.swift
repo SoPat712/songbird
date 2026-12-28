@@ -18,7 +18,7 @@ public struct AmbientBackground: View {
     let levels: (any AmbientLevelSource)?
     /// The page in front shows a card for the coming song, and its field should grow out of that card.
     let place: AmbientPlace?
-    let spreadsFromCard: Bool
+    let cardInFront: AmbientPlace.Page?
     let song: UUID?
     let nextSong: UUID?
     private let previewCover: CGImage?
@@ -74,19 +74,20 @@ public struct AmbientBackground: View {
     ///   - levels: The playing audio, which the field swells and quickens with. Nil keeps the usual motion.
     ///   - place: Where this field tells cards in front of it how big it is and where (`AmbientWindow`). Only
     ///     the one field behind Now Playing has one.
-    ///   - spreadsFromCard: While true, a song that arrives having stood on `place`'s card grows out of that
-    ///     card instead of fading in everywhere, and one that is left for an earlier song goes back into it.
+    ///   - cardInFront: The page whose card for the coming song is on screen. A song that arrives having stood on it grows
+    ///     out of it instead of fading in everywhere, and one that is left for an earlier song goes back into Up Next's.
     ///   - song: The place in the queue that plays, by which `place`'s card knows its song.
     ///   - nextSong: The one that comes next, which the card stands for or is about to.
     public init(
         artworkURL: URL?, palette: ArtworkPalette?, isPlaying: Bool = true, dimming: Double = 0.08,
         legibilityRegion: CGRect = CGRect(x: 0, y: 0.14, width: 1, height: 0.86),
         motionEnabled: Bool = true, crossfadePalette: ArtworkPalette? = nil, crossfade: AmbientCrossfade? = nil,
-        levels: (any AmbientLevelSource)? = nil, place: AmbientPlace? = nil, spreadsFromCard: Bool = false,
+        levels: (any AmbientLevelSource)? = nil, place: AmbientPlace? = nil,
+        cardInFront: AmbientPlace.Page? = nil,
         song: UUID? = nil, nextSong: UUID? = nil
     ) {
         self.place = place
-        self.spreadsFromCard = spreadsFromCard
+        self.cardInFront = cardInFront
         self.song = song
         self.nextSong = nextSong
         self.artworkURL = artworkURL
@@ -128,7 +129,7 @@ public struct AmbientBackground: View {
         self.motionEnabled = motionEnabled
         self.levels = levels
         place = nil
-        spreadsFromCard = false
+        cardInFront = nil
         song = nil
         nextSong = nil
         self.previewCover = previewCover
@@ -359,12 +360,12 @@ public struct AmbientBackground: View {
         let left = arrival?.song
         var origin: CGRect?
         var returnsTo: CGRect?
-        if spreadsFromCard, let place, isVisible, scenePhase == .active, !reduceMotion {
-            if let song, let card = place.card(for: song) {
-                origin = onField(card)
-            } else if let left, left == nextSong {
-                // The card itself turns a moment later; it stays where it is.
-                returnsTo = place.newestCard.flatMap(onField)
+        if let page = cardInFront, let place, isVisible, scenePhase == .active, !reduceMotion {
+            if let song, let card = place.card(for: song, on: page) {
+                origin = onField(place.frame(of: card, on: page))
+            } else if page == .upNext, let left, left == nextSong, let card = place.newestCard(on: page) {
+                // The card itself turns a moment later; it stays where it is. The one over the lyrics leaves.
+                returnsTo = onField(place.frame(of: card, on: page))
             }
         }
         arrival = Arrival(
@@ -379,12 +380,9 @@ public struct AmbientBackground: View {
         #endif
     }
 
-    /// Where a card is in the field's own points; nil for one that isn't in front of it.
-    private func onField(_ card: AmbientPlace.Card) -> CGRect? {
-        guard fieldFrame.width > 0 else { return nil }
-        // The card may have been scrolled since it last said where it was.
-        let onScreen = place?.cardFrameNow?() ?? card.frame
-        guard onScreen.intersects(fieldFrame) else { return nil }
+    /// A card's frame in the field's own points; nil for one that isn't in front of it.
+    private func onField(_ onScreen: CGRect) -> CGRect? {
+        guard fieldFrame.width > 0, onScreen.intersects(fieldFrame) else { return nil }
         return onScreen.offsetBy(dx: -fieldFrame.minX, dy: -fieldFrame.minY)
     }
 
@@ -405,7 +403,8 @@ public struct AmbientBackground: View {
             texture = ready
             loadedSource = source
             present(AmbientScene(texture: ready, appearance: latestAppearance ?? appearance))
-        } else if arrival?.origin != nil, let cover = song.flatMap({ place?.card(for: $0) })?.artworkURL,
+        } else if arrival?.origin != nil, let song, let page = cardInFront,
+            let cover = place?.card(for: song, on: page)?.artworkURL,
             let ready = AmbientMemo.newest(for: AmbientArtworkSource(url: cover, revision: 0))
         {
             // The same picture under the address the card knew, until the newest is loaded.
