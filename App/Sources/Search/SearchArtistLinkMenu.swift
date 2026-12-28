@@ -115,7 +115,11 @@ struct SearchArtistLinkMenu: ViewModifier {
         Task { @MainActor in
             defer { isChanging = false }
             do {
-                _ = try await service.setArtistLink(libraryArtistID: library, serviceArtistID: serviceID, same: false)
+                // The server no longer knows one of the two, so nothing was saved.
+                guard
+                    try await service.setArtistLink(
+                        libraryArtistID: library, serviceArtistID: serviceID, same: false) != nil
+                else { throw AllstarrServiceError.notFound }
                 doneFeedback += 1
                 refresh?()
             } catch AllstarrLinkError.householdFix {
