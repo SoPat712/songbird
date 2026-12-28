@@ -1905,6 +1905,7 @@ struct LyricsInterludeRow: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.lyricsFrameDriver) private var frameDriver
     @ScaledMetric(relativeTo: .largeTitle) private var dotSize: CGFloat = 9
     @ScaledMetric(relativeTo: .largeTitle) private var lineHeight: CGFloat = 39
     @State var isVisible = false
@@ -1935,7 +1936,8 @@ struct LyricsInterludeRow: View {
 
     private var dots: some View {
         LyricsClockTimeline(
-            source: clockSource, paused: !isVisible || !stageIsVisible, pausesWhenStopped: handoffIsComplete,
+            source: clockSource, paused: !isVisible || !stageIsVisible || frameDriver?.isResting == true,
+            pausesWhenStopped: handoffIsComplete,
             // Every break of the song has its row, and each ran at the display's full rate for the whole song.
             movingRange: handoffIsComplete ? (interlude.start - 1)...(max(interlude.start, interlude.end) + 0.1) : nil
         ) { frame, date in
@@ -2447,13 +2449,17 @@ private struct LyricsLineText: View {
 
     @ViewBuilder
     private func sweepContent(at date: Date, layout: Text.Layout, origin: CGPoint) -> some View {
-        let frame = clockSource.frame
-        let playbackClock = frame.clock
-        let follows = followsWordClock(playbackClock)
-        let framePosition = renderedPosition(playbackClock.position(at: LyricsFrameTime.hostTime), follows: follows)
+        // Under the Core Animation sweep a line stands still whatever the time is. Asking for the time all the same
+        // built every line of the song again each time the player renewed its clock, twice a second.
+        let frame = sweepsInLayers ? nil : clockSource.frame
+        let playbackClock = frame?.clock
+        let follows = playbackClock.map(followsWordClock) ?? false
+        let framePosition = renderedPosition(
+            playbackClock?.position(at: LyricsFrameTime.hostTime) ?? 0, follows: follows)
         return LyricsSweepLayer(
             renderer: loadingRenderer(
-                position: framePosition, followsWordClock: follows, previewsPosition: frame.scrub.isPreviewing
+                position: framePosition, followsWordClock: follows,
+                previewsPosition: frame?.scrub.isPreviewing ?? false
             ), layout: layout, origin: origin
         )
         // Under the Core Animation sweep this row stands still, so its activation needs no per-frame redraw.
@@ -2656,7 +2662,9 @@ private struct LyricsLineText: View {
     private func updateMotion() {
         let frame = clockSource.frame
         let playbackClock = frame.clock
-        guard followsWordClock(playbackClock), isTimed, animatesWords, isVisible, !reduceMotion else { return }
+        // Core Animation draws the sweep from its own times; nothing reads the springs beside it.
+        guard !sweepsInLayers, followsWordClock(playbackClock), isTimed, animatesWords, isVisible, !reduceMotion
+        else { return }
         let hostTime = PlaybackTimingAnchor.currentHostTime
         let position = playbackClock.position(at: LyricsFrameTime.hostTime)
         let targets = timings.map { $0.target(at: position) }
@@ -3647,9 +3655,17 @@ enum LyricsDebug {
 @MainActor
 @Observable
 final class LyricsFrameDriver {
-    private(set) var frame: UInt64 = 0
+    /// One time per frame. `Date()` read while drawing made every redraw look like a new frame.
+    private(set) var date = Date()
+    /// The lyrics are out of sight: the cover or Up next is up, or the app is in the background. The rows' content
+    /// stays as it was then, since replacing it on each switch redrew all their text.
+    private(set) var isResting = false
 
-    func advance() { frame &+= 1 }
+    func advance() { date = Date() }
+
+    func rest(_ rests: Bool) {
+        if isResting != rests { isResting = rests }
+    }
 }
 
 private struct LyricsFrameDriverKey: EnvironmentKey {
@@ -3681,8 +3697,7 @@ private struct LyricsSweepTimeline<Content: View>: View {
 
     var body: some View {
         if let driver, !paused {
-            let _ = driver.frame
-            content(Date())
+            content(driver.date)
         } else {
             TimelineView(.animation(paused: paused)) { frame in content(frame.date) }
         }

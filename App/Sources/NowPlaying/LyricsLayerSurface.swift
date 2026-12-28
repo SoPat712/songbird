@@ -241,6 +241,7 @@ final class LyricsLayerSurfaceView: UIView {
         }
         stageIsRunning = isRunning
         setRunning(isRunning && contentKey.stageIsVisible)
+        scene.frameDriver.rest(!contentKey.stageIsVisible)
         tick()
         if !late.isEmpty { layOutLateRows(in: scene) }
     }
