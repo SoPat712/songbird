@@ -491,10 +491,15 @@ struct BatchTrack: Decodable {
         PlayableTrack(
             id: libraryItemId ?? aliases.first(where: { $0.hasPrefix("ext-") }) ?? aliases.first ?? id,
             title: title, artist: artists.map(\.name).joined(separator: ", "),
-            artistId: artists.first?.pageID,
+            artistId: artists.first?.pageID, artists: artists.credits,
             album: album?.name, albumId: album?.pageID, discNumber: disc, trackNumber: track,
             duration: durationMs.map { Double($0) / 1_000 }, artworkURL: connection.allstarrResourceURL(artwork?.url),
             trackGain: trackGainDb, albumGain: albumGainDb, container: format?.container, bitrate: format?.bitrate
         )
     }
+}
+
+extension [BatchTrack.Ref] {
+    /// The artists of a song by several, by the ids their pages open by.
+    var credits: [TrackArtist]? { TrackArtist.several(map { ($0.pageID, $0.name) }) }
 }

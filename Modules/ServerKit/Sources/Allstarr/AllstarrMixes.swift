@@ -47,7 +47,8 @@ enum AllstarrMixes {
                 id: row.libraryItemId ?? row.aliases.first(where: { $0.hasPrefix("ext-") }) ?? row.aliases.first
                     ?? row.id,
                 title: row.title, artist: row.artists.map(\.name).joined(separator: ", "),
-                artistId: row.artists.first?.pageID, album: row.album?.name, albumId: row.album?.pageID,
+                artistId: row.artists.first?.pageID, artists: row.artists.credits, album: row.album?.name,
+                albumId: row.album?.pageID,
                 duration: row.durationMs.map { Double($0) / 1_000 },
                 artworkURL: resource(row.artwork?.url, connection)
                     // A library song whose row names no cover has its album's, else its own, as the retired API's items

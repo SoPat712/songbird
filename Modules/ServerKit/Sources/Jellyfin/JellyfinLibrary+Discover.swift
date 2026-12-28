@@ -137,7 +137,7 @@ extension JellyfinLibrary {
         let isStreamed = play.isExternal || id.hasPrefix("ext-")
         let track = PlayableTrack(
             id: id, title: play.title, artist: play.artist, artistId: play.artistId,
-            album: play.album, albumId: play.albumId, duration: play.duration,
+            artists: play.artists, album: play.album, albumId: play.albumId, duration: play.duration,
             artworkURL: isStreamed ? play.artworkURL ?? ownCover : ownCover ?? play.artworkURL
         )
         return RecentPlay(song: LibraryTrack(track: track), playedAt: play.playedAt)
