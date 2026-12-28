@@ -312,6 +312,7 @@ private struct BrowseDestination: View {
         case is DebugFavoritesPage: SavedItemsView(songsOnly: true).debugRouteLoaded("favorites")
         #endif
         case let page as ArtistAlbumsPage: ArtistAlbumsView(page: page)
+        case let page as ArtistSongsPage: ArtistSongsView(page: page)
         case let destination as MadeForYouDestination:
             if isCurrent(destination.source.accountID) {
                 MadeForYouView(destination: destination)

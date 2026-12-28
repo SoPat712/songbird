@@ -22,6 +22,28 @@ final class BrowseRouter {
         path.append(AnyHashable(value))
     }
 
+    /// Pushes a page unless it is the one on top already: an artist's song opened from the artist's page leads back to
+    /// that page, not to a second copy of it.
+    func showUnlessOnTop(_ page: AnyHashable) {
+        if let top = path.last, let id = Self.pageID(page), Self.pageID(top) == id { return }
+        path.append(page)
+    }
+
+    private static func pageID(_ page: AnyHashable) -> String? {
+        switch page.base {
+        case let artist as ArtistSummary: "artist \(artist.id)"
+        case let album as AlbumSummary: "album \(album.id)"
+        case let playlist as PlaylistSummary: "playlist \(playlist.id)"
+        case let found as SearchDetailDestination:
+            switch found.hit {
+            case .artist(let artist): "artist \(artist.id)"
+            case .album(let album): "album \(album.id)"
+            default: nil
+            }
+        default: nil
+        }
+    }
+
     /// Swaps the page on top for another, as when an album's versions menu opens a different edition: Back still
     /// leads where it led before.
     func replaceTop(with value: some Hashable) {

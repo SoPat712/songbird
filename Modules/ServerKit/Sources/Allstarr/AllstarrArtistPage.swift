@@ -5,6 +5,14 @@ import SongbirdModels
 /// `artistPages`) that the media server alone can't give: the artist's singles and EPs apart from its albums, what it
 /// appears on, similar artists and a biography.
 public struct AllstarrArtistPage: Hashable, Sendable {
+    /// The artist at one of the listener's services.
+    public struct Service: Hashable, Sendable {
+        /// The id the artist's pages and songs are asked for by.
+        public let artistID: String
+        /// The service's own id, by which a search can be limited to it.
+        public let source: String
+    }
+
     public var bio: String?
     /// Albums the artist leads, newest first, as the pages open them.
     public var albums: [AlbumSummary]
@@ -15,10 +23,16 @@ public struct AllstarrArtistPage: Hashable, Sendable {
     public var similar: [ArtistSummary]
     /// False while the services haven't answered yet; read again shortly for the rest.
     public var complete: Bool
+    /// Every id the artist's songs can name them by: the library's, each service's and allstarr's own.
+    public var artistIDs: Set<String>
+    public var services: [Service]
+    /// Up to 20 songs: the library's most played, then a service's most popular.
+    public var topSongs: [LibraryTrack]
 
     public init(
         bio: String? = nil, albums: [AlbumSummary] = [], singles: [AlbumSummary] = [], appearsOn: [AlbumSummary] = [],
-        similar: [ArtistSummary] = [], complete: Bool = true
+        similar: [ArtistSummary] = [], complete: Bool = true, artistIDs: Set<String> = [], services: [Service] = [],
+        topSongs: [LibraryTrack] = []
     ) {
         self.bio = bio
         self.albums = albums
@@ -26,6 +40,9 @@ public struct AllstarrArtistPage: Hashable, Sendable {
         self.appearsOn = appearsOn
         self.similar = similar
         self.complete = complete
+        self.artistIDs = artistIDs
+        self.services = services
+        self.topSongs = topSongs
     }
 
     /// Whether there is anything to add below the page's albums.
@@ -68,6 +85,12 @@ extension AllstarrService {
         }
         let singles = (albums(page.eps) + albums(page.singles)).sorted { ($0.year ?? 0) > ($1.year ?? 0) }
         let bio = page.bio.map(plainText).flatMap { $0.isEmpty ? nil : $0 }
+        let services = (page.services ?? []).compactMap(\.value)
+        var ids = Set(page.ids ?? [])
+        if let artist = page.artist?.value {
+            ids.formUnion([artist.id, artist.libraryId].compactMap { $0 } + (artist.aliases ?? []))
+        }
+        for service in services { ids.formUnion([service.id] + (service.aliases ?? [])) }
         return AllstarrArtistPage(
             bio: bio, albums: albums(page.albums), singles: singles, appearsOn: albums(page.appearsOn),
             similar: (page.similar ?? []).compactMap(\.value).map { artist in
@@ -76,7 +99,15 @@ extension AllstarrService {
                     artworkURL: connection.allstarrArtistImageURL(artist.artwork?.url)
                 )
             },
-            complete: page.complete ?? true
+            complete: page.complete ?? true, artistIDs: ids,
+            services: services.compactMap { service in
+                service.provider.map {
+                    AllstarrArtistPage.Service(artistID: service.aliases?.first ?? service.id, source: $0.id)
+                }
+            },
+            topSongs: (page.topSongs ?? []).compactMap(\.value).map {
+                AllstarrSearch.song($0, connection: connection)
+            }
         )
     }
 
@@ -115,6 +146,18 @@ private struct PageAnswer: Decodable {
         let appearsOn: [Lossy<PageAlbum>]?
         let similar: [Lossy<SimilarArtist>]?
         let complete: Bool?
+        let artist: Lossy<SimilarArtist>?
+        let ids: [String]?
+        let services: [Lossy<ServiceArtist>]?
+        let topSongs: [Lossy<BatchTrack>]?
+    }
+
+    struct ServiceArtist: Decodable {
+        struct Provider: Decodable { let id: String }
+
+        let id: String
+        let aliases: [String]?
+        let provider: Provider?
     }
 
     struct SimilarArtist: Decodable {

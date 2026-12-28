@@ -14,6 +14,8 @@ struct NowPlayingView: View {
     /// The page to open on; nil leaves it to the listener's setting.
     let initialMode: NowPlayingMode?
     let onSearch: @MainActor () -> Void
+    /// Closes the player and opens an artist, an album or a playlist on the tab behind it.
+    let onBrowse: @MainActor (AnyHashable) -> Void
     @Environment(PlayerController.self) private var player
     @Environment(PagesUnderPlayer.self) private var pagesUnderPlayer: PagesUnderPlayer?
     @Environment(AccountManager.self) private var accounts
@@ -21,7 +23,6 @@ struct NowPlayingView: View {
     @Environment(LyricsPrefetcher.self) private var lyricsPrefetcher: LyricsPrefetcher?
     @Environment(NowPlayingLyricsLoader.self) private var sharedLyricsLoader: NowPlayingLyricsLoader?
     @Environment(SubsonicLyricsLoader.self) private var subsonicLyricsLoader: SubsonicLyricsLoader?
-    @Environment(LibraryPlaybackCoordinator.self) private var playbackCoordinator: LibraryPlaybackCoordinator?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsRunning
@@ -111,8 +112,9 @@ struct NowPlayingView: View {
     @State private var showsFavoriteError = false
     @State private var songMenuPresentation: NowPlayingSongMenuPresentation?
     @State private var songMenuRouter = BrowseRouter()
-    @State private var songMenuDestination: NowPlayingBrowseDestination?
-    @State private var songPlaybackCoordinator = LibraryPlaybackCoordinator()
+    /// What Song Details asked to open. The player can't close under a sheet that is still closing, so the page waits here
+    /// until the sheet has gone.
+    @State private var songDetailsRouter = BrowseRouter()
     @State private var downloads = DownloadManager.shared
     @State private var playPauseFeedback = false
     @AppStorage(NowPlayingBeatLevels.settingKey) private var colorsMoveWithMusic = true
@@ -228,7 +230,7 @@ struct NowPlayingView: View {
     }
     private var canAnnouncePlaybackFailure: Bool {
         isVisible && voiceOverIsRunning && scenePhase == .active && !lyricsAreBrowsing
-            && !showsSleepTimer && !showsFavoriteError && songMenuPresentation == nil && songMenuDestination == nil
+            && !showsSleepTimer && !showsFavoriteError && songMenuPresentation == nil
     }
     /// On screen and not closing, for work put off until after opening (`NowPlayingClosing`).
     private var staysOpen: Bool { isVisible && !NowPlayingClosing.hasBegun }
@@ -264,14 +266,14 @@ struct NowPlayingView: View {
         !isPadDevice && isVisible && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
             && scenePhase == .active
             && !dynamicTypeSize.isAccessibilitySize && !voiceOverIsRunning && !switchControlIsRunning
-            && !showsSleepTimer && !showsPlayOn && songMenuPresentation == nil && songMenuDestination == nil
+            && !showsSleepTimer && !showsPlayOn && songMenuPresentation == nil
     }
     /// Up next is worked with the controls in reach, and sideways they have places of their own.
     private var barCanGo: Bool { usesStage && !showsQueue && !stageLiesSideways }
     private var barIsAway: Bool { controlsAreHidden && barCanGo }
     private var canManuallyHideControls: Bool {
         isVisible && showsLyrics && scenePhase == .active && !usesStage
-            && !showsSleepTimer && songMenuPresentation == nil && songMenuDestination == nil
+            && !showsSleepTimer && songMenuPresentation == nil
     }
     private var writtenBy: [String] {
         var seen: Set<String> = []
@@ -305,9 +307,13 @@ struct NowPlayingView: View {
         return value
     }
 
-    init(initialMode: NowPlayingMode? = nil, onSearch: @escaping @MainActor () -> Void = {}) {
+    init(
+        initialMode: NowPlayingMode? = nil, onSearch: @escaping @MainActor () -> Void = {},
+        onBrowse: @escaping @MainActor (AnyHashable) -> Void = { _ in }
+    ) {
         self.initialMode = initialMode
         self.onSearch = onSearch
+        self.onBrowse = onBrowse
     }
 
     var body: some View {
@@ -329,14 +335,9 @@ struct NowPlayingView: View {
         // Split in two so the modifier chain type-checks in reasonable time, and behind a type of its own (`Screen`).
         Screen(page: { self })
             .onChange(of: songMenuRouter.path) {
-                if let artist = songMenuRouter.path.last?.base as? ArtistSummary {
-                    songMenuDestination = .artist(artist)
-                } else if let album = songMenuRouter.path.last?.base as? AlbumSummary {
-                    songMenuDestination = .album(album)
-                } else {
-                    return
-                }
+                guard let page = songMenuRouter.path.last else { return }
                 songMenuRouter.path = []
+                onBrowse(page)
             }
             .onChange(of: facts?.saved) {
                 if favoriteRequest == nil, favoriteOverride == facts?.saved { favoriteOverride = nil }
@@ -428,13 +429,13 @@ struct NowPlayingView: View {
                 .debugRouteLoaded("sleep-timer")
                     #endif
             }
-            .sheet(item: $songMenuPresentation) { presentation in
+            .sheet(item: $songMenuPresentation, onDismiss: browseFromSongDetails) { presentation in
                 switch presentation.destination {
                 case .playlist:
                     AddToPlaylistSheet(songs: [presentation.song])
                 case .details:
                     SongDetailsSheet(song: presentation.song, style: .nowPlaying)
-                        .environment(songMenuRouter)
+                        .environment(songDetailsRouter)
                 case .wrongSong:
                     AllstarrFixSheet(track: presentation.song.track, destination: .wrongSong)
                 case .wrongLyrics:
@@ -442,10 +443,6 @@ struct NowPlayingView: View {
                 case .report:
                     AllstarrFixSheet(track: presentation.song.track, destination: .report)
                 }
-            }
-            .sheet(item: $songMenuDestination) { destination in
-                NowPlayingBrowseView(destination: destination)
-                    .environment(playbackCoordinator ?? songPlaybackCoordinator)
             }
             .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
                 Button("OK", role: .cancel) {}
@@ -1467,10 +1464,16 @@ struct NowPlayingView: View {
         return (pick(loaded?.artistId, track.artistId), pick(loaded?.albumId, track.albumId))
     }
 
+    private func browseFromSongDetails() {
+        guard let page = songDetailsRouter.path.last else { return }
+        songDetailsRouter.path = []
+        onBrowse(page)
+    }
+
     private func artistAction(for track: PlayableTrack) -> (@MainActor () -> Void)? {
         guard let id = browseIDs(for: track).artist else { return nil }
         let artist = ArtistSummary(id: id, name: track.artist)
-        return { songMenuDestination = .artist(artist) }
+        return { onBrowse(AnyHashable(artist)) }
     }
 
     private func albumAction(for track: PlayableTrack) -> (@MainActor () -> Void)? {
@@ -1479,7 +1482,7 @@ struct NowPlayingView: View {
             id: id, title: detail?.albumTitle ?? track.album ?? track.title, artist: track.artist,
             artworkURL: track.artworkURL
         )
-        return { songMenuDestination = .album(album) }
+        return { onBrowse(AnyHashable(album)) }
     }
 
     /// A song by several artists offers each of them by name; the track itself only knows the
@@ -1488,7 +1491,7 @@ struct NowPlayingView: View {
         guard let detail, detail.song.id == track.id, detail.artists.count > 1 else { return [] }
         return detail.artists.map { artist in
             NowPlayingArtistLink(name: MediaTitleFormatting.artist(artist.name)) {
-                songMenuDestination = .artist(artist)
+                onBrowse(AnyHashable(artist))
             }
         }
     }
@@ -1497,7 +1500,7 @@ struct NowPlayingView: View {
     private func sourceAction() -> (@MainActor () -> Void)? {
         guard let context = player.queue.context, context.kind == .playlist, let id = context.id else { return nil }
         let playlist = PlaylistSummary(id: id, name: context.title, songCount: 0, duration: 0)
-        return { songMenuDestination = .playlist(playlist) }
+        return { onBrowse(AnyHashable(playlist)) }
     }
 
     private var controls: some View {
@@ -2783,40 +2786,6 @@ private struct NowPlayingSongMenuPresentation: Identifiable {
     let song: LibraryTrack
 
     var id: String { destination.id }
-}
-
-private enum NowPlayingBrowseDestination: Identifiable {
-    case artist(ArtistSummary)
-    case album(AlbumSummary)
-    case playlist(PlaylistSummary)
-
-    var id: String {
-        switch self {
-        case .artist(let artist): "artist:\(artist.id)"
-        case .album(let album): "album:\(album.id)"
-        case .playlist(let playlist): "playlist:\(playlist.id)"
-        }
-    }
-}
-
-private struct NowPlayingBrowseView: View {
-    let destination: NowPlayingBrowseDestination
-    @State private var router = BrowseRouter()
-
-    var body: some View {
-        NavigationStack(path: $router.path) {
-            Group {
-                switch destination {
-                case .artist(let artist): ArtistView(summary: artist)
-                case .album(let album): AlbumView(summary: album)
-                case .playlist(let playlist): PlaylistView(summary: playlist)
-                }
-            }
-            .browseDestinations()
-        }
-        .additionNoticeInSheet()
-        .environment(router)
-    }
 }
 
 /// Reads the lyrics offset itself: the player republishes the lyrics clock twice a second while playing, and only

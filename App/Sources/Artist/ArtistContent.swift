@@ -20,6 +20,8 @@ struct ArtistContent: View {
     let playTopSong: @MainActor (Int) -> Void
     /// Opens the page with everything one of the rows of covers holds.
     let showAll: @MainActor (ArtistShelf) -> Void
+    /// Opens the page with all of the artist's songs.
+    var showSongs: (@MainActor () -> Void)?
     let retry: @MainActor @Sendable () async -> Void
     var supportsRadio = true
     /// Allstarr's artist page: singles and EPs apart from the albums, what the artist appears on, similar artists.
@@ -483,7 +485,7 @@ struct ArtistContent: View {
 
     private func topSongs(_ detail: ArtistDetail) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            SectionHeading(title: String(localized: "Top songs"), size: .detail)
+            SectionHeading(title: String(localized: "Top songs"), size: .detail, opens: showSongs)
                 .padding(.horizontal, pageMargin)
                 .revealSlot(1)
             // The list has the margin and not the row, so a selecting row's check circle starts at the margin and not
@@ -578,9 +580,11 @@ struct ArtistContent: View {
 
 }
 
-private struct ArtistSongRow: View {
+/// A song on an artist's page: its album takes the artist's place under the title.
+struct ArtistSongRow: View {
     let song: LibraryTrack
-    let number: Int
+    /// Its place among the top songs, nil in a list of all of them.
+    let number: Int?
     let albumLine: String?
     let play: @MainActor () -> Void
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -610,15 +614,17 @@ private struct ArtistSongRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [
-                String(
-                    localized: "Top song \(number.formatted(.number.grouping(.never)))",
-                    comment: "Position in the artist’s top songs."), MediaTitleFormatting.song(song.track.title),
+                number.map {
+                    String(
+                        localized: "Top song \($0.formatted(.number.grouping(.never)))",
+                        comment: "Position in the artist’s top songs.")
+                }, MediaTitleFormatting.song(song.track.title),
                 song.isExplicit == true ? String(localized: "Explicit") : nil, albumLine,
                 AlbumFormatting.trackDuration(song.track.duration),
             ]
             .compactMap { $0 }.joined(separator: ", ")
         )
         .saysWhilePlaying(song.track)
-        .accessibilityHint("Play this song from the artist's top songs")
+        .accessibilityHint(number == nil ? "Play this song" : "Play this song from the artist's top songs")
     }
 }
