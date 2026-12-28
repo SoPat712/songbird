@@ -413,6 +413,34 @@ struct PlayerRemotePlaybackTests {
         #expect(await fixture.reporter.events.filter { $0.kind == .started }.map(\.trackId) == ["song-0", "song-1"])
     }
 
+    /// A speaker that was stopped has no queue. Asked to change it, it refused, which counted as a lost connection.
+    @Test func songsQueuedAfterAStopOnTheReceiverWaitForPlay() async throws {
+        let songs = tracks(4)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play([songs[0], songs[1]])
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 27)
+        let loads = target.loads.count
+        let second = try #require(target.loads.last?.entries.dropFirst().first?.id)
+        try target.report(entryID: second, position: 12, playing: false, ending: .stopped)
+        let updates = target.updates.count
+
+        player.playNext([songs[2]])
+        player.playLast([songs[3]])
+        #expect(target.updates.count == updates)
+        #expect(target.loads.count == loads)
+        #expect(!player.isPlaying)
+
+        player.resume()
+        #expect(target.loads.count == loads + 1)
+        #expect(target.loads.last?.position == 12)
+        #expect(target.loads.last?.entries.map(\.track.id) == ["song-1", "song-2", "song-3"])
+    }
+
     @Test func songsTheReceiverCannotPlayAreSkippedUpToThree() async throws {
         let songs = tracks(5)
         let fixture = try PlayerRegressionFixture(tracks: songs)
