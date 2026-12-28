@@ -715,15 +715,16 @@ struct NowPlayingStageName: View, Equatable {
             ?? (detail?.song.track.id == shown.id ? detail?.song.isExplicit : nil) ?? false
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                // A name a little too long is set smaller rather than cut by its last letters. The line keeps its
-                // full height for it, so the page below stands still from song to song.
+                // A name a little too long is set smaller, and a longer one glides to its end and back. The line keeps
+                // its full height for it, so the page below stands still from song to song.
                 ZStack(alignment: .leadingFirstTextBaseline) {
                     Text(verbatim: "A").hidden()
-                    Text(MediaTitleFormatting.song(shown.title))
-                        .tracking(-0.2)
-                        .minimumScaleFactor(0.8)
-                        .accessibilityAddTraits(.isHeader)
-                        .modifier(NowPlayingFullScreenAction(action: onFullScreen))
+                    GlidingLine(
+                        text: MediaTitleFormatting.song(shown.title), smallest: 0.8, moves: neighbour == nil
+                    )
+                    .tracking(-0.2)
+                    .accessibilityAddTraits(.isHeader)
+                    .modifier(NowPlayingFullScreenAction(action: onFullScreen))
                 }
                 .font(.system(size: titleSize, weight: .bold))
                 .lineLimit(1)
@@ -733,7 +734,8 @@ struct NowPlayingStageName: View, Equatable {
                 if neighbour == nil {
                     artistMenu
                 } else {
-                    NowPlayingArtistMenu(artist: MediaTitleFormatting.artist(shown.artist), limitsLines: true)
+                    NowPlayingArtistMenu(
+                        artist: MediaTitleFormatting.artist(shown.artist), limitsLines: true, glides: false)
                 }
             }
             .font(.system(size: artistSize))
