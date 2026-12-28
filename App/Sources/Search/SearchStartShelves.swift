@@ -77,6 +77,8 @@ final class SearchStartShelves {
             return GenreArt.picks(
                 from: GenreArt.tiles(for: names), count: SearchStartSampling.genreCount, using: &generator)
         }.value
+        // The tiles come up with their pictures.
+        await InstrumentPictures.shared.load(picks.compactMap(\.look.instrument))
         guard generation == request else { return }
         genres = picks
         loaded.insert(.genres)
