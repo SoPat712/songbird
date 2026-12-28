@@ -121,6 +121,15 @@ public enum SiriMediaMatching {
             && contextMismatch(facts, query: query, target: target) == 0
     }
 
+    /// What to ask a server for: the words as they were heard, then without "and". Siri writes "and" where a name has "&",
+    /// and a server that looks for every word finds none of those names.
+    public static func searchTerms(for spoken: String) -> [String] {
+        let words = spoken.split(whereSeparator: \.isWhitespace)
+        let named = words.filter { $0.lowercased() != "and" }
+        guard named.count < words.count, !named.isEmpty else { return [spoken] }
+        return [spoken, named.joined(separator: " ")]
+    }
+
     /// The genre that best matches a spoken one, preferring the server's order among equals.
     public static func bestGenre(_ names: [String], spoken: String) -> String? {
         names.enumerated()

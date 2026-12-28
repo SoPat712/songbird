@@ -43,4 +43,11 @@ struct SiriSpokenRequestTests {
         #expect(!SiriMediaMatching.isSure(song, for: SiriMediaQuery(name: "papaoutai", artist: "Pentatonix")))
         #expect(!SiriMediaMatching.isSure(song, for: SiriMediaQuery(kind: .album, name: "papaoutai")))
     }
+
+    /// Siri writes "and" for a name's "&", which a server looking for every word doesn't find.
+    @Test func aNameWithAndIsAlsoLookedForWithoutIt() {
+        #expect(SiriMediaMatching.searchTerms(for: "Salt and Static") == ["Salt and Static", "Salt Static"])
+        #expect(SiriMediaMatching.searchTerms(for: "Wild Sands") == ["Wild Sands"])
+        #expect(SiriMediaMatching.searchTerms(for: "And") == ["And"])
+    }
 }
