@@ -39,6 +39,7 @@ enum AllstarrSearch {
         var sources: [String: SearchResultSource] = [:]
         func hit(_ entry: Lossy<Hit>) -> SearchHit? {
             guard let entry = entry.value, let found = entry.hit(connection: connection) else { return nil }
+            entry.nameServices(of: found)
             let own = entry.source.flatMap { id in id.isEmpty ? nil : SearchResultSource(id: id, name: entry.sourceName)
             }
             // A hit can come twice (the top match and its place in a list); the first copy's source stands, and a
@@ -173,6 +174,18 @@ enum AllstarrSearch {
                     ))
             }
             return nil
+        }
+
+        /// An album or artist found in one place is there under that service's own id; found in several, each copy is.
+        func nameServices(of found: SearchHit) {
+            let copies = linked
+            for copy in copies { copy.itemID.map { ServiceNames.shared.remember(copy.name, forItem: $0) } }
+            guard copies.isEmpty else { return }
+            switch found {
+            case .album(let album): ServiceNames.shared.remember(sourceName, forItem: album.id)
+            case .artist(let artist): ServiceNames.shared.remember(sourceName, forItem: artist.id)
+            default: break
+            }
         }
 
         /// The other places this hit is, each service once, in the server's order.
