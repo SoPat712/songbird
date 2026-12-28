@@ -367,7 +367,7 @@ struct AlbumView: View {
             subject: subject, offered: offered,
             changed: {
                 if let origin { AlbumModel.forgetTwins(id: origin.summary.id, accountID: source.accountID) }
-                await model.loadTwins(
+                await model.reloadAfterAnswer(
                     id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
             },
             closed: { changed, opens in
@@ -1222,6 +1222,17 @@ private final class AlbumModel {
         withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) { heldSongs = [] }
     }
 
+    /// An answer about the album changed which services' songs belong to it. Those of an album just refused stayed in
+    /// the list, and played with it, until the page was opened anew.
+    func reloadAfterAnswer(
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
+    ) async {
+        await loadTwins(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
+        guard cacheItemID == id, !Task.isCancelled else { return }
+        await load(
+            id: id, connection: connection, accountID: accountID, capabilities: capabilities, holdsSongs: false)
+    }
+
     /// An answer about the album changed its sources, so the next visit asks instead of showing the old ones first.
     static func forgetTwins(id: String, accountID: UUID?) {
         knownTwins[twinsKey(id: id, accountID: accountID)] = nil
@@ -1231,9 +1242,12 @@ private final class AlbumModel {
         "\(accountID?.uuidString ?? "-"):\(id)"
     }
 
+    /// `holdsSongs`: the services' songs shown stay until it is known whether the album still has them.
     func load(
-        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?,
+        holdsSongs: Bool = true
     ) async {
+        if !holdsSongs { heldSongs = [] }
         if cacheAccountID != accountID || cacheItemID != id {
             clear()
         } else {
@@ -1352,7 +1366,7 @@ private final class AlbumModel {
             try Task.checkCancellation()
             guard generation == request else { return }
             loaded.moreFromArtist = detail?.moreFromArtist ?? []
-            if twins?.isRecognized != true, let shown = shownDetail,
+            if holdsSongs, twins?.isRecognized != true, let shown = shownDetail,
                 Self.supports(.albumTwins, connection: connection, capabilities: capabilities)
             {
                 heldSongs = AllstarrAlbumTwins.songs(shown.joinedSongs, missingFrom: loaded.tracks)
