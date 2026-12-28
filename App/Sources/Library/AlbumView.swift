@@ -380,6 +380,8 @@ struct AlbumContent: View {
     var moreSearch: String? = nil
     var matching: AlbumMatching? = nil
     @State private var isReviewingMatches = false
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    @Environment(\.detailSearchOrigin) private var searchOrigin
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -396,6 +398,11 @@ struct AlbumContent: View {
     @State private var headerIsVisible = true
 
     private var album: AlbumSummary { detail?.summary ?? summary }
+    /// The service whose own album this is, which the header names.
+    private var service: AllstarrProvider? {
+        guard summary.isFromService else { return nil }
+        return DetailServicesRow.albumProvider(itemID: summary.id, accounts: accounts, searchOrigin: searchOrigin)
+    }
     /// The bar's buttons stand on the cover's color. A wide page's header is as light or dark as the page.
     private var barIsOnHeader: Bool { headerIsVisible && widePage == nil }
     private var navigationForeground: Color { barIsOnHeader ? (shownPalette?.primaryText ?? .white) : .primary }
@@ -558,6 +565,7 @@ struct AlbumContent: View {
         // in the queue, so the one library song among streamed ones doesn't read as having no source.
         let mixesSources = detail.tracks.contains { $0.id.hasPrefix("ext-") && !$0.id.hasPrefix("ext-allstarr-") }
         let hasServiceSongs = detail.tracks.contains { $0.id.hasPrefix("ext-") }
+        let service = service
         return LazyVStack(spacing: 0) {
             ForEach(Array(detail.tracks.enumerated()), id: \.element.id) { index, track in
                 if index > 0,
@@ -580,6 +588,7 @@ struct AlbumContent: View {
                     marksCurrent: currentTrackID == track.id,
                     isPlaying: isPlaying,
                     marksOwnSongs: mixesSources,
+                    service: service,
                     keepsMarkPlace: hasServiceSongs,
                     isOffline: isOffline
                 ) {
@@ -722,6 +731,11 @@ private struct AlbumHeaderPreview: View {
     AlbumHeaderPreview()
         .environment(\.dynamicTypeSize, .accessibility5)
         .preferredColorScheme(.dark)
+}
+
+extension AlbumSummary {
+    /// A service's own album rather than one in the library.
+    fileprivate var isFromService: Bool { id.hasPrefix("ext-") || id.hasPrefix("alb_") }
 }
 
 private struct AlbumHeader: View {
@@ -920,7 +934,7 @@ private struct AlbumHeader: View {
             && libraryChoice?.showsLibraryOnly != true
     }
 
-    private var isServiceAlbum: Bool { summary.id.hasPrefix("ext-") || summary.id.hasPrefix("alb_") }
+    private var isServiceAlbum: Bool { summary.isFromService }
     /// A service's album that isn't one of the library's, so its menu has no library entry.
     private var isOnlyOnService: Bool { isServiceAlbum && libraryChoice?.servicePageID == nil }
     /// The service the source line names on such an album.
