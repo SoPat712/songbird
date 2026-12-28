@@ -1228,7 +1228,10 @@ enum NowPlayingStageDrag {
     /// and to the swipe when it has gone well across and hardly down.
     static func pullBecomesSwipe(_ way: CGPoint) -> Bool { abs(way.x) > 24 && abs(way.x) > abs(way.y) * 2.5 }
 
-    /// Whether a swipe that turned downward closes the player as it is let go, as a pull from the start would.
+    /// iOS takes the player down itself for a finger that goes almost straight down, and refuses one at a slant.
+    static func pullsPlayerAtSlant(_ way: CGPoint) -> Bool { way.y > 0 && abs(way.x) > way.y * 0.36 && !swipes(way) }
+
+    /// Whether a slanted pull closes the player as it is let go.
     static func closesPlayer(after drop: CGFloat, velocity: CGFloat) -> Bool {
         drop > 60 && velocity > -flickSpeed || drop + velocity / 4 > 160
     }
