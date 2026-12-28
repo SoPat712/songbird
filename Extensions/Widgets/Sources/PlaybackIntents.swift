@@ -9,6 +9,7 @@ import WidgetKit
 struct SetPlaybackIntent: AudioPlaybackIntent, SetValueIntent {
     static var title: LocalizedStringResource { "Set Playback" }
     static var description: IntentDescription { "Play or pause the current song in Songbird." }
+    static var isDiscoverable: Bool { false }
 
     @Parameter(title: LocalizedStringResource("Playing", comment: "Whether audio playback is active.")) var value: Bool
 
