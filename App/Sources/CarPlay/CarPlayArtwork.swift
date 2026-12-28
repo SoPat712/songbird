@@ -39,7 +39,9 @@ final class CarPlayArtwork {
     private var running = 0
     private var isStopped = false
     /// Shown until a cover arrives, and for songs without one, so rows don't shift when covers load.
-    private(set) lazy var placeholder = makePlaceholder()
+    private(set) lazy var placeholder = makeTile("music.note")
+    /// Beside a past search, which has no cover, so its words begin where the names around it do.
+    private(set) lazy var searchTile = makeTile("magnifyingglass")
 
     init(scale: CGFloat) {
         self.scale = scale
@@ -226,20 +228,9 @@ final class CarPlayArtwork {
         context.restoreGState()
     }
 
-    /// A row's symbol in the middle of a picture that is as wide as its neighbours': symbols have widths of their own,
-    /// and each row's text begins where its picture ends.
-    func symbol(_ name: String, besideCovers: Bool) -> UIImage? {
-        guard let symbol = UIImage(systemName: name) else { return nil }
-        let size = besideCovers ? CPListItem.maximumImageSize : CGSize(width: 26, height: 26)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            symbol.draw(
-                at: CGPoint(x: (size.width - symbol.size.width) / 2, y: (size.height - symbol.size.height) / 2))
-        }.withRenderingMode(.alwaysTemplate)
-    }
-
-    private func makePlaceholder() -> UIImage {
+    /// A symbol on a tile as large as a cover, for a row among covers. In a grey of its own: CarPlay recolours only the
+    /// system's symbols for the dark look and the highlighted row, and a drawn black one disappeared there.
+    private func makeTile(_ symbol: String) -> UIImage {
         let size = CPListItem.maximumImageSize
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
@@ -248,10 +239,11 @@ final class CarPlayArtwork {
             UIColor.systemGray.withAlphaComponent(0.25).setFill()
             UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: side * 0.12).fill()
             let configuration = UIImage.SymbolConfiguration(pointSize: side * 0.36, weight: .medium)
-            if let note = UIImage(systemName: "music.note", withConfiguration: configuration)?
+            if let drawn = UIImage(systemName: symbol, withConfiguration: configuration)?
                 .withTintColor(.systemGray, renderingMode: .alwaysOriginal)
             {
-                note.draw(at: CGPoint(x: (size.width - note.size.width) / 2, y: (size.height - note.size.height) / 2))
+                drawn.draw(
+                    at: CGPoint(x: (size.width - drawn.size.width) / 2, y: (size.height - drawn.size.height) / 2))
             }
         }
     }
