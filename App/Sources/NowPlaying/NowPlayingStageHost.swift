@@ -94,6 +94,8 @@ struct NowPlayingStageActions {
     var onBarAway: () -> Void = {}
     /// A sideways drag on the name, or on the small cover beside it.
     var onSong: (NowPlayingSongDrag) -> Void = { _ in }
+    /// A swipe on the name or the cover turned downward and was let go far enough down.
+    var onClose: () -> Void = {}
     /// Where the buttons are, in the window.
     var onControlsFrame: (CGRect) -> Void = { _ in }
 }
@@ -1149,6 +1151,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private enum Zone: Equatable {
         case pull(isUpright: Bool)
         case turn, divide, bar, song
+        /// A swipe that turned downward: nothing follows it any more, and it closes the player at its end.
+        case close
     }
 
     /// What a finger that starts here and moves this way takes hold of.
@@ -1172,6 +1176,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             return .bar
         }
         if isOnPosition { return nil }
+        if isOnSmallCover(point, placement, state), NowPlayingStageDrag.pullsSmallCover(velocity) {
+            return .pull(isUpright: true)
+        }
         if isUpright {
             // The lyrics, Up next and the notes scroll.
             let scrolls = placement.pane.insetBy(dx: -20, dy: 0).contains(point)
@@ -1185,8 +1192,12 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         guard NowPlayingStageDrag.begins(velocity: velocity, startX: page.convert(point, to: nil).x) else { return nil }
         // A swipe on the name, or on the small cover beside it, changes songs.
-        if placement.nameArea.insetBy(dx: 0, dy: -6).contains(point) { return .song }
-        if placement.cover.contains(point) { return state.size == .full ? .song : .turn }
+        if placement.nameArea.insetBy(dx: 0, dy: -6).contains(point) {
+            return NowPlayingStageDrag.swipes(velocity) ? .song : nil
+        }
+        if placement.cover.contains(point) {
+            return NowPlayingStageDrag.swipes(velocity) ? (state.size == .full ? .song : .turn) : nil
+        }
         guard placement.pane.insetBy(dx: -20, dy: 0).contains(point) else { return nil }
         // Up next's rows have swipes of their own. Where a row has none that way the drag is a pull: left to the
         // row, letting go of it counted as a tap and played the song.
@@ -1196,6 +1207,18 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             return nil
         }
         return .pull(isUpright: false)
+    }
+
+    /// With the room around the cover that a thumb reaching for the page's corner lands on.
+    private func isOnSmallCover(
+        _ point: CGPoint, _ placement: NowPlayingStagePlacement, _ state: NowPlayingStageState
+    ) -> Bool {
+        guard state.size == .full, state.geometry.pullsSmallCoverDown, !placement.pane.contains(point) else {
+            return false
+        }
+        let cover = placement.cover
+        return CGRect(x: cover.minX - 24, y: cover.minY - 12, width: cover.width + 24, height: cover.height + 20)
+            .contains(point)
     }
 
     private func queueList(at point: CGPoint) -> QueueNativeCollectionView? {
@@ -1208,6 +1231,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     private var takenZone: Zone?
+    /// The drag began on the small cover, where it can still change between the pull and the swipe.
+    private var beganOnSmallCover = false
+    /// What a pull had gone down already when it was still taken for a swipe: the pieces move on from where they are,
+    /// but it counts once the finger lets go.
+    private var pulledBefore: CGFloat = 0
     /// How far a drag for another song has to go, from where it began.
     private var songTravel = NowPlayingSongSwipe.titleTravel
     private var isDividing: Bool { if case .divide? = drag { true } else { false } }
@@ -1225,6 +1253,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             // The velocity can have turned since the drag was allowed to begin; its whole way so far has not.
             let zone = zone(at: start, velocity: translation) ?? zone(at: start, velocity: velocity)
             takenZone = zone ?? .pull(isUpright: abs(translation.y) > abs(translation.x))
+            beganOnSmallCover = state.map { isOnSmallCover(start, rest($0), $0) } ?? false
+            pulledBefore = 0
             if takenZone == .song, let state {
                 songTravel =
                     rest(state).cover.contains(start)
@@ -1233,6 +1263,32 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             }
             beginDrag(takenZone ?? .pull(isUpright: true))
             moveDrag(along(translation))
+        case .changed
+        where beganOnSmallCover && takenZone == .song
+            && NowPlayingStageDrag.swipeBecomesPull(translation):
+            dragSong(.cancelled, translation, velocity)
+            pulledBefore = translation.y
+            recognizer.setTranslation(.zero, in: page)
+            takenZone = .pull(isUpright: true)
+            beginDrag(.pull(isUpright: true))
+        case .changed
+        where beganOnSmallCover && takenZone == .pull(isUpright: true) && pulledBefore == 0
+            && NowPlayingStageDrag.pullBecomesSwipe(translation):
+            endDrag(0, velocity: 0)
+            recognizer.setTranslation(.zero, in: page)
+            takenZone = .song
+            songTravel = NowPlayingSongSwipe.coverTravel
+            dragSong(.moved, .zero, velocity)
+        case .changed
+        where (takenZone == .song || takenZone == .turn)
+            && NowPlayingStageDrag.swipeBecomesPull(translation):
+            if takenZone == .song { dragSong(.cancelled, translation, velocity) } else { endDrag(0, velocity: 0) }
+            takenZone = .close
+        case .changed where takenZone == .close: break
+        case .ended where takenZone == .close:
+            takenZone = nil
+            if NowPlayingStageDrag.closesPlayer(after: translation.y, velocity: velocity.y) { actions.onClose() }
+        case .cancelled where takenZone == .close, .failed where takenZone == .close: takenZone = nil
         case .changed where takenZone == .song: dragSong(.moved, translation, velocity)
         case .ended where takenZone == .song: dragSong(.ended, translation, velocity)
         case .cancelled where takenZone == .song, .failed where takenZone == .song:
@@ -1240,7 +1296,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case .changed:
             moveDrag(along(translation))
         case .ended:
-            endDrag(along(translation), velocity: along(velocity))
+            let before = takenZone == .pull(isUpright: true) ? pulledBefore : 0
+            endDrag(along(translation) + before, velocity: along(velocity))
         case .cancelled, .failed:
             endDrag(0, velocity: 0)
         default:
@@ -1262,7 +1319,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func beginDrag(_ zone: Zone) {
         guard let state else { return }
         switch zone {
-        case .song: break
+        case .song, .close: break
         case .turn:
             wantNotes()
             turnID = UUID()

@@ -1212,4 +1212,24 @@ enum NowPlayingStageDrag {
         guard abs(velocity.y) > abs(velocity.x) else { return false }
         return velocity.y < 0 ? size == .half : size == .full && isOnSmallCover
     }
+
+    /// Whether a drag on the small cover takes it down, which is anything not clearly sideways: a thumb that comes down
+    /// from the page's corner swings to a side. Read as a swipe to another song, such a pull left the cover where it was
+    /// and could start the song over.
+    static func pullsSmallCover(_ way: CGPoint) -> Bool { way.y > 0 && way.y > abs(way.x) * 0.5 }
+
+    /// The name and the cover take a drag only when it is clearly sideways. One on a slant downward is somebody closing
+    /// the player: taken for a swipe, it left the page standing.
+    static func swipes(_ way: CGPoint) -> Bool { abs(way.x) > max(abs(way.y), way.y * 1.6) }
+
+    /// A finger's first points say little. A drag that began as the other kind changes over once its way is plain: to
+    /// the pull when it has gone further down than across,
+    static func swipeBecomesPull(_ way: CGPoint) -> Bool { way.y > 20 && way.y > abs(way.x) }
+    /// and to the swipe when it has gone well across and hardly down.
+    static func pullBecomesSwipe(_ way: CGPoint) -> Bool { abs(way.x) > 24 && abs(way.x) > abs(way.y) * 2.5 }
+
+    /// Whether a swipe that turned downward closes the player as it is let go, as a pull from the start would.
+    static func closesPlayer(after drop: CGFloat, velocity: CGFloat) -> Bool {
+        drop > 60 && velocity > -flickSpeed || drop + velocity / 4 > 160
+    }
 }
