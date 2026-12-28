@@ -243,19 +243,24 @@ enum StallStacks {
     ///
     /// Addresses are of instructions: a caller's is the call itself, not where it returns to. `A` and `IMG` lines
     /// come once a run, before the first stall that needs them.
-    private struct Writer {
+    struct Writer {
+        /// The stall stacks' own file, or another log of the same form (`PowerLog`).
+        let url: URL
         private var known: Set<UInt> = []
         private var images: Set<UInt> = []
         private static let limit: UInt64 = 3_000_000
 
+        init(url: URL = StallStacks.url) { self.url = url }
+
         mutating func begin() {
             let folder = DiagnosticsFolder.url
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let size = (try? FileManager.default.attributesOfItem(atPath: StallStacks.url.path)[.size] as? UInt64) ?? 0
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? UInt64) ?? 0
             if size > Self.limit {
-                let old = folder.appendingPathComponent("stall-stacks-old.log")
+                let name = url.deletingPathExtension().lastPathComponent
+                let old = folder.appendingPathComponent("\(name)-old.log")
                 try? FileManager.default.removeItem(at: old)
-                try? FileManager.default.moveItem(at: StallStacks.url, to: old)
+                try? FileManager.default.moveItem(at: url, to: old)
             }
             append("RUN\t\(Date().formatted(.iso8601))\t\(ProcessInfo.processInfo.processIdentifier)\n")
         }
@@ -296,12 +301,12 @@ enum StallStacks {
 
         private func append(_ text: String) {
             guard let data = text.data(using: .utf8) else { return }
-            if let handle = try? FileHandle(forWritingTo: StallStacks.url) {
+            if let handle = try? FileHandle(forWritingTo: url) {
                 defer { try? handle.close() }
                 _ = try? handle.seekToEnd()
                 try? handle.write(contentsOf: data)
             } else {
-                try? data.write(to: StallStacks.url, options: .atomic)
+                try? data.write(to: url, options: .atomic)
             }
         }
     }
