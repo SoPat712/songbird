@@ -5,7 +5,7 @@ import CarPlayContent
 /// continues in a new one rather than growing. Rows already known (a cached page, or a whole album) show
 /// first; the server's first page replaces them in place when it arrives.
 @MainActor
-final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where Item.ID == String {
+final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable>: CarPlayLimitedList where Item.ID == String {
     typealias Fetch = @MainActor (_ startIndex: Int, _ limit: Int) async throws -> (items: [Item], total: Int)
     typealias MakeRow =
         @MainActor (
@@ -64,7 +64,10 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where It
         self.join = join
         self.makeRow = makeRow
         render()
+        context.followLimit(self)
     }
+
+    func limitChanged() { render() }
 
     /// Replaces the rows, as when a fresh copy of a cached album arrives; unchanged rows change nothing.
     func replace(_ items: [Item], total: Int? = nil) {
