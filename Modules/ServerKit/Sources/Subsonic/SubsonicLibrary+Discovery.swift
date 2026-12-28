@@ -152,7 +152,7 @@ extension SubsonicLibrary {
         async let frequent = try? albums(listed: .frequent)
         let added = try await newest
         // Servers fill this list with albums nobody has played.
-        let played = (await frequent ?? []).filter { ($0.playCount ?? 0) > 0 }
+        let played = (await frequent ?? []).filter(Self.wasPlayed)
         return HomeAlbums(recentlyAdded: added.map(albumSummary), mostPlayed: played.map(albumSummary))
     }
 

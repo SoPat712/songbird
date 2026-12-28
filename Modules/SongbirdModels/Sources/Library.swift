@@ -3,6 +3,9 @@ import Foundation
 /// The ordering of albums in the library.
 public enum AlbumSort: String, CaseIterable, Codable, Sendable {
     case recentlyAdded, title, artist, year
+    /// Only the albums that were played, the one played most first. Subsonic servers count an album's plays; Jellyfin
+    /// counts a song's alone.
+    case mostPlayed
 }
 
 /// An album tile and its library metadata.
