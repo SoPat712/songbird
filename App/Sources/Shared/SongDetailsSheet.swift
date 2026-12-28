@@ -355,7 +355,7 @@ struct SongDetailsContent: View {
                 metadataLink(
                     MediaTitleFormatting.artist(song.track.artist),
                     label: String(localized: "Go to artist, \(MediaTitleFormatting.artist(song.track.artist))"),
-                    action: showArtist
+                    action: showArtist, reachesUp: true
                 )
                 .font(.subheadline)
                 .foregroundStyle(.primary.opacity(0.85))
@@ -386,8 +386,7 @@ struct SongDetailsContent: View {
                 : AnyLayout(HStackLayout(spacing: 4))
             layout {
                 metadataLink(
-                    album, label: String(localized: "Go to album, \(album)"), action: showAlbum,
-                    verticalHitPadding: 13.5)
+                    album, label: String(localized: "Go to album, \(album)"), action: showAlbum, reachesUp: false)
                 if let year {
                     Text(dynamicTypeSize.isAccessibilitySize ? year : "· \(year)")
                         .redacted(reason: isPlaceholder ? .placeholder : [])
@@ -435,23 +434,26 @@ struct SongDetailsContent: View {
             .background(.primary.opacity(0.14), in: .capsule)
     }
 
+    /// A finger gets 44 points or more without opening a gap between the lines. The artist's and the album's line stand
+    /// close together, so each reaches away from the other: reaching both ways, the album's lay over the lower half of
+    /// the artist's name, and a tap there opened the album.
     @ViewBuilder
     private func metadataLink(
-        _ text: String, label: String, action: (@MainActor () -> Void)?, verticalHitPadding: CGFloat = 12
+        _ text: String, label: String, action: (@MainActor () -> Void)?, reachesUp: Bool
     ) -> some View {
         if let action {
+            let reach = EdgeInsets(top: reachesUp ? 27 : 1, leading: 0, bottom: reachesUp ? 1 : 27, trailing: 0)
             Button(action: action) {
                 (Text(text) + Text(" ›"))
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, verticalHitPadding)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .frame(minWidth: 44, alignment: .leading)
+                    .padding(reach)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(label)
-            // The hit area extends around the text without opening gaps in the metadata stack.
-            .padding(.vertical, -verticalHitPadding)
+            .padding(EdgeInsets(top: -reach.top, leading: 0, bottom: -reach.bottom, trailing: 0))
         } else {
             Text(text)
         }
