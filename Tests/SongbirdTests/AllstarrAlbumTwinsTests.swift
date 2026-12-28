@@ -155,6 +155,40 @@ struct AllstarrAlbumTwinsTests {
         #expect(AlbumSourceOrigin(accountID: nil, artist: "Ada Mirren", twins: twins) == nil)
     }
 
+    /// One that other services have too is allstarr's album, with every service's release to pick from.
+    @Test func aServiceAlbumOutsideTheLibraryListsEveryServiceThatHasIt() throws {
+        let body = #"""
+            {"versions":[
+               {"id":"alb_d","title":"Number Two (Deluxe)","provider":{"id":"orbit","name":"Orbit"},"songCount":14,
+                "aliases":["ext-orbit-album-7"],"by":"songs","current":false},
+               {"id":"alb_a","title":"Number Two","provider":{"id":"comet","name":"Comet"},"songCount":13,
+                "aliases":["ext-comet-album-2"],"current":true},
+               {"id":"alb_b","title":"Number Two","provider":{"id":"nova","name":"Nova"},"songCount":13,
+                "aliases":["ext-nova-album-3"],"current":false,"available":false}]}
+            """#
+        let twins = try #require(
+            try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection, serviceAlbumID: "ext-comet-album-9"))
+
+        #expect(twins.joinsServices && twins.isRecognized && !twins.isPending && twins.libraryAlbum == nil)
+        // The page's own release goes by the id the page was opened with.
+        #expect(
+            twins.serviceSources.map(\.pageID) == ["ext-orbit-album-7", "ext-comet-album-9", "ext-nova-album-3"])
+        #expect(twins.serviceSources.map(\.isAvailable) == [true, true, false])
+        // Nothing of the library's to have come from.
+        #expect(AlbumSourceOrigin(accountID: nil, artist: "Ada Mirren", twins: twins) == nil)
+    }
+
+    /// The services are asked behind the first answer, which says so; the page asks again only while it does.
+    @Test func aServiceAlbumSaysThatItsServicesAreStillBeingAsked() throws {
+        func twins(_ body: String) throws -> AllstarrAlbumTwins? {
+            try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection, serviceAlbumID: "ext-comet-album-2")
+        }
+        let asking = try #require(try twins(#"{"album":{"id":"alb_a","title":"Number Two"},"versionsPending":true}"#))
+        #expect(asking.isPending && !asking.isRecognized && !asking.joinsServices)
+        #expect(try twins(#"{"album":{"id":"alb_a","title":"Number Two"},"versionsPending":false}"#) == nil)
+        #expect(try twins(#"{"album":{"id":"alb_a","title":"Number Two"},"versionsPending":"soon"}"#) == nil)
+    }
+
     /// A service's album of the same name as one in the library, with nothing to prove it: the library's is offered to
     /// decide about, and isn't one of the page's sources.
     @Test func aServiceAlbumOffersTheLibraryAlbumItCouldBe() throws {

@@ -27,6 +27,12 @@ struct SongbirdApp: App {
         CastDebugProbe.runIfRequested()
         #endif
         PlaybackLeftovers.remove()
+        // Before the first page: it names services by what the server last said.
+        ServiceNames.shared.restore(
+            UserDefaults.standard.dictionary(forKey: "services.names") as? [String: String] ?? [:]
+        ) {
+            UserDefaults.standard.set($0, forKey: "services.names")
+        }
         _launch = State(initialValue: AppLaunchModel())
         TipTransactions.shared.start()
     }

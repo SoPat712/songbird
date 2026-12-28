@@ -41,9 +41,10 @@ enum SongFormatting {
     static func provider(facts: ItemFacts?, playback: PlaybackFacts?) -> AllstarrProvider? {
         guard facts?.isExternal == true else { return nil }
         let provider: AllstarrProvider?
-        if let playback {
+        if let playback, playback.provider != nil || facts?.keep.state == .kept {
             provider = playback.provider
         } else {
+            // Nothing plays, or the server doesn't know who delivers it: where the song was found.
             provider = facts?.provider
         }
         guard var provider, let name = nonempty(provider.name) else { return nil }
@@ -53,9 +54,7 @@ enum SongFormatting {
 
     static func sourceDescription(facts: ItemFacts?, playback: PlaybackFacts?) -> String? {
         if facts?.isExternal == false { return String(localized: "from your server") }
-        guard provider(facts: facts, playback: playback) != nil else {
-            return facts?.isExternal == true && playback != nil ? String(localized: "from your server") : nil
-        }
+        guard provider(facts: facts, playback: playback) != nil else { return nil }
         let retention: String?
         switch facts?.keep.state {
         case .kept: retention = String(localized: "saved on your server")
