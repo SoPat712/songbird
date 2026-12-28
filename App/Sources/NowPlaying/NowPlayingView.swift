@@ -247,11 +247,13 @@ struct NowPlayingView: View {
     }
     /// Sideways the controls keep their places and turn faint while nobody needs them, unless the listener has asked
     /// for more contrast. Those on the cover leave it altogether, so the whole picture shows. Under Up next without
-    /// the cover they stay: there is no picture to uncover, and the list is there to work with.
+    /// the cover they stay: there is no picture to uncover, and the list is there to work with. Under the cover they
+    /// stay too: they are in the way of nothing there, and faint ones looked switched off.
     private var canDimControls: Bool {
         controlsCanRest && usesStage && stageLiesSideways && !(showsQueue && stageSize == .full) && !isArranging
-            && colorSchemeContrast != .increased
+            && !controlsAreUnderCover && colorSchemeContrast != .increased
     }
+    private var controlsAreUnderCover: Bool { stageSize == .half && sideways.layout.controls == .underCover }
     private struct ControlRules: Equatable {
         let canHide: Bool
         let canDim: Bool
