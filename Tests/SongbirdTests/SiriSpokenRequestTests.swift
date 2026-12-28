@@ -39,7 +39,8 @@ struct SiriSpokenRequestTests {
             LibraryTrack(track: PlayableTrack(id: "1", title: "Papaoutai", artist: "Stromae", album: "Racine carrée")))
         #expect(SiriMediaMatching.isSure(song, for: SiriMediaQuery(name: "papaoutai")))
         #expect(SiriMediaMatching.isSure(song, for: SiriMediaQuery(name: "papaoutai", artist: "stromae")))
-        #expect(!SiriMediaMatching.isSure(song, for: SiriMediaQuery(name: "papaoutai by stromae")))
+        #expect(SiriMediaMatching.isSure(song, for: SiriMediaQuery(name: "papaoutai by stromae")))
+        #expect(!SiriMediaMatching.isSure(song, for: SiriMediaQuery(name: "papaoutai by pentatonix")))
         #expect(!SiriMediaMatching.isSure(song, for: SiriMediaQuery(name: "papaoutai", artist: "Pentatonix")))
         #expect(!SiriMediaMatching.isSure(song, for: SiriMediaQuery(kind: .album, name: "papaoutai")))
     }
