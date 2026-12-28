@@ -26,6 +26,10 @@ final class SongPrefetcher {
     /// The song being prefetched, or already handled, for the current next song.
     private(set) var itemId: String?
 
+    /// All the server has of a song arrived, and it plays shorter than the library says. Another try would bring the
+    /// same file.
+    struct ShorterThanStated: Error {}
+
     private let cache: SongCache
     private let fetch: Fetch
     private let wait: Wait
@@ -79,7 +83,7 @@ final class SongPrefetcher {
                         file, for: request.key, container: request.container, prefetched: true, track: track)
                     return
                 } catch {
-                    guard !Task.isCancelled, attempt < delays.count else { return }
+                    guard !Task.isCancelled, attempt < delays.count, !(error is ShorterThanStated) else { return }
                     do { try await wait(delays[attempt]) } catch { return }
                 }
             }
@@ -131,6 +135,7 @@ final class SongPrefetcher {
             }
             // Whatever the server said about its length, the file must play as the whole song.
             if !isComplete(file, container: request.container, duration: request.duration) {
+                if http.expectedContentLength > 0 { throw ShorterThanStated() }
                 throw URLError(.networkConnectionLost)
             }
             return file
