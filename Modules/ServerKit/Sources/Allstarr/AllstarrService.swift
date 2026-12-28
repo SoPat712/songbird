@@ -258,7 +258,8 @@ public actor AllstarrService {
             }
             generation[id] = nil
             if let values {
-                cache[id] = CachedDetails(value: values[id], expiresAt: .now.advanced(by: .seconds(600)))
+                let lifetime = values[id]?.isUnmatched == true ? ItemFacts.unmatchedLifetime : .seconds(600)
+                cache[id] = CachedDetails(value: values[id], expiresAt: .now.advanced(by: lifetime))
                 if let evicted = recency.touch(id) { cache[evicted] = nil }
             }
             for key in Array(waiters.keys) {
