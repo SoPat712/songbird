@@ -430,6 +430,8 @@ private actor WidgetSnapshotStore {
     private var revision = 0
     private var previous: WidgetSnapshot?
     private var failures: [String: Date] = [:]
+    /// Covers left behind by an earlier launch were looked for once.
+    private var hasTidied = false
     private let container = FileManager.default.containerURL(
         forSecurityApplicationGroupIdentifier: WidgetSnapshot.appGroupID)
 
@@ -576,7 +578,12 @@ private actor WidgetSnapshotStore {
                 failures[file] = .now
             }
         }
-        removeOldArtwork(container: container)
+        // Only a new cover can make an old one superfluous. This ran on every pass, once a minute and at every change
+        // while music plays, and reads each account's history.
+        if changed || !hasTidied {
+            hasTidied = true
+            removeOldArtwork(container: container)
+        }
         return changed
     }
 
