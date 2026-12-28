@@ -11,6 +11,11 @@ public struct AllstarrArtistPage: Hashable, Sendable {
         public let artistID: String
         /// The service's own id, by which a search can be limited to it.
         public let source: String
+
+        public init(artistID: String, source: String) {
+            self.artistID = artistID
+            self.source = source
+        }
     }
 
     public var bio: String?

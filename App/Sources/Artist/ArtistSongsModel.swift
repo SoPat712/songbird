@@ -70,6 +70,8 @@ struct ArtistSongsPage: Hashable {
     var services: [AllstarrArtistPage.Service]
     var credit: ArtistSongCredit
     let source: LibrarySourceID
+    /// The one service the songs are of.
+    var place: ArtistAtService?
     /// Opened to look for a title: the keyboard comes up with the page.
     var findsAtOnce = false
     /// Opened offline: `topSongs` are the artist's songs on the phone, which say nothing about the most popular ones.

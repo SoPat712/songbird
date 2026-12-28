@@ -479,7 +479,7 @@ extension SongContextMenuModifier {
         case .goToAlbum:
             // Left out on that album's own page, as in the menu.
             guard let router, let albumID = track.albumId,
-                (router.path.last as? AlbumSummary)?.id != albumID
+                router.shownAlbumID != albumID
             else { return nil }
             return SongRowSwipeButton(action) {
                 router.show(
@@ -759,7 +759,7 @@ struct SongMenuItems: View {
     @ViewBuilder
     private var albumButton: some View {
         if let albumID = song.track.albumId,
-            (router.path.last as? AlbumSummary)?.id != albumID
+            router.shownAlbumID != albumID
         {
             menuButton(String(localized: "Go to Album"), systemImage: "square.stack") {
                 router.show(

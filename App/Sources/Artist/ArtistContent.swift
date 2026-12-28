@@ -26,6 +26,10 @@ struct ArtistContent: View {
     var supportsRadio = true
     /// Allstarr's artist page: singles and EPs apart from the albums, what the artist appears on, similar artists.
     var page: AllstarrArtistPage?
+    /// The one service the page is about.
+    var place: ArtistAtService?
+    /// Opens the artist's page at one of the services, or in the library, by the artist's id there.
+    var showService: (@MainActor (AllstarrProvider, String) -> Void)?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -94,7 +98,8 @@ struct ArtistContent: View {
                     itemID: artist.id, kind: .artist,
                     tiedLibraryArtistID: tiedLibraryArtist?.page == artist.id
                         ? tiedLibraryArtist?.libraryArtistID : nil,
-                    linksRevision: linksRevision
+                    linksRevision: linksRevision, only: place?.provider, services: page?.services ?? [],
+                    open: showService
                 )
                 .foregroundStyle(.secondary)
                 // As far under the buttons as the buttons are under the photo.
@@ -102,14 +107,16 @@ struct ArtistContent: View {
                 .padding(.horizontal, pageMargin)
                 .frame(maxWidth: readingContentWidth, alignment: .leading)
 
-                ArtistCouldBeSection(
-                    artist: artist,
-                    detail: detail,
-                    tied: { [page = artist.id] id in tiedLibraryArtist = id.map { (page, $0) } },
-                    answered: { linksRevision += 1 }
-                )
-                .padding(.horizontal, pageMargin)
-                .frame(maxWidth: readingContentWidth, alignment: .leading)
+                if place == nil {
+                    ArtistCouldBeSection(
+                        artist: artist,
+                        detail: detail,
+                        tied: { [page = artist.id] id in tiedLibraryArtist = id.map { (page, $0) } },
+                        answered: { linksRevision += 1 }
+                    )
+                    .padding(.horizontal, pageMargin)
+                    .frame(maxWidth: readingContentWidth, alignment: .leading)
+                }
 
                 PlaceholderReveal(isPlaceholder: detail == nil && isLoading) {
                     if let detail {
@@ -437,7 +444,7 @@ struct ArtistContent: View {
             releaseDetail.map {
                 String(AttributedString(localized: "Album · ^[\($0.songCount) song](inflect: true)").characters)
             } ?? String(localized: "Album")
-        return NavigationLink(value: AnyHashable(release)) {
+        return NavigationLink(value: release.page(atService: place != nil)) {
             HStack(spacing: 12) {
                 ArtworkImage(url: release.artworkURL, cornerRadius: SongbirdRadius.coverRow, placeholder: .album)
                     .frame(width: 64, height: 64)
@@ -470,7 +477,8 @@ struct ArtistContent: View {
         )
         .accessibilityHint("Open album")
         .prefetchExternalAlbum(id: release.id)
-        .offlineDimmed(onPhone.map { !$0.holds(album: release) } ?? false, opening: AnyHashable(release))
+        .offlineDimmed(
+            onPhone.map { !$0.holds(album: release) } ?? false, opening: release.page(atService: place != nil))
     }
 
     /// The latest release, the top songs heading and five songs, where the artist's own will land.
@@ -550,7 +558,7 @@ struct ArtistContent: View {
                     width: widePage.contentWidth, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: AlbumGrid.rowSpacing) {
                     ForEach(Self.shownAlbums(detail, page: page).prefix(max(4, columns.count * 2))) { album in
-                        NavigationLink(value: AnyHashable(album)) { AlbumTile(album: album) }
+                        NavigationLink(value: album.page(atService: place != nil)) { AlbumTile(album: album) }
                             .buttonStyle(.plain)
                             .albumContextMenu(album)
                             .accessibilityLabel(
@@ -558,7 +566,8 @@ struct ArtistContent: View {
                             )
                             .prefetchExternalAlbum(id: album.id)
                             .offlineDimmed(
-                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                                onPhone.map { !$0.holds(album: album) } ?? false,
+                                opening: album.page(atService: place != nil))
                     }
                 }
                 .padding(.horizontal, pageMargin)
@@ -566,7 +575,7 @@ struct ArtistContent: View {
                 ScrollView(.horizontal) {
                     ShelfStack(spacing: 12) {
                         ForEach(Self.shownAlbums(detail, page: page)) { album in
-                            NavigationLink(value: AnyHashable(album)) {
+                            NavigationLink(value: album.page(atService: place != nil)) {
                                 // Title and year under the cover, as on a tablet and on every other shelf.
                                 AlbumShelfTile(
                                     title: MediaTitleFormatting.album(album.title),
@@ -584,7 +593,8 @@ struct ArtistContent: View {
                             )
                             .prefetchExternalAlbum(id: album.id)
                             .offlineDimmed(
-                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                                onPhone.map { !$0.holds(album: album) } ?? false,
+                                opening: album.page(atService: place != nil))
                         }
                     }
                     .padding(.horizontal, pageMargin)

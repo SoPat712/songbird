@@ -71,6 +71,7 @@ struct ArtistSongsView: View {
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
         .songSelectionHost(selection, songs: shown)
+        .environment(\.pageService, opened.place?.streamed)
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
         .task(id: extrasRequest(source: source, isOffline: isOffline)) {
             await loadServices()
