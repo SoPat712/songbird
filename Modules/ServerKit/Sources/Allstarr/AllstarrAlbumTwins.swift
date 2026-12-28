@@ -80,6 +80,11 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
     public var libraryAlbum: Twin?
     /// Set when the album read was a service's: library albums of its title and artist that nothing proves it to be.
     public var libraryCouldBe: [Twin]
+    /// Set when the album read was a service's that isn't in the library and other services were found to have it too:
+    /// `versions` then holds each service's release, the one that was read among them.
+    public var joinsServices = false
+    /// The server is still asking the services where else the album is: a later read can say more.
+    public var isPending = false
 
     /// Whether at least one service is known to have this very album.
     public var isRecognized: Bool { serviceAlbum != nil || !versions.isEmpty }
@@ -173,17 +178,23 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         if let serviceAlbumID {
             // A service's album has sources to pick from only when it is one of the library's.
             let versions = answer.versions?.compactMap(\.value) ?? []
-            guard let library = versions.first(where: { $0.libraryId != nil })?.twin(connection: connection) else {
-                let couldBe = answer.couldBe?.compactMap(\.value).filter { $0.libraryId != nil } ?? []
-                return couldBe.isEmpty
-                    ? nil
-                    : AllstarrAlbumTwins(libraryCouldBe: couldBe.compactMap { $0.twin(connection: connection) })
-            }
             let services = versions.filter { $0.libraryId == nil }.compactMap { version in
                 var twin = version.twin(connection: connection)
                 // The page knows its album by the id it was opened with, which can be another of the album's ids.
                 if version.current { twin?.pageID = serviceAlbumID }
                 return twin
+            }
+            guard let library = versions.first(where: { $0.libraryId != nil })?.twin(connection: connection) else {
+                let couldBe = answer.couldBe?.compactMap(\.value).filter { $0.libraryId != nil } ?? []
+                var twins = AllstarrAlbumTwins(libraryCouldBe: couldBe.compactMap { $0.twin(connection: connection) })
+                twins.isPending = answer.versionsPending?.value ?? false
+                if services.contains(where: { $0.pageID == serviceAlbumID }) {
+                    twins.versions = services
+                    twins.joinsServices = twins.serviceSources.count > 1
+                }
+                // The album alone is no choice.
+                if !twins.joinsServices { twins.versions = [] }
+                return couldBe.isEmpty && !twins.joinsServices && !twins.isPending ? nil : twins
             }
             return AllstarrAlbumTwins(versions: services, libraryAlbum: library)
         }
@@ -218,6 +229,7 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         let missingSongs: [Lossy<BatchTrack>]?
         let couldBe: [Lossy<Ref>]?
         let versions: [Lossy<Ref>]?
+        let versionsPending: Lossy<Bool>?
     }
 
     /// An album as every answer about albums names it.
@@ -291,9 +303,9 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
 }
 
 extension AllstarrService {
-    /// The service albums a library album is or could be, or the library album a service's album is. Nil where the
-    /// server doesn't say: an older server, a service's album that isn't in the library, nothing found, or a service
-    /// too slow to answer. The server asks the services for up to 2.5 s, so this belongs after the page is up.
+    /// The service albums a library album is or could be, or the library album and the other services' releases a
+    /// service's album is. Nil where the server doesn't say: an older server, nothing found, or a service too slow to
+    /// answer. The server asks the services for up to 2.5 s, so this belongs after the page is up.
     public func albumTwins(albumID: String) async throws -> AllstarrAlbumTwins? {
         let isService = albumID.hasPrefix("ext-")
         guard supports(isService ? .albumVersions : .albumTwins) else { return nil }
