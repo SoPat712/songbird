@@ -49,7 +49,9 @@ struct SongPlaybackSourceLine: View {
         if source.showsPlaybackSource, isKnown || quality != nil {
             return Pill(trackID: track.id, source: source, text: metadata(source), isFinal: isKnown)
         }
-        guard source.isExternal, playback == nil, let provider = source.provider else { return nil }
+        guard source.isExternal, playback == nil || source.isDeliveryUnknown, let provider = source.provider else {
+            return nil
+        }
         return Pill(
             trackID: track.id, source: source, text: metadata(source, standIn: sound == nil ? provider.name : nil),
             isFinal: isKnown)

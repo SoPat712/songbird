@@ -111,6 +111,26 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem(nil)
     }
 
+    /// The server writes down which service delivers a stream only after its first bytes; the id to ask by comes before.
+    @Test func anAnswerWithoutAServiceIsAskedForAgain() async throws {
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(
+                    itemId: "song", provider: request.number > 4 ? "serving" : nil, delivered: request.number > 4)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let store = ItemFactsStore(service: service(transport))
+        store.plays(through: transport)
+        store.playbackWaits = [0, 1, 1, 1, 1, 1, 1]
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+
+        let playback = try #require(store.playback(for: "song"))
+        #expect(playback.provider == provider("serving") && playback.delivered != nil)
+        #expect(await transport.playbackCount == 5)
+        store.setCurrentItem(nil)
+    }
+
     /// A playback is read by the 32 hex characters the stream's answer carried; the hyphenated form gets a 400.
     @Test func thePlaybackIsAskedForByTheIdAsTheStreamGaveIt() {
         #expect(
@@ -362,6 +382,7 @@ struct ItemFactsPlaybackProviderTests {
         }
         let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
         store.plays(through: transport)
+        store.playbackWaits = [0, 1, 1]
         store.request(["song", "other"])
         try await waitForState { store.facts(for: "song") != nil && store.facts(for: "other") != nil }
         store.setCurrentItem("song")

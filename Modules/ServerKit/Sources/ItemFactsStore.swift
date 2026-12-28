@@ -156,6 +156,8 @@ public final class ItemFactsStore {
     @ObservationIgnored var librarySession: URLSession = .api
     /// Reaches the read of a playback by its stream's request id; tests replace it the same way.
     @ObservationIgnored var playbackSession: URLSession = .api
+    /// Milliseconds before each try at reading a playback.
+    @ObservationIgnored var playbackWaits = [0, 250, 500, 1_000, 2_000, 4_000, 8_000]
 
     private nonisolated static let sharedDatabase = Task.detached { try? AppDatabase.makeShared() }
     #if DEBUG
@@ -471,7 +473,9 @@ public final class ItemFactsStore {
     /// The current song's stream has answered (its request id is known now): asks for the playback again while
     /// what is delivered is still unknown.
     public func streamAnswered(for itemId: String) {
-        guard itemId == currentItemId, currentPlayback?.delivered == nil else { return }
+        guard itemId == currentItemId, currentPlayback?.delivered == nil || currentPlayback?.provider == nil else {
+            return
+        }
         refreshPlayback()
     }
 
@@ -1337,14 +1341,16 @@ public final class ItemFactsStore {
         guard let service, service.supports(.playbackRequestStatus), let itemId = currentItemId else { return }
         let version = generation
         let session = playbackSession
+        let waits = playbackWaits
         playbackTask = Task { [weak self] in
             // The playback is read by its stream's request id, which answers for this playback whatever the song is
             // called, with the stream open or closed (the stream cache closes it within seconds of pulling the file).
             // A song whose stream hasn't answered yet has no playback until it does. A track change can precede the
             // server recording the new stream's route. After three quick tries the song is treated as unreported, but
             // slower tries go on: giving up for good left the scrubber's label with only the service's name for the
-            // whole song.
-            let waits = [0, 250, 500, 1_000, 2_000, 4_000, 8_000]
+            // whole song. An answer that names no service is shown and asked for again: a stream's first bytes can be
+            // here before the server has written down which service it went to.
+            var hasAnswer = false
             for (attempt, wait) in waits.enumerated() {
                 guard !Task.isCancelled else { return }
                 if wait > 0 {
@@ -1364,12 +1370,15 @@ public final class ItemFactsStore {
                     playback = served
                 }
                 if let playback {
-                    self.currentPlayback = playback
+                    hasAnswer = true
+                    if self.currentPlayback != playback { self.currentPlayback = playback }
                     self.reconcilePlaybackProvider()
-                    self.playbackTask = nil
-                    return
+                    guard playback.provider == nil else {
+                        self.playbackTask = nil
+                        return
+                    }
                 }
-                if attempt == 2 {
+                if attempt == 2, !hasAnswer {
                     self.currentPlayback = nil
                     self.reconcilePlaybackProvider()
                 }
