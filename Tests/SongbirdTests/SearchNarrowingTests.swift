@@ -270,4 +270,44 @@ struct SearchNarrowingTests {
         narrowing.clear()
         #expect(narrowing == SearchNarrowing(isOpen: true))
     }
+
+    // MARK: Marks
+
+    private static let jellyfin = SearchResultSource(id: "jellyfin", name: "Jellyfin").searchProvider(library: nil)
+
+    private static func origin(_ source: String, alsoOn: [String] = []) -> SearchResultOrigin {
+        func named(_ id: String) -> SearchResultSource { .init(id: id, name: id.capitalized) }
+        return SearchResultOrigin(
+            provider: named(source).searchProvider(library: jellyfin),
+            alsoOn: alsoOn.map { named($0).searchProvider(library: jellyfin) },
+            source: .init(id: source, name: source.capitalized, alsoOn: alsoOn.map(named)), library: jellyfin)
+    }
+
+    /// The mark and the small logos beside it, by their ids.
+    private static func marks(_ hit: SearchHit, _ origin: SearchResultOrigin) -> [String] {
+        [origin.mark(for: hit).id] + origin.logos(for: hit).map(\.id)
+    }
+
+    @Test func whatSeveralServicesHaveIsAllstarrs() {
+        let streamed = Self.album("ext-deezer-album-1", "Halcyon", by: "Marlowe Kane")
+        #expect(Self.marks(streamed, Self.origin("deezer")) == ["deezer"])
+        #expect(Self.marks(streamed, Self.origin("deezer", alsoOn: ["tidal"])) == ["allstarr", "deezer", "tidal"])
+        // allstarr itself is none of the services, and one service is still one when the server joined it.
+        #expect(
+            Self.marks(streamed, Self.origin("allstarr", alsoOn: ["deezer", "tidal"])) == [
+                "allstarr", "deezer", "tidal",
+            ])
+        #expect(Self.marks(streamed, Self.origin("allstarr", alsoOn: ["deezer"])) == ["deezer"])
+    }
+
+    @Test func whatTheListenerOwnsKeepsTheLibrarysMark() {
+        let own = Self.song("own-1", "Halcyon Days", by: "Marlowe Kane")
+        #expect(Self.marks(own, Self.origin("jellyfin")) == ["jellyfin"])
+        #expect(Self.marks(own, Self.origin("jellyfin", alsoOn: ["deezer"])) == ["jellyfin", "deezer"])
+        // Whoever the server names first: it brought the copies together, or a service delivered the file.
+        #expect(
+            Self.marks(own, Self.origin("allstarr", alsoOn: ["jellyfin", "deezer"])) == ["jellyfin", "deezer"])
+        #expect(
+            Self.marks(own, Self.origin("deezer", alsoOn: ["deezer", "tidal"])) == ["jellyfin", "deezer", "tidal"])
+    }
 }

@@ -153,7 +153,8 @@ struct SearchResultsContent: View {
         guard let source = shownResults?.sources[hit.id] else { return nil }
         return SearchResultOrigin(
             provider: source.searchProvider(library: libraryProvider),
-            alsoOn: source.alsoOn.map { $0.searchProvider(library: libraryProvider) }, source: source
+            alsoOn: source.alsoOn.map { $0.searchProvider(library: libraryProvider) }, source: source,
+            library: libraryProvider
         )
     }
 

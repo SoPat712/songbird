@@ -24,7 +24,7 @@ struct SongAlsoOnMarks: View {
     static let columnWidth: CGFloat = 80
 
     var body: some View {
-        let services = origin.combinedServices(
+        let services = origin.logos(
             isStreamed: factsStore?.facts(for: itemId)?.isExternal ?? SongRowAccessories.isServiceID(itemId))
         if !services.isEmpty {
             HStack(spacing: 3) {
@@ -89,7 +89,7 @@ struct SongRowAccessories: View {
         let showsProgressAlone = isKeeping && wideSongRow != nil
         let isKept = isStreamed && facts?.keep.state == .kept
         // Search found it on several services: it is allstarr's, also before the server has matched it.
-        let isJoined = searchedOrigin?.shownAlsoOn.isEmpty == false
+        let isJoined = searchedOrigin?.logos(isStreamed: true).isEmpty == false
         HStack(spacing: 6) {
             // The copy's progress comes first, so the source marks run down the list in one straight line.
             if let facts, isKeeping {
@@ -140,7 +140,7 @@ struct SongRowAccessories: View {
             // unknown and was asked again every ten seconds while the stand-ins showed.
             guard !redactionReasons.contains(.placeholder) else { return }
             // Noted, so that the song carries the same mark in Up Next and on every other page.
-            if searchedOrigin?.shownAlsoOn.isEmpty == false {
+            if searchedOrigin?.logos(isStreamed: true).isEmpty == false {
                 factsStore?.join([itemId])
             } else {
                 factsStore?.request([itemId])
