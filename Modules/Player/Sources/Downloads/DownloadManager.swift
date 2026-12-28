@@ -55,7 +55,8 @@ public final class DownloadManager {
     @ObservationIgnored private var connection: MusicAccountConnection?
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
-    @ObservationIgnored private var isInBackground = false
+    /// Whether the app is off the screen, where nothing asks after a server that was there a moment ago.
+    @ObservationIgnored public private(set) var isInBackground = false
     @ObservationIgnored private var started = false
     @ObservationIgnored private var activation = UUID()
     @ObservationIgnored private var desiredAccountId: UUID?
