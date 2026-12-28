@@ -219,7 +219,8 @@ struct AllstarrAlbumTwinsTests {
         }
         let tidal = SearchResultSource(id: "tidal", name: "Tidal", itemID: "ext-tidal-album-2")
         let qobuz = SearchResultSource(id: "qobuz", name: "Qobuz", itemID: "alb_3")
-        let deezer = SearchResultSource(id: "deezer", name: "Deezer", alsoOn: [tidal, qobuz])
+        let relay = SearchResultSource(id: "relay-deezer", name: "Deezer", itemID: "ext-relay-album-4")
+        let deezer = SearchResultSource(id: "deezer", name: "Deezer", alsoOn: [tidal, relay, qobuz])
 
         let twins = try #require(AllstarrAlbumTwins(searched: deezer, album: album, provider: provider))
         #expect(twins.joinsServices && twins.isPending)

@@ -262,7 +262,9 @@ private struct SearchAccountView: View {
             // The start page's genres, albums and artists: drawn once for this account and its music libraries, and
             // asked for as soon as a server that was gone is back.
             guard let connection, source == currentSource, !OfflinePages.isOffline(accounts: accounts) else { return }
+            async let places: Void = placeRecentSongs()
             await shelves.load(library: connection.musicLibrary, scopeKey: source)
+            await places
         }
         .task(
             id: SearchRequest(
@@ -344,6 +346,18 @@ private struct SearchAccountView: View {
             Text("Check your connection and try again.")
         }
         .tint(SongbirdColor.accent)
+    }
+
+    /// Looks up the artist and album of recent songs saved without them, once: their menus had no way to either.
+    private func placeRecentSongs() async {
+        guard let connection, !OfflinePages.isOffline(accounts: accounts) else { return }
+        for entry in recent where entry.lacksPlace {
+            guard let song = try? await connection.musicLibrary.songDetail(id: entry.id).song, !Task.isCancelled,
+                source.accountID != nil, source.accountID == accounts.currentAccountId
+            else { continue }
+            recentJSON = SearchRecent.encode(
+                recent.map { $0.identity == entry.identity ? $0.placed(by: song.track) : $0 })
+        }
     }
 
     private func remember(_ entry: SearchRecent) {

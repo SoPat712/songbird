@@ -15,6 +15,16 @@ struct SearchRecent: Codable, Hashable, Identifiable {
     // Keep history metadata independent of translated display text.
     private let storedArtist: String?
     private let storedSongCount: Int?
+    // Where a song is from: its menu's Go to Artist and Go to Album, and what a queue shows of it.
+    private var storedArtistID: String?
+    private var storedAlbum: String?
+    private var storedAlbumID: String?
+    private var storedDuration: TimeInterval?
+
+    /// A song saved before its artist and album were kept with it.
+    var lacksPlace: Bool {
+        kind == .song && storedArtistID == nil && storedAlbumID == nil && storedDuration == nil
+    }
 
     var identity: String { "\(kind.rawValue)-\(id)" }
     var cornerRadius: CGFloat { kind == .artist ? 20 : SongbirdRadius.coverRow }
@@ -47,6 +57,7 @@ struct SearchRecent: Codable, Hashable, Identifiable {
         case .artist, .playlist: storedArtist = nil
         }
         if case .playlist(let playlist) = hit { storedSongCount = playlist.songCount } else { storedSongCount = nil }
+        if case .song(let song) = hit { keepPlace(of: song.track) }
         switch hit {
         case .song(let song):
             kind = .song
@@ -63,11 +74,29 @@ struct SearchRecent: Codable, Hashable, Identifiable {
         }
     }
 
+    /// The entry with the artist and album of its song, as the server has them now.
+    func placed(by track: PlayableTrack) -> SearchRecent {
+        var entry = self
+        entry.keepPlace(of: track)
+        return entry
+    }
+
+    private mutating func keepPlace(of track: PlayableTrack) {
+        storedArtistID = track.artistId
+        storedAlbum = track.album
+        storedAlbumID = track.albumId
+        storedDuration = track.duration
+    }
+
     var hit: SearchHit? {
         switch kind {
         case .query: nil
         case .song:
-            .song(LibraryTrack(track: PlayableTrack(id: id, title: title, artist: artist, artworkURL: artworkURL)))
+            .song(
+                LibraryTrack(
+                    track: PlayableTrack(
+                        id: id, title: title, artist: artist, artistId: storedArtistID, album: storedAlbum,
+                        albumId: storedAlbumID, duration: storedDuration, artworkURL: artworkURL)))
         case .album:
             .album(AlbumSummary(id: id, title: title, artist: artist, artworkURL: artworkURL))
         case .artist:
