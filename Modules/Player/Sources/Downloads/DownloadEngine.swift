@@ -759,6 +759,8 @@ actor DownloadEngine {
         if let track, var kept = tracks[key] ?? (try? JSONDecoder().decode(PlayableTrack.self, from: record.metadata)) {
             kept.duration = track.duration ?? kept.duration
             kept.bitrate = track.bitrate ?? kept.bitrate
+            // An MP3 replaced by a file iOS can't open has to be asked for converted.
+            kept.container = track.container ?? kept.container
             if let metadata = try? JSONEncoder().encode(kept) {
                 record.metadata = metadata
                 records[key] = record

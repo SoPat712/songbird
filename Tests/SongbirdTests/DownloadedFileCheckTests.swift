@@ -43,6 +43,24 @@ struct DownloadedFileCheckTests {
         try await fixture.finish(request.id, with: "whole song")
         #expect(try fixture.record().path?.hasSuffix(".mp3") == true)
     }
+
+    /// The server has another file for the song now, of a kind the player can't open.
+    @Test func aCopyReplacedByAnotherKindOfFileIsConvertedToo() async throws {
+        let fixture = try CheckedDownloadFixture()
+        defer { fixture.cleanUp() }
+        await fixture.enqueue(container: "mp3")
+        let first = try #require(await fixture.transport.requests.first)
+        #expect(first.url?.path().hasSuffix("/Audio/song/stream.mp3") != true)
+        try await fixture.finish(first.id, with: "whole song")
+
+        await fixture.engine.replaceRecording(
+            accountId: fixture.accountId, itemId: "song",
+            with: PlayableTrack(id: "song", title: "Song", artist: "Artist", container: "opus"))
+        let second = try await fixture.request(number: 2)
+        #expect(second.url?.path().hasSuffix("/Audio/song/stream.mp3") == true)
+        try await fixture.finish(second.id, with: "whole song")
+        #expect(try fixture.record().state == "downloaded")
+    }
 }
 
 private struct CheckedDownloadFixture: Sendable {
