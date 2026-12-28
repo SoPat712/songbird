@@ -2671,9 +2671,14 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
             ?? (neighbour == nil ? matchingDetail?.song.isExplicit : nil) ?? false
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(MediaTitleFormatting.song(shown.title))
-                    .font(.system(size: tablet ? tabletTitleSize : titleSize, weight: tablet ? .heavy : .semibold))
-                    .lineLimit(tablet || dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                Group {
+                    if tablet || dynamicTypeSize.isAccessibilitySize {
+                        Text(MediaTitleFormatting.song(shown.title))
+                    } else {
+                        GlidingLine(text: MediaTitleFormatting.song(shown.title), moves: neighbour == nil)
+                    }
+                }
+                .font(.system(size: tablet ? tabletTitleSize : titleSize, weight: tablet ? .heavy : .semibold))
                 if !tablet, isExplicit {
                     ExplicitBadge()
                         .fixedSize()
@@ -2686,7 +2691,7 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
                 } else {
                     NowPlayingArtistMenu(
                         artist: MediaTitleFormatting.artist(shown.artist),
-                        limitsLines: !tablet && !dynamicTypeSize.isAccessibilitySize
+                        limitsLines: !tablet && !dynamicTypeSize.isAccessibilitySize, glides: false
                     )
                 }
             }

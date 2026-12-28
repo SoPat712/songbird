@@ -732,14 +732,19 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
             ?? (neighbour == nil ? detail?.song.isExplicit : nil) ?? false
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 7) {
-                Text(MediaTitleFormatting.song(shown.title))
-                    .modifier(
-                        NowPlayingHeaderFont(
-                            size: isTabletLayout ? tabletTitleSize : (compact ? compactTitleSize : titleSize),
-                            weight: compact ? .semibold : .heavy
-                        )
+                Group {
+                    if compact, !dynamicTypeSize.isAccessibilitySize {
+                        GlidingLine(text: MediaTitleFormatting.song(shown.title), moves: neighbour == nil)
+                    } else {
+                        Text(MediaTitleFormatting.song(shown.title))
+                    }
+                }
+                .modifier(
+                    NowPlayingHeaderFont(
+                        size: isTabletLayout ? tabletTitleSize : (compact ? compactTitleSize : titleSize),
+                        weight: compact ? .semibold : .heavy
                     )
-                    .lineLimit(compact && !dynamicTypeSize.isAccessibilitySize ? 1 : nil)
+                )
                 if !isTabletLayout, isExplicit {
                     ExplicitBadge()
                         .fixedSize()
@@ -752,7 +757,7 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
                 } else {
                     NowPlayingArtistMenu(
                         artist: MediaTitleFormatting.artist(shown.artist),
-                        limitsLines: compact && !dynamicTypeSize.isAccessibilitySize
+                        limitsLines: compact && !dynamicTypeSize.isAccessibilitySize, glides: false
                     )
                 }
             }
@@ -787,6 +792,7 @@ struct NowPlayingArtistMenu: View {
     var albumTitle: String?
     var sourceTitle: String?
     var limitsLines = true
+    var glides = true
 
     /// What it shows and offers, without its actions, which can't be compared.
     struct Key: Equatable {
@@ -848,10 +854,14 @@ struct NowPlayingArtistMenu: View {
         .accessibilityLabel(detail.map { "\(title), \($0)" } ?? title)
     }
 
-    private var name: some View {
-        Text(artist)
-            .lineLimit(limitsLines ? 1 : nil)
-            .contentTransition(.opacity)
+    @ViewBuilder private var name: some View {
+        if limitsLines {
+            GlidingLine(text: artist, moves: glides)
+                .contentTransition(.opacity)
+        } else {
+            Text(artist)
+                .contentTransition(.opacity)
+        }
     }
 }
 
