@@ -255,6 +255,7 @@ private struct SearchAccountView: View {
         }
         .task(id: capabilities) {
             await SearchAudit.runIfAsked(source: source, connection: connection, capabilities: capabilities)
+            await SiriAudit.runIfAsked(isSignedIn: connection != nil)
         }
         #endif
         .task(id: StartRequest(source: source, isOffline: OfflinePages.isOffline(accounts: accounts))) {

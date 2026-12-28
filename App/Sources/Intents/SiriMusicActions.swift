@@ -15,7 +15,7 @@ import SongbirdModels
 @available(iOS 27.0, *)
 @AppEntity(schema: .audio.artist)
 struct ArtistEntity {
-    static let defaultQuery = SiriMediaEntityQuery<ArtistEntity>()
+    static let defaultQuery = ArtistEntityQuery()
 
     let id: String
     var name: String
@@ -31,7 +31,7 @@ struct ArtistEntity {
 @available(iOS 27.0, *)
 @AppEntity(schema: .audio.album)
 struct AlbumEntity {
-    static let defaultQuery = SiriMediaEntityQuery<AlbumEntity>()
+    static let defaultQuery = AlbumEntityQuery()
 
     let id: String
     var title: String
@@ -54,7 +54,7 @@ struct AlbumEntity {
 @available(iOS 27.0, *)
 @AppEntity(schema: .audio.song)
 struct SongEntity {
-    static let defaultQuery = SiriMediaEntityQuery<SongEntity>()
+    static let defaultQuery = SongEntityQuery()
 
     let id: String
     var title: String
@@ -118,7 +118,7 @@ struct PlaylistEntity {
 @available(iOS 27.0, *)
 @AppEntity(schema: .audio.songCollection)
 struct SongCollectionEntity {
-    static let defaultQuery = SiriMediaEntityQuery<SongCollectionEntity>()
+    static let defaultQuery = SongCollectionEntityQuery()
 
     let id: String
     var title: String?
@@ -129,6 +129,24 @@ struct SongCollectionEntity {
         id = item.identifier.rawValue
         title = item.title
     }
+}
+
+/// What an app hands over that loads the queue before Siri asks it to play. Songbird starts at once and makes none, but
+/// Apple's definition of playing asks for the type.
+@available(iOS 27.0, *)
+@AppEntity(schema: .audio.warmupAudioQueueResult)
+struct WarmupResultEntity {
+    static let defaultQuery = WarmupResultEntityQuery()
+
+    let id: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "Songbird") }
+}
+
+@available(iOS 27.0, *)
+struct WarmupResultEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [WarmupResultEntity] { [] }
+    func entities(matching string: String) async throws -> [WarmupResultEntity] { [] }
 }
 
 @available(iOS 27.0, *)
@@ -153,6 +171,12 @@ enum SiriAudioItem {
             }
     }
 
+    var song: SongEntity? { if case .song(let song) = self { song } else { nil } }
+    var album: AlbumEntity? { if case .album(let album) = self { album } else { nil } }
+    var artist: ArtistEntity? { if case .artist(let artist) = self { artist } else { nil } }
+    var playlist: PlaylistEntity? { if case .playlist(let playlist) = self { playlist } else { nil } }
+    var songCollection: SongCollectionEntity? { if case .songCollection(let songs) = self { songs } else { nil } }
+
     func identifier() throws -> SiriPlayIdentifier {
         let id =
             switch self {
@@ -169,52 +193,76 @@ enum SiriAudioItem {
 
 // MARK: Finding it
 
-/// An entity named again from the identifier Siri kept.
-@available(iOS 27.0, *)
-protocol SiriMediaEntity: AppEntity where ID == String {
-    static func entity(_ item: SiriAudioItem) -> Self?
-}
+// One query for each kind, since Apple's checks take no generic one: what Siri kept, by its identifier, and what a name
+// means when a request has the kind already ("add this to my gym playlist").
 
 @available(iOS 27.0, *)
-extension ArtistEntity: SiriMediaEntity {
-    static func entity(_ item: SiriAudioItem) -> ArtistEntity? {
-        if case .artist(let artist) = item { artist } else { nil }
+extension SiriMediaLibrary {
+    fileprivate func audioItems(for identifiers: [String]) async -> [SiriAudioItem] {
+        await items(for: identifiers).map(SiriAudioItem.init)
+    }
+
+    fileprivate func audioItems(named name: String, as kind: SiriMediaQuery.Kind) async throws -> [SiriAudioItem] {
+        switch await resolvePlay(SiriMediaQuery(kind: kind, name: name)) {
+        case .success(let item): return [SiriAudioItem(item)]
+        case .failure(.notFound), .failure(.unsupported): return []
+        case .failure(let failure): throw PlaybackIntentError(failure)
+        }
     }
 }
 
 @available(iOS 27.0, *)
-extension AlbumEntity: SiriMediaEntity {
-    static func entity(_ item: SiriAudioItem) -> AlbumEntity? {
-        if case .album(let album) = item { album } else { nil }
+struct ArtistEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [ArtistEntity] {
+        await SiriMediaLibrary.shared.audioItems(for: identifiers).compactMap(\.artist)
+    }
+
+    func entities(matching string: String) async throws -> [ArtistEntity] {
+        try await SiriMediaLibrary.shared.audioItems(named: string, as: .artist).compactMap(\.artist)
     }
 }
 
 @available(iOS 27.0, *)
-extension SongEntity: SiriMediaEntity {
-    static func entity(_ item: SiriAudioItem) -> SongEntity? {
-        if case .song(let song) = item { song } else { nil }
+struct AlbumEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [AlbumEntity] {
+        await SiriMediaLibrary.shared.audioItems(for: identifiers).compactMap(\.album)
+    }
+
+    func entities(matching string: String) async throws -> [AlbumEntity] {
+        try await SiriMediaLibrary.shared.audioItems(named: string, as: .album).compactMap(\.album)
     }
 }
 
 @available(iOS 27.0, *)
-extension SongCollectionEntity: SiriMediaEntity {
-    static func entity(_ item: SiriAudioItem) -> SongCollectionEntity? {
-        if case .songCollection(let songs) = item { songs } else { nil }
+struct SongEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [SongEntity] {
+        await SiriMediaLibrary.shared.audioItems(for: identifiers).compactMap(\.song)
+    }
+
+    func entities(matching string: String) async throws -> [SongEntity] {
+        try await SiriMediaLibrary.shared.audioItems(named: string, as: .song).compactMap(\.song)
     }
 }
 
 @available(iOS 27.0, *)
-struct SiriMediaEntityQuery<Entity: SiriMediaEntity>: EntityQuery {
-    func entities(for identifiers: [String]) async throws -> [Entity] {
-        await SiriMediaLibrary.shared.items(for: identifiers).compactMap { Entity.entity(SiriAudioItem($0)) }
+struct SongCollectionEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [SongCollectionEntity] {
+        await SiriMediaLibrary.shared.audioItems(for: identifiers).compactMap(\.songCollection)
+    }
+
+    func entities(matching string: String) async throws -> [SongCollectionEntity] {
+        // "My favorites" and "my music" are recognized without a kind, a genre only as one.
+        let library = await SiriMediaLibrary.shared
+        let collections = try await library.audioItems(named: string, as: .unspecified).compactMap(\.songCollection)
+        guard collections.isEmpty else { return collections }
+        return try await library.audioItems(named: string, as: .genre).compactMap(\.songCollection)
     }
 }
 
-/// Playlists are asked for by name too: "add this to my gym playlist".
 @available(iOS 27.0, *)
 struct PlaylistEntityQuery: EntityStringQuery {
     func entities(for identifiers: [String]) async throws -> [PlaylistEntity] {
-        await SiriMediaLibrary.shared.items(for: identifiers).map(PlaylistEntity.init)
+        await SiriMediaLibrary.shared.audioItems(for: identifiers).compactMap(\.playlist)
     }
 
     func entities(matching string: String) async throws -> [PlaylistEntity] {
@@ -293,6 +341,7 @@ enum SiriAffinity: String {
 struct PlayAudioIntent: AudioPlaybackIntent {
     var audioEntity: SiriAudioItem
     var playbackAttributes: Set<SiriPlaybackAttribute>
+    var warmupAudioQueueResult: WarmupResultEntity?
     var queueLocation: SiriQueueInsertion?
 
     @MainActor

@@ -474,18 +474,23 @@ final class SiriMediaLibrary {
             let genre = try await genre(target.term, library: library)
             return (genre, SiriMediaMatching.closeness(of: genre.title, to: target.term) <= .core)
         }
-        let results: SearchResults
-        do {
-            results = try await library.search(target.term, limit: 40)
-        } catch {
-            throw SiriMediaFailure.unavailable
+        var nearest: SearchHit?
+        for term in SiriMediaMatching.searchTerms(for: target.term) {
+            let results: SearchResults
+            do {
+                results = try await library.search(term, limit: 40)
+            } catch {
+                throw SiriMediaFailure.unavailable
+            }
+            guard SongbirdIntentRuntime.shared.isCurrent(session.accountID, connection: connection) else {
+                throw SiriMediaFailure.unavailable
+            }
+            let hits = SiriMediaMatching.rank(results.merged, for: query, allowsAllstarr: connection.isAllstarr)
+            guard let hit = hits.first else { continue }
+            if SiriMediaMatching.isSure(hit, for: query) { return (remember(hit), true) }
+            if nearest == nil { nearest = hit }
         }
-        guard SongbirdIntentRuntime.shared.isCurrent(session.accountID, connection: connection) else {
-            throw SiriMediaFailure.unavailable
-        }
-        if let hit = SiriMediaMatching.rank(results.merged, for: query, allowsAllstarr: connection.isAllstarr).first {
-            return (remember(hit), SiriMediaMatching.isSure(hit, for: query))
-        }
+        if let nearest { return (remember(nearest), false) }
         // "Play jazz" can arrive without a kind; a genre by that name is the next best answer.
         if triesGenre, target.kind == .unspecified, query.artist == nil, query.album == nil {
             return (try await genre(target.term, library: library), false)
