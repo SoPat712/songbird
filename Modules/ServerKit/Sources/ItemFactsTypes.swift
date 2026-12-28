@@ -113,7 +113,7 @@ public struct ItemFactsPlaybackID: Hashable {
 }
 
 /// A view request identity that never includes authorization headers.
-public struct ItemFactsConnectionID: Hashable {
+public struct ItemFactsConnectionID: Hashable, Sendable {
     /// The signed-in account whose facts are displayed.
     public let accountId: UUID?
     /// The account's active server address.

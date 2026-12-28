@@ -90,18 +90,10 @@ struct MainView: View {
                 )
             )
             .onAppear {
-                WatchBridge.current?.share(lyrics: lyricsLoader, subsonicLyrics: subsonicLyricsLoader, facts: itemFacts)
-                // The Lock Screen's lyric reads the same lyrics, for the playing song only.
-                LyricsActivityBridge.current?.share(
-                    lyrics: { [accounts, player, lyricsLoader, subsonicLyricsLoader] in
-                        let id = player.currentTrack?.id
-                        if accounts.currentServerKind == .subsonic {
-                            return subsonicLyricsLoader.follows(id) ? subsonicLyricsLoader.lyrics : nil
-                        }
-                        return lyricsLoader.follows(id) ? lyricsLoader.lyrics : nil
-                    },
-                    showsLyrics: { [accounts] in accounts.musicFeatures.showsLyrics }
-                )
+                // The Watch, the Lock Screen and the car read the same lyrics, for the playing song only.
+                PlayingLyrics.current?.share(
+                    lyrics: lyricsLoader, subsonicLyrics: subsonicLyricsLoader, facts: itemFacts)
+                WatchBridge.current?.share(facts: itemFacts)
             }
             .task {
                 do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
