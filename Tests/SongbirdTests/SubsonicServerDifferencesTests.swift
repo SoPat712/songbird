@@ -314,6 +314,21 @@ struct SubsonicServerDifferencesTests {
         #expect(SubsonicPlaybackReporter.longestStep(after: .seconds(600), wasPaused: true) == 30)
     }
 
+    /// A song can also begin paused, as after a skip while paused: moved past its middle, it hasn't been heard either.
+    @Test func aSongThatStartsPausedIsNotHeardWhileItWaits() async throws {
+        let server = StubSubsonicServer { _ in nil }
+        let clock = Mutex(ContinuousClock.now)
+        let reporter = SubsonicPlaybackReporter(connection: server.connection()) { clock.withLock { $0 } }
+        for (session, isPaused) in [("waiting", true), ("playing", false)] {
+            _ = await reporter.deliver(
+                .started(positionSeconds: 0, isPaused: isPaused), track: Self.track, playSessionId: session)
+            clock.withLock { $0 += .seconds(300) }
+            _ = await reporter.deliver(
+                .progress(positionSeconds: 144, isPaused: isPaused), track: Self.track, playSessionId: session)
+            #expect(await reporter.hasCounted(session) != isPaused)
+        }
+    }
+
     @Test func aStartThatWasNotSentKeepsThePlay() async throws {
         let answer = Mutex(StubSubsonicServer.Answer.failure(.notConnectedToInternet))
         let server = StubSubsonicServer { $0.endpoint == "scrobble" ? answer.withLock { $0 } : nil }
