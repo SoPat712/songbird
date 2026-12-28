@@ -92,8 +92,7 @@ struct GenreTile: View {
             if let instrument = look.instrument {
                 // The picture has its tilt and its shadow in it and ends at the tile's corner, so that a page of
                 // tiles is only pictures to draw.
-                Image("Instruments/\(instrument.rawValue)")
-                    .flipsForRightToLeftLayoutDirection(true)
+                InstrumentPicture(instrument: instrument)
             } else if let cover {
                 ArtworkImage(url: cover, cornerRadius: SongbirdRadius.chip, placeholder: .album)
                     // Its upper corner stays below the name's first line.
@@ -104,6 +103,69 @@ struct GenreTile: View {
                     .transition(.opacity)
             }
         }
+    }
+}
+
+/// An instrument on its tile: there from the first frame when it has been unpacked before, else as soon as it is.
+private struct InstrumentPicture: View {
+    let instrument: GenreInstrument
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var picture: UIImage?
+
+    init(instrument: GenreInstrument) {
+        self.instrument = instrument
+        _picture = State(initialValue: InstrumentPictures.shared.picture(of: instrument))
+    }
+
+    var body: some View {
+        ZStack {
+            if let picture {
+                Image(uiImage: picture)
+                    .flipsForRightToLeftLayoutDirection(true)
+                    .transition(.opacity)
+            }
+        }
+        .task(id: instrument) {
+            let loaded = await InstrumentPictures.shared.load(instrument)
+            guard !Task.isCancelled, let loaded, loaded !== picture else { return }
+            withAnimation(reduceMotion || picture != nil ? nil : .easeOut(duration: 0.15)) { picture = loaded }
+        }
+    }
+}
+
+/// The instruments' pictures, unpacked away from the main thread. The system unpacks a catalog's picture when it is first
+/// drawn, which took about 5 ms for each tile: 50 ms in one go as Search came up, and a late frame for every new row of
+/// the Genres page.
+@MainActor
+final class InstrumentPictures {
+    static let shared = InstrumentPictures()
+
+    /// Emptied by the system when memory is short.
+    private let ready = NSCache<NSString, UIImage>()
+    private var loading: [GenreInstrument: Task<UIImage?, Never>] = [:]
+
+    func picture(of instrument: GenreInstrument) -> UIImage? {
+        ready.object(forKey: instrument.rawValue as NSString)
+    }
+
+    func load(_ instrument: GenreInstrument) async -> UIImage? {
+        if let picture = picture(of: instrument) { return picture }
+        let task =
+            loading[instrument]
+            ?? Task.detached(priority: .userInitiated) {
+                await UIImage(named: "Instruments/\(instrument.rawValue)")?.byPreparingForDisplay()
+            }
+        loading[instrument] = task
+        let picture = await task.value
+        loading[instrument] = nil
+        if let picture { ready.setObject(picture, forKey: instrument.rawValue as NSString) }
+        return picture
+    }
+
+    /// Unpacks several at once, for tiles that come up together.
+    func load(_ instruments: [GenreInstrument]) async {
+        let tasks = Set(instruments).map { instrument in Task { await load(instrument) } }
+        for task in tasks { _ = await task.value }
     }
 }
 
