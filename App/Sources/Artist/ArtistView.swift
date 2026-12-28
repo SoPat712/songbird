@@ -221,7 +221,7 @@ struct ArtistView: View {
                 services: page?.services ?? [],
                 credit: ArtistSongCredit(
                     name: artist.name, ids: (page?.artistIDs ?? []).union([artist.id, summary.id])),
-                source: source, findsAtOnce: findsAtOnce))
+                source: source, findsAtOnce: findsAtOnce, isFromPhone: isOffline))
     }
 
     private var currentSource: LibrarySourceID {
@@ -316,7 +316,7 @@ struct ArtistView: View {
 }
 
 /// What the artist page loads for: the server it asks, and whether it may ask it.
-private struct ArtistLoad: Hashable {
+struct ArtistLoad: Hashable {
     let source: LibrarySourceID
     let isOffline: Bool
 }

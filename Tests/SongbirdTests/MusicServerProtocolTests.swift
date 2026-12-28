@@ -348,7 +348,8 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
     }
 
     func artistSongs(id: String, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
-        ([], 0)
+        let songs = tracks.filter { $0.track.artistId == id }
+        return (Array(songs.dropFirst(startIndex).prefix(limit)), songs.count)
     }
 
     func songOffset(before letter: String) async throws -> Int { throw SongOffsetError.unavailable }

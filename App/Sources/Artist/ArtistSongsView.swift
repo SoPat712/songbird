@@ -62,15 +62,16 @@ struct ArtistSongsView: View {
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
         .songSelectionHost(selection, songs: shown)
-        .task(id: source) {
+        .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
+        .task(id: ArtistLoad(source: source, isOffline: isOffline)) {
             // A new address or music library is the same artist's page; another account's isn't.
             guard source.accountID == page.source.accountID else {
                 dismiss()
                 return
             }
-            await model.load(page, connection: isOffline ? nil : connection, source: source)
+            await model.load(page, library: isOffline ? nil : connection?.musicLibrary, source: source)
         }
-        .task(id: words) {
+        .task(id: ArtistSongsSearch(words: words, isOffline: isOffline)) {
             await model.find(
                 words, page: page, connection: isOffline ? nil : connection?.jellyfin,
                 capabilities: accounts.currentCapabilities)
@@ -129,10 +130,25 @@ struct ArtistSongsView: View {
         guard shown.indices.contains(index) else { return }
         let context = QueueContext(
             kind: .artist, id: page.artist.id, title: String(localized: "\(name) · Songs"))
+        var tracks = shown.map(\.track)
+        var start: Int? = index
+        if OfflinePages.isOffline(accounts: accounts) {
+            // The connection can go while the page is open, with songs in its list that aren't on the phone.
+            guard
+                let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: accounts.currentAccountId)
+            else { return }
+            tracks = here.tracks
+            start = here.start
+        }
         if isTyping {
             player.playNow(shown[index].track, context: context)
         } else {
-            player.play(shown.map(\.track), startingAt: index, context: context, shuffle: false)
+            player.play(tracks, startingAt: start, context: context, shuffle: false)
         }
     }
+}
+
+private struct ArtistSongsSearch: Hashable {
+    let words: String
+    let isOffline: Bool
 }
