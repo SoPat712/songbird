@@ -1,6 +1,5 @@
 import CastKit
 import Foundation
-import OSLog
 import PlaybackEngine
 import Player
 import ServerKit
@@ -9,7 +8,7 @@ import SongbirdModels
 @MainActor
 final class CastRemotePlayback: RemotePlaybackTarget {
     /// What the speaker was sent and what it said back, without its name or the songs' addresses.
-    private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "cast")
+    private static let logger = AppLog("cast")
 
     let deviceName: String
     var onUpdate: (@MainActor (RemotePlaybackState) -> Void)?
@@ -208,7 +207,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                 self.editing = false
                 if !edit.onlyAppends, Self.leavesTheSpeakerThere(error) {
                     // How much of it was done isn't known: a queue loaded afresh is the right one again.
-                    Self.logger.notice("queue not changed: \(String(describing: error), privacy: .public)")
+                    Self.logger.notice("queue not changed: \(String(describing: error))")
                     self.reload()
                 } else {
                     await self.failUnlessEnded(error, revision: queue.revision)
@@ -233,7 +232,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                 guard let known = itemIDs[entry] else { throw Self.queueIsAnother }
                 itemID = known
             }
-            Self.logger.notice("add songs=\(items.count) \(itemID == nil ? "last" : "ahead", privacy: .public)")
+            Self.logger.notice("add songs=\(items.count) \(itemID == nil ? "last" : "ahead")")
             do {
                 try await session.insertQueueItems(items, before: itemID)
             } catch let error where edit.onlyAppends && Self.leavesTheSpeakerThere(error) {
@@ -574,7 +573,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                 if status?.playerState != self.mediaStatus?.playerState || status?.idleReason != nil {
                     let state = status.map { String(describing: $0.playerState) } ?? "nothing loaded"
                     let reason = status?.idleReason ?? "-"
-                    Self.logger.notice("says \(state, privacy: .public) reason=\(reason, privacy: .public)")
+                    Self.logger.notice("says \(state) reason=\(reason)")
                 }
                 self.mediaStatus = status
                 self.statusTime = .now

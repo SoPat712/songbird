@@ -915,7 +915,7 @@ public final class PlayerController {
     /// one paused from the lock screen or a headset look the same afterwards.
     public func notePause(askedBy source: String) {
         guard isPlaying else { return }
-        Self.pauseLogger.notice("pause asked by \(source, privacy: .public)")
+        Self.pauseLogger.notice("pause asked by \(source)")
     }
 
     /// Resumes playback, opening a restored queue only when requested.
@@ -980,7 +980,7 @@ public final class PlayerController {
             isPlaying = false
             return
         }
-        if isPlaying { Self.pauseLogger.notice("pause at \(self.playbackPosition, format: .fixed(precision: 1)) s") }
+        if isPlaying { Self.pauseLogger.notice("pause at \(AppLog.fixed(self.playbackPosition, 1)) s") }
         cancelRadio()
         wasPlayingBeforeInterruption = false
         activationTask?.cancel()
@@ -2005,9 +2005,9 @@ public final class PlayerController {
         if keepsSong { updateRemoteQueue() } else { reloadRemoteQueue() }
     }
 
-    private static let preloadLogger = Logger(subsystem: "me.joshpatra.songbird", category: "engine")
-    private static let pauseLogger = Logger(subsystem: "me.joshpatra.songbird", category: "engine")
-    private static let autoplayLogger = Logger(subsystem: "me.joshpatra.songbird", category: "autoplay")
+    private static let preloadLogger = AppLog("engine")
+    private static let pauseLogger = AppLog("engine")
+    private static let autoplayLogger = AppLog("autoplay")
 
     private func refreshNext(force: Bool = false) {
         // The next two songs' first seconds wait in memory, so a quick skip, or a second one, starts at once. Here
@@ -2030,7 +2030,7 @@ public final class PlayerController {
         // In the phone's log, beside the engine's own lines: a prepared next song thrown away near a song's end is heard.
         if let preloadedNext {
             Self.preloadLogger.notice(
-                "event=preload-dropped reason=\(reason, privacy: .public) next=\(preloadedNext.id, privacy: .public) position=\(self.position, format: .fixed(precision: 2))"
+                "event=preload-dropped reason=\(reason) next=\(preloadedNext.id) position=\(AppLog.fixed(self.position, 2))"
             )
         }
         preloadedNext = nil
@@ -2186,7 +2186,7 @@ public final class PlayerController {
         let limit = renewing ? min(200, max(40, 20 + untold)) : autoplayRetries > 0 ? 40 : 20
         let asked = ContinuousClock.now
         Self.autoplayLogger.notice(
-            "request seed=\(entry.track.id, privacy: .public) limit=\(limit) seeds=\(serverAutoplay == nil ? seeds.count : recent.count) server=\(serverAutoplay != nil) upcoming=\(self.queue.upcomingCount)"
+            "request seed=\(entry.track.id) limit=\(limit) seeds=\(serverAutoplay == nil ? seeds.count : recent.count) server=\(serverAutoplay != nil) upcoming=\(self.queue.upcomingCount)"
         )
         autoplayTask = Task { [weak self] in
             let lists: [[PlayableTrack]?]
@@ -2195,7 +2195,7 @@ public final class PlayerController {
                     lists = [try await serverAutoplay(entry.track.id, limit, Array(recent.dropFirst()), exclude)]
                 } catch {
                     Self.autoplayLogger.notice(
-                        "request failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)")
+                        "request failed: \((error as NSError).domain) \((error as NSError).code)")
                     lists = [nil]
                 }
             } else {
@@ -2219,7 +2219,7 @@ public final class PlayerController {
             let elapsed = asked.duration(to: .now).components
             let returned = lists.map { $0.map { "\($0.count)" } ?? "failed" }.joined(separator: ",")
             Self.autoplayLogger.notice(
-                "answer seed=\(entry.track.id, privacy: .public) returned=\(returned, privacy: .public) ms=\(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000)"
+                "answer seed=\(entry.track.id) returned=\(returned) ms=\(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000)"
             )
             guard lists.contains(where: { $0 != nil }) else {
                 // The server didn't answer: a list being replaced stays as it was; an empty one asks again soon.
@@ -2265,7 +2265,7 @@ public final class PlayerController {
                 recommendations = fresh.count >= 5 ? Array(fresh.prefix(20)) : recommendations.shuffled()
             }
             Self.autoplayLogger.notice(
-                "picked seed=\(entry.track.id, privacy: .public) count=\(recommendations.count) upcoming=\(self.queue.upcomingCount)"
+                "picked seed=\(entry.track.id) count=\(recommendations.count) upcoming=\(self.queue.upcomingCount)"
             )
             if !replacing, recommendations.isEmpty, self.queue.upcomingCount == 0 {
                 // Everything that came back was played already: ask again for more before the queue runs out,
@@ -2907,7 +2907,7 @@ public final class PlayerController {
     func handleAudioSession(_ event: AudioSessionEvent) {
         guard remoteTarget == nil else { return }
         if event != .applicationBecameActive {
-            Self.pauseLogger.notice("audio session: \(String(describing: event), privacy: .public)")
+            Self.pauseLogger.notice("audio session: \(String(describing: event))")
         }
         switch event {
         case .interruptionBegan:

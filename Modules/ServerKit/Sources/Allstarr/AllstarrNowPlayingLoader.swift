@@ -277,7 +277,7 @@ extension AllstarrService {
     }
 }
 
-private let autoplayPageLogger = Logger(subsystem: "me.joshpatra.songbird", category: "autoplay")
+private let autoplayPageLogger = AppLog("autoplay")
 
 // Autoplay generations have their own resource and never share the reusable facts/lyrics batch.
 extension JellyfinLibrary {
@@ -320,7 +320,7 @@ extension JellyfinLibrary {
             let page = try decoder.decode(BatchAutoplay.self, from: data)
             if let failure = page.failures.first {
                 autoplayPageLogger.notice(
-                    "autoplay page left out \(page.failures.count) of \(page.failures.count + page.tracks.count) songs: \(failure, privacy: .public)"
+                    "autoplay page left out \(page.failures.count) of \(page.failures.count + page.tracks.count) songs: \(failure)"
                 )
             }
             tracks += page.tracks.compactMap { track in

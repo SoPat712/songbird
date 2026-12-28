@@ -1,6 +1,5 @@
 import Casting
 import DesignSystem
-import OSLog
 import Observation
 import Persistence
 import PlaybackEngine
@@ -117,7 +116,7 @@ private final class AppLaunchModel {
     /// The last opening error, shown under the message in debug builds.
     private(set) var loadError: String?
     @ObservationIgnored private var loading: Task<Void, Never>?
-    private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "launch")
+    private static let logger = AppLog("launch")
 
     init() {
         SongbirdIntentRuntime.shared.prepare { [weak self] in
@@ -157,7 +156,7 @@ private final class AppLaunchModel {
                     return
                 } catch {
                     Self.logger.error(
-                        "Opening the database failed (attempt \(attempt + 1)): \(String(describing: error), privacy: .public)"
+                        "Opening the database failed (attempt \(attempt + 1)): \(String(describing: error))"
                     )
                     loadError = String(describing: error)
                     if attempt < pauses.count { try? await Task.sleep(for: pauses[attempt]) }

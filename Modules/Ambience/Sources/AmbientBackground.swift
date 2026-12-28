@@ -1,7 +1,7 @@
 import CoreGraphics
 import DesignSystem
 import Foundation
-import OSLog
+import SongbirdModels
 import SwiftUI
 
 /// The slowly moving, artwork-colored backdrop behind Now Playing.
@@ -474,7 +474,7 @@ public struct AmbientBackground: View {
                 }
                 try Task.checkCancellation()
                 logger.notice(
-                    "cover failed attempt=\(attempt) error=\((error as NSError).domain, privacy: .public) \((error as NSError).code)"
+                    "cover failed attempt=\(attempt) error=\((error as NSError).domain) \((error as NSError).code)"
                 )
                 if attempt == Self.coverAttempts { throw error }
                 try await Task.sleep(for: .seconds(delay))
@@ -485,7 +485,7 @@ public struct AmbientBackground: View {
     }
 
     private static let coverAttempts = 4
-    private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "artwork")
+    private static let logger = AppLog("artwork")
 
     private func present(_ scene: AmbientScene) {
         guard isVisible, scenePhase == .active, !reduceMotion, var composition = blend else {

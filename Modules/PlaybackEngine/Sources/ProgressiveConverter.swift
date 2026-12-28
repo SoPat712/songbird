@@ -1,6 +1,6 @@
 import AVFAudio
 import Foundation
-import OSLog
+import SongbirdModels
 import Synchronization
 
 struct ProgressiveConversion: Sendable {
@@ -46,7 +46,7 @@ final class StuckConverters: Sendable {
         var total = 0
     }
 
-    private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "stream")
+    private static let logger = AppLog("stream")
     private let counts = Mutex(Counts())
 
     /// How many run now.
@@ -90,7 +90,7 @@ final class StuckConverters: Sendable {
 
     private func log(_ event: String, _ counts: Counts) {
         Self.logger.error(
-            "event=\(event, privacy: .public) running=\(counts.running) total=\(counts.total) limit=\(Self.limit)")
+            "event=\(event) running=\(counts.running) total=\(counts.total) limit=\(Self.limit)")
     }
 }
 
