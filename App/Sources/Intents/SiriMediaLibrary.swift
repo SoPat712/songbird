@@ -475,6 +475,17 @@ final class SiriMediaLibrary {
             let genre = try await genre(target.term, library: library)
             return (genre, SiriMediaMatching.closeness(of: genre.title, to: target.term) <= .core)
         }
+        // The best match is the server's to choose where it does: Siri then plays what Search shows on top.
+        if isWhole, target.kind == .unspecified, query.artist == nil, query.album == nil,
+            let jellyfin = connection.jellyfin
+        {
+            let top = await AllstarrSearchStream(connection: jellyfin)
+                .rankedTop(for: target.term, capabilities: session.accounts.currentCapabilities)
+            guard SongbirdIntentRuntime.shared.isCurrent(session.accountID, connection: connection) else {
+                throw SiriMediaFailure.unavailable
+            }
+            if let top { return (remember(top), true) }
+        }
         var nearest: SearchHit?
         var terms = SiriMediaMatching.searchTerms(for: target.term)
         // allstarr finds a title by its artist's name beside it.
