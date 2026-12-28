@@ -480,7 +480,9 @@ extension SongContextMenuModifier {
                 (router.path.last as? AlbumSummary)?.id != albumID
             else { return nil }
             return SongRowSwipeButton(action) {
-                router.show(AlbumSummary(id: albumID, title: track.album ?? "", artist: track.artist))
+                router.show(
+                    AlbumSummary(
+                        id: albumID, title: track.album ?? "", artist: track.artist, artworkURL: track.artworkURL))
             }
         case .goToArtist:
             guard let router, let artistID = track.artistId else { return nil }
@@ -758,7 +760,10 @@ struct SongMenuItems: View {
             (router.path.last as? AlbumSummary)?.id != albumID
         {
             menuButton(String(localized: "Go to Album"), systemImage: "square.stack") {
-                router.show(AlbumSummary(id: albumID, title: song.track.album ?? "", artist: song.track.artist))
+                router.show(
+                    AlbumSummary(
+                        id: albumID, title: song.track.album ?? "", artist: song.track.artist,
+                        artworkURL: song.track.artworkURL))
             }
             .accessibilityLabel("Go to Album")
         }
