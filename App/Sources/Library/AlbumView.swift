@@ -583,7 +583,10 @@ struct AlbumContent: View {
         .scrollClipDisabled(isPhoneLandscape)
         .onScrollGeometryChange(for: Bool.self) { [isWide = widePage != nil] geometry in
             // Only the phone's header changes the bar, so a wide page needn't be drawn again for it.
-            isWide || geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
+            // Until its lower end has passed the middle of the buttons, not only the end of the bar.
+            isWide
+                || geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
+                    + HeaderUnderBar.buttonsAboveBarEnd
         } action: { _, isVisible in
             headerIsVisible = isVisible
         }

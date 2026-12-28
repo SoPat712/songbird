@@ -51,6 +51,9 @@ struct ArtistContent: View {
     @State private var topInset: CGFloat = 0
     /// Whether the header's photo is still behind the status bar, where the system's haze stays off it.
     @State private var photoIsUnderStatusBar = true
+    /// What the phone's top buttons stand on.
+    @State private var headerUnderBar = HeaderUnderBar.picture(eighth: 1)
+    @State private var headerSize = CGSize.zero
     /// The topmost head in the header's photo. The photo runs to the very top with its top edge kept,
     /// which put a head at the top of a photo under the Dynamic Island. So now
     /// the header keeps the same space on every artist, and where the phone finds a face the photo moves down
@@ -203,6 +206,18 @@ struct ArtistContent: View {
                 photoIsUnderStatusBar = isUnder
             }
         }
+        .onScrollGeometryChange(for: HeaderUnderBar.self) {
+            [
+                isPhonePage = widePage == nil && !isPhoneLandscape, topInset, headerSize,
+                slide = photoSlide(in: headerSize), photoHeight = photoHeight(in: headerSize)
+            ] geometry in
+            guard isPhonePage, headerSize.height > 0 else { return .picture(eighth: 1) }
+            return HeaderUnderBar(
+                scrolled: geometry.contentOffset.y + geometry.contentInsets.top, topInset: topInset,
+                height: headerSize.height, pictureEnds: 0.75, pictureTop: slide, pictureHeight: photoHeight)
+        } action: { _, part in
+            withAnimation(reduceMotion ? nil : SongbirdMotion.quick) { headerUnderBar = part }
+        }
         .onGeometryChange(for: CGFloat.self) {
             $0.safeAreaInsets.top
         } action: { inset in
@@ -238,9 +253,14 @@ struct ArtistContent: View {
     }
 
     private var navigationColorScheme: ColorScheme? {
-        // Past the photo a wide page's status bar and buttons stand on the page, where white ones can't be read.
-        guard !isPhoneLandscape, widePage == nil || photoIsUnderStatusBar else { return nil }
-        return headerPalette.map { $0.isDark ? .dark : .light }
+        guard !isPhoneLandscape, let headerPalette else { return nil }
+        // Past the photo the status bar and the buttons stand on the page, where white ones can't be read.
+        guard widePage == nil else { return photoIsUnderStatusBar ? (headerPalette.isDark ? .dark : .light) : nil }
+        return switch headerUnderBar {
+        case .picture(let eighth): headerPalette.isDark(inEighth: eighth) ? .dark : .light
+        case .foot: headerPalette.isDark ? .dark : .light
+        case .page: nil
+        }
     }
 
     /// The header without the status bar: on a wide page that lies on its side, a smaller part of what little height
@@ -272,6 +292,11 @@ struct ArtistContent: View {
         .padding(.bottom, 16)
         // The photo keeps its height below the status bar band.
         .frame(maxWidth: .infinity, minHeight: headerHeight + topInset, alignment: .bottomLeading)
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: {
+            headerSize = $0
+        }
         .background {
             GeometryReader { geometry in
                 Group {
@@ -315,8 +340,11 @@ struct ArtistContent: View {
                 }
             }
             .offset(y: slide)
-            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: topInset + 28)
+            LinearGradient(
+                colors: [(headerPalette?.isDark(inEighth: 1) == false ? Color.white : .black).opacity(0.35), .clear],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: topInset + 28)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         .clipped()
@@ -357,9 +385,13 @@ struct ArtistContent: View {
     /// island, and never further than the island reaches.
     private func photoSlide(in size: CGSize) -> CGFloat {
         guard let face, face.aspect > 0 else { return 0 }
-        // The photo fills the header from its top edge, so a head's place follows from the photo's shape.
-        let drawnHeight = max(size.height, size.width / face.aspect)
-        return min(max(0, islandInset - face.top * drawnHeight), islandInset)
+        return min(max(0, islandInset - face.top * photoHeight(in: size)), islandInset)
+    }
+
+    /// The photo fills the header from its top edge, so how high it is drawn follows from its shape.
+    private func photoHeight(in size: CGSize) -> CGFloat {
+        guard let face, face.aspect > 0 else { return size.height }
+        return max(size.height, size.width / face.aspect)
     }
 
     private var artistInformation: some View {

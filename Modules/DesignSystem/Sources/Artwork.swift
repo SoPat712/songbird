@@ -264,23 +264,46 @@ public struct ArtworkPalette: Equatable, Sendable {
     public var secondaryText: Color
     /// Whether `background` is dark (pick light status bar and controls).
     public var isDark: Bool
-    /// Whether the artwork's upper edge is dark, for a status bar that lies on the artwork itself.
-    public var isTopDark: Bool
+    /// How light the artwork is toward its left and right side, in eighths from its top to its foot: a page's status bar
+    /// and buttons lie there. Empty where the artwork itself isn't known.
+    private var sides: [Double]
 
     /// Creates a palette with text colors suited to its background.
     public init(background: Color, primaryText: Color, secondaryText: Color, isDark: Bool) {
         self.init(
-            background: background, primaryText: primaryText, secondaryText: secondaryText, isDark: isDark,
-            isTopDark: isDark)
+            background: background, primaryText: primaryText, secondaryText: secondaryText, isDark: isDark, sides: [])
     }
 
-    /// Creates the palette of artwork whose upper edge can differ from its dominant color.
-    public init(background: Color, primaryText: Color, secondaryText: Color, isDark: Bool, isTopDark: Bool) {
+    /// Creates the palette of artwork whose parts can differ from its dominant color.
+    init(background: Color, primaryText: Color, secondaryText: Color, isDark: Bool, sides: [Double]) {
         self.background = background
         self.primaryText = primaryText
         self.secondaryText = secondaryText
         self.isDark = isDark
-        self.isTopDark = isTopDark
+        self.sides = sides
+    }
+
+    /// Whether what lies on the artwork's sides in this eighth, counted from the top, needs to be light.
+    public func isDark(inEighth eighth: Int) -> Bool {
+        // Below this white text has the better contrast, above it black.
+        sides.indices.contains(eighth) ? sides[eighth] < 0.18 : isDark
+    }
+
+    /// The palette of four covers drawn as one picture, two above two: the first one's colors, and each part as light as
+    /// the covers drawn there. A cover that couldn't be loaded counts for nothing.
+    public static func mosaic(_ covers: [ArtworkPalette?]) -> ArtworkPalette? {
+        guard var palette = covers.lazy.compactMap({ $0 }).first else { return nil }
+        guard covers.count == 4 else { return palette }
+        let rows = [covers[0...1], covers[2...3]].map { row in
+            let sides = row.compactMap { $0?.sides }.filter { $0.count == 8 }
+            return (0..<4).map { quarter -> Double? in
+                guard !sides.isEmpty else { return nil }
+                return sides.reduce(0) { $0 + ($1[quarter * 2] + $1[quarter * 2 + 1]) / 2 } / Double(sides.count)
+            }
+        }
+        let known = rows.joined().compactMap { $0 }
+        palette.sides = known.count == 8 ? known : []
+        return palette
     }
 
     /// Loads (from the same cache as ArtworkImage) and samples the artwork; nil without art.
