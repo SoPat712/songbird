@@ -96,6 +96,7 @@ struct SongbirdApp: App {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, launch.loadFailed { Task { await launch.load() } }
                 launch.session?.player.setInBackground(phase == .background)
+                DownloadManager.shared.setInBackground(phase == .background)
                 // The system may have emptied Caches while the app was away.
                 if phase == .active { Task { await CachedSongsIndex.shared.refresh() } }
             }

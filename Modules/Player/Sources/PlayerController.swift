@@ -178,6 +178,13 @@ public final class PlayerController {
     /// Kept for a new engine: iOS can restart its audio system, and everything built on the old one is gone.
     @ObservationIgnored private var karaokeModel: KaraokeModelFiles?
     @ObservationIgnored private var isInBackground = false
+    /// How many turns of the progress loop have passed since the server last heard where the song is.
+    @ObservationIgnored private var turnsSinceReport = 0
+    /// Off the screen the server hears it every sixth turn, once a minute: each report wakes the phone's radio, which
+    /// stays on for seconds after it, so at one every ten seconds it never slept through a song already here. Less
+    /// often won't do: allstarr drops the next song it prepared after two minutes without a word and the session after
+    /// three, and Jellyfin takes a play for ended after five.
+    private static let turnsPerReportInBackground = 6
     /// The library songs' corrections seen lately; their middle is what a streamed song plays at until its own
     /// loudness is known.
     @ObservationIgnored private var loudnessStandIn = LoudnessStandIn.load()
@@ -2466,6 +2473,7 @@ public final class PlayerController {
 
     private func reportProgress() {
         guard let session = reportSession else { return }
+        turnsSinceReport = 0
         session.position = playbackPosition
         session.pending.append(.progress(position: session.position, paused: !isPlaying))
         flushReports(for: session)
@@ -2525,7 +2533,10 @@ public final class PlayerController {
                 do { try await Task.sleep(for: interval) } catch { return }
                 guard let self, self.isPlaying else { return }
                 self.synchronizeEngine()
-                self.reportProgress()
+                self.turnsSinceReport += 1
+                if !self.isInBackground || self.turnsSinceReport >= Self.turnsPerReportInBackground {
+                    self.reportProgress()
+                }
                 self.persistQueue()
             }
         }
