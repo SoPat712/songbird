@@ -19,8 +19,9 @@ struct GlidingLine: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var widths = Widths()
     @State private var fits = true
-    /// How far the line has moved.
+    /// How far the line has moved, of how far it has to.
     @State private var glided: CGFloat = 0
+    @State private var distance: CGFloat = 0
 
     /// Not observed: the place changes with every frame while the page is dragged, and the line is only drawn again
     /// when it begins or stops to fit.
@@ -53,9 +54,9 @@ struct GlidingLine: View {
         .overlay(alignment: .leadingFirstTextBaseline) {
             if !isPlain {
                 whole
-                    .offset(x: layoutDirection == .rightToLeft ? glided : -glided)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .mask { GlidingLineEdges(fadesStart: glided > 0, fadesEnd: glided == 0) }
+                    .modifier(
+                        GlidingLineWindow(
+                            glided: glided, distance: distance, isMirrored: layoutDirection == .rightToLeft))
             }
         }
         .background(alignment: .leading) {
@@ -84,12 +85,16 @@ struct GlidingLine: View {
         // A new song, or a place the line has begun to fit, starts at the beginning.
         var still = Transaction()
         still.disablesAnimations = true
-        withTransaction(still) { glided = 0 }
+        withTransaction(still) {
+            glided = 0
+            distance = GlidingLinePlan(text: widths.text, place: widths.place).distance
+        }
         guard moves, !isPlain, scenePhase == .active else { return }
         do {
             try await Task.sleep(for: .seconds(GlidingLinePlan.firstRest))
             repeat {
                 let plan = GlidingLinePlan(text: widths.text, place: widths.place)
+                distance = plan.distance
                 withAnimation(plan.animation) { glided = plan.distance }
                 try await Task.sleep(for: .seconds(plan.duration + GlidingLinePlan.restAtEnd))
                 withAnimation(plan.animation) { glided = 0 }
@@ -144,26 +149,38 @@ private struct GlidingLinePlace: Layout {
     }
 }
 
-/// Soft where the line goes on, and clear where it ends.
-private struct GlidingLineEdges: View {
-    let fadesStart: Bool
-    let fadesEnd: Bool
-    private static let width: CGFloat = 14
+/// The part of a longer line that shows: soft at the ends where the line goes on, and clear where it begins and ends.
+private struct GlidingLineWindow: ViewModifier, Animatable {
+    var glided: CGFloat
+    let distance: CGFloat
+    let isMirrored: Bool
+    private static let edge: CGFloat = 14
 
-    var body: some View {
-        HStack(spacing: 0) {
-            edge(isClear: fadesStart, from: .leading, to: .trailing)
-            Color.black
-            edge(isClear: fadesEnd, from: .trailing, to: .leading)
-        }
-        // Letters reach above and below their line.
-        .padding(.vertical, -6)
+    nonisolated var animatableData: CGFloat {
+        get { glided }
+        set { glided = newValue }
     }
 
-    private func edge(isClear: Bool, from start: UnitPoint, to end: UnitPoint) -> some View {
-        LinearGradient(
-            colors: [.black.opacity(isClear ? 0 : 1), .black], startPoint: start, endPoint: end
-        )
-        .frame(width: Self.width)
+    func body(content: Content) -> some View {
+        content
+            .offset(x: isMirrored ? glided : -glided)
+            // Without the smallest width the frame would grow to the whole line, over what stands beside it.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .mask {
+                HStack(spacing: 0) {
+                    side(hides: glided, from: .leading, to: .trailing)
+                    Color.black
+                    side(hides: distance - glided, from: .trailing, to: .leading)
+                }
+                // Letters reach above and below their line.
+                .padding(.vertical, -6)
+            }
+    }
+
+    /// The more of the line is behind an end, the softer that end, up to the edge's own width.
+    private func side(hides hidden: CGFloat, from start: UnitPoint, to end: UnitPoint) -> some View {
+        let clear = 1 - min(1, max(0, hidden / Self.edge))
+        return LinearGradient(colors: [.black.opacity(clear), .black], startPoint: start, endPoint: end)
+            .frame(width: Self.edge)
     }
 }
