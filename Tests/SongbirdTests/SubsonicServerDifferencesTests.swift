@@ -307,6 +307,11 @@ struct SubsonicServerDifferencesTests {
         #expect(server.requests(to: "scrobble").count { $0.values["submission"] == ["true"] } == 2)
     }
 
+    @Test func aReportAMinuteIsPlayingOnAndNotAJump() {
+        #expect(SubsonicPlaybackReporter.longestStep(after: .seconds(10)) == 30)
+        #expect(SubsonicPlaybackReporter.longestStep(after: .seconds(60)) == 65)
+    }
+
     @Test func aStartThatWasNotSentKeepsThePlay() async throws {
         let answer = Mutex(StubSubsonicServer.Answer.failure(.notConnectedToInternet))
         let server = StubSubsonicServer { $0.endpoint == "scrobble" ? answer.withLock { $0 } : nil }

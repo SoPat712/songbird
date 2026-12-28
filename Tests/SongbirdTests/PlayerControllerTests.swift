@@ -229,6 +229,25 @@ struct PlayerControllerTests {
         #expect(await harness.reporter.events.count == count)
     }
 
+    @Test func offTheScreenTheServerHearsTheSongsPlaceEverySixthTime() async throws {
+        let song = track("song")
+        let harness = PlayerTestHarness(
+            specifications: specifications([song]), database: try .makeInMemory(), progressInterval: .milliseconds(20)
+        )
+        defer { harness.audio.stop() }
+        harness.controller.play([song])
+        try await harness.audio.prepareForRendering()
+        try await playerEventually { await harness.reporter.events.contains { $0.kind == .progress } }
+        harness.controller.setInBackground(true)
+        await harness.controller.flushReporting()
+        let clock = ContinuousClock()
+        let began = clock.now
+        let before = await harness.reporter.events.count
+        try await playerEventually { await harness.reporter.events.count >= before + 3 }
+        // The first may have been due already; between it and the third lie twelve turns.
+        #expect(began.duration(to: clock.now) >= .milliseconds(200))
+    }
+
     @Test func playbackAndQualitySettingsRoundTripAndApplyImmediately() async throws {
         let database = try AppDatabase.makeInMemory()
         let accountId = UUID()
