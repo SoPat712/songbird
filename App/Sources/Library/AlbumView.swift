@@ -57,9 +57,16 @@ struct AlbumView: View {
         // What the search that opened the page knows of the album's services stands until the server has said more.
         let twins =
             model.knowsTwins || model.twins?.joinsServices == true ? model.twins : searchedTwins(source) ?? model.twins
+        // Opened by itself, an album several services have is allstarr's until one of them is picked, also when it turns
+        // out to be one of the library's: the page began as allstarr's and became one service's a moment later.
+        let openedByItself = picked == nil || isOwnOrigin
+        let isOnSeveral =
+            origin.map { $0.twins.hasSeveralServices || searchedTwins(source) != nil } ?? (twins?.joinsServices == true)
+        let showsAll = openedByItself && !showsOwnService && isOnSeveral
         let library = AlbumSourceOrigin(
             accountID: source.accountID, summary: model.detail?.summary ?? summary, library: model.detail,
             twins: model.twins ?? AllstarrAlbumTwins())
+        let isJoined = showsAll || twins?.isOnSeveralServices == true
         let moreSearch = AlbumSourceChoices.moreSearch(
             for: (shown ?? prefetched)?.summary ?? summary, connection: connection?.jellyfin,
             capabilities: capabilities, isOffline: OfflinePages.isOffline(accounts: accounts))
@@ -215,10 +222,9 @@ struct AlbumView: View {
                         || library.wholeSongCount != library.librarySongCount),
                 librarySongCount: (origin ?? library).librarySongCount,
                 wholeSongCount: (origin ?? library).wholeSongCount,
-                servicePageID: origin == nil && !(showsOwnService && twins?.joinsServices == true)
-                    ? nil : summary.id,
+                servicePageID: showsAll || origin == nil && !(showsOwnService && isOnSeveral) ? nil : summary.id,
                 select: { libraryOnly in
-                    guard let origin else {
+                    guard let origin, libraryOnly || !openedByItself || !isOnSeveral else {
                         joinedSource = .allstarr
                         model.showsLibraryOnly = libraryOnly
                         return
@@ -270,12 +276,12 @@ struct AlbumView: View {
                 id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
         }
         .onChange(of: shown?.tracks.map(\.id), initial: true) {
-            requestFacts(joined: twins?.isOnSeveralServices == true)
+            requestFacts(joined: isJoined)
         }
-        .onChange(of: twins?.isOnSeveralServices == true) { _, joined in requestFacts(joined: joined) }
+        .onChange(of: isJoined) { _, joined in requestFacts(joined: joined) }
         .onChange(of: factsStore?.generation) {
             guard openedSource?.accountID == accounts.currentAccountId else { return }
-            requestFacts(joined: twins?.isOnSeveralServices == true)
+            requestFacts(joined: isJoined)
         }
         .onChange(of: accounts.currentAccountId) {
             mixMessage = nil
@@ -449,7 +455,7 @@ struct AlbumContent: View {
     /// where it knows the album on several.
     private var service: AllstarrProvider? {
         guard summary.isFromService else { return nil }
-        if twins?.joinsServices == true, libraryChoice?.servicePageID == nil {
+        if twins?.hasOtherSources == true, libraryChoice?.servicePageID == nil {
             return DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr")
         }
         return DetailServicesRow.albumProvider(itemID: summary.id, accounts: accounts, searchOrigin: searchOrigin)
@@ -471,7 +477,7 @@ struct AlbumContent: View {
             play: play,
             showArtist: showArtist,
             toggleFavorite: toggleFavorite,
-            twins: detail == nil && libraryChoice?.servicePageID == nil && twins?.joinsServices != true ? nil : twins,
+            twins: detail == nil && libraryChoice?.servicePageID == nil && twins?.hasOtherSources != true ? nil : twins,
             openTwin: openTwin,
             libraryChoice: libraryChoice,
             moreSearch: moreSearch,
@@ -991,8 +997,8 @@ private struct AlbumHeader: View {
             && (isServiceAlbum ? joinsServices : libraryChoice?.showsLibraryOnly != true)
     }
 
-    /// allstarr knows the service's album on several services, and none of them was picked.
-    private var joinsServices: Bool { twins?.joinsServices == true && libraryChoice?.servicePageID == nil }
+    /// allstarr knows the service's album on several services or in the library, and none of them was picked.
+    private var joinsServices: Bool { twins?.hasOtherSources == true && libraryChoice?.servicePageID == nil }
 
     private var isServiceAlbum: Bool { summary.isFromService }
     /// A service's album that is neither one of the library's nor known on another service: its menu has no other entry.
@@ -1115,9 +1121,15 @@ private final class AlbumModel {
     var showsLibraryOnly = false
     /// The last twins per album and account, so coming back to an album shows its full song list at once.
     private static var knownTwins: [String: AllstarrAlbumTwins] = [:]
+    /// Albums an answer was given about since they were last read, so that no page of theirs keeps the services' songs it
+    /// showed before.
+    private static var answeredAlbums: Set<String> = []
     private var cacheAccountID: UUID?
     private var cacheItemID: String?
     private var generation = UUID()
+    /// The newest read of `twins`. Apart from the page's own: two answers in a row read the page anew while the second
+    /// one's albums were on their way, and they never arrived.
+    private var twinsRequest = UUID()
     private var mixRequest: UUID?
     @ObservationIgnored private var reloads = ReloadThrottle<LoadKey>()
 
@@ -1144,6 +1156,7 @@ private final class AlbumModel {
     func clear() {
         reloads.reset()
         generation = UUID()
+        twinsRequest = UUID()
         detail = nil
         hasError = false
         serviceDidNotAnswer = false
@@ -1182,7 +1195,8 @@ private final class AlbumModel {
             !OfflinePages.isOffline(accountID: accountID)
         else { return }
         let key = Self.twinsKey(id: id, accountID: accountID)
-        let request = generation
+        let request = UUID()
+        twinsRequest = request
         let found: AllstarrAlbumTwins?
         do {
             found = try await AllstarrService(connection: jellyfin, capabilities: capabilities).albumTwins(albumID: id)
@@ -1190,7 +1204,7 @@ private final class AlbumModel {
             // A slow or failed read keeps what was shown.
             return
         }
-        guard generation == request, cacheItemID == id, !Task.isCancelled else { return }
+        guard twinsRequest == request, cacheItemID == id, !Task.isCancelled else { return }
         Self.knownTwins[key] = found
         knowsTwins = found?.isPending != true
         if twins != found || !heldSongs.isEmpty {
@@ -1229,24 +1243,28 @@ private final class AlbumModel {
     ) async {
         await loadTwins(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
         guard cacheItemID == id, !Task.isCancelled else { return }
-        await load(
-            id: id, connection: connection, accountID: accountID, capabilities: capabilities, holdsSongs: false)
+        Self.answeredAlbums.insert(Self.twinsKey(id: id, accountID: accountID))
+        await load(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
     }
 
     /// An answer about the album changed its sources, so the next visit asks instead of showing the old ones first.
     static func forgetTwins(id: String, accountID: UUID?) {
-        knownTwins[twinsKey(id: id, accountID: accountID)] = nil
+        let key = twinsKey(id: id, accountID: accountID)
+        knownTwins[key] = nil
+        answeredAlbums.insert(key)
     }
 
     private static func twinsKey(id: String, accountID: UUID?) -> String {
         "\(accountID?.uuidString ?? "-"):\(id)"
     }
 
-    /// `holdsSongs`: the services' songs shown stay until it is known whether the album still has them.
     func load(
-        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?,
-        holdsSongs: Bool = true
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
     ) async {
+        let albumKey = Self.twinsKey(id: id, accountID: accountID)
+        // The services' songs shown stay until it is known whether the album still has them, unless an answer about it
+        // may have taken them away.
+        let holdsSongs = !Self.answeredAlbums.contains(albumKey)
         if !holdsSongs { heldSongs = [] }
         if cacheAccountID != accountID || cacheItemID != id {
             clear()
@@ -1263,7 +1281,7 @@ private final class AlbumModel {
         if twins == nil, Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
             !OfflinePages.isOffline(accountID: accountID)
         {
-            twins = Self.knownTwins[Self.twinsKey(id: id, accountID: accountID)]
+            twins = Self.knownTwins[albumKey]
         }
         let usesPrefetched = detail == nil
         if detail == nil, let accountID, let connection = connection?.jellyfin {
@@ -1372,6 +1390,7 @@ private final class AlbumModel {
                 heldSongs = AllstarrAlbumTwins.songs(shown.joinedSongs, missingFrom: loaded.tracks)
             }
             if detail != loaded { detail = loaded }
+            Self.answeredAlbums.remove(albumKey)
             isLoading = false
             if let more = await shelf.value {
                 guard generation == request, !Task.isCancelled else { return }

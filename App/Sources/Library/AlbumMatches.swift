@@ -216,6 +216,10 @@ struct AlbumMatchSection: View {
         if change == .undo { settled.subtract(saved.map(\.id)) } else { settled.formUnion(saved.map(\.id)) }
         if subject.isLibrary, let links = try? await service.albumLinks(libraryAlbumID: subject.album.id) {
             matches = AlbumMatches(links, subject: subject)
+        } else {
+            // What was just answered isn't offered again, also when the new list can't be read now.
+            let answered = Set(saved.map(\.id))
+            matches?.entries.removeAll { answered.contains($0.id) }
         }
         Task { await matching.changed() }
         if change == .same, !subject.isLibrary, let first = saved.first {

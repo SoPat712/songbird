@@ -263,3 +263,50 @@ extension SearchResultSource {
             isNamedByServer: false)
     }
 }
+
+/// Where one search result was found, and the services it is also on.
+struct SearchResultOrigin: Equatable {
+    let provider: AllstarrProvider
+    var alsoOn: [AllstarrProvider] = []
+    let source: SearchResultSource
+    /// The media server the library is on.
+    var library: AllstarrProvider?
+
+    private static let allstarr = SearchResultSource(id: "allstarr", name: "allstarr").searchProvider(library: nil)
+
+    /// The services that have it. One reached two ways (its own account and a relay) is one service to the listener.
+    /// The library and allstarr aren't any: allstarr is named as the source of what it brought together.
+    private func services(isStreamed: Bool) -> [AllstarrProvider] {
+        var seen: Set<String> = [Self.allstarr.name.lowercased()]
+        if let library { seen.insert(library.name.lowercased()) }
+        let named = isStreamed || library != nil ? [provider] + alsoOn : alsoOn.filter { $0.name != provider.name }
+        return named.filter { seen.insert($0.name.lowercased()).inserted }
+    }
+
+    /// Found on several services and not in the library: no single service's, so it carries allstarr's mark, as the page
+    /// it opens does, with the services' logos small beside it.
+    func isJoined(_ hit: SearchHit) -> Bool { !hit.searchIsLibrary && services(isStreamed: true).count > 1 }
+
+    /// The one mark of a result: the library's for what the listener owns, whoever found it, allstarr's for what several
+    /// services have, otherwise the service's.
+    func mark(for hit: SearchHit) -> AllstarrProvider {
+        if hit.searchIsLibrary { return library ?? provider }
+        return isJoined(hit) ? Self.allstarr : services(isStreamed: true).first ?? provider
+    }
+
+    /// The small logos beside that mark.
+    func logos(for hit: SearchHit) -> [AllstarrProvider] { logos(isStreamed: !hit.searchIsLibrary) }
+
+    /// Beside a streamed result's own mark only where that is allstarr's, which names no service.
+    func logos(isStreamed: Bool) -> [AllstarrProvider] {
+        let services = services(isStreamed: isStreamed)
+        return isStreamed && services.count < 2 ? [] : services
+    }
+
+    /// What VoiceOver says for those logos.
+    func alsoOnLabel(for hit: SearchHit) -> String? {
+        let services = logos(for: hit)
+        guard !services.isEmpty else { return nil }
+        return String(localized: "also on \(ListFormatter.localizedString(byJoining: services.map(\.name)))")
+    }
+}

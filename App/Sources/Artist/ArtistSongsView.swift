@@ -17,6 +17,8 @@ struct ArtistSongsView: View {
     @State private var words = ""
     @State private var isFinding = false
     @State private var hasOpened = false
+    /// The server is asked which services the artist is on; until it has said so, nobody can be asked for a title.
+    @State private var isAskingForServices = false
     @AppStorage(ArtistSongSort.key) private var sort = ArtistSongSort.popular
     @Environment(\.pageMargin) private var pageMargin
 
@@ -71,11 +73,7 @@ struct ArtistSongsView: View {
         .songSelectionHost(selection, songs: shown)
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
         .task(id: extrasRequest(source: source, isOffline: isOffline)) {
-            guard opened.awaitsServices, source.accountID == opened.source.accountID else { return }
-            let request = extrasRequest(source: source, isOffline: isOffline)
-            guard request.artistPages else { return }
-            await extras.load(
-                request, connection: connection?.jellyfin, capabilities: accounts.currentCapabilities)
+            await loadServices()
         }
         .task(id: ArtistSongsLoad(source: source, isOffline: isOffline, services: page.services)) {
             // A new address or music library is the same artist's page; another account's isn't.
@@ -99,13 +97,27 @@ struct ArtistSongsView: View {
 
     /// Whether the number of songs is known: not while more may come, nor where some are missing.
     private func isCounted(_ shown: [LibraryTrack]) -> Bool {
-        !model.isLoading && !model.hasError && !(isTyping && shown.isEmpty && (model.isFinding || model.couldNotFind))
+        !model.isLoading && !model.hasError
+            && !(isTyping && shown.isEmpty && (model.isFinding || isAskingForServices || model.couldNotFind))
     }
 
     private func extrasRequest(source: LibrarySourceID, isOffline: Bool) -> ArtistExtrasRequest {
         ArtistExtrasRequest(
             artistID: opened.artist.id, source: source, isOffline: isOffline,
             artistPages: accounts.currentCapabilities?.supports(.artistPages) == true)
+    }
+
+    private func loadServices() async {
+        let request = extrasRequest(
+            source: accounts.currentLibrarySource, isOffline: OfflinePages.isOffline(accounts: accounts))
+        guard opened.awaitsServices, request.source.accountID == opened.source.accountID, request.artistPages,
+            !request.isOffline
+        else { return }
+        isAskingForServices = extras.page == nil
+        await extras.load(
+            request, connection: accounts.currentMusicConnection?.jellyfin,
+            capabilities: accounts.currentCapabilities)
+        if !Task.isCancelled { isAskingForServices = false }
     }
 
     private func load() async {
@@ -141,8 +153,14 @@ struct ArtistSongsView: View {
 
     @ViewBuilder
     private func footer(_ shown: [LibraryTrack], page: ArtistSongsPage, isOffline: Bool) -> some View {
-        let isMissingAnswer = isTyping ? model.hasError || model.couldNotFind && shown.isEmpty : model.hasError
-        if isTyping, model.isFinding || model.isLoading {
+        // The services weren't named either: "no song with these words" would say more than is known.
+        let isMissingServices =
+            opened.awaitsServices && extras.page == nil && !isOffline
+            && accounts.currentCapabilities?.supports(.artistPages) == true
+        let isMissingAnswer =
+            isTyping
+            ? model.hasError || (model.couldNotFind || isMissingServices) && shown.isEmpty : model.hasError
+        if isTyping, model.isFinding || model.isLoading || isAskingForServices {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
@@ -152,6 +170,7 @@ struct ArtistSongsView: View {
                 message: String(localized: "Couldn't load songs"),
                 spokenRetryLabel: String(localized: "Try loading songs again")
             ) {
+                if isMissingServices { await loadServices() }
                 if model.hasError { await load() }
                 if isTyping { await find() }
             }

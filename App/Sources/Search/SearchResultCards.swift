@@ -25,7 +25,8 @@ struct SearchSongRow: View {
         .accessibilityLabel(
             [
                 MediaTitleFormatting.song(song.track.title),
-                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle, origin?.alsoOnLabel,
+                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
+                origin?.alsoOnLabel(for: .song(song)),
             ].compactMap { $0 }.joined(separator: ", ")
         )
         .saysWhilePlaying(song.track)
@@ -61,12 +62,12 @@ struct SearchArtistRow: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if dynamicTypeSize.isAccessibilitySize {
-                        SearchSourceBadge(origin: origin)
+                        SearchSourceBadge(hit: hit, origin: origin)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !dynamicTypeSize.isAccessibilitySize { SearchSourceBadge(origin: origin) }
+                if !dynamicTypeSize.isAccessibilitySize { SearchSourceBadge(hit: hit, origin: origin) }
                 RowChevron()
                     // The sources of artists and songs stand under each other: a song's "…" takes as much room.
                     .frame(width: 19, alignment: .trailing)
@@ -106,7 +107,7 @@ struct SearchCoverTile: View {
             return album.year.map { "\(artist) · \($0.formatted(.number.grouping(.never)))" } ?? artist
         }
         if hit.searchIsLibrary { return String(localized: "Your library") }
-        return origin?.provider.name ?? String(localized: "Artist")
+        return origin?.mark(for: hit).name ?? String(localized: "Artist")
     }
 
     private var isAlbum: Bool {
@@ -115,7 +116,7 @@ struct SearchCoverTile: View {
 
     private func sourceLabel(_ origin: SearchResultOrigin, text: String) -> some View {
         HStack(spacing: 4) {
-            SongProviderIcon(provider: origin.provider, size: markSize)
+            SongProviderIcon(provider: origin.mark(for: hit), size: markSize)
             Text(text)
                 .lineLimit(1)
         }
@@ -125,7 +126,7 @@ struct SearchCoverTile: View {
 
     /// "Apple Music · 14 songs", "Your library · 2 songs": the count tells a partial library copy from the full one.
     private func sourceLine(_ origin: SearchResultOrigin) -> String {
-        let place = hit.searchIsLibrary ? String(localized: "Your library") : origin.provider.name
+        let place = hit.searchIsLibrary ? String(localized: "Your library") : origin.mark(for: hit).name
         guard case .album(let album) = hit, let count = album.songCount, count > 0 else { return place }
         let songs = String(AttributedString(localized: "^[\(count) song](inflect: true)").characters)
         return "\(place) · \(songs)"
@@ -292,33 +293,35 @@ private struct SearchOriginLine: View {
 
     private var source: some View {
         HStack(spacing: 5) {
-            if let origin { SongProviderIcon(provider: origin.provider, size: markSize) }
+            if let origin { SongProviderIcon(provider: origin.mark(for: hit), size: markSize) }
             Text(
                 hit.searchIsLibrary
-                    ? String(localized: "Your library") : origin?.provider.name ?? hit.displaySearchSubtitle
+                    ? String(localized: "Your library") : origin?.mark(for: hit).name ?? hit.displaySearchSubtitle
             )
             .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     @ViewBuilder private var linked: some View {
-        if let services = origin?.shownAlsoOn, !services.isEmpty {
+        if let origin, !origin.logos(for: hit).isEmpty {
             HStack(spacing: 5) {
-                Text("also on")
-                ForEach(services, id: \.id) { SongProviderIcon(provider: $0, size: markSize) }
+                // allstarr is none of the services, so its name isn't followed by the ones it is "also" on.
+                if !origin.isJoined(hit) { Text("also on") }
+                ForEach(origin.logos(for: hit), id: \.id) { SongProviderIcon(provider: $0, size: markSize) }
             }
         }
     }
 }
 
 struct SearchSourceBadge: View {
+    let hit: SearchHit
     let origin: SearchResultOrigin?
 
     var body: some View {
         if let origin {
             HStack(spacing: 6) {
-                SongProviderIcon(provider: origin.provider, size: 24)
-                let services = origin.shownAlsoOn
+                SongProviderIcon(provider: origin.mark(for: hit), size: 24)
+                let services = origin.logos(for: hit)
                 if !services.isEmpty {
                     HStack(spacing: 3) {
                         ForEach(services, id: \.id) { SongProviderIcon(provider: $0, size: 14) }
@@ -355,34 +358,6 @@ struct SearchAlbumMenu: ViewModifier {
     }
 }
 
-/// The source and linked services carried by one search result.
-struct SearchResultOrigin: Equatable {
-    let provider: AllstarrProvider
-    var alsoOn: [AllstarrProvider] = []
-    let source: SearchResultSource
-
-    /// The linked services to show. One reached two ways (its own account and a relay) is one service to the listener.
-    var shownAlsoOn: [AllstarrProvider] {
-        var seen: Set<String> = [provider.name.lowercased()]
-        return alsoOn.filter { seen.insert($0.name.lowercased()).inserted }
-    }
-
-    /// The services beside a combined song's own mark. That mark names the library or the one service a song is known
-    /// from; a matched song's mark is allstarr's and names none, so the service it was found on comes first.
-    func combinedServices(isStreamed: Bool, isUnmatched: Bool) -> [AllstarrProvider] {
-        let others = shownAlsoOn
-        guard !others.isEmpty else { return [] }
-        return isStreamed && !isUnmatched ? [provider] + others : others
-    }
-
-    /// What VoiceOver says for those marks.
-    var alsoOnLabel: String? {
-        let others = shownAlsoOn
-        guard !others.isEmpty else { return nil }
-        return String(localized: "also on \(ListFormatter.localizedString(byJoining: others.map(\.name)))")
-    }
-}
-
 extension SearchHit {
     var searchLinkLabel: String {
         switch self {
@@ -414,12 +389,15 @@ extension SearchHit {
 
     func searchSourceLabel(_ origin: SearchResultOrigin?) -> String {
         guard let origin else { return "" }
+        if origin.isJoined(self) {
+            let names = ListFormatter.localizedString(byJoining: origin.logos(for: self).map(\.name))
+            return String(localized: "From \(names)")
+        }
         let source =
-            searchIsLibrary ? String(localized: "Your library") : String(localized: "From \(origin.provider.name)")
-        let services = origin.shownAlsoOn
-        guard !services.isEmpty else { return source }
-        let linked = ListFormatter.localizedString(byJoining: services.map(\.name))
-        return String(localized: "\(source), also on \(linked)")
+            searchIsLibrary
+            ? String(localized: "Your library") : String(localized: "From \(origin.mark(for: self).name)")
+        guard let alsoOn = origin.alsoOnLabel(for: self) else { return source }
+        return "\(source), \(alsoOn)"
     }
 
     var prefetchAlbumID: String? {
