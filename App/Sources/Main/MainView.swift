@@ -605,6 +605,8 @@ struct MainView: View {
         // SwiftUI redrew in full (three of the twelve passes per skip, `-SongbirdDebugPlayerChanges`).
         NowPlayingView(initialMode: nowPlayingMode) {
             selectedDestination = .tab(.search)
+        } onBrowse: {
+            openBehindPlayer($0)
         }
         .equatable()
         // The page for the largest text sizes is a phone's: on an iPad its controls covered Up next. An iPad's own
@@ -615,6 +617,16 @@ struct MainView: View {
         // account never heard of its lyrics: three dots for as long as the song played (seen on Navidrome's demo
         // server), while the mini player, which reads the loader directly, had them.
         .environment(subsonicLyricsLoader)
+    }
+
+    /// Opens an artist, an album or a playlist named in the player on the tab behind it, and closes the player over it.
+    /// In a sheet over the player such a page had no tabs, no way back to what was open before, and was gone with it.
+    private func openBehindPlayer(_ page: AnyHashable) {
+        // In place before the player begins to leave, so it uncovers the page and not the one before it.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { routerBehindPlayer.showUnlessOnTop(page) }
+        showsNowPlaying = false
     }
 
     private var tabs: some View {

@@ -85,6 +85,7 @@ struct ArtistView: View {
                     }
                 router.show(ArtistAlbumsPage(artist: artist, shelf: shelf, albums: albums, source: source))
             },
+            showSongs: { showSongs(artist, source: source, isOffline: isOffline) },
             retry: {
                 guard currentSource == source, openedSource == source else { return }
                 playbackTask?.cancel()
@@ -97,6 +98,16 @@ struct ArtistView: View {
         .environment(\.onPhoneIndex, onPhone)
         .songSelectionHost(selection, songs: Array((model.detail?.topSongs ?? []).prefix(5)))
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showSongs(artist, source: source, isOffline: isOffline, findsAtOnce: true)
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .tint(nil)
+                .disabled(model.detail == nil)
+                .accessibilityLabel("Find a song by \(MediaTitleFormatting.artist(artist.name))")
+            }
             // With allstarr's follow, the Follow button is the artist's favorite control: allstarr follows every favourited artist,
             // from any app, so a separate Add to Favorites would be the same action twice.
             if follow == nil {
@@ -192,6 +203,25 @@ struct ArtistView: View {
             dismiss()
         }
         .onDisappear { playbackTask?.cancel() }
+    }
+
+    private func showSongs(
+        _ artist: ArtistSummary, source: LibrarySourceID, isOffline: Bool, findsAtOnce: Bool = false
+    ) {
+        guard currentSource == source, openedSource == source, let detail = model.detail else { return }
+        let page = isOffline ? nil : extras.page
+        router.show(
+            ArtistSongsPage(
+                artist: artist,
+                topSongs: isOffline
+                    ? OnPhoneLibrary.shared.songs(by: artist, accountID: source.accountID).map {
+                        LibraryTrack(track: $0)
+                    }
+                    : page.flatMap { $0.topSongs.isEmpty ? nil : $0.topSongs } ?? detail.topSongs,
+                services: page?.services ?? [],
+                credit: ArtistSongCredit(
+                    name: artist.name, ids: (page?.artistIDs ?? []).union([artist.id, summary.id])),
+                source: source, findsAtOnce: findsAtOnce))
     }
 
     private var currentSource: LibrarySourceID {

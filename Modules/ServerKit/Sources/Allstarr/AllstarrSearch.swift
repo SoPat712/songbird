@@ -75,6 +75,27 @@ enum AllstarrSearch {
         libraryId ?? aliases?.first { $0.hasPrefix("ext-") } ?? aliases?.first ?? id
     }
 
+    /// A whole track as a list's row, by the id its pages and playback use.
+    static func song(_ track: BatchTrack, connection: JellyfinConnection) -> LibraryTrack {
+        let id =
+            track.libraryItemId ?? track.aliases.first { $0.hasPrefix("ext-") } ?? track.aliases.first ?? track.id
+        return LibraryTrack(
+            track: PlayableTrack(
+                id: id, title: track.title, artist: track.artists.map(\.name).joined(separator: ", "),
+                artistId: track.artists.first?.pageID, album: track.album?.name, albumId: track.album?.pageID,
+                discNumber: track.disc, trackNumber: track.track,
+                duration: track.durationMs.map { Double($0) / 1_000 },
+                artworkURL: cover(
+                    track.artwork?.url, libraryId: track.album?.libraryId ?? track.libraryItemId,
+                    connection: connection
+                ),
+                trackGain: track.trackGainDb, albumGain: track.albumGainDb,
+                container: track.format?.container, bitrate: track.format?.bitrate
+            ),
+            playCount: track.playCount ?? 0, isFavorite: track.saved, isExplicit: track.explicit
+        )
+    }
+
     private static func cover(_ path: String?, libraryId: String?, connection: JellyfinConnection) -> URL? {
         if let url = connection.allstarrResourceURL(path) {
             CoverVersions.shared.note(url)
@@ -121,26 +142,7 @@ enum AllstarrSearch {
 
         func hit(connection: JellyfinConnection) -> SearchHit? {
             if let track {
-                let id =
-                    track.libraryItemId ?? track.aliases.first { $0.hasPrefix("ext-") } ?? track.aliases.first
-                    ?? track.id
-                return .song(
-                    LibraryTrack(
-                        track: PlayableTrack(
-                            id: id, title: track.title, artist: track.artists.map(\.name).joined(separator: ", "),
-                            artistId: track.artists.first?.pageID, album: track.album?.name,
-                            albumId: track.album?.pageID,
-                            discNumber: track.disc, trackNumber: track.track,
-                            duration: track.durationMs.map { Double($0) / 1_000 },
-                            artworkURL: AllstarrSearch.cover(
-                                track.artwork?.url, libraryId: track.album?.libraryId ?? track.libraryItemId,
-                                connection: connection
-                            ),
-                            trackGain: track.trackGainDb, albumGain: track.albumGainDb,
-                            container: track.format?.container, bitrate: track.format?.bitrate
-                        ),
-                        playCount: track.playCount ?? 0, isFavorite: track.saved, isExplicit: track.explicit
-                    ))
+                return .song(AllstarrSearch.song(track, connection: connection))
             }
             if let album {
                 return .album(
