@@ -454,6 +454,7 @@ public final class PlayerController {
         remoteTarget?.onDisconnect = nil
         remoteTarget?.stop()
         streamResolver?.onResolved = nil
+        streamResolver?.onReplacedCopy = nil
         remoteCommands?.unbind()
         nowPlaying?.clear()
     }
@@ -1113,6 +1114,14 @@ public final class PlayerController {
         if preloadedNext?.id == id { invalidatePreload(reason: "recording") }
     }
 
+    /// The server has another file for a song than the copy on this iPhone, which was opened to play or to come next.
+    /// The one playing changes over at once: the old recording was heard to its end under the new one's name.
+    private func copyWasReplaced(forTrackID id: String, justOpened: Bool) {
+        recordingChanged(forTrackID: id)
+        guard justOpened, engineLoaded, remoteTarget == nil, queue.current?.track.id == id else { return }
+        audio.playServersFile(ofTrackID: id)
+    }
+
     /// Library songs teach the stand-in level as they are played.
     private func noteLoudness(of tracks: PlayableTrack?...) {
         var changed = false
@@ -1405,6 +1414,9 @@ public final class PlayerController {
             }
             if let sessionId, sessionId != self.streamResolver?.current?.id { return }
             self.handlePlaybackFailure(of: track, error: error)
+        }
+        streamResolver?.onReplacedCopy = { [weak self] id, justOpened in
+            self?.copyWasReplaced(forTrackID: id, justOpened: justOpened)
         }
         streamResolver?.onResolved = { [weak self] resolution in
             guard let self else { return }

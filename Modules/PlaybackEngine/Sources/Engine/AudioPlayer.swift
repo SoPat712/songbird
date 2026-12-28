@@ -413,6 +413,15 @@ public final class AudioPlayer {
         service()
     }
 
+    /// The server has another file for the song than the copy it is playing from: it goes on from the server's, within
+    /// the same play, and one that has only just begun begins again.
+    public func playServersFile(ofTrackID id: String) {
+        guard let song = current, song.track.id == id, playsCopyThatCanGo(song) else { return }
+        let start = position - song.basePosition < 3 ? song.basePosition : position
+        replaceCurrent(song, at: start, rebuildGraph: false, discardingCopy: true)
+        service()
+    }
+
     /// Cuts directly to the next song, or finishes the queue when there is no next song.
     public func skipToNext() {
         let song = current
@@ -1262,9 +1271,7 @@ public final class AudioPlayer {
     /// A song whose copy on this iPhone (the song cache or a download) came back empty or wouldn't
     /// play gives that copy up and streams instead, once, without showing an error.
     private func streamsAfterLocalCopyFailed(_ song: EngineSong, error: any Error) -> Bool {
-        guard !song.retriedLocalCopy, case .file(let url, _, _)? = song.stream, url.isFileURL,
-            let copies = resolver as? any LocalCopyDiscarding, copies.playsLocalCopy(of: song.track)
-        else { return false }
+        guard playsCopyThatCanGo(song) else { return false }
         let empty = (error as? AudioEngineFailure).map { if case .emptyAudio = $0 { true } else { false } } ?? false
         let replacement = EngineSong(track: song.track, startAt: empty ? song.basePosition : position)
         replacement.albumGain = song.albumGain
@@ -1273,6 +1280,14 @@ public final class AudioPlayer {
         replacement.retriedLocalCopy = true
         cut(to: replacement, notifying: false)
         return true
+    }
+
+    /// Whether the song plays from a copy on this iPhone that a stream can take the place of, once a play.
+    private func playsCopyThatCanGo(_ song: EngineSong) -> Bool {
+        guard !song.retriedLocalCopy, case .file(let url, _, _)? = song.stream, url.isFileURL,
+            let copies = resolver as? any LocalCopyDiscarding
+        else { return false }
+        return copies.playsLocalCopy(of: song.track)
     }
 
     private func finish(error: (any Error)?) {
@@ -1314,7 +1329,9 @@ public final class AudioPlayer {
         if transition.incoming.scheduledThrough > 0 { rebaseScheduledAudio(reason: reason) }
     }
 
-    private func replaceCurrent(_ song: EngineSong, at seconds: TimeInterval, rebuildGraph: Bool) {
+    private func replaceCurrent(
+        _ song: EngineSong, at seconds: TimeInterval, rebuildGraph: Bool, discardingCopy: Bool = false
+    ) {
         #if DEBUG
         KaraokeTrace.log("seek to \(seconds) rebuild=\(rebuildGraph) playing=\(graph?.playing ?? false)")
         #endif
@@ -1324,9 +1341,11 @@ public final class AudioPlayer {
         replacement.didResolveAlbumGain = song.didResolveAlbumGain
         // A rebuilt graph opens the song anew. By then it may have finished downloading, and the resolver knows of the
         // copy on this iPhone; the old address asked the server for the whole song again, and stopped it without one.
-        replacement.stream = rebuildGraph ? nil : song.stream
+        replacement.stream = rebuildGraph || discardingCopy ? nil : song.stream
+        replacement.discardsLocalCopy = discardingCopy
+        replacement.retriedLocalCopy = discardingCopy
         replacement.startFrame = 0
-        if !rebuildGraph, let feeder = song.feeder {
+        if !rebuildGraph, !discardingCopy, let feeder = song.feeder {
             song.feeder = nil
             feeder.seek(to: seconds)
             replacement.feeder = feeder

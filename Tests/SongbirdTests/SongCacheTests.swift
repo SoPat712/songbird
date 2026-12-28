@@ -805,6 +805,47 @@ struct SongCacheResolverTests {
         #expect(openings.withLock { $0 } == [true, false])
     }
 
+    /// A song swapped for another file on the server under the same id and details played its old copy to the end, and a
+    /// prepared next song did too.
+    @Test(arguments: [true, false])
+    func theServersNewFileTakesThePlaceOfTheOldCopyAtOnce(isPlaying: Bool) async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        let swapped = songTrack("swapped")
+        let other = songTrack("other")
+        let key = fixture.files.key(swapped.id)
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: key, container: "flac", track: swapped)
+        fixture.serverLength.withLock { $0 = 40_000_000 }
+        let openings = Mutex<[Bool]>([])
+        let sources = PCMSourceFactory { source, _ in
+            let url = source.url
+            let id =
+                url.isFileURL
+                ? SongCacheKey(file: url)?.itemId : url.deletingLastPathComponent().lastPathComponent
+            if id == swapped.id { openings.withLock { $0.append(url.isFileURL) } }
+            return PlayerTestPCMSource(seconds: 20)
+        }
+        let songs = isPlaying ? [swapped, other] : [other, swapped]
+        let player = try PlayerRegressionFixture(
+            tracks: songs, database: fixture.database, accountId: fixture.files.account,
+            sources: sources, resolver: fixture.resolver
+        )
+        defer { player.cleanUp() }
+        player.controller.play(songs)
+        try await player.audio.prepareForRendering()
+        let play = fixture.resolver.current?.playSessionId
+        #expect(await fixture.waitFor { fixture.resolver.copyComparisons.isEmpty })
+        try await player.audio.prepareForRendering()
+        #expect(openings.withLock { $0 }.last == false)
+        #expect(await !fixture.files.cache.contains(key))
+        // It is still the same song in the same place, and the same play.
+        #expect(player.controller.currentTrack?.id == songs[0].id)
+        #expect(player.controller.isPlaying)
+        #expect(fixture.resolver.current?.playSessionId == play)
+    }
+
     /// The output can change to another sample rate, and the song is opened anew. All of it had arrived, and it was
     /// still asked from the server again, which stopped it without a connection.
     @Test func aSongThatHasFinishedDownloadingOpensAgainFromItsCopy() async throws {
