@@ -35,7 +35,9 @@ public actor AllstarrService {
     private var inFlight: Set<String> = []
     private var waiters: [UUID: DetailsWaiter] = [:]
     private var flushScheduled = false
-    private var flushing = false
+    /// The server is asked for at most this many batches of songs at a time.
+    private static let mostBatches = 4
+    private var runningBatches = 0
     private var generation: [String: UInt64] = [:]
     private let detailsCoalescing: Duration
     /// The session for allstarr's own track reads, which don't go through the generated client's transport.
@@ -202,37 +204,28 @@ public actor AllstarrService {
     }
 
     private func scheduleDetails() {
-        guard !pending.isEmpty, !flushScheduled, !flushing else { return }
+        guard !pending.isEmpty, !flushScheduled, runningBatches < Self.mostBatches else { return }
         flushScheduled = true
         let delay = detailsCoalescing
         Task {
             if delay > .zero { try? await Task.sleep(for: delay) }
-            await flushDetails()
+            flushDetails()
         }
     }
 
-    private func flushDetails() async {
+    /// Sends what waits while fewer than `mostBatches` are on their way. Songs asked for meanwhile take a free place
+    /// at once: they used to wait for a running request to end, which on a slow server is many seconds.
+    private func flushDetails() {
         flushScheduled = false
-        guard !flushing else { return }
-        flushing = true
-        await withTaskGroup(of: (DetailsBatch, [String: ItemFacts]?).self) { group in
-            for _ in 0..<4 {
-                guard let batch = nextDetailsBatch() else { break }
-                group.addTask {
-                    (batch, await self.fetchDetails(batch.ids))
-                }
-            }
-            while let (batch, values) = await group.next() {
+        while runningBatches < Self.mostBatches, let batch = nextDetailsBatch() {
+            runningBatches += 1
+            Task {
+                let values = await fetchDetails(batch.ids)
+                runningBatches -= 1
                 finishDetails(batch.ids, values: values, versions: batch.versions)
-                if let next = nextDetailsBatch() {
-                    group.addTask {
-                        (next, await self.fetchDetails(next.ids))
-                    }
-                }
+                flushDetails()
             }
         }
-        flushing = false
-        scheduleDetails()
     }
 
     private func nextDetailsBatch() -> DetailsBatch? {
