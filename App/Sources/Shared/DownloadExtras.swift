@@ -5,14 +5,15 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// What a downloaded song needs besides its audio to be whole with no server: its cover and its lyrics.
+/// What a downloaded song needs besides its audio to be whole with no server: its cover, its artist's photo and its
+/// lyrics.
 /// Before this a cover was on the phone only if it had been drawn once, lyrics only if they had been shown once,
 /// and both sat in Caches, which iOS empties when the phone runs short of space.
 ///
 /// Each time the downloads change, the covers of downloaded songs are copied to a folder that lasts (fetched first
-/// where they aren't here yet), and the lyrics of songs not yet looked at are asked for, one song at a time, and
-/// kept with the saved pages. Songs already looked at are remembered across launches, so a library of downloads
-/// is gone through once.
+/// where they aren't here yet), the photos of their artists with them, and the lyrics of songs not yet looked at are
+/// asked for, one song at a time, and kept with the saved pages. Songs already looked at are remembered across
+/// launches, so a library of downloads is gone through once.
 ///
 /// The lyrics kept should be the ones the player would show online, word by word where a version with word times
 /// exists. Allstarr answers the first ask for a song with the best
@@ -24,6 +25,7 @@ final class DownloadExtras {
     static let shared = DownloadExtras()
 
     private static let checkedKey = "download-extras-checked"
+    private static let photosKey = "download-extras-artists"
     /// How long after a song's first ask its second one waits: the server's whole lookup is over within 15 s.
     static var secondLookDelay: Duration = .seconds(15)
 
@@ -32,6 +34,9 @@ final class DownloadExtras {
     private var changedLook: Task<Void, Never>?
     /// The songs whose lyrics have been looked for (kept, or found to have none), for the account they were read for.
     private var checked: (accountID: UUID, songs: Set<String>)?
+    /// The photos of the downloaded songs' artists by the artist's id. An artist without one is noted as empty and asked
+    /// about again the next time the app runs, since a server can find a photo later.
+    private var photos: (accountID: UUID, urls: [String: String])?
 
     /// What decides whether the downloads are worth another look.
     struct Key: Equatable {
@@ -97,11 +102,18 @@ final class DownloadExtras {
         let covers = Array(Set(tracks.compactMap(\.artworkURL)))
         let kept = await ArtworkPipeline.shared.keep(covers)
         guard !Task.isCancelled else { return }
+        await keepPhotos(accountID: accountID, tracks: tracks, library: connection?.musicLibrary)
+        guard !Task.isCancelled else { return }
         // Covers of removed downloads go, but only once every cover still wanted is safely kept: a cover whose
         // newer version couldn't be fetched just now must not lose the copy it has.
         let wanted = kept.count == covers.count ? await downloads.wantedExtras() : nil
         guard !Task.isCancelled else { return }
-        if let wanted { await ArtworkPipeline.shared.keepOnly(Array(wanted.covers)) }
+        if let wanted {
+            var pictures = Array(wanted.covers)
+            for account in wanted.songs.keys { pictures += await savedPhotos(account).values.compactMap(URL.init) }
+            guard !Task.isCancelled else { return }
+            await ArtworkPipeline.shared.keepOnly(pictures)
+        }
 
         if checked?.accountID != accountID {
             let saved = await SavedPageStore.shared.page([String].self, accountID: accountID, key: Self.checkedKey)
@@ -174,6 +186,52 @@ final class DownloadExtras {
             guard await looked(at: track) else { return }
         }
         if sinceSaved > 0 { await saveChecked(accountID) }
+    }
+
+    /// Keeps the photos of the songs' artists: offline their pages and rows had only the stand-in, unless the photo
+    /// happened to be in the cache still. An artist is forgotten with the last of their songs.
+    private func keepPhotos(accountID: UUID, tracks: [PlayableTrack], library: (any MusicLibraryClient)?) async {
+        if photos?.accountID != accountID {
+            let saved = await savedPhotos(accountID)
+            guard !Task.isCancelled else { return }
+            photos = (accountID, saved)
+        }
+        let artists = Set(tracks.compactMap(\.artistId).filter { !$0.isEmpty })
+        let known = photos?.urls ?? [:]
+        OnPhoneLibrary.shared.show(photos: known, accountID: accountID)
+        guard !artists.isEmpty else { return }
+        var urls = known.filter { artists.contains($0.key) }
+        if let library {
+            var failures = 0
+            for id in artists.subtracting(urls.keys).sorted() {
+                do {
+                    urls[id] = try await library.artistSummary(id: id).artworkURL?.absoluteString ?? ""
+                    failures = 0
+                } catch {
+                    // An artist the server no longer has is skipped. One that doesn't answer, or refuses everything, is
+                    // left alone until the next look.
+                    failures += 1
+                    if KeptLibraryWrites.isUnreachable(error) || failures >= 10 { break }
+                }
+                // The first look can be a long one: what is known by then stays known.
+                guard !Task.isCancelled else { break }
+            }
+        }
+        guard photos?.accountID == accountID else { return }
+        if urls != known {
+            photos = (accountID, urls)
+            OnPhoneLibrary.shared.show(photos: urls, accountID: accountID)
+            try? await SavedPageStore.shared.save(
+                urls.filter { !$0.value.isEmpty }, accountID: accountID, key: Self.photosKey)
+        }
+        guard !Task.isCancelled else { return }
+        _ = await ArtworkPipeline.shared.keep(urls.values.compactMap(URL.init))
+    }
+
+    private func savedPhotos(_ accountID: UUID) async -> [String: String] {
+        if let photos, photos.accountID == accountID { return photos.urls }
+        return await SavedPageStore.shared.page([String: String].self, accountID: accountID, key: Self.photosKey)
+            .value ?? [:]
     }
 
     private func saveChecked(_ accountID: UUID) async {
