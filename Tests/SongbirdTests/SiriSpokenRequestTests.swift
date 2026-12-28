@@ -50,4 +50,37 @@ struct SiriSpokenRequestTests {
         #expect(SiriMediaMatching.searchTerms(for: "Wild Sands") == ["Wild Sands"])
         #expect(SiriMediaMatching.searchTerms(for: "And") == ["And"])
     }
+
+    /// The library's version came first by the title alone, whoever was named behind it.
+    @Test(arguments: [
+        "Mary did you know Pentatonix", "pentatonix mary did you know", "Mary, did you know by Pentatonix",
+    ])
+    func anArtistNamedBesideTheTitlePicksTheVersion(_ words: String) throws {
+        func version(_ id: String, by artist: String) -> SearchHit {
+            .song(LibraryTrack(track: PlayableTrack(id: id, title: "Mary, Did You Know?", artist: artist)))
+        }
+        let hits = [version("library", by: "Dolly Parton"), version("ext-deezer-song-1", by: "Pentatonix")]
+        let query = SiriMediaQuery(name: words)
+        let first = try #require(SiriMediaMatching.rank(hits, for: query, allowsAllstarr: true).first)
+        #expect(first == hits[1])
+        #expect(SiriMediaMatching.isSure(first, for: query))
+        #expect(!SiriMediaMatching.isSure(hits[0], for: query))
+    }
+
+    /// A song that is called all of the words comes before one that shares some of them with its artist.
+    @Test func aWholeTitleComesBeforeATitleAndAnArtist() {
+        let hits = [
+            SearchHit.song(LibraryTrack(track: PlayableTrack(id: "1", title: "Sweet Home", artist: "Alabama"))),
+            SearchHit.song(
+                LibraryTrack(track: PlayableTrack(id: "2", title: "Sweet Home Alabama", artist: "Lynyrd Skynyrd"))),
+        ]
+        let ranked = SiriMediaMatching.rank(
+            hits, for: SiriMediaQuery(name: "sweet home alabama"), allowsAllstarr: false)
+        #expect(ranked == [hits[1], hits[0]])
+    }
+
+    @Test func titlesAreAlsoLookedForWithoutTheLastWords() {
+        #expect(SiriMediaMatching.titleTerms(for: "Hello Adele") == ["Hello"])
+        #expect(SiriMediaMatching.titleTerms(for: "Papaoutai").isEmpty)
+    }
 }

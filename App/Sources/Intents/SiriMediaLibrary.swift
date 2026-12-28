@@ -121,7 +121,7 @@ final class SiriMediaLibrary {
                 do {
                     // The words of a sentence would match a genre by one of them ("rock songs by …").
                     let isPlain = reading == plain
-                    let found = try await self.find(reading, in: session, triesGenre: !isPlain || readings.count == 1)
+                    let found = try await self.find(reading, in: session, isWhole: !isPlain || readings.count == 1)
                     if found.isSure { return found.item }
                     if isPlain { nearestToTheWords = found.item } else if nearest == nil { nearest = found.item }
                 } catch let missing as SiriMediaFailure where missing == .notFound || session.isOffline {
@@ -451,12 +451,13 @@ final class SiriMediaLibrary {
     /// The best match for a named request: the server's search (with allstarr's sources only when the account
     /// has allstarr, exactly as Search), or the downloads while offline.
     private func match(_ query: SiriMediaQuery, in session: Session) async throws -> SiriMediaItem {
-        try await find(query, in: session, triesGenre: true).item
+        try await find(query, in: session, isWhole: true).item
     }
 
-    /// The best match, and whether it is exactly what was named.
+    /// The best match, and whether it is exactly what was named. `isWhole`: the words are no sentence, so they can also be
+    /// a genre, or a title with its artist's name behind it.
     private func find(
-        _ query: SiriMediaQuery, in session: Session, triesGenre: Bool
+        _ query: SiriMediaQuery, in session: Session, isWhole: Bool
     ) async throws -> (item: SiriMediaItem, isSure: Bool) {
         guard let target = query.target else { throw SiriMediaFailure.notFound }
         if session.isOffline {
@@ -475,7 +476,12 @@ final class SiriMediaLibrary {
             return (genre, SiriMediaMatching.closeness(of: genre.title, to: target.term) <= .core)
         }
         var nearest: SearchHit?
-        for term in SiriMediaMatching.searchTerms(for: target.term) {
+        var terms = SiriMediaMatching.searchTerms(for: target.term)
+        // allstarr finds a title by its artist's name beside it.
+        if isWhole, !connection.isAllstarr, query.artist == nil, target.kind != .artist, target.kind != .playlist {
+            terms += SiriMediaMatching.titleTerms(for: target.term)
+        }
+        for term in terms {
             let results: SearchResults
             do {
                 results = try await library.search(term, limit: 40)
@@ -492,7 +498,7 @@ final class SiriMediaLibrary {
         }
         if let nearest { return (remember(nearest), false) }
         // "Play jazz" can arrive without a kind; a genre by that name is the next best answer.
-        if triesGenre, target.kind == .unspecified, query.artist == nil, query.album == nil {
+        if isWhole, target.kind == .unspecified, query.artist == nil, query.album == nil {
             return (try await genre(target.term, library: library), false)
         }
         throw SiriMediaFailure.notFound
