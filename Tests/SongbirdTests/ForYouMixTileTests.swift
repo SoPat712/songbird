@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SongbirdModels
+import Synchronization
 import Testing
 
 struct ForYouMixTileTests {
@@ -134,6 +135,20 @@ struct ForYouMixTileTests {
         #expect(ServiceNames.shared.name(for: id) == nil)
         _ = AllstarrProvider(id: id, name: "Comet Music", iconURL: nil)
         #expect(ForYouFormatting.serviceName(id) == "Comet Music")
+    }
+
+    @Test func serviceNamesOutliveARunOfTheApp() {
+        let kept = Mutex<[String: String]>([:])
+        let first = ServiceNames()
+        first.restore([:]) { names in kept.withLock { $0 = names } }
+        first.remember("Orbit", for: "relay-orbit")
+        first.remember("Comet", for: "comet")
+        let second = ServiceNames()
+        // Said before the kept names were read: it stands.
+        second.remember("Comet Music", for: "comet")
+        second.restore(kept.withLock { $0 }) { _ in }
+        #expect(second.name(for: "relay-orbit") == "Orbit")
+        #expect(second.name(for: "comet") == "Comet Music")
     }
 
     @MainActor @Test func aPageThatShowsAServiceHearsOfItsName() async {

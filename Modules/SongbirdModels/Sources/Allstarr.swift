@@ -29,21 +29,31 @@ public struct AllstarrProvider: Hashable, Sendable {
 public final class ServiceNames: Observable, Sendable {
     public static let shared = ServiceNames()
     private let names = Mutex<[String: String]>([:])
+    private let keeper = Mutex<(@Sendable ([String: String]) -> Void)?>(nil)
     private let registrar = ObservationRegistrar()
     /// Stands for all the names: they arrive together, and seldom.
     private var known: Int { names.withLock(\.count) }
 
     public init() {}
 
+    /// Takes back the names an earlier run of the app was told, and hands over all of them whenever the server says a new
+    /// one. Without them each start wrote the first services it showed by their ids.
+    public func restore(_ kept: [String: String], keep: @escaping @Sendable ([String: String]) -> Void) {
+        // What this run has been told already is newer.
+        names.withLock { $0.merge(kept) { told, _ in told } }
+        keeper.withLock { $0 = keep }
+    }
+
     /// Keeps the latest name sent for an id. An id repeated as its own name says nothing.
     public func remember(_ name: String, for id: String) {
         guard !id.isEmpty, !name.isEmpty, name != id else { return }
-        let isNew = names.withLock { names in
-            guard names[id] != name else { return false }
+        let changed = names.withLock { names -> [String: String]? in
+            guard names[id] != name else { return nil }
             names[id] = name
-            return true
+            return names
         }
-        guard isNew else { return }
+        guard let changed else { return }
+        keeper.withLock { $0 }?(changed)
         // Answers are read off the main actor; the pages that show a name are on it.
         Task { @MainActor in registrar.withMutation(of: self, keyPath: \.known) {} }
     }
