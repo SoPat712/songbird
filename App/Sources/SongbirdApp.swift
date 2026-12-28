@@ -204,6 +204,7 @@ private final class AppSession {
         player.nowPlayingArtwork = NowPlayingCovers()
         #if DEBUG
         PlaybackLog.shared.start(player: player)
+        PowerLog.start(player: player)
         #endif
         self.player = player
         model.configure(player: player)
