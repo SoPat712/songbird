@@ -448,13 +448,14 @@ struct NowPlayingStageGeometryTests {
         #expect(!Drag.closesPlayer(after: 90, velocity: -900))
     }
 
-    /// Straight down iOS takes the player, up to about 20 degrees to a side; from there the page has to.
+    /// Straight down iOS takes the player, up to about 20 degrees to a side. The page begins a hair before that, so no
+    /// slant is left to neither.
     @Test func everySlantDownIsEitherAPullOrASwipe() {
         typealias Drag = NowPlayingStageDrag
         for degrees in stride(from: 0.0, through: 88, by: 4) {
             for side in [1.0, -1] {
                 let way = CGPoint(x: side * 100 * sin(degrees * .pi / 180), y: 100 * cos(degrees * .pi / 180))
-                let isIOSOwn = degrees <= 20
+                let isIOSOwn = degrees < 20
                 #expect(Drag.pullsPlayerAtSlant(way) == (!isIOSOwn && !Drag.swipes(way)), "\(degrees)")
                 #expect(Drag.swipes(way) == (degrees > 58), "\(degrees)")
             }
