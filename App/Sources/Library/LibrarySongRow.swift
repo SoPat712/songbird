@@ -235,12 +235,7 @@ struct LibrarySongRow: View {
             } else {
                 HStack(spacing: 0) {
                     button
-                    Image(systemName: "ellipsis")
-                        .font(.body.weight(.semibold))
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
-                        .accessibilityHidden(true)
+                    SongRowMoreLabel().reachesIntoMargin().accessibilityHidden(true)
                 }
                 .modifier(LovedSongMark(song: song, gutterWidth: pageMargin))
             }

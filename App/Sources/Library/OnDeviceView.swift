@@ -236,6 +236,7 @@ private struct OnDeviceContent<Row: View>: View {
                 .listSectionSpacing(0)
                 .environment(\.defaultMinListRowHeight, 0)
                 .environment(\.defaultMinListHeaderHeight, 0)
+                .environment(\.songRowsAreBesideLetters, showsIndex)
                 .scrollContentBackground(.hidden)
                 .background(Color(.systemBackground))
                 .tint(SongbirdColor.accent)

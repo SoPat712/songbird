@@ -68,7 +68,8 @@ struct SearchArtistRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !dynamicTypeSize.isAccessibilitySize { SearchSourceBadge(origin: origin) }
                 RowChevron()
-                    .frame(width: 28)
+                    // The sources of artists and songs stand under each other: a song's "…" takes as much room.
+                    .frame(width: 19, alignment: .trailing)
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 8)

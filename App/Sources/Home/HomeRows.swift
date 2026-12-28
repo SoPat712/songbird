@@ -193,16 +193,17 @@ struct HomeRecentSongRow: View {
             } else {
                 playButton
                     .modifier(LovedSongMark(song: recent.song, gutterWidth: pageMargin))
-                moreActionsLabel.accessibilityHidden(true)
+                SongRowMoreLabel().reachesIntoMargin().accessibilityHidden(true)
             }
         }
-        .songRowEnd(3)
+        .songRowEnd()
         .songSwipes(recent.song, isEnabled: showsSongContextMenus, gutter: pageMargin)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))
                 .frame(height: 0.5)
                 .padding(.leading, 56)
+                .songRowEnd()
                 .allowsHitTesting(false)
         }
     }
@@ -225,16 +226,6 @@ struct HomeRecentSongRow: View {
         )
         .saysWhilePlaying(recent.song.track)
         .accessibilityHint("Play song. Touch and hold for song actions.")
-    }
-
-    private var moreActionsLabel: some View {
-        Image(systemName: "ellipsis")
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .frame(width: 18, height: 18)
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
-            .accessibilityHidden(true)
     }
 
     private func relativeTime(compact: Bool) -> String {

@@ -563,8 +563,7 @@ private struct RankedSearchRows: View {
                 }
                 if widePage == nil {
                     rows
-                        .padding(.leading, pageMargin)
-                        .padding(.trailing, rowEnd)
+                        .padding(.horizontal, pageMargin)
                 } else {
                     OpeningRows { rows }
                         .padding(.horizontal, pageMargin)
@@ -611,9 +610,6 @@ private struct RankedSearchRows: View {
         .onChange(of: isFinished) { releaseAtTopIfNeeded() }
     }
 
-    /// After a row's … button, which reaches toward the edge of a phone.
-    private var rowEnd: CGFloat { widePage?.margin ?? 4 }
-
     /// The Albums tab's covers: two across a phone, and those of the Albums page on a wide one.
     private var albumColumns: Int {
         let isAccessibilitySize = dynamicTypeSize.isAccessibilitySize
@@ -634,8 +630,7 @@ private struct RankedSearchRows: View {
                     play: { playLyric(hit, $0) }
                 )
                 .disabled(lyricPlayingID == hit.id)
-                .padding(.leading, pageMargin)
-                .padding(.trailing, rowEnd)
+                .padding(.horizontal, pageMargin)
                 .revealSlot(2)
                 .transition(.opacity)
             }
@@ -652,8 +647,7 @@ private struct RankedSearchRows: View {
                     .revealSlot(firstSlot + slots[hit.id])
             }
         }
-        .padding(.leading, hasMargins ? pageMargin : 0)
-        .padding(.trailing, hasMargins ? rowEnd : 0)
+        .padding(.horizontal, hasMargins ? pageMargin : 0)
     }
 
     private func sectionHeader(_ scope: SearchFilter) -> some View {

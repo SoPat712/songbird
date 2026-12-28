@@ -185,7 +185,7 @@ private struct RecentPlaysContent: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 60)
-        .songRowEnd(SongbirdSpacing.page)
+        .songRowEnd()
     }
 
     private static let placeholderDays = [
