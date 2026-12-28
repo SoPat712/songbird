@@ -53,8 +53,8 @@ private enum SearchPreviewData {
         album.id: .init(id: "jellyfin", name: "Jellyfin"),
         "album-harbor-lights": .init(id: "orbit", name: "Orbit"),
         "album-ext-static": .init(id: "comet", name: "Comet"),
-        "album-ext-moonrise": .init(id: "comet", name: "Comet"),
-        "song-ext-moonrise": .init(id: "comet", name: "Comet"),
+        "album-ext-moonrise": .init(id: "comet", name: "Comet", alsoOn: [.init(id: "orbit", name: "Orbit")]),
+        "song-ext-moonrise": .init(id: "comet", name: "Comet", alsoOn: [.init(id: "orbit", name: "Orbit")]),
     ]
     static let results = SearchResults(top: artist, merged: hits, sources: sources)
     static let snapshot = RankedSearchSnapshot(

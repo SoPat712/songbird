@@ -19,7 +19,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         var start: TimeInterval = 0
         /// The last position heard of, and when, to tell playing on from a jump through the song.
         var position: TimeInterval = 0
-        var heardAt = ContinuousClock.now
+        var heardAt: ContinuousClock.Instant
         var isPaused = false
         /// The play has been submitted, which happens once, as soon as enough of the song has gone by. Decided at its
         /// stop alone, a song heard almost to its end and started again, or paused when iOS closed the app, counted
@@ -28,13 +28,19 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
     }
 
     private let connection: SubsonicConnection
+    private let now: @Sendable () -> ContinuousClock.Instant
     private var sessions: [String: Session] = [:]
     private var finished: Set<String> = []
     private var finishedOrder: [String] = []
     private var pending: Task<PlaybackReportDelivery, Never>?
 
     /// Creates a reporter sharing the connection's transport and extension discovery.
-    public init(connection: SubsonicConnection) { self.connection = connection }
+    public init(connection: SubsonicConnection) { self.init(connection: connection, now: { .now }) }
+
+    init(connection: SubsonicConnection, now: @escaping @Sendable () -> ContinuousClock.Instant) {
+        self.connection = connection
+        self.now = now
+    }
 
     /// Enqueues one now-playing notification per playback session and optional rich playback state.
     public func started(
@@ -111,7 +117,8 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         case .started(let position, let isPaused):
             guard !finished.contains(playSessionId), session?.startWasLost ?? true else { return nil }
             sessions[playSessionId] = Session(
-                songID: track.id, startedAt: session?.startedAt ?? .now, start: position, position: position)
+                songID: track.id, startedAt: session?.startedAt ?? .now, start: position, position: position,
+                heardAt: now(), isPaused: isPaused)
             task = enqueue { sender in
                 try await sender.writingClient.scrobble(id: track.id, submission: false)
                 await Self.reportState(isPaused ? .paused : .playing, of: track.id, at: position, to: sender)
@@ -121,10 +128,10 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
             // Reached by playing on: a jump past the middle and back again isn't a listen.
             let counts =
                 !session.isCounted && Self.counts(position - session.start, of: track.duration)
-                && (0...Self.longestStep(after: session.heardAt.duration(to: .now), wasPaused: session.isPaused))
+                && (0...Self.longestStep(after: session.heardAt.duration(to: now()), wasPaused: session.isPaused))
                     .contains(position - session.position)
             sessions[playSessionId]?.position = position
-            sessions[playSessionId]?.heardAt = .now
+            sessions[playSessionId]?.heardAt = now()
             sessions[playSessionId]?.isPaused = isPaused
             if counts { sessions[playSessionId]?.isCounted = true }
             task = enqueue { sender in

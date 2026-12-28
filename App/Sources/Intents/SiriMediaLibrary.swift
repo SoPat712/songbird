@@ -97,14 +97,34 @@ final class SiriMediaLibrary {
         let seen: Set<String>
     }
 
+    /// The best answer so far, for when Siri's time is up while something closer is still looked for.
+    @MainActor
+    private final class NearestAnswer {
+        private var toASentence: SiriMediaItem?
+        private var toTheWords: SiriMediaItem?
+        var item: SiriMediaItem? { toASentence ?? toTheWords }
+
+        /// The first of the readings that made sense as a sentence comes before the words themselves.
+        func note(_ item: SiriMediaItem, toTheWords isPlain: Bool) {
+            if isPlain {
+                toTheWords = item
+            } else if toASentence == nil {
+                toASentence = item
+            }
+        }
+    }
+
     // MARK: Resolving
 
     /// What a play request means: the queue or the library for a bare "play music", otherwise the best match.
     func resolvePlay(_ query: SiriMediaQuery) async -> Result<SiriMediaItem, SiriMediaFailure> {
         // Resolution may run before launch has registered its loader. Playback waits for the session.
         if let collection = Self.collectionItem(for: query) { return .success(collection) }
-        return await answer {
-            try await self.item(for: query, in: self.session())
+        let nearest = NearestAnswer()
+        return await answer(orElse: { nearest.item }) {
+            try await self.find(query, in: self.session(), isWhole: true) {
+                nearest.note($0, toTheWords: true)
+            }.item
         }
     }
 
@@ -114,26 +134,27 @@ final class SiriMediaLibrary {
         let readings = SiriSpokenRequest.readings(of: words)
         guard let plain = readings.first else { return await resolvePlay(SiriMediaQuery()) }
         if let collection = Self.collectionItem(for: plain) { return .success(collection) }
-        return await answer {
+        let nearest = NearestAnswer()
+        let began = ContinuousClock.now
+        return await answer(orElse: { nearest.item }) {
             let session = try await self.session()
-            var nearest: SiriMediaItem?
-            var nearestToTheWords: SiriMediaItem?
             var failure = SiriMediaFailure.notFound
-            let began = ContinuousClock.now
             for reading in readings {
-                let hasAnswer = nearest != nil || nearestToTheWords != nil
+                let hasAnswer = nearest.item != nil
                 if hasAnswer, began.duration(to: .now) > Self.patience { break }
                 do {
                     // The words of a sentence would match a genre by one of them ("rock songs by …").
                     let isPlain = reading == plain
-                    let found = try await self.find(reading, in: session, isWhole: !isPlain || readings.count == 1)
+                    let found = try await self.find(
+                        reading, in: session, isWhole: !isPlain || readings.count == 1, since: began
+                    ) { nearest.note($0, toTheWords: isPlain) }
                     if found.isSure { return found.item }
-                    if isPlain { nearestToTheWords = found.item } else if nearest == nil { nearest = found.item }
+                    nearest.note(found.item, toTheWords: isPlain)
                 } catch let missing as SiriMediaFailure where missing == .notFound || session.isOffline || hasAnswer {
                     failure = missing
                 }
             }
-            guard let item = nearest ?? nearestToTheWords else { throw failure }
+            guard let item = nearest.item else { throw failure }
             return item
         }
     }
@@ -401,8 +422,10 @@ final class SiriMediaLibrary {
         }
     }
 
-    /// Runs one request within Siri's patience, so a slow server never leaves Siri waiting.
+    /// Runs one request within Siri's patience, so a slow server never leaves Siri waiting. `nearest` is the answer when
+    /// the time is up before `work` has ended.
     private func answer<Value: Sendable>(
+        orElse nearest: @escaping @MainActor @Sendable () -> Value? = { nil },
         _ work: @escaping @MainActor @Sendable () async throws -> Value
     ) async -> Result<Value, SiriMediaFailure> {
         guard !Task.isCancelled else { return .failure(.unavailable) }
@@ -423,7 +446,7 @@ final class SiriMediaLibrary {
         }
         let timeout = Task {
             do { try await Task.sleep(for: Self.deadline) } catch { return }
-            continuation.yield(.failure(.unavailable))
+            continuation.yield(nearest().map { .success($0) } ?? .failure(.unavailable))
             continuation.finish()
         }
         defer {
@@ -460,9 +483,11 @@ final class SiriMediaLibrary {
     }
 
     /// The best match, and whether it is exactly what was named. `isWhole`: the words are no sentence, so they can also be
-    /// a genre, or a title with its artist's name behind it.
+    /// a genre, or a title with its artist's name behind it. `noting` hears of the first answer while a closer one is
+    /// still looked for.
     private func find(
-        _ query: SiriMediaQuery, in session: Session, isWhole: Bool
+        _ query: SiriMediaQuery, in session: Session, isWhole: Bool, since began: ContinuousClock.Instant = .now,
+        noting: @MainActor (SiriMediaItem) -> Void = { _ in }
     ) async throws -> (item: SiriMediaItem, isSure: Bool) {
         guard let target = query.target else { throw SiriMediaFailure.notFound }
         if session.isOffline {
@@ -497,7 +522,6 @@ final class SiriMediaLibrary {
         if isWhole, !connection.isAllstarr, query.artist == nil, target.kind != .artist, target.kind != .playlist {
             terms += SiriMediaMatching.titleTerms(for: target.term)
         }
-        let began = ContinuousClock.now
         for term in terms {
             // What was found so far is an answer. Looking on until Siri's time was up left none at all.
             if nearest != nil, began.duration(to: .now) > Self.patience { break }
@@ -514,7 +538,10 @@ final class SiriMediaLibrary {
             let hits = SiriMediaMatching.rank(results.merged, for: query, allowsAllstarr: connection.isAllstarr)
             guard let hit = hits.first else { continue }
             if SiriMediaMatching.isSure(hit, for: query) { return (remember(hit), true) }
-            if nearest == nil { nearest = hit }
+            if nearest == nil {
+                nearest = hit
+                noting(remember(hit))
+            }
         }
         if let nearest { return (remember(nearest), false) }
         // "Play jazz" can arrive without a kind; a genre by that name is the next best answer.

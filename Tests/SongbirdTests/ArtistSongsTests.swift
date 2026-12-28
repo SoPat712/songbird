@@ -186,6 +186,49 @@ struct ArtistSongsTests {
         #expect(!model.isFinding)
     }
 
+    /// The first answers for "tides" replace those for "tide". Back at "tide" these have to be asked for again.
+    @Test func wordsTypedBackToAreAskedAgainOnceTheirSongsAreGone() async {
+        let model = ArtistSongsModel()
+        let (tide, tides) = (popular("ext-a", "Tide"), popular("ext-b", "Tides"))
+        await model.find("tide", page: page(), after: .zero) { _, found in await found([tide, tides]) }
+        let (arrived, arrives) = AsyncStream<Void>.makeStream()
+        let longer = Task {
+            await model.find("tides", page: page(), after: .zero) { _, found in
+                await found([tides])
+                arrives.yield()
+                try await Task.sleep(for: .seconds(60))
+            }
+        }
+        for await _ in arrived { break }
+        longer.cancel()
+        await model.find("tide", page: page(), after: .zero) { _, found in await found([tide, tides]) }
+        #expect(model.listed(by: .popular, finding: "tide").map(\.id) == ["ext-a", "ext-b"])
+        #expect(!model.isFinding)
+        await longer.value
+    }
+
+    /// Try Again asks in a task of its own, which typing on doesn't end.
+    @Test func aLateAnswerDoesNotReplaceTheNewerOne() async {
+        let model = ArtistSongsModel()
+        let (tide, dawn) = (popular("ext-a", "Tide"), popular("ext-b", "Dawn"))
+        let (asked, asks) = AsyncStream<Void>.makeStream()
+        let (released, releases) = AsyncStream<Void>.makeStream()
+        let again = Task {
+            await model.find("tide", page: page(), after: .zero) { _, found in
+                asks.yield()
+                for await _ in released { break }
+                await found([tide])
+            }
+        }
+        for await _ in asked { break }
+        await model.find("dawn", page: page(), after: .zero) { _, found in await found([dawn]) }
+        releases.yield()
+        await again.value
+        #expect(model.found.map(\.id) == ["ext-b"])
+        await model.find("dawn", page: page(), after: .zero) { _, _ in Issue.record("Asked twice") }
+        #expect(!model.isFinding)
+    }
+
     @Test func servicesThatDoNotAnswerAreNotTheSameAsNoSuchSong() async {
         let model = ArtistSongsModel()
         await model.find("tide", page: page(), after: .zero) { _, _ in throw URLError(.timedOut) }

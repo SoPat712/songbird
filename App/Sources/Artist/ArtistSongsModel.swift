@@ -132,8 +132,9 @@ final class ArtistSongsModel {
         let songs: [LibraryTrack]
     }
 
-    /// What the services were asked last and answered to the end.
+    /// What the services were asked last and answered to the end; nil as soon as `found` holds another question's songs.
     @ObservationIgnored private var answered: Question?
+    @ObservationIgnored private var findRequest = UUID()
     @ObservationIgnored private var loadedFrom: LibrarySourceID?
     @ObservationIgnored private var own: [LibraryTrack]?
     @ObservationIgnored private var ofService: (artistID: String, songs: [LibraryTrack])?
@@ -199,6 +200,9 @@ final class ArtistSongsModel {
     ) async {
         let question = Question(
             words: words.trimmingCharacters(in: .whitespacesAndNewlines), services: page.services)
+        // Typing on ends the search before, but not one that Try Again started.
+        let request = UUID()
+        findRequest = request
         couldNotFind = false
         guard question != answered else {
             isFinding = false
@@ -206,27 +210,26 @@ final class ArtistSongsModel {
         }
         guard question.words.count > 1, let search, !page.services.isEmpty else {
             show(found: [])
-            answered = nil
             isFinding = false
             return
         }
         isFinding = true
         // A pause in typing, so a word isn't asked for letter by letter.
         try? await Task.sleep(for: pause)
-        guard !Task.isCancelled else { return }
+        guard findRequest == request, !Task.isCancelled else { return }
         let credit = page.credit
         // Until the new answer is there, what was found for the words before stays where it still fits them.
         let answers = Answers()
         do {
             try await search(question.words) { songs in
                 await answers.came()
-                await self.show(found: songs.filter(credit.holds))
+                await self.show(found: songs.filter(credit.holds), for: request)
             }
-            guard !Task.isCancelled else { return }
+            guard findRequest == request, !Task.isCancelled else { return }
             if await !answers.any { show(found: []) }
             answered = question
         } catch {
-            guard !Task.isCancelled else { return }
+            guard findRequest == request, !Task.isCancelled else { return }
             if await !answers.any { show(found: []) }
             answered = nil
             couldNotFind = true
@@ -244,8 +247,14 @@ final class ArtistSongsModel {
         revision += 1
     }
 
+    private func show(found songs: [LibraryTrack], for request: UUID) {
+        guard findRequest == request, !Task.isCancelled else { return }
+        show(found: songs)
+    }
+
     private func show(found songs: [LibraryTrack]) {
-        guard !Task.isCancelled, !(found.isEmpty && songs.isEmpty) else { return }
+        answered = nil
+        guard !(found.isEmpty && songs.isEmpty) else { return }
         found = songs
         revision += 1
     }
