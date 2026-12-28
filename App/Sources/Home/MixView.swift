@@ -237,9 +237,9 @@ private struct MixContent: View {
         onPhone.map { !$0.playable(mix.tracks).isEmpty } ?? !mix.tracks.isEmpty
     }
 
-    /// The cover's colors, from the shared cache when it was sampled before, so a wide page's header opens in them.
+    /// The cover's colors, at once when the cover was on screen before, so a wide page's header opens in them.
     private var shownPalette: ArtworkPalette? {
-        palette ?? (widePage == nil ? nil : ArtworkPalette.cached(for: coverURLs.first))
+        palette ?? (widePage == nil ? nil : ArtworkPalette.known(for: coverURLs.first))
     }
 
     private var navigationColorScheme: ColorScheme? {

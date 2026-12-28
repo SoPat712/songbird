@@ -60,14 +60,22 @@ struct ArtistContent: View {
     @ScaledMetric(relativeTo: .body) private var releaseTitleSize = 16
 
     private var artist: ArtistSummary { detail?.summary ?? summary }
-    private var headerPalette: ArtworkPalette? { contrast == .increased ? nil : palette }
+    /// The photo's colors, or at first those of the tile the page was opened from: a service's artist has another
+    /// address for the photo in Search than on the page, which then opened without a picture or a color.
+    private var headerPalette: ArtworkPalette? {
+        guard contrast != .increased else { return nil }
+        return palette ?? ArtworkPalette.known(for: artist.artworkURL)
+            ?? ArtworkPalette.known(for: summary.artworkURL)
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 if isPhoneLandscape {
                     PhoneLandscapeHeader {
-                        ArtworkImage(url: artist.artworkURL, cornerRadius: SongbirdRadius.cover, placeholder: .person)
+                        ArtworkImage(
+                            url: artist.artworkURL, openedFrom: summary.artworkURL,
+                            cornerRadius: SongbirdRadius.cover, placeholder: .person)
                     } information: {
                         VStack(alignment: .leading, spacing: 14) {
                             artistInformation
@@ -277,23 +285,29 @@ struct ArtistContent: View {
             if slide > 0 {
                 // What the slide opens above the photo is the photo's own top, blurred, so the picture
                 // seems to go on: a flat band of its color there read as a broken strip.
-                ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
-                    .frame(width: size.width, height: size.height)
-                    .scaleEffect(1.15, anchor: .top)
-                    .blur(radius: 26, opaque: true)
-            }
-            ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
+                ArtworkImage(
+                    url: artist.artworkURL, openedFrom: summary.artworkURL, cornerRadius: 0, placeholder: .person,
+                    alignment: .top
+                )
                 .frame(width: size.width, height: size.height)
-                .mask {
-                    VStack(spacing: 0) {
-                        LinearGradient(
-                            colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
-                        )
-                        .frame(height: 40)
-                        Color.black
-                    }
+                .scaleEffect(1.15, anchor: .top)
+                .blur(radius: 26, opaque: true)
+            }
+            ArtworkImage(
+                url: artist.artworkURL, openedFrom: summary.artworkURL, cornerRadius: 0, placeholder: .person,
+                alignment: .top
+            )
+            .frame(width: size.width, height: size.height)
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
+                    )
+                    .frame(height: 40)
+                    Color.black
                 }
-                .offset(y: slide)
+            }
+            .offset(y: slide)
             LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
                 .frame(height: topInset + 28)
         }
@@ -317,13 +331,16 @@ struct ArtistContent: View {
     private func widePhoto(in size: CGSize) -> some View {
         ZStack(alignment: .topTrailing) {
             headerPalette?.background ?? Color(.systemBackground)
-            ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
-                .frame(width: min(size.width * 0.62, size.height * 1.2), height: size.height)
-                .mask {
-                    LinearGradient(
-                        stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5)],
-                        startPoint: .leading, endPoint: .trailing)
-                }
+            ArtworkImage(
+                url: artist.artworkURL, openedFrom: summary.artworkURL, cornerRadius: 0, placeholder: .person,
+                alignment: .top
+            )
+            .frame(width: min(size.width * 0.62, size.height * 1.2), height: size.height)
+            .mask {
+                LinearGradient(
+                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5)],
+                    startPoint: .leading, endPoint: .trailing)
+            }
         }
         .frame(width: size.width, height: size.height)
         .clipped()
