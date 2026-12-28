@@ -57,9 +57,16 @@ struct AlbumView: View {
         // What the search that opened the page knows of the album's services stands until the server has said more.
         let twins =
             model.knowsTwins || model.twins?.joinsServices == true ? model.twins : searchedTwins(source) ?? model.twins
+        // Opened by itself, an album several services have is allstarr's until one of them is picked, also when it turns
+        // out to be one of the library's: the page began as allstarr's and became one service's a moment later.
+        let openedByItself = picked == nil || isOwnOrigin
+        let isOnSeveral =
+            origin.map { $0.twins.hasSeveralServices || searchedTwins(source) != nil } ?? (twins?.joinsServices == true)
+        let showsAll = openedByItself && !showsOwnService && isOnSeveral
         let library = AlbumSourceOrigin(
             accountID: source.accountID, summary: model.detail?.summary ?? summary, library: model.detail,
             twins: model.twins ?? AllstarrAlbumTwins())
+        let isJoined = showsAll || twins?.isOnSeveralServices == true
         let moreSearch = AlbumSourceChoices.moreSearch(
             for: (shown ?? prefetched)?.summary ?? summary, connection: connection?.jellyfin,
             capabilities: capabilities, isOffline: OfflinePages.isOffline(accounts: accounts))
@@ -215,10 +222,9 @@ struct AlbumView: View {
                         || library.wholeSongCount != library.librarySongCount),
                 librarySongCount: (origin ?? library).librarySongCount,
                 wholeSongCount: (origin ?? library).wholeSongCount,
-                servicePageID: origin == nil && !(showsOwnService && twins?.joinsServices == true)
-                    ? nil : summary.id,
+                servicePageID: showsAll || origin == nil && !(showsOwnService && isOnSeveral) ? nil : summary.id,
                 select: { libraryOnly in
-                    guard let origin else {
+                    guard let origin, libraryOnly || !openedByItself || !isOnSeveral else {
                         joinedSource = .allstarr
                         model.showsLibraryOnly = libraryOnly
                         return
@@ -270,12 +276,12 @@ struct AlbumView: View {
                 id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
         }
         .onChange(of: shown?.tracks.map(\.id), initial: true) {
-            requestFacts(joined: twins?.isOnSeveralServices == true)
+            requestFacts(joined: isJoined)
         }
-        .onChange(of: twins?.isOnSeveralServices == true) { _, joined in requestFacts(joined: joined) }
+        .onChange(of: isJoined) { _, joined in requestFacts(joined: joined) }
         .onChange(of: factsStore?.generation) {
             guard openedSource?.accountID == accounts.currentAccountId else { return }
-            requestFacts(joined: twins?.isOnSeveralServices == true)
+            requestFacts(joined: isJoined)
         }
         .onChange(of: accounts.currentAccountId) {
             mixMessage = nil
@@ -449,7 +455,7 @@ struct AlbumContent: View {
     /// where it knows the album on several.
     private var service: AllstarrProvider? {
         guard summary.isFromService else { return nil }
-        if twins?.joinsServices == true, libraryChoice?.servicePageID == nil {
+        if twins?.hasOtherSources == true, libraryChoice?.servicePageID == nil {
             return DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr")
         }
         return DetailServicesRow.albumProvider(itemID: summary.id, accounts: accounts, searchOrigin: searchOrigin)
@@ -471,7 +477,7 @@ struct AlbumContent: View {
             play: play,
             showArtist: showArtist,
             toggleFavorite: toggleFavorite,
-            twins: detail == nil && libraryChoice?.servicePageID == nil && twins?.joinsServices != true ? nil : twins,
+            twins: detail == nil && libraryChoice?.servicePageID == nil && twins?.hasOtherSources != true ? nil : twins,
             openTwin: openTwin,
             libraryChoice: libraryChoice,
             moreSearch: moreSearch,
@@ -991,8 +997,8 @@ private struct AlbumHeader: View {
             && (isServiceAlbum ? joinsServices : libraryChoice?.showsLibraryOnly != true)
     }
 
-    /// allstarr knows the service's album on several services, and none of them was picked.
-    private var joinsServices: Bool { twins?.joinsServices == true && libraryChoice?.servicePageID == nil }
+    /// allstarr knows the service's album on several services or in the library, and none of them was picked.
+    private var joinsServices: Bool { twins?.hasOtherSources == true && libraryChoice?.servicePageID == nil }
 
     private var isServiceAlbum: Bool { summary.isFromService }
     /// A service's album that is neither one of the library's nor known on another service: its menu has no other entry.

@@ -141,8 +141,9 @@ struct AllstarrAlbumTwinsTests {
         #expect(twins.libraryAlbum?.pageID == "lib-1" && twins.libraryAlbum?.songCount == 1)
         #expect(
             twins.serviceSources.map(\.pageID) == ["ext-spotiflac-apple-music-album-3", "ext-deezer-album-7"])
-        // A service's own page keeps that service's mark on its songs.
+        // A service's own page keeps that service's mark on its songs. Opened by itself, as from search, it is allstarr's.
         #expect(!twins.isOnSeveralServices)
+        #expect(twins.hasSeveralServices && twins.hasOtherSources && !twins.joinsServices)
 
         let origin = try #require(AlbumSourceOrigin(accountID: nil, artist: "Ada Mirren", twins: twins))
         #expect(origin.summary.id == "lib-1" && origin.summary.artist == "Ada Mirren")
