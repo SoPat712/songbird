@@ -6,21 +6,22 @@ import LyricsKit
 import OSLog
 import PlaybackEngine
 import Player
+import ServerKit
 import SongbirdModels
 import Synchronization
 import UIKit
 import UniformTypeIdentifiers
 
-/// The playing song's lyric on the Lock Screen and in the Dynamic Island.
-/// One Live Activity follows a listening session: iOS lets an app start one only while the app is open,
-/// so it changes with each song instead of ending and starting again, and shows the song itself while a song has no
-/// timed lyrics. It is updated only when what it shows changes (a new line, a break, a new song, play or pause, a
+/// The playing song's lyric on the Lock Screen, in the Dynamic Island, on the car's Dashboard and on the Apple Watch.
+/// One Live Activity follows a listening session: iOS lets an app start one only while the app is open, on the phone
+/// or in the car, so it changes with each song instead of ending and starting again, and shows the song itself while a
+/// song has no timed lyrics. It is updated only when what it shows changes (a new line, a break, a new song, play or pause, a
 /// seek), at the moment the line changes on the player's own lyrics clock, so it costs nothing between lines.
 @MainActor
 final class LyricsActivityBridge {
     /// Settings › Lyrics on the Lock Screen, off until the listener turns it on.
     nonisolated static let settingKey = "nowPlaying.lyricsOnLockScreen"
-    /// The running session's bridge, which the screens hand their lyrics to.
+    /// The running session's bridge, which Settings turns on and off.
     private(set) static weak var current: LyricsActivityBridge?
 
     /// Paused this long, the lyric goes (`LyricsActivityPlan` has the timing).
@@ -28,9 +29,10 @@ final class LyricsActivityBridge {
 
     private static let log = Logger(subsystem: "me.joshpatra.songbird", category: "lyrics-activity")
 
-    private let player: PlayerController
-    private var lyricsForSong: @MainActor () -> Lyrics? = { nil }
-    private var showsLyrics: @MainActor () -> Bool = { false }
+    fileprivate let player: PlayerController
+    private let accounts: AccountManager
+    fileprivate let lyrics: PlayingLyrics
+    fileprivate let translations = LyricsActivityTranslations()
     private let followed = ObservedValue<Key>()
     private var activity: Activity<LyricsActivityAttributes>?
     private var shown: (state: LyricsActivityAttributes.ContentState, staleDate: Date?)?
@@ -41,7 +43,7 @@ final class LyricsActivityBridge {
     private let timelines = MiniPlayerLyricsTimelineCache()
     /// The listener swiped the lyric away: none again until the music stops or Songbird is opened anew.
     private var dismissedByListener = false
-    private var activeObserver: NSObjectProtocol?
+    private var activeObservers: [any NSObjectProtocol] = []
     /// The covers written for the lyric, by song: the playing one and the last.
     private var covers: [String: String] = [:]
     private var coverTask: Task<Void, Never>?
@@ -51,24 +53,27 @@ final class LyricsActivityBridge {
     private var coverFailures: [String: ContinuousClock.Instant] = [:]
     /// Why the last start didn't happen, logged once until it changes.
     private var lastHeldStart: String?
+    /// The song iOS refused to start one for: asked again with the next song or once Songbird is opened, not at every
+    /// line.
+    private var refusedSongID: String?
 
-    init(player: PlayerController) {
+    init(accounts: AccountManager, player: PlayerController, lyrics: PlayingLyrics) {
+        self.accounts = accounts
         self.player = player
+        self.lyrics = lyrics
         Self.current = self
+        lyrics.needs.append { [weak self] in self?.isOn == true }
         adoptRunningActivity()
         follow()
-        activeObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+        // The car's screen opens as a scene of its own, with the phone locked.
+        activeObservers = [UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.refusedSongID = nil
+                    self?.refresh()
+                }
+            }
         }
-    }
-
-    /// Follows the lyrics the phone's screens already load for the playing song.
-    func share(lyrics: @escaping @MainActor () -> Lyrics?, showsLyrics: @escaping @MainActor () -> Bool) {
-        lyricsForSong = lyrics
-        self.showsLyrics = showsLyrics
-        follow()
     }
 
     private func follow() {
@@ -97,23 +102,26 @@ final class LyricsActivityBridge {
     private func refresh() {
         nextTask?.cancel()
         nextTask = nil
-        guard isOn, showsLyrics(), let track = player.currentTrack else {
+        guard isOn, lyrics.isSupported, let track = player.currentTrack else {
+            translations.follow(nil, accounts: accounts)
             end()
             return
         }
+        lyrics.loadIfMissing()
         let isPlaying = player.isPlaying
-        let lyrics = lyricsForSong()
+        let lyrics = self.lyrics.lyrics
+        translations.follow(translated(lyrics, of: track.id), accounts: accounts)
         let plan = LyricsActivityPlan.make(
             position: player.lyricsClock.position(at: PlaybackTimingAnchor.currentHostTime), isPlaying: isPlaying,
             rate: player.timingAnchor.rate, duration: player.duration,
-            timeline: lyrics.map { timelines.timeline(for: $0) }
+            timeline: lyrics.map { timelines.timeline(for: $0) }, translations: translations.lines
         )
         let moment = plan.moment
         prepareCover(for: track)
         let state = LyricsActivityAttributes.ContentState(
             songID: track.id, title: MediaTitleFormatting.song(track.title),
             artist: MediaTitleFormatting.artist(track.artist), line: moment.line, next: moment.next,
-            isBreak: moment.isBreak, isPlaying: isPlaying, coverFile: covers[track.id]
+            translation: moment.translation, isBreak: moment.isBreak, isPlaying: isPlaying, coverFile: covers[track.id]
         )
         show(state, staleDate: Date.now.addingTimeInterval(plan.staleAfter))
         schedulePausedEnd(isPlaying: isPlaying)
@@ -123,6 +131,22 @@ final class LyricsActivityBridge {
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }
             self?.refresh()
         }
+    }
+
+    /// What to translate: the timed lyrics, while Translate Lyrics is on.
+    private func translated(_ lyrics: Lyrics?, of songID: String) -> LyricsActivityTranslations.Subject? {
+        guard UserDefaults.standard.bool(forKey: LyricsActivityTranslations.settingKey), let lyrics,
+            lyrics.timing != .plain
+        else { return nil }
+        return LyricsActivityTranslations.Subject(
+            songID: songID, accountID: accounts.currentAccountId, lyrics: lyrics,
+            isOffline: OfflinePages.isOffline(accounts: accounts))
+    }
+
+    /// Open on the phone or in the car.
+    private static var isOpen: Bool {
+        UIApplication.shared.applicationState == .active
+            || UIApplication.shared.connectedScenes.contains { $0.activationState == .foregroundActive }
     }
 
     private func show(_ state: LyricsActivityAttributes.ContentState, staleDate: Date?) {
@@ -163,9 +187,10 @@ final class LyricsActivityBridge {
             ? "paused"
             : dismissedByListener
                 ? "swiped-away"
-                : UIApplication.shared.applicationState != .active
+                : !Self.isOpen
                     ? "app-not-open"
-                    : !ActivityAuthorizationInfo().areActivitiesEnabled ? "live-activities-off" : nil
+                    : !ActivityAuthorizationInfo().areActivitiesEnabled
+                        ? "live-activities-off" : refusedSongID == state.songID ? "refused" : nil
         if let held {
             if held != lastHeldStart { Self.diag("event=start-held why=\(held)") }
             lastHeldStart = held
@@ -181,10 +206,11 @@ final class LyricsActivityBridge {
             shown = (state, staleDate)
             watch(started)
             Self.log.notice("event=start kind=\(Self.kind(state), privacy: .public)")
-            Self.diag("event=start kind=\(Self.kind(state)) cover=\(state.coverFile != nil)")
+            Self.diag("event=start kind=\(Self.kind(state)) cover=\(state.coverFile != nil) app=\(Self.appState)")
         } catch {
             Self.log.error("event=start-failed error=\(String(describing: error), privacy: .public)")
-            Self.diag("event=start-failed error=\(error)")
+            Self.diag("event=start-failed app=\(Self.appState) error=\(error)")
+            refusedSongID = state.songID
         }
     }
 
@@ -407,10 +433,11 @@ private struct Key: Equatable {
     let offset: TimeInterval
     let lyrics: Lyrics?
     let showsLyrics: Bool
+    let translations: [Int: String]
 
     @MainActor
     init(bridge: LyricsActivityBridge) {
-        let player = bridge.playerForKey
+        let player = bridge.player
         trackID = player.currentTrack?.id
         title = player.currentTrack?.title
         artist = player.currentTrack?.artist
@@ -420,15 +447,10 @@ private struct Key: Equatable {
         playbackID = player.playbackID
         anchor = player.lyricsClock.anchor
         offset = player.lyricsClock.offset
-        lyrics = bridge.lyricsForKey
-        showsLyrics = bridge.showsLyricsForKey
+        lyrics = bridge.lyrics.lyrics
+        showsLyrics = bridge.lyrics.isSupported
+        translations = bridge.translations.lines
     }
-}
-
-extension LyricsActivityBridge {
-    fileprivate var playerForKey: PlayerController { player }
-    fileprivate var lyricsForKey: Lyrics? { lyricsForSong() }
-    fileprivate var showsLyricsForKey: Bool { showsLyrics() }
 }
 
 /// Resumes a continuation once, from whichever of two tasks gets there first.

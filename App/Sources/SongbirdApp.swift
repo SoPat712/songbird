@@ -179,6 +179,7 @@ private final class AppSession {
     let pins: PinnedPlaylists
     private let widgetWriter: WidgetSnapshotWriter
     private let watch: WatchBridge
+    private let playingLyrics: PlayingLyrics
     private let lyricsActivity: LyricsActivityBridge
     private let songWait: BackgroundSongWait
     /// Runs whatever is on screen: the phone, CarPlay alone, or nothing.
@@ -226,8 +227,10 @@ private final class AppSession {
             try await ScrobblingManager.shared.signOut(accountID: accountID)
         }
         SongbirdIntentRuntime.shared.configure(accounts: accounts, player: player, pins: pins, writer: writer)
-        watch = WatchBridge(accounts: accounts, player: player, pins: pins)
-        lyricsActivity = LyricsActivityBridge(player: player)
+        let playingLyrics = PlayingLyrics(accounts: accounts, player: player)
+        self.playingLyrics = playingLyrics
+        watch = WatchBridge(accounts: accounts, player: player, pins: pins, lyrics: playingLyrics)
+        lyricsActivity = LyricsActivityBridge(accounts: accounts, player: player, lyrics: playingLyrics)
         songWait = BackgroundSongWait(player: player)
         reconnector = ServerReconnector(player: player, accounts: accounts)
         serverWaitDetails = ServerWaitDetails(player: player, accounts: accounts)

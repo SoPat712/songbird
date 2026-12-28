@@ -85,6 +85,8 @@ public struct LyricsActivityAttributes: ActivityAttributes {
         /// timed lyrics, which shows the song itself.
         public var line: String?
         public var next: String?
+        /// The line in the listener's language, while lyrics are translated.
+        public var translation: String?
         public var isBreak: Bool
         public var isPlaying: Bool
         /// The cover's file in `LyricsActivityFiles.folder`, once the app has written it.
@@ -92,13 +94,14 @@ public struct LyricsActivityAttributes: ActivityAttributes {
 
         public init(
             songID: String, title: String, artist: String, line: String? = nil, next: String? = nil,
-            isBreak: Bool = false, isPlaying: Bool, coverFile: String? = nil
+            translation: String? = nil, isBreak: Bool = false, isPlaying: Bool, coverFile: String? = nil
         ) {
             self.songID = songID
             self.title = LyricsActivityText.clipped(title) ?? ""
             self.artist = LyricsActivityText.clipped(artist) ?? ""
             self.line = LyricsActivityText.clipped(line)
             self.next = LyricsActivityText.clipped(next)
+            self.translation = LyricsActivityText.clipped(translation)
             self.isBreak = isBreak
             self.isPlaying = isPlaying
             self.coverFile = coverFile
