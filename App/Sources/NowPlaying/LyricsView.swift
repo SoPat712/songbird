@@ -1592,15 +1592,14 @@ struct LyricsFollowTranslationPill: View {
             VStack(spacing: 0) {
                 if showsFollowButton {
                     Button(action: onFollow) {
-                        // One arrow that turns, rather than two that take each other's place: lyrics coasting back
-                        // and forth over the line turn it around halfway.
-                        Image(systemName: "arrow.up.to.line")
+                        // One arrow draws itself out and the other in. Faster than usual: lyrics thrown past the line
+                        // being sung can ask for the next change before this one is through.
+                        Image(systemName: currentLineIsAbove ? "arrow.up.to.line" : "arrow.down.to.line")
                             .font(.body.weight(.semibold))
-                            .rotationEffect(.degrees(currentLineIsAbove ? 0 : 180))
-                            .animation(
-                                reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.85),
-                                value: currentLineIsAbove
+                            .contentTransition(
+                                reduceMotion ? .identity : .symbolEffect(.replace, options: .speed(1.5))
                             )
+                            .animation(reduceMotion ? nil : .default, value: currentLineIsAbove)
                             .frame(width: 44, height: 44)
                             .contentShape(.rect)
                             .accessibilityHidden(true)
