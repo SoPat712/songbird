@@ -25,7 +25,8 @@ struct SearchSongRow: View {
         .accessibilityLabel(
             [
                 MediaTitleFormatting.song(song.track.title),
-                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle, origin?.alsoOnLabel,
+                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
+                origin?.alsoOnLabel(for: .song(song)),
             ].compactMap { $0 }.joined(separator: ", ")
         )
         .saysWhilePlaying(song.track)
@@ -357,46 +358,6 @@ struct SearchAlbumMenu: ViewModifier {
     }
 }
 
-/// The source and linked services carried by one search result.
-struct SearchResultOrigin: Equatable {
-    let provider: AllstarrProvider
-    var alsoOn: [AllstarrProvider] = []
-    let source: SearchResultSource
-
-    /// The linked services to show. One reached two ways (its own account and a relay) is one service to the listener.
-    var shownAlsoOn: [AllstarrProvider] {
-        var seen: Set<String> = [provider.name.lowercased()]
-        return alsoOn.filter { seen.insert($0.name.lowercased()).inserted }
-    }
-
-    /// Found on several services and not in the library: no single service's, so it carries allstarr's mark, as the page
-    /// it opens does, with the services' logos small beside it.
-    func isJoined(_ hit: SearchHit) -> Bool { !hit.searchIsLibrary && !shownAlsoOn.isEmpty }
-
-    /// The one mark of a result: the library's for what the listener owns, allstarr's for what several services have,
-    /// otherwise the service's.
-    func mark(for hit: SearchHit) -> AllstarrProvider {
-        isJoined(hit) ? DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr") : provider
-    }
-
-    /// The small logos beside that mark.
-    func logos(for hit: SearchHit) -> [AllstarrProvider] { combinedServices(isStreamed: !hit.searchIsLibrary) }
-
-    /// allstarr's mark names no service, so the one a streamed result was found on comes first among the logos.
-    func combinedServices(isStreamed: Bool) -> [AllstarrProvider] {
-        let others = shownAlsoOn
-        guard !others.isEmpty else { return [] }
-        return isStreamed ? ([provider] + others).filter { $0.id != "allstarr" } : others
-    }
-
-    /// What VoiceOver says for those marks.
-    var alsoOnLabel: String? {
-        let others = shownAlsoOn
-        guard !others.isEmpty else { return nil }
-        return String(localized: "also on \(ListFormatter.localizedString(byJoining: others.map(\.name)))")
-    }
-}
-
 extension SearchHit {
     var searchLinkLabel: String {
         switch self {
@@ -433,11 +394,10 @@ extension SearchHit {
             return String(localized: "From \(names)")
         }
         let source =
-            searchIsLibrary ? String(localized: "Your library") : String(localized: "From \(origin.provider.name)")
-        let services = origin.shownAlsoOn
-        guard !services.isEmpty else { return source }
-        let linked = ListFormatter.localizedString(byJoining: services.map(\.name))
-        return String(localized: "\(source), also on \(linked)")
+            searchIsLibrary
+            ? String(localized: "Your library") : String(localized: "From \(origin.mark(for: self).name)")
+        guard let alsoOn = origin.alsoOnLabel(for: self) else { return source }
+        return "\(source), \(alsoOn)"
     }
 
     var prefetchAlbumID: String? {
