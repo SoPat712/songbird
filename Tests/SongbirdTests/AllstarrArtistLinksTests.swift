@@ -88,6 +88,17 @@ struct AllstarrArtistLinksTests {
             try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(unread.utf8)).candidates.first)
         #expect(late.facts.sharedAlbums == nil && late.facts.matchedSongs == 0 && late.facts.hasCommonGround)
 
+        // What a candidate shares with a service that is already the library artist's.
+        let throughDeezer = #"""
+            {"candidates":[
+               {"id":"art_1","source":"tidal","name":"2Pac","inCommon":{"albums":[],"songs":0,
+                "linked":{"source":"deezer","sourceName":"Deezer","albumCount":12,"albums":["Me Against the World"]}}},
+               {"id":"art_2","source":"tidal","name":"2Pac","inCommon":{"albums":[],"songs":0,"linked":"many"}}]}
+            """#
+        let linked = try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(throughDeezer.utf8)).candidates
+        #expect(linked.first?.facts.linked == .init(source: "deezer", sourceName: "Deezer", albumCount: 12))
+        #expect(linked.last?.facts.linked == nil && linked.last?.facts.matchedSongs == 0)
+
         let identity = #"""
             {"couldBe":[{"name":"2Pac","libraryId":"lib-artist","albumCount":4,"songCount":7,"inCommon":{"songs":2}}]}
             """#

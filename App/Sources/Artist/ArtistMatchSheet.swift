@@ -72,6 +72,15 @@ enum ArtistMatchFormatting {
             lines.append(
                 String(AttributedString(localized: "^[\(songs) of your songs](inflect: true) match").characters))
         }
+        if let linked = facts.linked, linked.albumCount > 0 {
+            let service = linked.sourceName ?? ForYouFormatting.serviceProvider(linked.source)?.name ?? linked.source
+            lines.append(
+                String(
+                    AttributedString(
+                        localized:
+                            "Shares ^[\(linked.albumCount) album](inflect: true) with \(service), which is already linked"
+                    ).characters))
+        }
         if !lines.isEmpty { return (lines, true) }
         // Only what was compared is said to be missing: albums the server hadn't read yet aren't "not in common".
         switch (facts.sharedAlbums != nil, facts.matchedSongs != nil) {

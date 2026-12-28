@@ -76,13 +76,29 @@ public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
     public var sharedAlbums: [String]?
     /// How many of the listener's songs matched this artist's; nil when the server didn't say.
     public var matchedSongs: Int?
+    /// What it shares with a service's artist that is already the library artist's: somebody who owns four songs of an
+    /// artist shares hardly any with another service, while the two services share dozens of albums.
+    public var linked: Linked?
+
+    /// Releases in common with an artist already tied to the library's.
+    public struct Linked: Equatable, Sendable, Decodable {
+        public var source: String
+        public var sourceName: String?
+        public var albumCount: Int
+
+        public init(source: String, sourceName: String? = nil, albumCount: Int) {
+            self.source = source
+            self.sourceName = sourceName
+            self.albumCount = albumCount
+        }
+    }
 
     /// Whether the server said anything about what the two have in common, even that it's nothing.
-    public var hasCommonGround: Bool { sharedAlbums != nil || matchedSongs != nil }
+    public var hasCommonGround: Bool { sharedAlbums != nil || matchedSongs != nil || linked != nil }
 
     public init(
         albumCount: Int? = nil, songCount: Int? = nil, genres: [String] = [], albums: [Album] = [],
-        sharedAlbums: [String]? = nil, matchedSongs: Int? = nil
+        sharedAlbums: [String]? = nil, matchedSongs: Int? = nil, linked: Linked? = nil
     ) {
         self.albumCount = albumCount
         self.songCount = songCount
@@ -90,12 +106,23 @@ public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
         self.albums = albums
         self.sharedAlbums = sharedAlbums
         self.matchedSongs = matchedSongs
+        self.linked = linked
     }
 
     private enum CodingKeys: String, CodingKey { case albumCount, songCount, genres, albums, inCommon }
     private struct InCommon: Decodable {
         let albums: [String]?
         let songs: Int?
+        let linked: Linked?
+
+        private enum CodingKeys: String, CodingKey { case albums, songs, linked }
+
+        init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            albums = try fields.decodeIfPresent([String].self, forKey: .albums)
+            songs = try fields.decodeIfPresent(Int.self, forKey: .songs)
+            linked = (try? fields.decodeIfPresent(Linked.self, forKey: .linked)) ?? nil
+        }
     }
 
     /// Reads the facts beside an entry's own fields; a malformed part is left out rather than failing the entry.
@@ -108,6 +135,7 @@ public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
         let common = (try? fields.decodeIfPresent(InCommon.self, forKey: .inCommon)) ?? nil
         sharedAlbums = common?.albums
         matchedSongs = common?.songs
+        linked = common?.linked
     }
 
     private struct LossyAlbum: Decodable {
