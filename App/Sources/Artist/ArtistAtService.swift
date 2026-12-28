@@ -33,6 +33,9 @@ struct ArtistAtService: Hashable {
         var detail = detail
         detail.albums = detail.albums.filter { holds(albumID: $0.id) }
         detail.latestRelease = detail.albums.first
+        // The server's own numbers are those of all the artist's services together.
+        detail.summary.albumCount = detail.albums.count
+        detail.summary.songCount = nil
         if isLibrary { detail.topSongs = detail.topSongs.filter { Self.isInLibrary($0.id) } }
         return detail
     }
