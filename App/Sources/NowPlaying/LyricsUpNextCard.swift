@@ -48,9 +48,7 @@ struct LyricsUpNextCard: View {
     @State private var dismissedEntryID: UUID?
     @State private var dragOffset: CGFloat = 0
     @State private var colors: ArtworkPalette?
-    @State private var previousFrameNow: (@MainActor () -> CGRect?)?
-    /// The entry the card last told the field about.
-    @State private var claimedID: UUID?
+    /// Where the card rests on screen.
     @State private var frame: CGRect?
     @State private var cardHeight: CGFloat = 0
     /// Swipes in a row without a card that stayed; two keep the card away until the app is next opened.
@@ -58,6 +56,7 @@ struct LyricsUpNextCard: View {
     @MainActor private static var isOffForSession = false
 
     private static let topPadding: CGFloat = 8
+    private static let trailingPadding: CGFloat = 14
 
     private var next: QueueEntry? { player.queue.nextEntry }
 
@@ -91,10 +90,25 @@ struct LyricsUpNextCard: View {
             }
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.25) : NowPlayingTransition.panel, value: showing)
+        // Measured out here, around the slide: the card itself kept saying the place where it began to slide in, beyond
+        // the screen's edge, so the coming song's colors never grew out of it and only faded in.
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: { room in
+            guard isShowing, let next, room.width > Self.trailingPadding, room.height > Self.topPadding else { return }
+            let frame = CGRect(
+                x: room.minX, y: room.minY + Self.topPadding, width: room.width - Self.trailingPadding,
+                height: room.height - Self.topPadding)
+            self.frame = frame
+            sayPlace(of: next, frame: frame)
+        }
         .onChange(of: showing, initial: true) { _, now in
-            onShowingChange(now)
-            // Left with its song: the coming song's colors still need its place (`songChanged`).
-            if !now, !hasJustSwitched, watchedSongID == player.currentTrack?.id { releasePlace() }
+            if now {
+                onShowingChange(true)
+            } else if !hasJustSwitched, watchedSongID == player.currentTrack?.id {
+                // One that leaves with its song stays in front a second longer: the coming song's colors need its place.
+                leavePlace()
+            }
         }
         .onChange(of: lyricsTopInset, initial: true) { _, inset in onLyricsTopInsetChange(inset) }
         .onChange(of: player.currentTrack?.id) { songChanged() }
@@ -103,7 +117,7 @@ struct LyricsUpNextCard: View {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             hasJustSwitched = false
-            if !isShowing { releasePlace() }
+            if !isShowing { leavePlace() }
         }
         .task(id: watchesTheEnd) {
             guard watchesTheEnd else { return }
@@ -129,7 +143,7 @@ struct LyricsUpNextCard: View {
             guard !Task.isCancelled else { return }
             _ = await AmbientWindow.prepare(artworkURL: cover)
         }
-        .onDisappear { releasePlace() }
+        .onDisappear { leavePlace() }
     }
 
     private func card(_ entry: QueueEntry) -> some View {
@@ -184,7 +198,8 @@ struct LyricsUpNextCard: View {
         // more gray on a gray page. It stays for a song without a cover.
         .background {
             NextSongBackdrop(
-                song: entry.id, cover: player.coverWhenPlaying(entry.track), cornerRadius: 20, colors: $colors)
+                song: entry.id, cover: player.coverWhenPlaying(entry.track), cornerRadius: 20, restingFrame: frame,
+                colors: $colors)
         }
         .glassEffect(.regular.tint(.black.opacity(0.45)), in: .rect(cornerRadius: 20))
         .overlay {
@@ -217,17 +232,11 @@ struct LyricsUpNextCard: View {
         } action: {
             cardHeight = $0
         }
-        .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .global)
-        } action: { frame in
-            self.frame = frame
-            claimPlace(for: entry, frame: frame)
-        }
         .onChange(of: entry.id) {
-            if let frame { claimPlace(for: entry, frame: frame) }
+            if let frame { sayPlace(of: entry, frame: frame) }
         }
         .padding(.top, Self.topPadding)
-        .padding(.trailing, 14)
+        .padding(.trailing, Self.trailingPadding)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "Up next, \(title) by \(artist)"))
         .accessibilityAddTraits(.isButton)
@@ -265,22 +274,15 @@ struct LyricsUpNextCard: View {
     }
 
     /// Tells the field behind the page where the card is, so the coming song's colors grow out of it.
-    private func claimPlace(for entry: QueueEntry, frame: CGRect) {
-        let place = AmbientPlace.shared
-        // The queue's list says where its own card is; that answer comes back when this card leaves.
-        if claimedID == nil { previousFrameNow = place.cardFrameNow ?? { nil } }
-        claimedID = entry.id
-        place.card = AmbientPlace.Card(id: entry.id, artworkURL: player.coverWhenPlaying(entry.track), frame: frame)
-        place.cardFrameNow = { [frame] in frame }
+    private func sayPlace(of entry: QueueEntry, frame: CGRect) {
+        AmbientPlace.shared.setCard(
+            AmbientPlace.Card(id: entry.id, artworkURL: player.coverWhenPlaying(entry.track), frame: frame),
+            on: .lyrics)
     }
 
-    /// Gives the place back to the queue's card.
-    private func releasePlace() {
-        guard let claimedID else { return }
-        AmbientPlace.shared.cardFrameNow = previousFrameNow
-        previousFrameNow = nil
-        if AmbientPlace.shared.card?.id == claimedID { AmbientPlace.shared.card = nil }
-        self.claimedID = nil
+    private func leavePlace() {
+        onShowingChange(false)
+        AmbientPlace.shared.setCard(nil, on: .lyrics)
     }
 }
 
