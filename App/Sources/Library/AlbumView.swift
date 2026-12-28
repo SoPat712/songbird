@@ -433,9 +433,12 @@ struct AlbumContent: View {
     @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.pageMargin) private var pageMargin
     @State private var palette: ArtworkPalette?
-    /// The cover's colors, from the shared cache when the cover was sampled before (Now Playing, an earlier
-    /// visit), so the header opens in them rather than fading in from grey once the page's own load ends.
-    private var shownPalette: ArtworkPalette? { palette ?? ArtworkPalette.cached(for: album.artworkURL) }
+    /// The cover's colors, sampled before (Now Playing, an earlier visit) or from the picture on the tile that opened the
+    /// page, so the header opens in them rather than fading in from grey once the page's own load ends. A service's
+    /// album has another address for its cover in Search than on its own page.
+    private var shownPalette: ArtworkPalette? {
+        palette ?? ArtworkPalette.known(for: album.artworkURL) ?? ArtworkPalette.known(for: summary.artworkURL)
+    }
     @State private var headerHeight: CGFloat = 0
     @State private var headerIsVisible = true
 
@@ -456,6 +459,7 @@ struct AlbumContent: View {
     private var header: some View {
         AlbumHeader(
             summary: album,
+            openedCover: summary.artworkURL,
             detail: detail,
             palette: shownPalette,
             isFavorite: isFavorite,
@@ -786,6 +790,8 @@ extension AlbumSummary {
 
 private struct AlbumHeader: View {
     let summary: AlbumSummary
+    /// The cover as the tile showed it that opened the page.
+    var openedCover: URL? = nil
     let detail: AlbumDetail?
     let palette: ArtworkPalette?
     let isFavorite: Bool?
@@ -833,7 +839,8 @@ private struct AlbumHeader: View {
         if isPhoneLandscape {
             PhoneLandscapeHeader {
                 ArtworkImage(
-                    url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                    url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
+                    cornerRadius: SongbirdRadius.cover, placeholder: .album)
             } information: {
                 VStack(alignment: .leading, spacing: 16) {
                     information
@@ -846,7 +853,8 @@ private struct AlbumHeader: View {
         } else if widePage != nil {
             WideDetailHeader(tint: background) {
                 ArtworkImage(
-                    url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                    url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
+                    cornerRadius: SongbirdRadius.cover, placeholder: .album)
             } details: {
                 information.foregroundStyle(primaryText)
             } actions: {
@@ -865,7 +873,8 @@ private struct AlbumHeader: View {
                 : AnyLayout(HStackLayout(alignment: .bottom, spacing: 16))
             layout {
                 ArtworkImage(
-                    url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album
+                    url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
+                    cornerRadius: SongbirdRadius.cover, placeholder: .album
                 )
                 .frame(width: 140, height: 140)
                 .shadow(color: darkenedArtwork(by: 0.6).opacity(0.4), radius: 17, y: 16)
