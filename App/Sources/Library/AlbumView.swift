@@ -1115,9 +1115,15 @@ private final class AlbumModel {
     var showsLibraryOnly = false
     /// The last twins per album and account, so coming back to an album shows its full song list at once.
     private static var knownTwins: [String: AllstarrAlbumTwins] = [:]
+    /// Albums an answer was given about since they were last read, so that no page of theirs keeps the services' songs it
+    /// showed before.
+    private static var answeredAlbums: Set<String> = []
     private var cacheAccountID: UUID?
     private var cacheItemID: String?
     private var generation = UUID()
+    /// The newest read of `twins`. Apart from the page's own: two answers in a row read the page anew while the second
+    /// one's albums were on their way, and they never arrived.
+    private var twinsRequest = UUID()
     private var mixRequest: UUID?
     @ObservationIgnored private var reloads = ReloadThrottle<LoadKey>()
 
@@ -1144,6 +1150,7 @@ private final class AlbumModel {
     func clear() {
         reloads.reset()
         generation = UUID()
+        twinsRequest = UUID()
         detail = nil
         hasError = false
         serviceDidNotAnswer = false
@@ -1182,7 +1189,8 @@ private final class AlbumModel {
             !OfflinePages.isOffline(accountID: accountID)
         else { return }
         let key = Self.twinsKey(id: id, accountID: accountID)
-        let request = generation
+        let request = UUID()
+        twinsRequest = request
         let found: AllstarrAlbumTwins?
         do {
             found = try await AllstarrService(connection: jellyfin, capabilities: capabilities).albumTwins(albumID: id)
@@ -1190,7 +1198,7 @@ private final class AlbumModel {
             // A slow or failed read keeps what was shown.
             return
         }
-        guard generation == request, cacheItemID == id, !Task.isCancelled else { return }
+        guard twinsRequest == request, cacheItemID == id, !Task.isCancelled else { return }
         Self.knownTwins[key] = found
         knowsTwins = found?.isPending != true
         if twins != found || !heldSongs.isEmpty {
@@ -1229,24 +1237,28 @@ private final class AlbumModel {
     ) async {
         await loadTwins(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
         guard cacheItemID == id, !Task.isCancelled else { return }
-        await load(
-            id: id, connection: connection, accountID: accountID, capabilities: capabilities, holdsSongs: false)
+        Self.answeredAlbums.insert(Self.twinsKey(id: id, accountID: accountID))
+        await load(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
     }
 
     /// An answer about the album changed its sources, so the next visit asks instead of showing the old ones first.
     static func forgetTwins(id: String, accountID: UUID?) {
-        knownTwins[twinsKey(id: id, accountID: accountID)] = nil
+        let key = twinsKey(id: id, accountID: accountID)
+        knownTwins[key] = nil
+        answeredAlbums.insert(key)
     }
 
     private static func twinsKey(id: String, accountID: UUID?) -> String {
         "\(accountID?.uuidString ?? "-"):\(id)"
     }
 
-    /// `holdsSongs`: the services' songs shown stay until it is known whether the album still has them.
     func load(
-        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?,
-        holdsSongs: Bool = true
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
     ) async {
+        let albumKey = Self.twinsKey(id: id, accountID: accountID)
+        // The services' songs shown stay until it is known whether the album still has them, unless an answer about it
+        // may have taken them away.
+        let holdsSongs = !Self.answeredAlbums.contains(albumKey)
         if !holdsSongs { heldSongs = [] }
         if cacheAccountID != accountID || cacheItemID != id {
             clear()
@@ -1263,7 +1275,7 @@ private final class AlbumModel {
         if twins == nil, Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
             !OfflinePages.isOffline(accountID: accountID)
         {
-            twins = Self.knownTwins[Self.twinsKey(id: id, accountID: accountID)]
+            twins = Self.knownTwins[albumKey]
         }
         let usesPrefetched = detail == nil
         if detail == nil, let accountID, let connection = connection?.jellyfin {
@@ -1372,6 +1384,7 @@ private final class AlbumModel {
                 heldSongs = AllstarrAlbumTwins.songs(shown.joinedSongs, missingFrom: loaded.tracks)
             }
             if detail != loaded { detail = loaded }
+            Self.answeredAlbums.remove(albumKey)
             isLoading = false
             if let more = await shelf.value {
                 guard generation == request, !Task.isCancelled else { return }
