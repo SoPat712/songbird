@@ -651,6 +651,8 @@ private struct DebugQueueSkipsScreen: View {
     /// song changes every few seconds, so the next-song card and the change into its song can be watched with no
     /// server. The covers are far apart in color.
     var followsCover = false
+    /// `fixture-queue-card:quick`: four songs on and four back, half a second apart.
+    var isQuick = false
     @State private var coverColors: ArtworkPalette?
     @State private var queue = Self.makeQueue()
     @State private var presentation = QueuePresentation()
@@ -702,7 +704,8 @@ private struct DebugQueueSkipsScreen: View {
             if followsCover {
                 AmbientBackground(
                     artworkURL: queue.current?.track.artworkURL, palette: coverColors ?? palette, dimming: 0.10,
-                    place: .shared, spreadsFromCard: true
+                    place: .shared, spreadsFromCard: true, song: queue.current?.id,
+                    nextSong: queue.nextEntry?.id
                 )
             } else if !NowPlayingDebugSkip.skips("background") {
                 NowPlayingBackground(palette: palette)
@@ -734,14 +737,19 @@ private struct DebugQueueSkipsScreen: View {
             queue = prepared
             var step = 0
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(followsCover ? 5_000 : 1_200)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(pause(after: step))) } catch { return }
                 guard !Task.isCancelled else { return }
-                let forward = followsCover ? step % 5 < 4 : step % 4 < 2
+                let forward = isQuick ? step % 8 < 4 : followsCover ? step % 5 < 4 : step % 4 < 2
                 DebugHitchProbe.mark("queue skip \(step + 1) \(forward ? "next" : "previous")")
                 if forward { queue.advance(userInitiated: true) } else { queue.previous() }
                 step += 1
             }
         }
+    }
+
+    private func pause(after step: Int) -> Int {
+        if isQuick { return step.isMultiple(of: 4) ? 2_500 : 500 }
+        return followsCover ? 5_000 : 1_200
     }
 
     private static func makeQueue(artworkURLs: [URL] = []) -> PlayQueue {
@@ -1303,7 +1311,7 @@ struct DebugFixtureScreen: View {
             case "fixture-covers":
                 if route.query == "jump" { DebugJumpBackInScreen() } else { DebugAlbumsScreen() }
             case "fixture-queue-skips": DebugQueueSkipsScreen()
-            case "fixture-queue-card": DebugQueueSkipsScreen(followsCover: true)
+            case "fixture-queue-card": DebugQueueSkipsScreen(followsCover: true, isQuick: route.query == "quick")
             case "fixture-player-bar": DebugPlayerBarScreen(query: route.query)
             case "fixture-open": DebugOpeningNowPlayingScreen(position: position)
             case "fixture-loading": DebugDrivingLoadingScreen()

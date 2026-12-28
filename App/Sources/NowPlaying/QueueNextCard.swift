@@ -87,6 +87,11 @@ struct QueueNextCard: View {
         _ = await AmbientWindow.prepare(artworkURL: cover)
     }
 
+    private struct PlayingCover: Equatable {
+        let song: UUID
+        let cover: URL?
+    }
+
     private var followingCover: URL? {
         following.flatMap { track in player.map { $0.coverWhenPlaying(track) } ?? track.artworkURL }
     }
@@ -144,7 +149,8 @@ struct QueueNextCard: View {
                         RoundedRectangle(cornerRadius: SongbirdRadius.card).fill(.white.opacity(0.12))
                             .transition(.opacity)
                     }
-                    NextSongBackdrop(cover: playingCover, cornerRadius: SongbirdRadius.card, colors: $coverColors)
+                    NextSongBackdrop(
+                        song: entry.id, cover: playingCover, cornerRadius: SongbirdRadius.card, colors: $coverColors)
                     RoundedRectangle(cornerRadius: SongbirdRadius.card)
                         .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
                 }
@@ -157,8 +163,8 @@ struct QueueNextCard: View {
                 cardFrame = frame
                 AmbientPlace.shared.card = AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: frame)
             }
-            .onChange(of: entry.id) {
-                // The same card now stands for another song, where it was.
+            .onChange(of: PlayingCover(song: entry.id, cover: playingCover)) {
+                // The same card now stands for another song, where it was, or its cover has a newer address.
                 guard let cardFrame else { return }
                 AmbientPlace.shared.card = AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: cardFrame)
             }

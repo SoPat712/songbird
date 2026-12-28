@@ -163,6 +163,12 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         playingNext.count + continuePlaying.count + autoplay.count
     }
 
+    /// The song that comes next, whether by itself or, with Repeat One, when the listener skips: Playing Next, then the
+    /// rest of what's playing, then Autoplay.
+    public var nextEntry: QueueEntry? {
+        playingNext.first ?? continuePlaying.first ?? (isAutoplayOn ? autoplay.first : nil)
+    }
+
     /// The number of retained earlier songs.
     public var earlierCount: Int { history.count }
 

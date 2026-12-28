@@ -59,11 +59,7 @@ struct LyricsUpNextCard: View {
 
     private static let topPadding: CGFloat = 8
 
-    /// The song that plays next: Playing Next, then the rest of what's playing, then Autoplay.
-    private var next: QueueEntry? {
-        let queue = player.queue
-        return (queue.playingNext + queue.continuePlaying + (queue.isAutoplayOn ? queue.autoplay : [])).first
-    }
+    private var next: QueueEntry? { player.queue.nextEntry }
 
     private var isShowing: Bool {
         // The card leaves in the very update that brings the next song. One update later it had already turned to the
@@ -187,7 +183,8 @@ struct LyricsUpNextCard: View {
         // The coming song's colors, as on Up Next's card. The glass alone, tinted with the cover's main color, was one
         // more gray on a gray page. It stays for a song without a cover.
         .background {
-            NextSongBackdrop(cover: player.coverWhenPlaying(entry.track), cornerRadius: 20, colors: $colors)
+            NextSongBackdrop(
+                song: entry.id, cover: player.coverWhenPlaying(entry.track), cornerRadius: 20, colors: $colors)
         }
         .glassEffect(.regular.tint(.black.opacity(0.45)), in: .rect(cornerRadius: 20))
         .overlay {

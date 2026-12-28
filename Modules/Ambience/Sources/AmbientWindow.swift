@@ -26,35 +26,35 @@ public final class AmbientPlace {
         }
     }
 
-    /// The card for the coming song, while one is on screen. Only a different card or cover tells observers: the
-    /// card reports its frame on every frame it moves, and each of those used to redraw the whole field behind Now
-    /// Playing. Readers that need where the card is right now ask `cardFrameNow`. They are told in a turn of its own:
-    /// a skip changes the card while the page is being updated for the new song, and that made it update twice.
-    public var card: Card? {
-        get {
-            _ = cardIdentity
-            return storedCard
-        }
-        set {
-            storedCard = newValue
-            guard storedIdentity != cardIdentity, !isTelling else { return }
-            isTelling = true
-            Task { @MainActor in
-                isTelling = false
-                if storedIdentity != cardIdentity { cardIdentity = storedIdentity }
-            }
+    /// The card for the coming song, while one is on screen. It isn't observed: the card reports its frame on every frame
+    /// it moves, and each of those used to redraw the whole field behind Now Playing.
+    @ObservationIgnored public var card: Card? {
+        didSet {
+            guard let oldValue, oldValue.id != card?.id else { return }
+            lastCard = (oldValue, ProcessInfo.processInfo.systemUptime)
         }
     }
-    @ObservationIgnored private var isTelling = false
-    private var storedIdentity: CardIdentity? {
-        storedCard.map { CardIdentity(id: $0.id, artworkURL: $0.artworkURL) }
+    @ObservationIgnored private var lastCard: (card: Card, leftAt: TimeInterval)?
+    /// The song the listener has just gone back from, whose field returns to its card.
+    @ObservationIgnored var returningSong: UUID?
+
+    /// The card that stands for this song, or stood for it until a moment ago: when the song starts, the card has often
+    /// turned to the one after it already.
+    func card(for song: UUID) -> Card? {
+        if let card, card.id == song { return card }
+        guard let lastCard, lastCard.card.id == song, ProcessInfo.processInfo.systemUptime - lastCard.leftAt < 1 else {
+            return nil
+        }
+        return lastCard.card
     }
-    @ObservationIgnored private var storedCard: Card?
-    private var cardIdentity: CardIdentity?
-    private struct CardIdentity: Equatable {
-        var id: UUID
-        var artworkURL: URL?
-    }
+
+    /// The card in front, or the last one there was: behind the queue's last song there is none, and the one that comes
+    /// when the listener goes back from it stands where that one stood.
+    var newestCard: Card? { card ?? lastCard?.card }
+
+    /// Whether the listener has just gone back from this song, so that its field is on its way into its card.
+    public func isReturning(_ song: UUID) -> Bool { returningSong == song }
+
     /// The card's frame this instant, from the list that scrolls it: the frame in `card` is from when it was last
     /// laid out.
     @ObservationIgnored public var cardFrameNow: (@MainActor () -> CGRect?)?
