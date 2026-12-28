@@ -221,7 +221,8 @@ struct ArtistView: View {
                 services: page?.services ?? [],
                 credit: ArtistSongCredit(
                     name: artist.name, ids: (page?.artistIDs ?? []).union([artist.id, summary.id])),
-                source: source, findsAtOnce: findsAtOnce, isFromPhone: isOffline))
+                source: source, findsAtOnce: findsAtOnce, isFromPhone: isOffline,
+                awaitsServices: page?.complete != true))
     }
 
     private var currentSource: LibrarySourceID {

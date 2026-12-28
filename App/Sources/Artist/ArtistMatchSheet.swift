@@ -136,6 +136,8 @@ struct ArtistMatchSheet: View {
     let isServiceArtist: Bool
     let isChanging: Bool
     var isLoading = false
+    /// The server didn't say who else there is.
+    var loadFailed = false
     /// Sends the answer for the picked artists; returns what to tell the listener when any wasn't saved.
     let answer: @MainActor ([ArtistCouldBeEntry], Bool) async -> String?
     /// Takes one answer back; returns what to tell the listener when that wasn't saved.
@@ -172,7 +174,10 @@ struct ArtistMatchSheet: View {
                             .frame(maxWidth: .infinity, minHeight: 120)
                             .accessibilityLabel("Loading artists")
                     } else if answers.isEmpty {
-                        MatchCaption(text: Text("No other artist of this name found."))
+                        MatchCaption(
+                            text: loadFailed
+                                ? Text("Check your connection and try again.")
+                                : Text("No other artist of this name found."))
                     }
                     if !answers.isEmpty {
                         MatchCaption(text: Text("Your answers"))

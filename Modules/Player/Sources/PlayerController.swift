@@ -578,6 +578,9 @@ public final class PlayerController {
         guard !queueHasEnded, !isWaitingForContext, pendingAutoplayContinuation == nil,
             let current = entries.first, current == remoteEntries.first
         else { return reloadRemoteQueue() }
+        // Stopped at the speaker, it has no queue left to change, and asking for one counted as a lost connection.
+        // Play, a seek and a skip load the queue as it is by then.
+        guard !remoteIsEmpty else { return }
         remoteEntries = entries
         remoteTarget?.updateQueue(queue)
     }
@@ -639,7 +642,7 @@ public final class PlayerController {
             if previousEntryID != state.entryID {
                 let queue = remoteQueue
                 remoteEntries = queue.entries.map(\.id)
-                remoteTarget?.updateQueue(queue)
+                if !remoteIsEmpty { remoteTarget?.updateQueue(queue) }
             }
             requestAutoplay()
         }

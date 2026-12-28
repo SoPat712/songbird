@@ -6,11 +6,13 @@ import SongbirdModels
 import SwiftUI
 
 struct ArtistSongsView: View {
-    let page: ArtistSongsPage
+    /// The page as it was opened; `page` has what the server has said since.
+    let opened: ArtistSongsPage
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @State private var model = ArtistSongsModel()
+    @State private var extras = ArtistExtrasModel()
     @State private var selection = SongSelection()
     @State private var words = ""
     @State private var isFinding = false
@@ -18,21 +20,26 @@ struct ArtistSongsView: View {
     @AppStorage(ArtistSongSort.key) private var sort = ArtistSongSort.popular
     @Environment(\.pageMargin) private var pageMargin
 
+    init(page: ArtistSongsPage) { opened = page }
+
+    private var page: ArtistSongsPage { extras.page.map(opened.adding) ?? opened }
     private var name: String { MediaTitleFormatting.artist(page.artist.name) }
-    private var isTyping: Bool { !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var typed: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isTyping: Bool { !typed.isEmpty }
 
     var body: some View {
         let source = accounts.currentLibrarySource
         let connection = accounts.currentMusicConnection
         let isOffline = OfflinePages.isOffline(accounts: accounts)
-        let listed = sort.sorted(model.songs)
-        let shown = isTyping ? model.matches(words, in: listed) : listed
+        let page = page
+        let shown = model.listed(by: sort, finding: typed)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 LibraryPageHeader(
-                    title: String(localized: "\(name) · Songs"), count: model.isLoading ? nil : shown.count,
+                    title: String(localized: "\(name) · Songs"),
+                    count: isCounted(shown) ? shown.count : nil,
                     spokenCount: HomeFormatting.songCount(shown.count))
-                SongColumns(items: shown) { index, song in
+                SongColumns(items: shown, isLong: true) { index, song in
                     ArtistSongRow(song: song, number: nil, albumLine: albumLine(song)) {
                         play(index, in: shown)
                     }
@@ -40,7 +47,7 @@ struct ArtistSongsView: View {
                     .songContextMenu(song, swipeGutter: pageMargin)
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                footer(shown, isOffline: isOffline)
+                footer(shown, page: page, isOffline: isOffline)
             }
             .padding(.bottom, 20)
         }
@@ -63,33 +70,93 @@ struct ArtistSongsView: View {
         .tint(SongbirdColor.accent)
         .songSelectionHost(selection, songs: shown)
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
-        .task(id: ArtistLoad(source: source, isOffline: isOffline)) {
+        .task(id: extrasRequest(source: source, isOffline: isOffline)) {
+            guard opened.awaitsServices, source.accountID == opened.source.accountID else { return }
+            let request = extrasRequest(source: source, isOffline: isOffline)
+            guard request.artistPages else { return }
+            await extras.load(
+                request, connection: connection?.jellyfin, capabilities: accounts.currentCapabilities)
+        }
+        .task(id: ArtistSongsLoad(source: source, isOffline: isOffline, services: page.services)) {
             // A new address or music library is the same artist's page; another account's isn't.
-            guard source.accountID == page.source.accountID else {
+            guard source.accountID == opened.source.accountID else {
                 dismiss()
                 return
             }
-            await model.load(page, library: isOffline ? nil : connection?.musicLibrary, source: source)
+            await load()
         }
-        .task(id: ArtistSongsSearch(words: words, isOffline: isOffline)) {
-            await model.find(
-                words, page: page, connection: isOffline ? nil : connection?.jellyfin,
+        .task(
+            id: ArtistSongsSearch(
+                words: typed, isOffline: isOffline, services: page.services,
                 capabilities: accounts.currentCapabilities)
-        }
+        ) { await find() }
         .onAppear {
             guard !hasOpened else { return }
             hasOpened = true
-            isFinding = page.findsAtOnce
+            isFinding = opened.findsAtOnce
+        }
+    }
+
+    /// Whether the number of songs is known: not while more may come, nor where some are missing.
+    private func isCounted(_ shown: [LibraryTrack]) -> Bool {
+        !model.isLoading && !model.hasError && !(isTyping && shown.isEmpty && (model.isFinding || model.couldNotFind))
+    }
+
+    private func extrasRequest(source: LibrarySourceID, isOffline: Bool) -> ArtistExtrasRequest {
+        ArtistExtrasRequest(
+            artistID: opened.artist.id, source: source, isOffline: isOffline,
+            artistPages: accounts.currentCapabilities?.supports(.artistPages) == true)
+    }
+
+    private func load() async {
+        await model.load(
+            page,
+            library: OfflinePages.isOffline(accounts: accounts) ? nil : accounts.currentMusicConnection?.musicLibrary,
+            source: accounts.currentLibrarySource)
+    }
+
+    private func find() async { await model.find(typed, page: page, search: search()) }
+
+    /// A search of the artist's services alone, where the server can do that.
+    private func search() -> ArtistSongsModel.Search? {
+        guard !OfflinePages.isOffline(accounts: accounts), let connection = accounts.currentMusicConnection?.jellyfin
+        else { return nil }
+        let stream = AllstarrSearchStream(connection: connection)
+        let capabilities = accounts.currentCapabilities
+        let artist = page.artist.name
+        let sources = Array(Set(page.services.map(\.source)).sorted().prefix(20))
+        guard stream.searchesSources(for: "\(artist) \(typed)", capabilities: capabilities) else { return nil }
+        return { words, found in
+            try await stream.search(
+                String("\(artist) \(words)".prefix(200)), sources: sources, limit: 40, capabilities: capabilities
+            ) { snapshot in
+                await found(
+                    snapshot.sections.songs.compactMap { hit in
+                        guard case .song(let song) = hit else { return nil }
+                        return song
+                    })
+            }
         }
     }
 
     @ViewBuilder
-    private func footer(_ shown: [LibraryTrack], isOffline: Bool) -> some View {
+    private func footer(_ shown: [LibraryTrack], page: ArtistSongsPage, isOffline: Bool) -> some View {
+        let isMissingAnswer = isTyping ? model.hasError || model.couldNotFind && shown.isEmpty : model.hasError
         if isTyping, model.isFinding || model.isLoading {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
                 .accessibilityLabel("Finding songs")
+        } else if isMissingAnswer, !model.isLoading {
+            InlineLoadError(
+                message: String(localized: "Couldn't load songs"),
+                spokenRetryLabel: String(localized: "Try loading songs again")
+            ) {
+                if model.hasError { await load() }
+                if isTyping { await find() }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(20)
         } else if isTyping, shown.isEmpty {
             VStack(spacing: 4) {
                 Text("No song by \(name) with these words")
@@ -97,9 +164,9 @@ struct ArtistSongsView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 Button {
-                    SearchHandoff.shared.open("\(name) \(words)")
+                    SearchHandoff.shared.open("\(name) \(typed)")
                 } label: {
-                    Text("Search for \(name) \(words)")
+                    Text("Search for \(name) \(typed)")
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(.rect)
                 }
@@ -129,7 +196,7 @@ struct ArtistSongsView: View {
     private func play(_ index: Int, in shown: [LibraryTrack]) {
         guard shown.indices.contains(index) else { return }
         let context = QueueContext(
-            kind: .artist, id: page.artist.id, title: String(localized: "\(name) · Songs"))
+            kind: .artist, id: opened.artist.id, title: String(localized: "\(name) · Songs"))
         var tracks = shown.map(\.track)
         var start: Int? = index
         if OfflinePages.isOffline(accounts: accounts) {
@@ -148,7 +215,15 @@ struct ArtistSongsView: View {
     }
 }
 
+private struct ArtistSongsLoad: Hashable {
+    let source: LibrarySourceID
+    let isOffline: Bool
+    let services: [AllstarrArtistPage.Service]
+}
+
 private struct ArtistSongsSearch: Hashable {
     let words: String
     let isOffline: Bool
+    let services: [AllstarrArtistPage.Service]
+    let capabilities: AllstarrCapabilities?
 }

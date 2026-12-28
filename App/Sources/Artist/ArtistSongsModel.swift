@@ -66,14 +66,28 @@ struct ArtistSongCredit: Hashable {
 struct ArtistSongsPage: Hashable {
     let artist: ArtistSummary
     /// What the artist's page shows already, so the list has something at once.
-    let topSongs: [LibraryTrack]
-    let services: [AllstarrArtistPage.Service]
-    let credit: ArtistSongCredit
+    var topSongs: [LibraryTrack]
+    var services: [AllstarrArtistPage.Service]
+    var credit: ArtistSongCredit
     let source: LibrarySourceID
     /// Opened to look for a title: the keyboard comes up with the page.
     var findsAtOnce = false
     /// Opened offline: `topSongs` are the artist's songs on the phone, which say nothing about the most popular ones.
     var isFromPhone = false
+    /// The artist's page still waited for the services, or was offline: what they say of the artist is asked for here.
+    var awaitsServices = false
+
+    /// The page with what the server has said of the artist since.
+    func adding(_ found: AllstarrArtistPage) -> Self {
+        var page = self
+        if !found.services.isEmpty { page.services = found.services }
+        page.credit = ArtistSongCredit(name: credit.name, ids: credit.ids.union(found.artistIDs))
+        if !found.topSongs.isEmpty {
+            page.topSongs = found.topSongs
+            page.isFromPhone = false
+        }
+        return page
+    }
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.artist.id == rhs.artist.id && lhs.source == rhs.source }
     func hash(into hasher: inout Hasher) {
@@ -86,88 +100,166 @@ struct ArtistSongsPage: Hashable {
 @MainActor
 @Observable
 final class ArtistSongsModel {
+    /// Asks the artist's services for words, and hands over the songs found so far each time more of them answer.
+    typealias Search =
+        @Sendable (_ words: String, _ found: @escaping @Sendable ([LibraryTrack]) async -> Void) async throws -> Void
+
     /// Most popular first, as far as the server says so.
     private(set) var songs: [LibraryTrack] = []
     private(set) var isLoading = true
+    /// Some of the songs couldn't be read. What is there stays in the list.
     private(set) var hasError = false
-    /// The services' songs for `foundWords`.
+    /// The services' songs for the words typed last.
     private(set) var found: [LibraryTrack] = []
-    private(set) var foundWords = ""
     private(set) var isFinding = false
-    @ObservationIgnored private var loaded: LibrarySourceID?
+    /// The services didn't answer for the words, which says nothing about whether they have the song.
+    private(set) var couldNotFind = false
 
-    /// Reads the server's songs of the artist to the end, a service's popular ones after the library's own.
+    private struct Question: Equatable {
+        let words: String
+        let services: [AllstarrArtistPage.Service]
+    }
+    private struct Names {
+        let song: String
+        let title: [String]
+        let baseTitle: [String]
+        let album: [String]
+    }
+    private struct Listing {
+        let sort: ArtistSongSort
+        let words: String
+        let revision: Int
+        let songs: [LibraryTrack]
+    }
+
+    /// What the services were asked last and answered to the end.
+    @ObservationIgnored private var answered: Question?
+    @ObservationIgnored private var loadedFrom: LibrarySourceID?
+    @ObservationIgnored private var own: [LibraryTrack]?
+    @ObservationIgnored private var ofService: (artistID: String, songs: [LibraryTrack])?
+    @ObservationIgnored private var loadRequest = UUID()
+    @ObservationIgnored private var names: [String: Names] = [:]
+    @ObservationIgnored private var listing: Listing?
+    /// Grows with every change of `songs` and `found`.
+    private var revision = 0
+
+    /// Reads the server's songs of the artist to the end, a service's popular ones after the library's own. Called again
+    /// it reads only what is missing.
     func load(_ page: ArtistSongsPage, library: (any MusicLibraryClient)?, source: LibrarySourceID) async {
-        guard loaded?.library != source.library || songs.isEmpty else { return }
-        if songs.isEmpty { songs = page.topSongs }
+        let request = UUID()
+        loadRequest = request
+        if songs.isEmpty { show(page.topSongs) }
         guard let library else {
+            // Offline there is nothing to try again; what is missing is read once the server answers.
             isLoading = false
+            hasError = false
             return
+        }
+        if loadedFrom?.library != source.library {
+            loadedFrom = source
+            own = nil
+            ofService = nil
         }
         isLoading = true
         hasError = false
-        defer { isLoading = false }
-        let top = page.isFromPhone ? [] : page.topSongs
+        defer { if loadRequest == request { isLoading = false } }
+        let service = page.services.first?.artistID
+        let isServiceArtist = service == page.artist.id
+        func list() {
+            var all = own ?? []
+            if !isServiceArtist { all.sort { $0.playCount > $1.playCount } }
+            let popular = ofService.flatMap { $0.artistID == service ? $0.songs : nil } ?? []
+            show(Self.merged([page.isFromPhone ? [] : page.topSongs, all, popular]))
+        }
         do {
-            var all = try await Self.songs(of: page.artist.id, from: library)
-            try Task.checkCancellation()
-            if let service = page.services.first, service.artistID != page.artist.id {
-                // The library's own songs are there without a service's, which may not answer.
-                all = Self.merged([top, all.sorted { $0.playCount > $1.playCount }])
-                songs = all
-                all += (try? await Self.songs(of: service.artistID, from: library)) ?? []
-                try Task.checkCancellation()
-            } else if page.services.isEmpty {
-                all.sort { $0.playCount > $1.playCount }
+            if own == nil {
+                let all = try await Self.songs(of: page.artist.id, from: library)
+                guard loadRequest == request, !Task.isCancelled else { return }
+                own = all
             }
-            songs = Self.merged([top, all])
-            loaded = source
+            // The library's own songs are there without a service's, which can take its time.
+            list()
+            if let service, !isServiceArtist, ofService?.artistID != service {
+                let popular = try await Self.songs(of: service, from: library)
+                guard loadRequest == request, !Task.isCancelled else { return }
+                ofService = (service, popular)
+                list()
+            }
         } catch {
-            guard !Task.isCancelled else { return }
-            hasError = songs.isEmpty
+            guard loadRequest == request, !Task.isCancelled else { return }
+            hasError = true
         }
     }
 
     /// Asks the artist's services for a title. The list has only the popular songs of a service, so what is missing from
-    /// it is found by its name.
+    /// it is found by its name. `search` is nil where nobody can be asked, as offline: the same words are looked for once
+    /// somebody can.
     func find(
-        _ words: String, page: ArtistSongsPage, connection: JellyfinConnection?, capabilities: AllstarrCapabilities?
+        _ words: String, page: ArtistSongsPage, after pause: Duration = .milliseconds(350), search: Search?
     ) async {
-        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard words != foundWords else { return }
-        guard words.count > 1, let connection, !page.services.isEmpty else {
-            found = []
-            // Offline nobody was asked, so the same words are looked for once the server answers again.
-            foundWords = connection == nil ? "" : words
+        let question = Question(
+            words: words.trimmingCharacters(in: .whitespacesAndNewlines), services: page.services)
+        couldNotFind = false
+        guard question != answered else {
+            isFinding = false
+            return
+        }
+        guard question.words.count > 1, let search, !page.services.isEmpty else {
+            show(found: [])
+            answered = nil
             isFinding = false
             return
         }
         isFinding = true
         // A pause in typing, so a word isn't asked for letter by letter.
-        try? await Task.sleep(for: .milliseconds(350))
+        try? await Task.sleep(for: pause)
         guard !Task.isCancelled else { return }
-        let stream = AllstarrSearchStream(connection: connection)
-        let query = String("\(page.artist.name) \(words)".prefix(200))
         let credit = page.credit
-        try? await stream.search(
-            query, sources: Array(Set(page.services.map(\.source))).sorted().prefix(20).map { $0 }, limit: 40,
-            capabilities: capabilities
-        ) { snapshot in
-            let songs = snapshot.sections.songs.compactMap { hit -> LibraryTrack? in
-                guard case .song(let song) = hit, credit.holds(song) else { return nil }
-                return song
+        // Until the new answer is there, what was found for the words before stays where it still fits them.
+        let answers = Answers()
+        do {
+            try await search(question.words) { songs in
+                await answers.came()
+                await self.show(found: songs.filter(credit.holds))
             }
-            await self.show(songs, for: words)
+            guard !Task.isCancelled else { return }
+            if await !answers.any { show(found: []) }
+            answered = question
+        } catch {
+            guard !Task.isCancelled else { return }
+            if await !answers.any { show(found: []) }
+            answered = nil
+            couldNotFind = true
         }
-        guard !Task.isCancelled else { return }
-        if foundWords != words { show([], for: words) }
         isFinding = false
     }
 
-    private func show(_ songs: [LibraryTrack], for words: String) {
-        guard !Task.isCancelled else { return }
+    private actor Answers {
+        private(set) var any = false
+        func came() { any = true }
+    }
+
+    private func show(_ all: [LibraryTrack]) {
+        songs = all
+        revision += 1
+    }
+
+    private func show(found songs: [LibraryTrack]) {
+        guard !Task.isCancelled, !(found.isEmpty && songs.isEmpty) else { return }
         found = songs
-        foundWords = words
+        revision += 1
+    }
+
+    /// The page's rows: the songs in their order, or those that `words` name. Kept until one of them changes: a page of
+    /// several hundred songs was sorted, and every name of it taken apart, each time a row was drawn anew.
+    func listed(by sort: ArtistSongSort, finding words: String) -> [LibraryTrack] {
+        let revision = revision
+        if let listing, listing.sort == sort, listing.words == words, listing.revision == revision {
+            return listing.songs
+        }
+        let songs = matches(words, in: sort.sorted(songs))
+        listing = Listing(sort: sort, words: words, revision: revision, songs: songs)
+        return songs
     }
 
     /// The songs to list while something is typed: in the services' order once they have answered, then those of the
@@ -176,12 +268,10 @@ final class ArtistSongsModel {
         let typed = searchWords(words)
         guard !typed.isEmpty else { return listed }
         func rank(_ song: LibraryTrack) -> Int? {
-            guard Self.has(typed, in: song.track.title) else {
-                return Self.has(typed, in: song.track.album ?? "") ? 3 : nil
-            }
-            let title = searchWords(song.track.title)
-            if title == typed { return 0 }
-            return title == searchWords(searchBaseTitle(song.track.title)) ? 1 : 2
+            let names = names(of: song)
+            guard Self.has(typed, in: names.title) else { return Self.has(typed, in: names.album) ? 3 : nil }
+            if names.title == typed { return 0 }
+            return names.title == names.baseTitle ? 1 : 2
         }
         let own = listed.enumerated().compactMap { index, song in
             rank(song).map { (rank: $0, index: index, song: song) }
@@ -191,10 +281,18 @@ final class ArtistSongsModel {
         return Self.merged([found.filter { rank($0) != nil }, own])
     }
 
+    private func names(of song: LibraryTrack) -> Names {
+        if let known = names[song.id], known.song == song.track.title { return known }
+        let new = Names(
+            song: song.track.title, title: searchWords(song.track.title),
+            baseTitle: searchWords(searchBaseTitle(song.track.title)), album: searchWords(song.track.album ?? ""))
+        names[song.id] = new
+        return new
+    }
+
     /// Every word typed begins a word of the name, as Search reads them.
-    private static func has(_ typed: [String], in name: String) -> Bool {
-        let words = searchWords(name)
-        return typed.allSatisfy { word in words.contains { $0.hasPrefix(word) } }
+    private static func has(_ typed: [String], in words: [String]) -> Bool {
+        typed.allSatisfy { word in words.contains { $0.hasPrefix(word) } }
     }
 
     private static func songs(of artist: String, from library: any MusicLibraryClient) async throws -> [LibraryTrack] {
@@ -218,12 +316,12 @@ final class ArtistSongsModel {
                 return lengths[title]?.contains { abs($0 - length) <= 2 } != true
             }
             // Two songs of one list are two songs: only another list's copy is left out.
-            for song in new {
-                ids.insert(song.id)
-                guard let length = song.track.duration else { continue }
+            return new.filter { song in
+                guard ids.insert(song.id).inserted else { return false }
+                guard let length = song.track.duration else { return true }
                 lengths[searchWords(song.track.title).joined(separator: " "), default: []].append(length)
+                return true
             }
-            return new
         }
     }
 }

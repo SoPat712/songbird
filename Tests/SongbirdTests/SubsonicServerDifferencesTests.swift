@@ -310,6 +310,8 @@ struct SubsonicServerDifferencesTests {
     @Test func aReportAMinuteIsPlayingOnAndNotAJump() {
         #expect(SubsonicPlaybackReporter.longestStep(after: .seconds(10)) == 30)
         #expect(SubsonicPlaybackReporter.longestStep(after: .seconds(60)) == 65)
+        // Moved past its middle after a long pause, a song hasn't been heard.
+        #expect(SubsonicPlaybackReporter.longestStep(after: .seconds(600), wasPaused: true) == 30)
     }
 
     @Test func aStartThatWasNotSentKeepsThePlay() async throws {

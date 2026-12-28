@@ -750,10 +750,21 @@ actor DownloadEngine {
 
     /// The song has another recording on the server now. A downloaded file is replaced; one still on its way starts
     /// over, since what has arrived, and the link it came from, are the old recording's.
-    func replaceRecording(accountId: UUID, itemId: String) async {
+    func replaceRecording(accountId: UUID, itemId: String, with track: PlayableTrack? = nil) async {
         await start()
         let key = Key(accountId: accountId, itemId: itemId)
         guard var record = records[key] else { return }
+        // The next copy is of the file `track` speaks of. With the old file's details it was taken for another one's
+        // at every play, and fetched again each time.
+        if let track, var kept = tracks[key] ?? (try? JSONDecoder().decode(PlayableTrack.self, from: record.metadata)) {
+            kept.duration = track.duration ?? kept.duration
+            kept.bitrate = track.bitrate ?? kept.bitrate
+            if let metadata = try? JSONEncoder().encode(kept) {
+                record.metadata = metadata
+                records[key] = record
+                tracks[key] = kept
+            }
+        }
         guard record.state != "downloaded" else {
             await discardBrokenFile(accountId: accountId, itemId: itemId)
             return

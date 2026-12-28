@@ -26,12 +26,19 @@ struct ArtistMatches: Equatable {
     /// Only for a library artist: the server doesn't tell a service artist's answers.
     var answers: [ArtistMatchAnswer] = []
 
+    /// Nil when the server didn't answer, which isn't the same as nothing to decide.
     static func read(
         _ service: AllstarrService, capabilities: AllstarrCapabilities?, artist: ArtistSummary
-    ) async -> ArtistMatches {
+    ) async -> ArtistMatches? {
+        do { return try await answer(service, capabilities: capabilities, artist: artist) } catch { return nil }
+    }
+
+    private static func answer(
+        _ service: AllstarrService, capabilities: AllstarrCapabilities?, artist: ArtistSummary
+    ) async throws -> ArtistMatches {
         if artist.id.hasPrefix("ext-") {
             guard capabilities?.supports(.artistIdentity) == true,
-                let identity = try? await service.artistIdentity(serviceArtistID: artist.id)
+                let identity = try await service.artistIdentity(serviceArtistID: artist.id)
             else { return ArtistMatches() }
             func entry(_ other: AllstarrArtistIdentity.LibraryArtist) -> ArtistCouldBeEntry {
                 ArtistCouldBeEntry(
@@ -44,7 +51,7 @@ struct ArtistMatches: Equatable {
             return ArtistMatches(entries: identity.couldBe.map(entry), proven: identity.libraryArtist.map(entry))
         }
         guard capabilities?.supports(.artistCandidates) == true, !artist.id.hasPrefix("art_"),
-            let links = try? await service.artistLinks(libraryArtistID: artist.id)
+            let links = try await service.artistLinks(libraryArtistID: artist.id)
         else { return ArtistMatches() }
         let entries = links.candidates.map { candidate in
             ArtistCouldBeEntry(
@@ -79,12 +86,13 @@ struct ArtistMatches: Equatable {
         let byID = Dictionary(pairs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return await MatchAnswerResult.collect(Array(byID.keys)) { id in
             guard let pair = byID[id] else { return }
-            if change == .undo {
-                _ = try await service.clearArtistLink(libraryArtistID: pair.library, serviceArtistID: pair.service)
-            } else {
-                _ = try await service.setArtistLink(
+            let links =
+                change == .undo
+                ? try await service.clearArtistLink(libraryArtistID: pair.library, serviceArtistID: pair.service)
+                : try await service.setArtistLink(
                     libraryArtistID: pair.library, serviceArtistID: pair.service, same: change == .same)
-            }
+            // The server no longer knows one of the two, so nothing was saved.
+            guard links != nil else { throw AllstarrServiceError.notFound }
         }
     }
 }
@@ -101,7 +109,10 @@ struct ArtistMatchReview: View {
     @State private var detail: ArtistDetail?
     @State private var matches = ArtistMatches()
     @State private var isLoading = true
+    @State private var loadFailed = false
     @State private var isChanging = false
+    /// Grows with every answer, so what the server said before one doesn't bring the answered artist back.
+    @State private var answersSent = 0
 
     private var service: AllstarrService? {
         guard let connection = accounts.currentConnection, connection.isAllstarr else { return nil }
@@ -112,6 +123,7 @@ struct ArtistMatchReview: View {
         ArtistMatchSheet(
             subject: ArtistMatchSubject(library: artist, detail: detail), entries: matches.entries,
             answers: matches.answers, isServiceArtist: false, isChanging: isChanging, isLoading: isLoading,
+            loadFailed: loadFailed,
             answer: { picked, same in
                 await send(picked.map { ($0.id, $0.libraryArtistID, $0.serviceArtistID) }, same ? .same : .notSame)
             },
@@ -135,9 +147,12 @@ struct ArtistMatchReview: View {
             if attempt > 0 {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
             }
+            let sent = answersSent
             let found = await ArtistMatches.read(service, capabilities: capabilities, artist: artist)
-            guard !Task.isCancelled else { return }
-            if !isChanging, attempt == 0 || !found.entries.isEmpty { matches = found }
+            guard !Task.isCancelled, !isChanging, answersSent == sent else { break }
+            loadFailed = found == nil && matches == ArtistMatches()
+            guard let found else { continue }
+            if matches == ArtistMatches() || !found.entries.isEmpty { matches = found }
             if !found.entries.isEmpty { isLoading = false }
             if !found.entries.isEmpty, !found.entries.contains(where: \.lacksComparison) { break }
         }
@@ -150,10 +165,22 @@ struct ArtistMatchReview: View {
         guard !pairs.isEmpty, !isChanging else { return nil }
         guard let service else { return String(localized: "Check your connection and try again.") }
         isChanging = true
-        defer { isChanging = false }
+        answersSent += 1
+        defer {
+            answersSent += 1
+            isChanging = false
+        }
         let results = await ArtistMatches.send(pairs, change, to: service)
         if results.values.contains(.saved) {
-            matches = await ArtistMatches.read(service, capabilities: accounts.currentCapabilities, artist: artist)
+            let saved = Set(results.filter { $0.value == .saved }.keys)
+            if let found = await ArtistMatches.read(
+                service, capabilities: accounts.currentCapabilities, artist: artist)
+            {
+                matches = found
+            } else {
+                matches.entries.removeAll { saved.contains($0.id) }
+                matches.answers.removeAll { saved.contains($0.id) }
+            }
             answered()
             if matches.entries.isEmpty, change != .undo || matches.answers.isEmpty { dismiss() }
         }
