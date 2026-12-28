@@ -63,7 +63,7 @@ final class CarPlaySearchTab: CarPlayTabContent {
             }
         let image: CarPlayRowImage =
             recent.kind == .query
-            ? .symbol("magnifyingglass") : .artwork([recent.artworkURL].compactMap { $0 })
+            ? .symbol("magnifyingglass", besideCovers: true) : .artwork([recent.artworkURL].compactMap { $0 })
         return context.row(
             recent.displayTitle, detail: recent.displaySubtitle, image: image, key: key, opens: recent.kind != .song
         ) { [weak self] done in
