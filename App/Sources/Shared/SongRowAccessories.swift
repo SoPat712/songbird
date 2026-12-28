@@ -25,8 +25,7 @@ struct SongAlsoOnMarks: View {
 
     var body: some View {
         let services = origin.combinedServices(
-            isStreamed: factsStore?.facts(for: itemId)?.isExternal ?? SongRowAccessories.isServiceID(itemId),
-            isUnmatched: factsStore?.unmatchedService(for: itemId) != nil)
+            isStreamed: factsStore?.facts(for: itemId)?.isExternal ?? SongRowAccessories.isServiceID(itemId))
         if !services.isEmpty {
             HStack(spacing: 3) {
                 ForEach(services.prefix(Self.limit), id: \.id) { SongProviderIcon(provider: $0, size: 16) }
@@ -89,6 +88,8 @@ struct SongRowAccessories: View {
         // A wide row has a column for one mark. Beside it the progress would push the length out of line.
         let showsProgressAlone = isKeeping && wideSongRow != nil
         let isKept = isStreamed && facts?.keep.state == .kept
+        // Search found it on several services: it is allstarr's, also before the server has matched it.
+        let isJoined = searchedOrigin?.shownAlsoOn.isEmpty == false
         HStack(spacing: 6) {
             // The copy's progress comes first, so the source marks run down the list in one straight line.
             if let facts, isKeeping {
@@ -108,7 +109,8 @@ struct SongRowAccessories: View {
                         .modifier(SongAccessoryAppearance())
                         .accessibilityHidden(true)
                 }
-                if let service = albumService ?? (isKept ? nil : factsStore?.unmatchedService(for: itemId)) {
+                if let service = albumService ?? (isKept || isJoined ? nil : factsStore?.unmatchedService(for: itemId))
+                {
                     opensDetails(
                         SongProviderIcon(provider: service, size: 26),
                         label: isKept
@@ -137,7 +139,12 @@ struct SongRowAccessories: View {
             // A loading screen's stand-in rows ("loading-0" and so on) name no song: asked anyway, each came back
             // unknown and was asked again every ten seconds while the stand-ins showed.
             guard !redactionReasons.contains(.placeholder) else { return }
-            factsStore?.request([itemId])
+            // Noted, so that the song carries the same mark in Up Next and on every other page.
+            if searchedOrigin?.shownAlsoOn.isEmpty == false {
+                factsStore?.join([itemId])
+            } else {
+                factsStore?.request([itemId])
+            }
         }
         .sheet(isPresented: $showsDetails) {
             if let song { SongDetailsSheet(song: song) }
