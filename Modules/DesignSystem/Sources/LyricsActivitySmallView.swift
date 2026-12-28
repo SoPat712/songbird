@@ -114,23 +114,73 @@ struct LyricsActivityBackdrop: View {
             small.interpolationQuality = .high
             small.draw(cover, in: CGRect(x: 0, y: 0, width: columns, height: rows))
             for pixel in 0..<(columns * rows) {
-                let color = (0..<3).map { linear(Double(bytes[pixel * 4 + $0]) / 255) }
-                let light = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]
+                let mean = (0..<3).map { linear(Double(bytes[pixel * 4 + $0]) / 255) }
+                let light = 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2]
+                let color = vivid(mean, light: light)
                 let scale = light > mostLight ? mostLight / light : 1
                 for part in 0..<3 { bytes[pixel * 4 + part] = UInt8(encoded(color[part] * scale) * 255) }
             }
-            guard let few = small.makeImage(),
-                let large = CGContext(
-                    data: nil, width: columns * 12, height: rows * 12, bitsPerComponent: 8, bytesPerRow: 0,
-                    space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-            else { return nil }
-            large.interpolationQuality = .high
-            large.draw(few, in: CGRect(x: 0, y: 0, width: columns * 12, height: rows * 12))
-            return large.makeImage()
+            return spread(bytes, columns: columns, rows: rows, space: space)
         }
     }
 
+    /// The few colors blended into one another without an edge anywhere. The system's own scaling left each of them
+    /// standing as a square. Every blended color lies between those around it, so none is lighter than they are.
+    private static func spread(
+        _ colors: UnsafeMutableRawBufferPointer, columns: Int, rows: Int, space: CGColorSpace
+    ) -> CGImage? {
+        let width = 60
+        let height = 40
+        let across = (0..<width).map { weights(at: (Double($0) + 0.5) / Double(width), of: columns) }
+        let down = (0..<height).map { weights(at: (Double($0) + 0.5) / Double(height), of: rows) }
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                for part in 0..<3 {
+                    var value = 0.0
+                    for (row, high) in down[y] {
+                        for (column, wide) in across[x] {
+                            value += high * wide * Double(colors[(row * columns + column) * 4 + part])
+                        }
+                    }
+                    pixels[(y * width + x) * 4 + part] = UInt8(min(255, max(0, value)))
+                }
+            }
+        }
+        return pixels.withUnsafeMutableBytes { bytes in
+            CGContext(
+                data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage()
+        }
+    }
+
+    /// How much each of `count` colors in a row weighs at a place from 0 to 1: a cubic B-spline over the four nearest,
+    /// with the outermost one going on past the edge.
+    private static func weights(at place: Double, of count: Int) -> [(index: Int, weight: Double)] {
+        let position = place * Double(count) - 0.5
+        let first = Int(position.rounded(.down))
+        let t = position - Double(first)
+        let shares = [
+            (1 - t) * (1 - t) * (1 - t) / 6,
+            (3 * t * t * t - 6 * t * t + 4) / 6,
+            (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6,
+            t * t * t / 6,
+        ]
+        return shares.enumerated().map { (min(count - 1, max(0, first - 1 + $0.offset)), $0.element) }
+    }
+
     static let mostLight = 0.16
+
+    /// The colors of a whole cover averaged come out muddy. Each is moved away from the gray that is as light as it is,
+    /// as far as it can go without another one leaving the range, which keeps its lightness.
+    private static func vivid(_ color: [Double], light: Double) -> [Double] {
+        let strength = color.reduce(1.6) { least, part in
+            let away = part - light
+            guard abs(away) > 0.000_1 else { return least }
+            return min(least, away > 0 ? (1 - light) / away : light / -away)
+        }
+        return color.map { light + ($0 - light) * max(1, strength) }
+    }
 
     private static func linear(_ value: Double) -> Double {
         value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
