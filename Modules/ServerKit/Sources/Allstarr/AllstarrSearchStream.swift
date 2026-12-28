@@ -79,6 +79,32 @@ public struct AllstarrSearchStream: Sendable {
         }
     }
 
+    /// The server's own best match, as soon as it names one: it does so only once it is sure. Nil on a server that
+    /// leaves the choice to the app, and when none has come by the `deadline`.
+    public func rankedTop(
+        for term: String, capabilities: AllstarrCapabilities?, deadline: Duration = .seconds(3)
+    ) async -> SearchHit? {
+        guard capabilities?.supports(.rankedSearch) == true, streamsServices(for: term, capabilities: capabilities)
+        else { return nil }
+        let library = SearchResultSource.library(connection: connection, capabilities: capabilities)
+        let tops = AsyncStream<SearchHit>.makeStream()
+        return await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try? await readLines(term, limit: 10, sources: [], librarySource: library) { update in
+                    if case .snapshot(let snapshot) = update, let top = snapshot.top { tops.continuation.yield(top) }
+                }
+                tops.continuation.finish()
+            }
+            group.addTask {
+                try? await Task.sleep(for: deadline)
+                tops.continuation.finish()
+            }
+            defer { group.cancelAll() }
+            for await top in tops.stream { return top }
+            return nil
+        }
+    }
+
     private func supportsStream(_ capabilities: AllstarrCapabilities?) -> Bool {
         connection.isAllstarr && capabilities?.supports(.search) == true
     }

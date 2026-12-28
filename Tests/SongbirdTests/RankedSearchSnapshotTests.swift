@@ -263,6 +263,25 @@ struct RankedSearchSnapshotTests {
         #expect(await probe.snapshots.first?.matches == ["faint": RankedSearchMatches(artists: 31)])
     }
 
+    /// Siri plays what Search shows on top, without waiting for the services that are still looking.
+    @Test func theServersTopArrivesBeforeTheSearchEnds() async {
+        let chunks = AsyncThrowingStream<Data, any Error>.makeStream()
+        let server = ServerTestSession.streaming { (try rankedTestResponse($0), chunks.stream) }
+        defer {
+            chunks.continuation.finish()
+            withExtendedLifetime(server) {}
+        }
+        let lines = #"{"revision":1,"items":[]}"# + "\n" + #"{"revision":2,"top":\#(Self.artist("best"))}"# + "\n"
+        chunks.continuation.yield(Data(lines.utf8))
+        let search = AllstarrSearchStream(connection: rankedTestConnection(server), session: server.session)
+        let ranking = AllstarrCapabilities(
+            serverVersion: "test", apiVersion: 2, features: ["search": true, "rankedSearch": true])
+        let top = await search.rankedTop(for: "moon", capabilities: ranking, deadline: .seconds(60))
+        #expect(top?.id == "artist-ext-best")
+        // An older server's first guess is not a choice.
+        #expect(await search.rankedTop(for: "moon", capabilities: Self.capabilities) == nil)
+    }
+
     /// A service whose hits were all cut off has no row that would say its name.
     @Test func snapshotsCountAndNameTheServices() async throws {
         let probe = RankedSearchProbe()
