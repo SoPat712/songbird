@@ -76,6 +76,28 @@ struct ArtistSongsTests {
         #expect(ArtistSongSort.album.sorted(songs).map(\.id) == ["4", "3", "1", "2"])
     }
 
+    /// Opened offline the page has the songs on the phone, and all of them once the server answers, in its order.
+    @Test func aPageOpenedOfflineFillsUpWhenTheServerAnswers() async {
+        var popular = song("2", "Harbour")
+        popular.playCount = 9
+        let library = InMemoryMusicLibrary(tracks: [song("1", "Lanterns"), popular, song("3", "Tidelight")])
+        let account = LibrarySourceID(accountID: UUID(), musicConnection: nil)
+        let page = ArtistSongsPage(
+            artist: ArtistSummary(id: "lib-1", name: "Lena Hart"), topSongs: [song("3", "Tidelight")], services: [],
+            credit: credit, source: account, isFromPhone: true)
+        let model = ArtistSongsModel()
+
+        await model.load(page, library: nil, source: account)
+        #expect(model.songs.map(\.id) == ["3"] && !model.isLoading)
+
+        await model.load(page, library: library, source: account)
+        #expect(model.songs.map(\.id) == ["2", "1", "3"] && !model.hasError)
+
+        // Without the server again, what was read stays.
+        await model.load(page, library: nil, source: account)
+        #expect(model.songs.map(\.id) == ["2", "1", "3"])
+    }
+
     @Test func anArtistPageNamesItsServicesAndTopSongs() throws {
         let data = Data(
             """
