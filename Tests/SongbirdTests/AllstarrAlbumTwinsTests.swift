@@ -99,6 +99,8 @@ struct AllstarrAlbumTwinsTests {
 
         #expect(twins.serviceSources.map(\.id) == ["alb_am", "alb_t"])
         #expect(twins.serviceSources.map(\.isAvailable) == [false, true])
+        // The songs streamed for the library's album are then on both, and carry neither's mark.
+        #expect(twins.isOnSeveralServices)
     }
 
     @Test func twoServicesOfOneNameAreBothListed() throws {
@@ -109,6 +111,7 @@ struct AllstarrAlbumTwinsTests {
             """#
         let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
         #expect(twins.serviceSources.map(\.id) == ["alb_a", "alb_b"])
+        #expect(!twins.isOnSeveralServices)
     }
 
     /// An older server's single proven album is the only source.
@@ -118,6 +121,7 @@ struct AllstarrAlbumTwinsTests {
             """#
         let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
         #expect(twins.serviceSources.map(\.pageID) == ["ext-tidal-album-5"])
+        #expect(!twins.isOnSeveralServices)
     }
 
     /// A service's album that is one of the library's lists the library's album apart, and itself among the services
@@ -137,6 +141,8 @@ struct AllstarrAlbumTwinsTests {
         #expect(twins.libraryAlbum?.pageID == "lib-1" && twins.libraryAlbum?.songCount == 1)
         #expect(
             twins.serviceSources.map(\.pageID) == ["ext-spotiflac-apple-music-album-3", "ext-deezer-album-7"])
+        // A service's own page keeps that service's mark on its songs.
+        #expect(!twins.isOnSeveralServices)
 
         let origin = try #require(AlbumSourceOrigin(accountID: nil, artist: "Ada Mirren", twins: twins))
         #expect(origin.summary.id == "lib-1" && origin.summary.artist == "Ada Mirren")

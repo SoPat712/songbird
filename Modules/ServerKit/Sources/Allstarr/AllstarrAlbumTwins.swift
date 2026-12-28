@@ -89,6 +89,13 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
     /// Whether at least one service is known to have this very album.
     public var isRecognized: Bool { serviceAlbum != nil || !versions.isEmpty }
 
+    /// Whether several services are known to have the album, in the library or not: the songs streamed for it are then
+    /// no one service's. One service reached two ways goes by one name and is one.
+    public var isOnSeveralServices: Bool {
+        guard !joinsServices else { return true }
+        return libraryAlbum == nil && Set(serviceSources.map { $0.provider?.name.lowercased() ?? $0.id }).count > 1
+    }
+
     public init(
         serviceAlbum: Twin? = nil, missingSongs: [LibraryTrack] = [], missingSongAliases: [String: [String]] = [:],
         couldBe: [Twin] = [], versions: [Twin] = [], libraryAlbum: Twin? = nil, libraryCouldBe: [Twin] = []
