@@ -6,6 +6,7 @@ public struct AllstarrPlay: Hashable, Sendable {
     public var title: String
     public var artist: String
     public var artistId: String?
+    public var artists: [TrackArtist]?
     public var album: String?
     public var albumId: String?
     public var duration: TimeInterval?
@@ -18,6 +19,7 @@ public struct AllstarrPlay: Hashable, Sendable {
     /// Creates a listen, with duration in seconds and the server's original item identity.
     public init(
         itemId: String?, title: String, artist: String, artistId: String? = nil,
+        artists: [TrackArtist]? = nil,
         album: String? = nil, albumId: String? = nil, duration: TimeInterval? = nil,
         artworkURL: URL? = nil, playedAt: Date, isExternal: Bool = false,
         provider: String? = nil, context: AllstarrPlayContext? = nil
@@ -26,6 +28,7 @@ public struct AllstarrPlay: Hashable, Sendable {
         self.title = title
         self.artist = artist
         self.artistId = artistId
+        self.artists = artists
         self.album = album
         self.albumId = albumId
         self.duration = duration
@@ -40,7 +43,7 @@ public struct AllstarrPlay: Hashable, Sendable {
     public var playableTrack: PlayableTrack? {
         guard let itemId, !itemId.isEmpty else { return nil }
         return PlayableTrack(
-            id: itemId, title: title, artist: artist, artistId: artistId,
+            id: itemId, title: title, artist: artist, artistId: artistId, artists: artists,
             album: album, albumId: albumId, duration: duration, artworkURL: artworkURL
         )
     }

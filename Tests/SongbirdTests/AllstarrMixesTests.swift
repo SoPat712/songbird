@@ -49,6 +49,29 @@ struct AllstarrMixesTests {
         #expect(ServiceNames.shared.name(for: "orbit-feeds") == "Orbit Music")
     }
 
+    @Test func aSongBySeveralNamesEachArtistWithAPage() throws {
+        let body = #"""
+            {"id":"mix_0123456789abcdef0123456789abcdef","updatedAt":"2026-11-18T06:00:00Z","rows":[
+              {"id":"trk_1","aliases":["ext-deezer-song-1"],"libraryItemId":null,"title":"Dreamstate",
+               "artists":[{"id":"art_1","name":"Stonefox","aliases":["ext-deezer-artist-9"]},
+                 {"id":"art_2","name":"Two","libraryId":"library-artist"},{"id":"art_3","name":"Guest"},
+                 {"id":"art_1","name":"Stonefox","aliases":["ext-deezer-artist-9"]}],
+               "album":null,"durationMs":null,"artwork":null,"isExternal":true,"provider":null}
+            ]}
+            """#
+        let track = try #require(try AllstarrMixes.rows(from: Data(body.utf8), connection: Self.connection()).first)
+        #expect(
+            track.artists == [
+                TrackArtist(id: "ext-deezer-artist-9", name: "Stonefox"),
+                TrackArtist(id: "library-artist", name: "Two"),
+            ])
+        // Kept with the song wherever it is saved; one saved by an older build still opens.
+        let saved = try JSONEncoder().encode(track)
+        #expect(try JSONDecoder().decode(PlayableTrack.self, from: saved) == track)
+        let older = Data(#"{"id":"song-1","title":"Northbound","artist":"Juno Reyes","artistId":"artist-1"}"#.utf8)
+        #expect(try JSONDecoder().decode(PlayableTrack.self, from: older).artists == nil)
+    }
+
     @Test func aMixesSongsComeAsTheIdsTheAppPlaysBy() throws {
         let body = #"""
             {"id":"mix_0123456789abcdef0123456789abcdef","updatedAt":"2026-11-18T06:00:00Z","rows":[
@@ -68,6 +91,8 @@ struct AllstarrMixesTests {
         #expect(tracks[0].title == "Dreamstate" && tracks[0].artist == "Stonefox, Guest" && tracks[0].duration == 201)
         #expect(tracks[0].artistId == "ext-deezer-artist-9" && tracks[0].albumId == "library-album")
         #expect(tracks[0].album == "Dreamstate")
+        // The guest has no page that opens, so the song's menu has one artist to go to.
+        #expect(tracks[0].artists == nil)
         #expect(tracks[0].artworkURL?.absoluteString == "https://music.test/music/allstarr/v1/artwork/abc")
         #expect(tracks[1].artistId == "library-artist" && tracks[1].duration == nil)
         // A library song whose row names no cover gets the media server's own, as the retired API's items did.

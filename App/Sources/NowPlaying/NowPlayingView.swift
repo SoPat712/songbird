@@ -1353,7 +1353,9 @@ struct NowPlayingView: View {
     private func songMenu(for track: PlayableTrack) -> SongMenu {
         let song: LibraryTrack = {
             var song = detail?.song ?? LibraryTrack(track: track)
+            let artists = track.artists ?? song.track.artists
             song.track = track
+            song.track.artists = artists
             // The ••• menu's Go to Artist and Go to Album open the same pages as the artist menu.
             let ids = browseIDs(for: track)
             song.track.artistId = ids.artist
@@ -1486,11 +1488,12 @@ struct NowPlayingView: View {
         return { onBrowse(AnyHashable(album)) }
     }
 
-    /// A song by several artists offers each of them by name; the track itself only knows the
-    /// first one's id and the names joined together.
+    /// A song by several artists offers each of them by name, from the track itself until its details have loaded.
     private func artistLinks(for track: PlayableTrack) -> [NowPlayingArtistLink] {
-        guard let detail, detail.song.id == track.id, detail.artists.count > 1 else { return [] }
-        return detail.artists.map { artist in
+        var artists = (track.artists ?? []).map { ArtistSummary(id: $0.id, name: $0.name) }
+        if let detail, detail.song.id == track.id, detail.artists.count > 1 { artists = detail.artists }
+        guard artists.count > 1 else { return [] }
+        return artists.map { artist in
             NowPlayingArtistLink(name: MediaTitleFormatting.artist(artist.name)) {
                 onBrowse(AnyHashable(artist))
             }

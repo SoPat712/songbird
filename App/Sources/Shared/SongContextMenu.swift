@@ -745,13 +745,32 @@ struct SongMenuItems: View {
         )
     }
 
+    /// A song by several artists offers each by name: the one entry opened the first and never said which.
     @ViewBuilder
     private var artistButton: some View {
-        if let artistID = song.track.artistId {
+        if let artists = song.track.artists, artists.count > 1 {
+            if accessibilityOnly {
+                artistButtons(artists)
+            } else {
+                Menu {
+                    artistButtons(artists)
+                } label: {
+                    Label("Go to Artist", systemImage: "person")
+                }
+            }
+        } else if let artistID = song.track.artistId {
             menuButton(String(localized: "Go to Artist"), systemImage: "person") {
                 router.show(ArtistSummary(id: artistID, name: song.track.artist))
             }
             .accessibilityLabel("Go to Artist")
+        }
+    }
+
+    private func artistButtons(_ artists: [TrackArtist]) -> some View {
+        ForEach(artists, id: \.id) { artist in
+            let name = MediaTitleFormatting.artist(artist.name)
+            Button(name) { router.show(ArtistSummary(id: artist.id, name: artist.name)) }
+                .accessibilityLabel(accessibilityOnly ? Text("Go to artist, \(name)") : Text(name))
         }
     }
 

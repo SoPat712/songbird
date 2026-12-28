@@ -36,6 +36,15 @@ struct SongDetailsSheet: View {
         }
     }
 
+    /// Opens one of a song's several artists.
+    private var showOneArtistAction: (@MainActor (TrackArtist) -> Void)? {
+        guard let router else { return nil }
+        return { artist in
+            router.show(ArtistSummary(id: artist.id, name: artist.name))
+            dismiss()
+        }
+    }
+
     private var showAlbumAction: (@MainActor () -> Void)? {
         guard let router, let albumID = currentSong.track.albumId else { return nil }
         let album = AlbumSummary(
@@ -65,6 +74,7 @@ struct SongDetailsSheet: View {
             isLoading: isLoading,
             hasError: hasError,
             showArtist: showArtistAction,
+            showOneArtist: showOneArtistAction,
             showAlbum: showAlbumAction,
             close: { dismiss() },
             retry: { await load(connection: connection) },
@@ -154,6 +164,7 @@ struct SongDetailsContent: View {
     let isLoading: Bool
     let hasError: Bool
     let showArtist: (@MainActor () -> Void)?
+    var showOneArtist: (@MainActor (TrackArtist) -> Void)?
     let showAlbum: (@MainActor () -> Void)?
     let close: @MainActor () -> Void
     let retry: @MainActor @Sendable () async -> Void
@@ -355,7 +366,7 @@ struct SongDetailsContent: View {
                 metadataLink(
                     MediaTitleFormatting.artist(song.track.artist),
                     label: String(localized: "Go to artist, \(MediaTitleFormatting.artist(song.track.artist))"),
-                    action: showArtist, reachesUp: true
+                    action: showArtist, choices: artistChoices, reachesUp: true
                 )
                 .font(.subheadline)
                 .foregroundStyle(.primary.opacity(0.85))
@@ -434,22 +445,44 @@ struct SongDetailsContent: View {
             .background(.primary.opacity(0.14), in: .capsule)
     }
 
+    private struct ArtistChoice {
+        let name: String
+        let open: @MainActor () -> Void
+    }
+
+    /// Each artist of a song by several.
+    private var artistChoices: [ArtistChoice] {
+        guard let showOneArtist else { return [] }
+        return (song.track.artists ?? []).map { artist in
+            ArtistChoice(name: MediaTitleFormatting.artist(artist.name)) { showOneArtist(artist) }
+        }
+    }
+
     /// A finger gets 44 points or more without opening a gap between the lines. The artist's and the album's line stand
     /// close together, so each reaches away from the other: reaching both ways, the album's lay over the lower half of
     /// the artist's name, and a tap there opened the album.
     @ViewBuilder
     private func metadataLink(
-        _ text: String, label: String, action: (@MainActor () -> Void)?, reachesUp: Bool
+        _ text: String, label: String, action: (@MainActor () -> Void)?, choices: [ArtistChoice] = [], reachesUp: Bool
     ) -> some View {
-        if let action {
+        if action != nil || !choices.isEmpty {
             let reach = EdgeInsets(top: reachesUp ? 27 : 1, leading: 0, bottom: reachesUp ? 1 : 27, trailing: 0)
-            Button(action: action) {
-                (Text(text) + Text(" ›"))
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minWidth: 44, alignment: .leading)
-                    .padding(reach)
-                    .contentShape(.rect)
+            let line = (Text(text) + Text(" ›"))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minWidth: 44, alignment: .leading)
+                .padding(reach)
+                .contentShape(.rect)
+            Group {
+                if choices.isEmpty {
+                    Button(action: action ?? {}) { line }
+                } else {
+                    Menu {
+                        ForEach(choices, id: \.name) { choice in Button(choice.name, action: choice.open) }
+                    } label: {
+                        line
+                    }
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(label)

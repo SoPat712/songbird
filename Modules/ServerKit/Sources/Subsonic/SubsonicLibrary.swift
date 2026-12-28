@@ -119,6 +119,7 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
             track: PlayableTrack(
                 id: song.id, title: song.title, artist: artist,
                 artistId: song.artistId ?? song.artists?.first?.id ?? album?.artistId,
+                artists: TrackArtist.several((song.artists ?? []).map { ($0.id, $0.name) }),
                 album: song.album ?? album?.name, albumId: song.albumId ?? album?.id,
                 discNumber: song.discNumber, trackNumber: song.track,
                 duration: song.duration.map { TimeInterval(max(0, $0)) },
