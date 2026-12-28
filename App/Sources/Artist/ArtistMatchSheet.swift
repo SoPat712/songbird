@@ -18,17 +18,28 @@ struct ArtistMatchSubject: Equatable {
 extension ArtistMatchSubject {
     /// `detail` can arrive late; until then the card has the name and picture.
     init(_ artist: ArtistSummary, detail: ArtistDetail?, place: String) {
+        self.init(artist, detail: detail, place: place, covers: (detail?.albums ?? []).map(\.artworkURL))
+    }
+
+    private init(_ artist: ArtistSummary, detail: ArtistDetail?, place: String, covers: [URL?]) {
         let summary = detail?.summary ?? artist
         let albums = detail?.albums ?? []
         self.init(
             name: summary.name, artworkURL: summary.artworkURL, place: place,
             albumCount: summary.albumCount ?? (albums.isEmpty ? nil : albums.count), songCount: summary.songCount,
-            genres: detail?.genres ?? [], coverURLs: albums.prefix(4).map(\.artworkURL)
+            genres: detail?.genres ?? [], coverURLs: Array(covers.prefix(4))
         )
     }
 
     init(library artist: ArtistSummary, detail: ArtistDetail?) {
-        self.init(artist, detail: detail, place: String(localized: "Your library"))
+        // The page also lists the releases of the services this artist is already joined with. Their covers stood here
+        // as the library's own, and the same ones on a candidate looked like proof the comparison had missed.
+        let albums = (detail?.albums ?? []).filter { !LibraryAdditionPresentation.isStreaming($0.id) }
+        let songs = (detail?.topSongs ?? []).filter { !LibraryAdditionPresentation.isStreaming($0.id) }
+        var seen: Set<URL> = []
+        let covers = (albums.map(\.artworkURL) + songs.map(\.track.artworkURL)).compactMap { $0 }
+            .filter { seen.insert($0).inserted }
+        self.init(artist, detail: detail, place: String(localized: "Your library"), covers: covers)
     }
 }
 
