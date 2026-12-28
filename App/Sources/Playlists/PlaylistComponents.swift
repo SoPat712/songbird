@@ -53,8 +53,8 @@ enum PlaylistFormatting {
 
     static func metadata(_ playlist: PlaylistSummary) -> String {
         let minutes = Int(max(0, playlist.duration.isFinite ? playlist.duration : 0)) / 60
-        // Some servers report 0 for a playlist's length; show the song count alone then.
-        guard minutes > 0 else { return songs(playlist.songCount) }
+        // Some servers report 0 for a playlist's length, others one for songs that are gone; show the song count alone.
+        guard minutes > 0, playlist.songCount > 0 else { return songs(playlist.songCount) }
         let duration =
             minutes >= 60
             ? String(

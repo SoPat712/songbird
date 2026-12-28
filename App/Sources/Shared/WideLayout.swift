@@ -244,13 +244,17 @@ struct SongColumns<Item, ID: Hashable, Row: View>: View {
     var width: CGFloat?
     /// Whether one column is built as it comes into view. A handful of rows can be built at once.
     var isLazy = true
+    /// A list that can go on for hundreds of songs: one column on a wide page too, built as it comes into view. Two
+    /// columns are built whole.
+    var isLong = false
     @ViewBuilder let row: (_ index: Int, _ item: Item) -> Row
     @Environment(\.widePage) private var widePage
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let available = width ?? widePage?.contentWidth ?? 0
-        let columns = WidePage.songColumns(in: available, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        let columns =
+            isLong ? 1 : WidePage.songColumns(in: available, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
         let items: [Numbered] = items.enumerated().map { ($0.offset, $0.element) }
         let numberedID = (\Numbered.element).appending(path: id)
         if let widePage, columns > 1 || !isLazy {
@@ -306,9 +310,9 @@ private struct SongColumnsLayout: Layout {
 
 extension SongColumns where Item: Identifiable, ID == Item.ID {
     init(
-        items: [Item], width: CGFloat? = nil, isLazy: Bool = true,
+        items: [Item], width: CGFloat? = nil, isLazy: Bool = true, isLong: Bool = false,
         @ViewBuilder row: @escaping (_ index: Int, _ item: Item) -> Row
     ) {
-        self.init(items: items, id: \.id, width: width, isLazy: isLazy, row: row)
+        self.init(items: items, id: \.id, width: width, isLazy: isLazy, isLong: isLong, row: row)
     }
 }

@@ -474,7 +474,8 @@ final class PlaylistModel {
         let entries = self.entries
         let preference = sort
         let date = updatedDate
-        let isWhole = nextStartIndex >= total
+        // A saved page can hold only the end of a long playlist, which is read from there backwards.
+        let isWhole = entries.entries.count >= total
         #if DEBUG
         let padTo = Self.debugRowCount
         #endif
@@ -487,10 +488,12 @@ final class PlaylistModel {
             #endif
             let rows = ordered.enumerated().map { PlaylistDisplayRow(entry: $0.element, index: $0.offset) }
             var summary = detail.summary
-            // allstarr's length leaves out the songs it streams. With all of them here, they are added up instead.
+            // allstarr's length leaves out the songs it streams, and Jellyfin's still counts songs that are gone: an
+            // empty playlist lasted three minutes. With all of them here, they are added up instead.
             if isWhole {
-                summary.duration = max(
-                    summary.duration, entries.entries.reduce(0) { $0 + ($1.song.track.duration ?? 0) })
+                let lengths = entries.entries.map(\.song.track.duration)
+                let sum = lengths.reduce(0) { $0 + ($1 ?? 0) }
+                summary.duration = lengths.contains(nil) ? max(summary.duration, sum) : sum
             }
             let metadata = PlaylistFormatting.metadata(summary)
             let subtitle =

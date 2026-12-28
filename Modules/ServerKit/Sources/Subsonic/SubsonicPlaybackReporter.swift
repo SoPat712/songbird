@@ -20,6 +20,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         /// The last position heard of, and when, to tell playing on from a jump through the song.
         var position: TimeInterval = 0
         var heardAt = ContinuousClock.now
+        var isPaused = false
         /// The play has been submitted, which happens once, as soon as enough of the song has gone by. Decided at its
         /// stop alone, a song heard almost to its end and started again, or paused when iOS closed the app, counted
         /// for nothing.
@@ -90,7 +91,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         guard let session = sessions[playSessionId] else { return }
         sessions[playSessionId] = Session(
             songID: session.songID, startedAt: startedAt, startWasLost: session.startWasLost, start: position,
-            position: session.position, heardAt: session.heardAt, isCounted: isCounted)
+            position: session.position, heardAt: session.heardAt, isPaused: session.isPaused, isCounted: isCounted)
     }
 
     /// Whether a play still going on has been submitted.
@@ -120,10 +121,11 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
             // Reached by playing on: a jump past the middle and back again isn't a listen.
             let counts =
                 !session.isCounted && Self.counts(position - session.start, of: track.duration)
-                && (0...Self.longestStep(after: session.heardAt.duration(to: .now)))
+                && (0...Self.longestStep(after: session.heardAt.duration(to: .now), wasPaused: session.isPaused))
                     .contains(position - session.position)
             sessions[playSessionId]?.position = position
             sessions[playSessionId]?.heardAt = .now
+            sessions[playSessionId]?.isPaused = isPaused
             if counts { sessions[playSessionId]?.isCounted = true }
             task = enqueue { sender in
                 await Self.reportState(isPaused ? .paused : .playing, of: track.id, at: position, to: sender)
@@ -162,8 +164,11 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
     }
 
     /// How far a playing song can have come since its last report, `elapsed` ago; a longer way was a jump. It says
-    /// where it is every ten seconds, and once a minute while the app is off the screen.
-    static func longestStep(after elapsed: Duration) -> TimeInterval { max(30, elapsed / .seconds(1) + 5) }
+    /// where it is every ten seconds, and once a minute while the app is off the screen. Time spent paused brings a
+    /// song no further.
+    static func longestStep(after elapsed: Duration, wasPaused: Bool = false) -> TimeInterval {
+        wasPaused ? 30 : max(30, elapsed / .seconds(1) + 5)
+    }
 
     /// Whether a play that went on for `heard` seconds counts: half the song or four minutes, whichever is less. A song
     /// whose length isn't known needs the four minutes.

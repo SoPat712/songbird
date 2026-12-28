@@ -410,9 +410,12 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     }
 
     /// Every quality of the song leaves this iPhone, since each was made of the old file, and a download comes again.
-    private func dropCopies(of itemId: String, accountId: UUID, downloads: DownloadManager?) async {
+    /// `track` is what the server says of the new file, where that is known.
+    private func dropCopies(
+        of itemId: String, accountId: UUID, downloads: DownloadManager?, for track: PlayableTrack? = nil
+    ) async {
         await songCache?.discard(accountId: accountId, itemId: itemId)
-        await downloads?.replaceRecording(accountId: accountId, itemId: itemId)
+        await downloads?.replaceRecording(accountId: accountId, itemId: itemId, with: track)
         copyChecks?.didReplace(itemId)
     }
 
@@ -478,7 +481,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
                 // An empty or cut-off download, or one of a file the server has replaced, downloads again, and the
                 // song streams meanwhile.
                 if isReplaced {
-                    await dropCopies(of: track.id, accountId: accountId, downloads: downloads)
+                    await dropCopies(of: track.id, accountId: accountId, downloads: downloads, for: track)
                 } else {
                     await downloads.discardBrokenDownload(accountId: accountId, itemId: track.id)
                 }
@@ -521,7 +524,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
                     try Task.checkCancellation()
                     return Resolution(source: cached, connection: connection, cacheKey: key, sound: copy.sound)
                 }
-                await dropCopies(of: track.id, accountId: cacheAccount, downloads: downloads)
+                await dropCopies(of: track.id, accountId: cacheAccount, downloads: downloads, for: track)
             } else {
                 // An empty or cut-off file leaves the cache, and the song streams and fills it again.
                 await songCache.discard(key)
@@ -540,18 +543,20 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         guard let copyChecks, let connection, !track.id.hasPrefix("ext-"), !track.id.hasPrefix("trk_"),
             !lineIsWeak(), !copyChecks.isSettled(track.id)
         else { return false }
-        let differs = copy.details.map { KeptCopyChecks.differ($0, track) } ?? false
-        // A smaller file the server made has a length of its own, which tells nothing.
-        guard copy.isOriginal else { return differs }
-        let resolver = connection.musicStreamResolver(
-            settings: StreamingQualitySettings(onWiFi: .original, onCellular: .original), networkKind: { .wifi })
-        guard let server = try? await resolver.source(for: track, startOffset: 0), case .file = server else {
-            return false
+        let differs = copy.details.map { KeptCopyChecks.differ($0, track, isOriginal: copy.isOriginal) } ?? false
+        // A smaller file the server made has a length of its own, which tells nothing without other details.
+        guard differs || copy.isOriginal else { return false }
+        // Asking where the file is can take a server's answer of its own, so nothing here waits for it: a song on this
+        // iPhone was silent for up to twenty seconds where the line had just gone.
+        let server: KeptCopyChecks.Server = {
+            try await connection.musicStreamResolver(
+                settings: StreamingQualitySettings(onWiFi: .original, onCellular: .original), networkKind: { .wifi }
+            ).source(for: track, startOffset: 0)
         }
         if differs {
-            return await copyChecks.isReplaced(track.id, copy: copy.file, on: server, policy: connection.securityPolicy)
+            return await copyChecks.isReplaced(track.id, copy: copy, on: server, policy: connection.securityPolicy)
         }
-        copyChecks.check(track.id, copy: copy.file, on: server, policy: connection.securityPolicy) { [weak self] in
+        copyChecks.check(track.id, copy: copy, on: server, policy: connection.securityPolicy) { [weak self] in
             self?.recordingChanged(itemId: track.id)
         }
         return false

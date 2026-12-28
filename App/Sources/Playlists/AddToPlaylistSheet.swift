@@ -75,6 +75,8 @@ struct AddToPlaylistSheet: View {
                                     [playlist.name, subtitle, home?.name].compactMap(\.self).joined(separator: ", ")
                                 )
                                 .revealSlot(slots[playlist.id])
+                                .onAppear { model.comesIntoView(playlist.id) }
+                                .onDisappear { model.leavesView(playlist.id) }
                             }
                         }
                         if model.hasLoadError {
@@ -234,6 +236,11 @@ private final class AddToPlaylistModel {
     private var members: [String: Set<String>] = [:]
     /// allstarr is asked song by song; for a long selection the answer would come too late to be of use.
     private static let mostSongsAsked = 5
+    /// A longer playlist isn't read ahead of a tap, page after page; the tap finds out.
+    private static let longestRead = 2_000
+    /// The rows on screen: only their playlists are read for the songs.
+    @ObservationIgnored private var inView: Set<String> = []
+    @ObservationIgnored private var asked: AsyncStream<String>.Continuation?
     private var library: (any MusicLibraryClient)?
     private var generation = UUID()
     private var loadRequest = UUID()
@@ -305,8 +312,16 @@ private final class AddToPlaylistModel {
         return Set(songs.map(\.id)).isSubset(of: ids)
     }
 
+    func comesIntoView(_ playlistID: String) {
+        inView.insert(playlistID)
+        asked?.yield(playlistID)
+    }
+
+    func leavesView(_ playlistID: String) { inView.remove(playlistID) }
+
     /// Finds the playlists that hold the songs already, so their rows say so before one is tapped. allstarr answers
-    /// for all of its own at once; the others are read, a few at a time and in the list's order.
+    /// for all of its own at once; the others are read as their rows come into view, a few at a time: with a hundred
+    /// playlists every one of them was read each time the sheet opened.
     func findHolders(of songs: [LibraryTrack], service: AllstarrService?) async {
         guard let library, !songs.isEmpty else { return }
         let request = generation
@@ -328,22 +343,34 @@ private final class AddToPlaylistModel {
             }
             if hasAnswered { waiting.removeAll(where: \.isKeptByAllstarr) }
         }
-        await withTaskGroup(of: (String, Set<String>?).self) { group in
-            var next = waiting.makeIterator()
-            func start() {
-                guard let playlist = next.next() else { return }
+        let readable = waiting.filter { $0.songCount <= Self.longestRead }.map(\.id)
+        let (rows, asked) = AsyncStream<String>.makeStream()
+        self.asked = asked
+        for id in readable where inView.contains(id) { asked.yield(id) }
+        var left = Set(readable)
+        await withTaskGroup(of: Void.self) { group in
+            var running = 0
+            for await id in rows {
+                if running == 3 {
+                    await group.next()
+                    running -= 1
+                }
+                // Scrolled past meanwhile, it is read when it comes back.
+                guard generation == request, !Task.isCancelled else { return group.cancelAll() }
+                guard inView.contains(id), left.remove(id) != nil else { continue }
+                running += 1
                 group.addTask {
-                    (playlist.id, try? await library.playlistMembership(of: ids, inPlaylist: playlist.id))
+                    guard let found = try? await library.playlistMembership(of: ids, inPlaylist: id) else { return }
+                    await self.note(found, in: id, request: request)
                 }
             }
-            for _ in 0..<3 { start() }
-            while let (id, found) = await group.next() {
-                guard generation == request, !Task.isCancelled else { return group.cancelAll() }
-                // A song added meanwhile is in the list as well.
-                if let found { withAnimation(.snappy) { members[id, default: []].formUnion(found) } }
-                start()
-            }
         }
+    }
+
+    private func note(_ found: Set<String>, in playlistID: String, request: UUID) {
+        guard generation == request, !Task.isCancelled else { return }
+        // A song added meanwhile is in the list as well.
+        withAnimation(.snappy) { members[playlistID, default: []].formUnion(found) }
     }
 
     func add(_ songs: [LibraryTrack], to playlist: PlaylistSummary) async -> String? {

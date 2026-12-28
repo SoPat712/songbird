@@ -69,6 +69,8 @@ struct ArtistCouldBeSection: View {
     @State private var answers: [ArtistMatchAnswer] = []
     @State private var loadedFor: Request?
     @State private var isChanging = false
+    /// Grows with every answer, so what the server said before one doesn't bring the answered artist back.
+    @State private var answersSent = 0
     @State private var isReviewing = false
     /// The artist to open once the sheet has gone.
     @State private var opensAfterReview: ArtistCouldBeEntry?
@@ -234,8 +236,10 @@ struct ArtistCouldBeSection: View {
             if attempt > 0 {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
             }
+            let sent = answersSent
             let found = await ArtistMatches.read(service, capabilities: request.capabilities, artist: artist)
-            guard !Task.isCancelled, self.request == request else { return }
+            guard !Task.isCancelled, self.request == request, answersSent == sent else { return }
+            guard let found else { continue }
             entries = found.entries
             proven = found.proven
             answers = found.answers
@@ -256,8 +260,11 @@ struct ArtistCouldBeSection: View {
             entries.contains(where: \.lacksComparison)
         else { return }
         let request = request
+        let sent = answersSent
         let found = await ArtistMatches.read(service, capabilities: request.capabilities, artist: artist)
-        guard !Task.isCancelled, isReviewing, self.request == request, !found.entries.isEmpty else { return }
+        guard !Task.isCancelled, isReviewing, self.request == request, answersSent == sent, let found,
+            !found.entries.isEmpty
+        else { return }
         entries = found.entries
     }
 
@@ -284,7 +291,11 @@ struct ArtistCouldBeSection: View {
         #endif
         guard let service else { return String(localized: "Check your connection and try again.") }
         isChanging = true
-        defer { isChanging = false }
+        answersSent += 1
+        defer {
+            answersSent += 1
+            isChanging = false
+        }
         let request = request
         let results = await ArtistMatches.send(
             picked.map { ($0.id, $0.libraryArtistID, $0.serviceArtistID) }, same ? .same : .notSame, to: service)
@@ -314,7 +325,11 @@ struct ArtistCouldBeSection: View {
         guard !isChanging else { return nil }
         guard let service else { return String(localized: "Check your connection and try again.") }
         isChanging = true
-        defer { isChanging = false }
+        answersSent += 1
+        defer {
+            answersSent += 1
+            isChanging = false
+        }
         let request = request
         let results = await ArtistMatches.send(
             [(given.id, given.libraryArtistID, given.serviceArtistID)], .undo, to: service)
@@ -324,10 +339,12 @@ struct ArtistCouldBeSection: View {
             answered()
             let found = await ArtistMatches.read(service, capabilities: request.capabilities, artist: artist)
             guard self.request == request else { return nil }
-            entries = found.entries
-            proven = found.proven
-            if !isServiceArtist { answers = found.answers }
-            tied(found.proven?.libraryArtistID)
+            if let found {
+                entries = found.entries
+                proven = found.proven
+                if !isServiceArtist { answers = found.answers }
+                tied(found.proven?.libraryArtistID)
+            }
             if entries.isEmpty, answers.isEmpty { isReviewing = false }
         }
         return MatchAnswerResult.message(for: results.values)

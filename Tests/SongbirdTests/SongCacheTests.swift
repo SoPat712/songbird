@@ -707,6 +707,72 @@ struct SongCacheResolverTests {
         #expect(try await fixture.resolver.source(for: song).isLocalFile)
     }
 
+    /// The download kept the old file's details, and was thrown away and fetched again at every play.
+    @Test func aSmallerDownloadOfAReplacedFileComesAgainOnce() async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        var song = songTrack("upgraded")
+        song.bitrate = 128_000
+        await fixture.downloads.download(song, quality: .small)
+        await fixture.transport.complete(await fixture.transport.firstStart(), in: fixture.files.root)
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+
+        let old = song
+        song.bitrate = 1_700_000
+        // A server that doesn't answer costs nobody the file that is here.
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+
+        fixture.serverLength.withLock { $0 = 40_000_000 }
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await !fixture.resolver.source(for: song).isLocalFile)
+
+        await fixture.transport.complete(await fixture.transport.start(at: 1), in: fixture.files.root)
+        // Neither the new details nor a page that still has the old ones bring it a third time.
+        for track in [song, old, song] {
+            fixture.resolver.prepare(track, next: nil)
+            #expect(try await fixture.resolver.source(for: track).isLocalFile)
+        }
+    }
+
+    /// Some servers are asked where a song's file is before they are asked about it. A song on the phone waited for that.
+    @Test func aServerThatNeverSaysWhereTheFileIsHoldsNothingUp() async throws {
+        let files = try SongCacheFixture(account: UUID())
+        defer { files.cleanUp() }
+        let copy = KeptCopy(file: try WholeSongFixture.write(in: files.root), isOriginal: true, details: nil)
+        let checks = KeptCopyChecks(
+            length: { _, _ in 1 }, defaults: try #require(UserDefaults(suiteName: "kept copies \(UUID().uuidString)")))
+        let (silence, end) = AsyncStream<Void>.makeStream()
+        defer { end.finish() }
+        // Can't be called off, as an answer that several requests share.
+        let shared = Task { for await _ in silence {} }
+        let server: KeptCopyChecks.Server = {
+            await shared.value
+            throw URLError(.timedOut)
+        }
+        let clock = ContinuousClock()
+        let began = clock.now
+        #expect(await !checks.isReplaced("song", copy: copy, on: server, policy: TransportSecurityPolicy()))
+        #expect(began.duration(to: clock.now) < KeptCopyChecks.patience * 3)
+    }
+
+    @Test func pagesThatNameABitrateDifferentlySpeakOnlyAgainstTheServersOwnFile() {
+        var kept = songTrack("song")
+        kept.bitrate = 900_000
+        var now = kept
+        now.bitrate = 950_000
+        #expect(KeptCopyChecks.differ(kept, now) && !KeptCopyChecks.differ(kept, now, isOriginal: false))
+        now.bitrate = 1_700_000
+        #expect(KeptCopyChecks.differ(kept, now, isOriginal: false))
+        now.bitrate = 320_000
+        #expect(!KeptCopyChecks.differ(kept, now, isOriginal: false))
+        now.duration = (kept.duration ?? 0) + 30
+        kept.duration = (kept.duration ?? 0) + 60
+        #expect(KeptCopyChecks.differ(kept, now, isOriginal: false))
+    }
+
     /// The next song is prepared before its turn; a recording picked for it then still played the old one.
     @Test func anotherRecordingOfThePreparedNextSongIsOpenedInItsPlace() async throws {
         let fixture = try SongCacheResolverFixture()

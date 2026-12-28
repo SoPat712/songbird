@@ -386,6 +386,8 @@ private struct RankedSearchRows: View {
     /// The Lyrics section as it stands; like the top result it changes only while the list rests at the top.
     @State private var shownLyrics: [LyricSearchHit]
     @State private var shownAwaitsLyrics: Bool
+    /// Whether the Lyrics section stands below the songs, which it changes only then as well.
+    @State private var shownTitleIsKnown: Bool
     @State private var freezesOrder = false
     @State private var returnedToTop = false
 
@@ -434,6 +436,7 @@ private struct RankedSearchRows: View {
         _shownTop = State(initialValue: top)
         _shownLyrics = State(initialValue: lyrics)
         _shownAwaitsLyrics = State(initialValue: awaitsLyrics)
+        _shownTitleIsKnown = State(initialValue: titleIsKnown)
         _freezesOrder = State(initialValue: isInteracting || !isAtTop)
     }
 
@@ -471,7 +474,7 @@ private struct RankedSearchRows: View {
                 let lead =
                     listing == nil
                     ? searchLead(
-                        query: query, top: shownTop, titleIsKnown: titleIsKnown, lyrics: shownLyrics,
+                        query: query, top: shownTop, titleIsKnown: shownTitleIsKnown, lyrics: shownLyrics,
                         awaitsLyrics: shownAwaitsLyrics)
                     : nil
                 if let top = lead?.result {
@@ -501,7 +504,7 @@ private struct RankedSearchRows: View {
                 // A typed line's song, with the line: the answer when the words aren't in any name.
                 // See all opens the Lyrics tab, which also asks the lyrics services.
                 let listedLyrics = (listing?.lyrics ?? shownLyrics).filter { $0.id != lead?.lyric?.id }
-                if !titleIsKnown { lyricsSection(listedLyrics) }
+                if !shownTitleIsKnown { lyricsSection(listedLyrics) }
                 // Each section takes the placeholder's place a moment after the one above it.
                 let songColumns = widePage?.searchSongColumns(at: dynamicTypeSize) ?? 1
                 let sections = searchAllSections(top: lead?.result, hits: listed, songLimit: 4 * songColumns)
@@ -538,7 +541,7 @@ private struct RankedSearchRows: View {
                 }
                 // Under a well-known title the songs are the answer: other songs' lines come last, where they don't
                 // push the songs down when they arrive.
-                if titleIsKnown { lyricsSection(listedLyrics) }
+                if shownTitleIsKnown { lyricsSection(listedLyrics) }
             case .songs:
                 songRows(listed, firstSlot: 0)
             case .albums:
@@ -598,6 +601,7 @@ private struct RankedSearchRows: View {
         .onChange(of: top) { applyOrder() }
         .onChange(of: lyrics) { applyOrder() }
         .onChange(of: awaitsLyrics) { applyOrder() }
+        .onChange(of: titleIsKnown) { applyOrder() }
         .onChange(of: isInteracting, initial: true) { _, interacting in
             if interacting { freezesOrder = true }
             releaseAtTopIfNeeded()
@@ -676,6 +680,7 @@ private struct RankedSearchRows: View {
         )
         if !freezesOrder && !isInteracting && isAtTop {
             shownTop = top
+            shownTitleIsKnown = titleIsKnown
             // The lyric answer comes a moment after the first results; its section, or its song at the top, eases in.
             if shownLyrics != lyrics || shownAwaitsLyrics != awaitsLyrics {
                 withAnimation(reduceMotion ? nil : SongbirdMotion.small) {

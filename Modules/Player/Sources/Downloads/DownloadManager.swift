@@ -520,8 +520,8 @@ public final class DownloadManager {
     }
 
     /// A song whose recording was corrected on the server downloads again, also when it was still on its way.
-    func replaceRecording(accountId: UUID, itemId: String) async {
-        await engine.replaceRecording(accountId: accountId, itemId: itemId)
+    func replaceRecording(accountId: UUID, itemId: String, with track: PlayableTrack? = nil) async {
+        await engine.replaceRecording(accountId: accountId, itemId: itemId, with: track)
     }
 
     func resolverAccountId(connection: JellyfinConnection?) async -> UUID? {

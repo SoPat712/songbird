@@ -110,6 +110,8 @@ struct AlbumMatchSection: View {
     @State private var isLoading = false
     @State private var loadFailed = false
     @State private var isChanging = false
+    /// Grows with every answer, so what the server said before one doesn't bring the answered album back.
+    @State private var answersSent = 0
     @State private var hasChanged = false
     /// The album to open once the sheet has gone.
     @State private var opensAfterReview: AlbumSummary?
@@ -168,6 +170,7 @@ struct AlbumMatchSection: View {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
             }
             let answer: AllstarrAlbumLinks?
+            let sent = answersSent
             do {
                 answer = try await service.albumLinks(libraryAlbumID: subject.album.id)
                 loadFailed = false
@@ -175,7 +178,7 @@ struct AlbumMatchSection: View {
                 loadFailed = !Task.isCancelled
                 continue
             }
-            guard let links = answer, !Task.isCancelled, !isChanging else { continue }
+            guard let links = answer, !Task.isCancelled, !isChanging, answersSent == sent else { continue }
             let found = AlbumMatches(links, subject: subject)
             matches = found
             if !found.isEmpty { return }
@@ -189,7 +192,11 @@ struct AlbumMatchSection: View {
         guard !entries.isEmpty, !isChanging else { return nil }
         guard let service else { return String(localized: "Check your connection and try again.") }
         isChanging = true
-        defer { isChanging = false }
+        answersSent += 1
+        defer {
+            answersSent += 1
+            isChanging = false
+        }
         let subject = subject
         let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let results = await MatchAnswerResult.collect(Array(byID.keys)) { id in

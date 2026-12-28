@@ -46,6 +46,8 @@ final class SiriMediaLibrary {
 
     /// Siri gives up after a few seconds; a slower answer counts as the server being unavailable.
     private static let deadline = Duration.seconds(8)
+    /// How long to look for something closer once there is an answer, well before Siri gives up.
+    private static let patience = Duration.seconds(4)
     /// Songs found while resolving, so playing or saving one needs no second request.
     private var foundSongs: [String: PlayableTrack] = [:]
     /// What requests found, by the identifiers Siri keeps, so naming one again needs no second request.
@@ -117,14 +119,17 @@ final class SiriMediaLibrary {
             var nearest: SiriMediaItem?
             var nearestToTheWords: SiriMediaItem?
             var failure = SiriMediaFailure.notFound
+            let began = ContinuousClock.now
             for reading in readings {
+                let hasAnswer = nearest != nil || nearestToTheWords != nil
+                if hasAnswer, began.duration(to: .now) > Self.patience { break }
                 do {
                     // The words of a sentence would match a genre by one of them ("rock songs by …").
                     let isPlain = reading == plain
                     let found = try await self.find(reading, in: session, isWhole: !isPlain || readings.count == 1)
                     if found.isSure { return found.item }
                     if isPlain { nearestToTheWords = found.item } else if nearest == nil { nearest = found.item }
-                } catch let missing as SiriMediaFailure where missing == .notFound || session.isOffline {
+                } catch let missing as SiriMediaFailure where missing == .notFound || session.isOffline || hasAnswer {
                     failure = missing
                 }
             }
@@ -492,11 +497,15 @@ final class SiriMediaLibrary {
         if isWhole, !connection.isAllstarr, query.artist == nil, target.kind != .artist, target.kind != .playlist {
             terms += SiriMediaMatching.titleTerms(for: target.term)
         }
+        let began = ContinuousClock.now
         for term in terms {
+            // What was found so far is an answer. Looking on until Siri's time was up left none at all.
+            if nearest != nil, began.duration(to: .now) > Self.patience { break }
             let results: SearchResults
             do {
                 results = try await library.search(term, limit: 40)
             } catch {
+                if nearest != nil { break }
                 throw SiriMediaFailure.unavailable
             }
             guard SongbirdIntentRuntime.shared.isCurrent(session.accountID, connection: connection) else {
