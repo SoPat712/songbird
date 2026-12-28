@@ -23,6 +23,19 @@ final class OnPhoneLibrary {
     private var index = OnPhoneIndex()
     private var songs: [PlayableTrack] = []
     private var listed: [PlayableTrack] = []
+    private var photos: (accountID: UUID, urls: [String: String])?
+
+    /// The kept photos of the artists with downloaded songs, by the artist's id.
+    func show(photos urls: [String: String], accountID: UUID) {
+        guard photos?.accountID != accountID || photos?.urls != urls else { return }
+        photos = (accountID, urls)
+        revision = UUID()
+    }
+
+    private func photo(of artist: String, accountID: UUID?) -> URL? {
+        guard let photos, photos.accountID == accountID else { return nil }
+        return photos.urls[artist].flatMap(URL.init)
+    }
 
     /// What is on the phone for `accountID`.
     func index(
@@ -104,6 +117,8 @@ final class OnPhoneLibrary {
     func artist(_ summary: ArtistSummary, accountID: UUID?) -> ArtistDetail? {
         let songs = songs(by: summary, accountID: accountID)
         guard !songs.isEmpty else { return nil }
+        var summary = summary
+        if summary.artworkURL == nil { summary.artworkURL = photo(of: summary.id, accountID: accountID) }
         var seen: Set<String> = []
         let everySong = tracks(accountID: accountID)
         let albums = songs.compactMap { song -> AlbumSummary? in
@@ -121,9 +136,8 @@ final class OnPhoneLibrary {
     }
 
     /// The artists with songs on this iPhone, by name: what Artists shows offline when it never saved its list.
-    /// An artist's picture isn't kept, so the row draws its own stand-in. A song keeps only its whole credit
-    /// ("Hoodie Allen & Connor Price") beside its main artist's id, so the shortest credit of an artist's songs
-    /// names it: splitting on "&" would cut names like "Simon & Garfunkel".
+    /// A song keeps only its whole credit ("Hoodie Allen & Connor Price") beside its main artist's id, so the
+    /// shortest credit of an artist's songs names it: splitting on "&" would cut names like "Simon & Garfunkel".
     func artists(accountID: UUID?) -> [ArtistSummary] {
         var seen: [String: ArtistSummary] = [:]
         for song in tracks(accountID: accountID) {
@@ -133,7 +147,8 @@ final class OnPhoneLibrary {
                 if song.artist.count < artist.name.count { artist.name = song.artist }
                 seen[id] = artist
             } else {
-                seen[id] = ArtistSummary(id: id, name: song.artist, songCount: 1)
+                seen[id] = ArtistSummary(
+                    id: id, name: song.artist, artworkURL: photo(of: id, accountID: accountID), songCount: 1)
             }
         }
         return seen.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
