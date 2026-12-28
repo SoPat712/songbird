@@ -23,6 +23,7 @@ struct AlbumView: View {
     @State private var twinMessage: String?
     @State private var libraryFailure: LibraryAdditionFailure?
     @State private var joinedSource = JoinedSource.asOpened
+    @Environment(\.detailSearchOrigin) private var searchOrigin
 
     /// Which source of an album several services have this page stands for: allstarr's, or the service whose page it is.
     private enum JoinedSource {
@@ -53,6 +54,9 @@ struct AlbumView: View {
                 AlbumSourceOrigin(
                     accountID: source.accountID, artist: (model.detail?.summary ?? summary).artist, twins: $0)
             }
+        // What the search that opened the page knows of the album's services stands until the server has said more.
+        let twins =
+            model.knowsTwins || model.twins?.joinsServices == true ? model.twins : searchedTwins(source) ?? model.twins
         let library = AlbumSourceOrigin(
             accountID: source.accountID, summary: model.detail?.summary ?? summary, library: model.detail,
             twins: model.twins ?? AllstarrAlbumTwins())
@@ -164,7 +168,7 @@ struct AlbumView: View {
                 libraryFailure = failure
                 return true
             },
-            twins: origin?.twins ?? model.twins,
+            twins: origin?.twins ?? twins,
             openTwin: { twin in
                 guard openedSource == source, let pageID = twin.pageID else { return }
                 if pageID == summary.id {
@@ -178,7 +182,7 @@ struct AlbumView: View {
                 // shows stand-in rows while the songs load, where waiting here kept the library's page up with no
                 // sign of the pick. Only a copy already loaded (the menu warms it) that has fewer songs than this
                 // page shows is refused, as a wrongly matched one-song release replaced a 15-song album.
-                let sources = origin?.twins ?? model.twins
+                let sources = origin?.twins ?? twins
                 let shownSongs = origin?.wholeSongCount ?? shown?.tracks.count ?? 0
                 if sources?.serviceSources.contains(twin) == true, shownSongs > 1, let accountID = source.accountID,
                     let jellyfin = connection?.jellyfin,
@@ -211,7 +215,7 @@ struct AlbumView: View {
                         || library.wholeSongCount != library.librarySongCount),
                 librarySongCount: (origin ?? library).librarySongCount,
                 wholeSongCount: (origin ?? library).wholeSongCount,
-                servicePageID: origin == nil && !(showsOwnService && model.twins?.joinsServices == true)
+                servicePageID: origin == nil && !(showsOwnService && twins?.joinsServices == true)
                     ? nil : summary.id,
                 select: { libraryOnly in
                     guard let origin else {
@@ -307,6 +311,16 @@ struct AlbumView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Try again.")
+        }
+    }
+
+    /// The album's services as the search that opened this page listed them.
+    private func searchedTwins(_ source: LibrarySourceID) -> AllstarrAlbumTwins? {
+        guard let searchOrigin, searchOrigin.source == source, searchOrigin.hit.id == "album-\(summary.id)" else {
+            return nil
+        }
+        return AllstarrAlbumTwins(searched: searchOrigin.origin, album: summary) {
+            DetailServicesRow.serviceProvider(id: $0.id, name: $0.name)
         }
     }
 
@@ -445,7 +459,7 @@ struct AlbumContent: View {
             play: play,
             showArtist: showArtist,
             toggleFavorite: toggleFavorite,
-            twins: detail == nil && libraryChoice?.servicePageID == nil ? nil : twins,
+            twins: detail == nil && libraryChoice?.servicePageID == nil && twins?.joinsServices != true ? nil : twins,
             openTwin: openTwin,
             libraryChoice: libraryChoice,
             moreSearch: moreSearch,
@@ -1075,6 +1089,8 @@ private final class AlbumModel {
     private(set) var openingMixID: String?
     /// The service albums this library album is or could be (allstarr), nil until known or where nothing is.
     private(set) var twins: AllstarrAlbumTwins?
+    /// The server has said where the album is, also when that is nowhere else, and isn't looking any more.
+    private(set) var knowsTwins = false
     /// Songs from the services that the saved page showed and the server's new answer came without. They stay until it is
     /// known which songs the album lacks: the page went from 12 songs to 8 and back to 12 in its first seconds.
     private var heldSongs: [LibraryTrack] = []
@@ -1125,6 +1141,7 @@ private final class AlbumModel {
         openingMixID = nil
         mixRequest = nil
         twins = nil
+        knowsTwins = false
         heldSongs = []
     }
 
@@ -1158,6 +1175,7 @@ private final class AlbumModel {
         }
         guard generation == request, cacheItemID == id, !Task.isCancelled else { return }
         Self.knownTwins[key] = found
+        knowsTwins = found?.isPending != true
         if twins != found || !heldSongs.isEmpty {
             withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) {
                 twins = found

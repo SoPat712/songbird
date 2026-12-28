@@ -102,6 +102,33 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         self.libraryCouldBe = libraryCouldBe
     }
 
+    /// What a search already knows of a service's album: the other services it found the same album on. The album's page
+    /// opens as the joined album with it, where it would name one service until the server has looked again. Nil for an
+    /// album only one service has, and for one the library has too: that one has a page of its own.
+    public init?(
+        searched source: SearchResultSource, album: AlbumSummary, provider: (SearchResultSource) -> AllstarrProvider
+    ) {
+        let isInLibrary = source.alsoOn.contains { service in
+            service.itemID.map { !$0.hasPrefix("ext-") && !$0.hasPrefix("alb_") } ?? false
+        }
+        guard album.id.hasPrefix("ext-"), !source.alsoOn.isEmpty, !isInLibrary else { return nil }
+        var names: Set<String> = []
+        let versions = ([source] + source.alsoOn).enumerated().compactMap { index, service -> Twin? in
+            let provider = provider(service)
+            // One service reached two ways is one service to the listener, as in Search's own line.
+            guard names.insert(provider.name.lowercased()).inserted else { return nil }
+            // allstarr's own ids open no page.
+            let pageID = index == 0 ? album.id : service.itemID.flatMap { $0.hasPrefix("ext-") ? $0 : nil }
+            return Twin(
+                id: pageID ?? service.id, pageID: pageID, title: album.title, artworkURL: album.artworkURL,
+                provider: provider, year: album.year)
+        }
+        guard versions.count > 1 else { return nil }
+        self.init(versions: versions)
+        joinsServices = true
+        isPending = true
+    }
+
     /// The missing songs that aren't among an album's `own`, under any id either goes by. The library's copy of a song
     /// from its single comes by the library's id here, and by its recording's in the album's own list.
     public func songsMissing(from own: [LibraryTrack]) -> [LibraryTrack] {

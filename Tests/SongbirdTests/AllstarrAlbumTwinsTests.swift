@@ -210,4 +210,29 @@ struct AllstarrAlbumTwinsTests {
         let body = #"{"album":{"id":"alb_lib","title":"Number Two"},"tracks":[]}"#
         #expect(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection) == nil)
     }
+
+    /// The page of an album that search found on several services opens as the joined album, before the server's answer.
+    @Test func aSearchedAlbumOnSeveralServicesIsJoinedFromTheStart() throws {
+        let album = AlbumSummary(id: "ext-deezer-album-1", title: "Number Two", artist: "Ada Mirren", year: 2020)
+        func provider(_ source: SearchResultSource) -> AllstarrProvider {
+            AllstarrProvider(id: source.id, name: source.name ?? source.id, iconURL: nil, glyphURL: nil)
+        }
+        let tidal = SearchResultSource(id: "tidal", name: "Tidal", itemID: "ext-tidal-album-2")
+        let qobuz = SearchResultSource(id: "qobuz", name: "Qobuz", itemID: "alb_3")
+        let relay = SearchResultSource(id: "relay-deezer", name: "Deezer", itemID: "ext-relay-album-4")
+        let deezer = SearchResultSource(id: "deezer", name: "Deezer", alsoOn: [tidal, relay, qobuz])
+
+        let twins = try #require(AllstarrAlbumTwins(searched: deezer, album: album, provider: provider))
+        #expect(twins.joinsServices && twins.isPending)
+        #expect(twins.versions.map(\.provider?.name) == ["Deezer", "Tidal", "Qobuz"])
+        // Only a service's own id opens a page.
+        #expect(twins.serviceSources.map(\.pageID) == ["ext-deezer-album-1", "ext-tidal-album-2"])
+
+        // One service alone joins nothing, and an album the library has belongs to the library's page.
+        let alone = SearchResultSource(id: "deezer", name: "Deezer")
+        #expect(AllstarrAlbumTwins(searched: alone, album: album, provider: provider) == nil)
+        let library = SearchResultSource(id: "jellyfin", name: "Jellyfin", itemID: "0123456789abcdef")
+        let inLibrary = SearchResultSource(id: "deezer", name: "Deezer", alsoOn: [tidal, library])
+        #expect(AllstarrAlbumTwins(searched: inLibrary, album: album, provider: provider) == nil)
+    }
 }
