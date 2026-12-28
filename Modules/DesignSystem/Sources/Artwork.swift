@@ -71,6 +71,9 @@ public struct ArtworkImage: View {
     /// The library item the cover belongs to, an album's id say. Where the page that loaded it had no cover for it,
     /// the cover shows once the server names one (`CoverVersions`).
     let item: String?
+    /// The same cover as the tile or row showed it that opened the page, maybe under another address. It shows until this
+    /// one's own picture has loaded, where an empty tile stood in the place of a cover that had just been on screen.
+    let openedFrom: URL?
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -83,7 +86,7 @@ public struct ArtworkImage: View {
 
     /// Creates artwork that fills the available frame.
     public init(
-        url: URL?, item: String? = nil, cornerRadius: CGFloat = SongbirdRadius.cover,
+        url: URL?, item: String? = nil, openedFrom: URL? = nil, cornerRadius: CGFloat = SongbirdRadius.cover,
         placeholder: ArtworkPlaceholder = .music, alignment: Alignment = .center
     ) {
         self.url = url
@@ -91,6 +94,7 @@ public struct ArtworkImage: View {
         self.placeholder = placeholder
         self.alignment = alignment
         self.item = item
+        self.openedFrom = openedFrom
     }
 
     public var body: some View {
@@ -110,8 +114,10 @@ public struct ArtworkImage: View {
             let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             // Recreated rows need a memory hit before their loading task is scheduled.
             let cachedImage = ArtworkPipeline.shared.cachedImage(for: request)
-            let image = cachedImage ?? (holds(request) ? loadedImage : nil)
-            let usesCachedFirstFrame = cachedImage != nil && loadedRequest != request
+            let ownImage = cachedImage ?? (holds(request) ? loadedImage : nil)
+            let image =
+                ownImage ?? openedFrom.flatMap { ArtworkPipeline.shared.decodedImage(of: $0, near: request.pixelSize) }
+            let usesCachedFirstFrame = image != nil && loadedRequest != request
             ZStack {
                 Color(.tertiarySystemFill)
                 if let image {
@@ -288,6 +294,14 @@ public struct ArtworkPalette: Equatable, Sendable {
     public static func cached(for url: URL?) -> ArtworkPalette? {
         guard let url else { return nil }
         return ArtworkPipeline.shared.cachedPalette(for: url)
+    }
+
+    /// The cover's colors without loading anything, sampled now where a picture of it is in memory at any size: a page
+    /// opened from a cover's tile starts in the cover's colors.
+    @MainActor
+    public static func known(for url: URL?) -> ArtworkPalette? {
+        guard let url else { return nil }
+        return ArtworkPipeline.shared.knownPalette(for: url)
     }
 }
 
