@@ -55,6 +55,8 @@ public final class DownloadManager {
     @ObservationIgnored private var connection: MusicAccountConnection?
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    /// Whether the app is off the screen, where nothing asks after a server that was there a moment ago.
+    @ObservationIgnored public private(set) var isInBackground = false
     @ObservationIgnored private var started = false
     @ObservationIgnored private var activation = UUID()
     @ObservationIgnored private var desiredAccountId: UUID?
@@ -121,6 +123,15 @@ public final class DownloadManager {
                 await self?.refresh(refreshCollections: false, trustsRecentAnswer: true)
             }
         }
+    }
+
+    /// Off the screen the playing song's own reports, one a minute, stand in for the routine check. Coming back, the
+    /// server is asked at once unless it answered just now.
+    public func setInBackground(_ inBackground: Bool) {
+        guard inBackground != isInBackground else { return }
+        isInBackground = inBackground
+        guard !inBackground, started, observesNetwork else { return }
+        Task { await refresh(refreshCollections: false, trustsRecentAnswer: true) }
     }
 
     /// Restores authentication from the app's Keychain when the system wakes a background download.
@@ -458,7 +469,8 @@ public final class DownloadManager {
         // A cancelled check says nothing about the server; keep the current state.
         let answeredLately =
             trustsRecentAnswer
-            && ServerAnswers.shared.answered(connection.baseURL, within: Self.recentAnswer)
+            && ServerAnswers.shared.answered(
+                connection.baseURL, within: isInBackground ? Self.recentAnswerInBackground : Self.recentAnswer)
         var result = answeredLately ? true : await Self.canReach(connection)
         guard token == activation else { return }
         // One failed check on a phone on the move (a cell handoff, a dead spot) isn't an outage: ask once more
@@ -642,6 +654,8 @@ public final class DownloadManager {
     /// How recent another answer from the server must be to stand in for the routine check: under the 30 s between
     /// checks, so a server that stopped answering is still checked at the next one.
     static let recentAnswer: Duration = .seconds(25)
+    /// The same off the screen, where a song reports once a minute. A song that finds no server says so itself.
+    static let recentAnswerInBackground: Duration = .seconds(75)
 
     /// Whether the server answers, or nil when the check was cancelled before it could tell.
     private nonisolated static func canReach(_ connection: MusicAccountConnection) async -> Bool? {

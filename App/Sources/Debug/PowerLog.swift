@@ -5,9 +5,10 @@ import Player
 import UIKit
 
 // What Songbird costs while it is used, one line a minute: its processor time and energy, what it wrote to storage, the
-// threads that took most of the time, the battery and the heat. Off the screen, where music plays for hours, a busy minute also gets three seconds of call
-// stacks, from every thread that was running. The simulator can't show any of that: it plays from the Mac's network,
-// on the Mac's processor, and its threads aren't optimized.
+// threads that took most of the time, the battery and the heat. Off the screen, where music plays for hours, a busy
+// minute also gets three seconds of call stacks, from every thread that was running. The simulator can't show any of
+// that: it plays from the Mac's network, on the Mac's processor, and its threads aren't optimized. Only the app's own
+// process counts: what helpers of iOS do on its behalf (reading the system log, drawing) shows only from outside.
 //
 //     <time>  <front|behind>  <playing|quiet>  <% of a core>  <milliwatts>  <MB written>
 //     <battery %>  <battery|charging>  <heat>  <threads>

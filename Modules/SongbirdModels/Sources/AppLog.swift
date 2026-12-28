@@ -6,8 +6,8 @@ import Synchronization
 /// their id, and leave out addresses, names and anything a listener typed or signed in with.
 ///
 /// Test builds also hand each message to whoever keeps a copy (`keep`), at the moment it is logged. Reading the
-/// messages back out of the system log means searching that log again and again for as long as the app runs, and loses
-/// the last ones when iOS puts the app to sleep.
+/// messages back out of the system log instead, every ten seconds, kept a helper process of iOS at a third of a
+/// processor core for as long as the app ran, and lost the last ones when iOS put the app to sleep.
 public struct AppLog: Sendable {
     private let category: String
     private let logger: Logger
