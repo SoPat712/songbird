@@ -474,7 +474,8 @@ final class PlaylistModel {
         let entries = self.entries
         let preference = sort
         let date = updatedDate
-        let isWhole = nextStartIndex >= total
+        // A saved page can hold only the end of a long playlist, which is read from there backwards.
+        let isWhole = entries.entries.count >= total
         #if DEBUG
         let padTo = Self.debugRowCount
         #endif
