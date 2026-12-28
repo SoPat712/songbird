@@ -13,6 +13,8 @@ public struct ItemFactsSource: Hashable, Sendable {
     public let canRematch: Bool
     /// Whether Now Playing has a source label, including a kept copy with no provider.
     public let showsPlaybackSource: Bool
+    /// The song plays and the server didn't say which service delivers it. `provider` is then the one it was found on.
+    public let isDeliveryUnknown: Bool
 
     /// Resolves a source without treating a provider as evidence that a song is streamed.
     public init(
@@ -27,11 +29,14 @@ public struct ItemFactsSource: Hashable, Sendable {
             let isLibrarySong = isAllstarr && itemId.map { !$0.hasPrefix("ext-") } == true
             provider = isLibrarySong ? libraryProvider : nil
             showsPlaybackSource = isLibrarySong && libraryProvider != nil
+            isDeliveryUnknown = false
             return
         }
         if facts.isExternal {
-            if let playback {
-                // A kept copy can play without the original service in its serving route.
+            // A kept copy can play without the original service in its serving route. Any other song with none named was
+            // delivered by a service the server doesn't know, which makes it no song of the library.
+            isDeliveryUnknown = playback != nil && playback?.provider == nil && facts.keep.state != .kept
+            if let playback, !isDeliveryUnknown {
                 provider = playback.provider
             } else {
                 provider = facts.provider
@@ -42,6 +47,7 @@ public struct ItemFactsSource: Hashable, Sendable {
         } else {
             provider = facts.provider ?? libraryProvider
             showsPlaybackSource = provider != nil
+            isDeliveryUnknown = false
         }
     }
 }

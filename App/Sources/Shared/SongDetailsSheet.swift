@@ -180,6 +180,12 @@ struct SongDetailsContent: View {
         factsStore?.source(for: facts, playback: playback).provider
             ?? SongFormatting.provider(facts: facts, playback: playback)
     }
+    /// Whether something plays from the place this page names. The server doesn't always know which service delivers a
+    /// song; the page then says where the song was found, and claims no more.
+    private var isPlayingFromProvider: Bool {
+        guard let playback else { return false }
+        return facts?.isExternal != true || playback.provider != nil || playsKeptCopy
+    }
     private var audio: AllstarrAudioFacts? {
         if isOffline, let codec = detail?.quality.codec {
             return AllstarrAudioFacts(codec: codec, bitDepth: nil, sampleRate: nil, bitrate: nil)
@@ -188,7 +194,8 @@ struct SongDetailsContent: View {
     }
     private var hasSource: Bool {
         guard let facts else { return false }
-        return !facts.isExternal || provider != nil || playback != nil
+        // A streamed song without a known service has no place to name. It said "Your library" for one that isn't there.
+        return !facts.isExternal || provider != nil || playsKeptCopy
     }
     private var hasQuality: Bool {
         SongFormatting.format(song: song, quality: detail?.quality, audio: audio) != nil
@@ -483,14 +490,13 @@ struct SongDetailsContent: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 // Opened on any other song, nothing plays from there.
-                Text(playback == nil ? String(localized: "Source") : String(localized: "Playing from"))
+                Text(isPlayingFromProvider ? String(localized: "Playing from") : String(localized: "Source"))
                     .font(.caption)
                     .foregroundStyle(Color.primary.dimmed(0.65))
                 Text(
                     playsKeptCopy
                         ? "allstarr"
-                        : facts?.isExternal == true
-                            ? provider?.name ?? String(localized: "Your library") : String(localized: "Your library")
+                        : facts?.isExternal == true ? provider?.name ?? "" : String(localized: "Your library")
                 )
                 .font(.system(size: sourceSize, weight: .bold))
                 if let caption = playsKeptCopy

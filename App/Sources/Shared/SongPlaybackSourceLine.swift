@@ -181,6 +181,8 @@ struct SongPlaybackSourceLine: View {
         let route: String
         if !source.isExternal {
             route = String(localized: "Playing from \(source.provider?.name ?? String(localized: "your library"))")
+        } else if source.isDeliveryUnknown, let provider = source.provider {
+            route = String(localized: "From \(provider.name)")
         } else if let provider = source.provider {
             route = String(localized: "Playing from \(provider.name)")
         } else {
