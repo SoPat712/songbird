@@ -77,6 +77,57 @@ struct JellyfinAutoplayTests {
         #expect(asked.withLock { $0 } == ["/allstarr/v1/tracks/c1/autoplay"])
     }
 
+    /// A song nobody has used yet: the server answers before its services have, with no songs and the same cursor until
+    /// they are found. Taken for a loop, that ended the music with the song.
+    @Test func autoplayAsksAgainWhileTheServerIsStillLooking() async throws {
+        let (tracks, asked) = try await autoplay(emptyPages: 3, patience: .seconds(30))
+        #expect(tracks == ["r1"])
+        #expect(asked == [nil, "c", "c", "c"])
+    }
+
+    @Test func autoplayStopsAskingAfterAWhile() async throws {
+        let (tracks, asked) = try await autoplay(emptyPages: .max, patience: .milliseconds(200))
+        #expect(tracks.isEmpty)
+        #expect(asked.count > 1)
+    }
+
+    @Test func autoplayEndsWhenTheServerHasNothing() async throws {
+        let (tracks, asked) = try await autoplay(emptyPages: .max, next: "null", patience: .seconds(30))
+        #expect(tracks.isEmpty)
+        #expect(asked == [nil])
+    }
+
+    /// The songs' ids and the cursor each request came with.
+    private func autoplay(
+        emptyPages: Int, next: String = #""c""#, patience: Duration
+    ) async throws -> (tracks: [String], asked: [String?]) {
+        let asked = Mutex<[String?]>([])
+        let server = ServerTestSession { request in
+            let url = try #require(request.url)
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let earlier = asked.withLock { asked in
+                asked.append(query.first { $0.name == "cursor" }?.value)
+                return asked.count - 1
+            }
+            let page =
+                earlier < emptyPages
+                ? #"{"tracks":[],"next":\#(next)}"# : #"{"tracks":[\#(Self.recommended)],"next":null}"#
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil))
+            return (response, Data(page.utf8))
+        }
+        let library = JellyfinLibrary(
+            connection: JellyfinConnection(
+                baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user",
+                isAllstarr: true
+            ),
+            transport: AutoplayTestTransport(mixes: [:])
+        )
+        let tracks = try await library.freshAllstarrAutoplay(
+            to: "song", limit: 20, session: server.session, pause: .milliseconds(20), patience: patience)
+        return (tracks.map(\.id), asked.withLock { $0 })
+    }
+
     private static let recommended = """
         {"id":"trk-r1","aliases":["r1"],"isExternal":true,"libraryItemId":null,"provider":null,"externalIds":{},\
         "title":"Recommended","artists":[{"id":"artist-1","name":"Artist"}],\
