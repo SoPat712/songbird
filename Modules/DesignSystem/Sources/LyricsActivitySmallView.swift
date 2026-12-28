@@ -100,7 +100,7 @@ struct LyricsActivityBackdrop: View {
 
     /// The cover drawn a few pixels large and spread out again. Each of them is darkened to where white text keeps a
     /// contrast of about five to one, so a white cover becomes a gray field and a dark one stays as it is.
-    static func field(of cover: CGImage) -> CGImage? {
+    nonisolated static func field(of cover: CGImage) -> CGImage? {
         let columns = 5
         let rows = 4
         var pixels = [UInt8](repeating: 255, count: columns * rows * 4)
@@ -126,7 +126,7 @@ struct LyricsActivityBackdrop: View {
 
     /// The few colors blended into one another without an edge anywhere. The system's own scaling left each of them
     /// standing as a square. Every blended color lies between those around it, so none is lighter than they are.
-    private static func spread(
+    private nonisolated static func spread(
         _ colors: UnsafeMutableRawBufferPointer, columns: Int, rows: Int, space: CGColorSpace
     ) -> CGImage? {
         let width = 60
@@ -156,7 +156,7 @@ struct LyricsActivityBackdrop: View {
 
     /// How much each of `count` colors in a row weighs at a place from 0 to 1: a cubic B-spline over the four nearest,
     /// with the outermost one going on past the edge.
-    private static func weights(at place: Double, of count: Int) -> [(index: Int, weight: Double)] {
+    private nonisolated static func weights(at place: Double, of count: Int) -> [(index: Int, weight: Double)] {
         let position = place * Double(count) - 0.5
         let first = Int(position.rounded(.down))
         let t = position - Double(first)
@@ -169,11 +169,11 @@ struct LyricsActivityBackdrop: View {
         return shares.enumerated().map { (min(count - 1, max(0, first - 1 + $0.offset)), $0.element) }
     }
 
-    static let mostLight = 0.16
+    nonisolated static let mostLight = 0.16
 
     /// The colors of a whole cover averaged come out muddy. Each is moved away from the gray that is as light as it is,
     /// as far as it can go without another one leaving the range, which keeps its lightness.
-    private static func vivid(_ color: [Double], light: Double) -> [Double] {
+    private nonisolated static func vivid(_ color: [Double], light: Double) -> [Double] {
         let strength = color.reduce(1.6) { least, part in
             let away = part - light
             guard abs(away) > 0.000_1 else { return least }
@@ -182,11 +182,11 @@ struct LyricsActivityBackdrop: View {
         return color.map { light + ($0 - light) * max(1, strength) }
     }
 
-    private static func linear(_ value: Double) -> Double {
+    private nonisolated static func linear(_ value: Double) -> Double {
         value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
     }
 
-    private static func encoded(_ value: Double) -> Double {
+    private nonisolated static func encoded(_ value: Double) -> Double {
         min(1, max(0, value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055))
     }
 }
