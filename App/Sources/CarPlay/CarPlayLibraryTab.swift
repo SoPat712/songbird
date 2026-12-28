@@ -5,8 +5,8 @@ import ServerKit
 import SongbirdModels
 import UIKit
 
-/// Library: Playlists, Albums, Artists, Songs and Downloaded, each in the phone's saved order. Offline it
-/// shows the music on this iPhone instead, as the phone's Library does.
+/// Library: tiles for Playlists, Albums, Artists, Songs, Downloaded and Favorites, each in the phone's saved order,
+/// over the albums added last. Offline it shows the music on this iPhone instead, as the phone's Library does.
 @MainActor
 final class CarPlayLibraryTab: CarPlayTabContent {
     private let list: CarPlayList
@@ -16,38 +16,92 @@ final class CarPlayLibraryTab: CarPlayTabContent {
     /// What the tab shows offline; its rows ask it for more.
     private var musicOnPhone: CarPlayPagedList<CarPlayPhoneAlbum>?
     private var renderID = UUID()
+    /// The albums added last, and when they were asked for.
+    private var added: [AlbumSummary] = []
+    private var addedTask: Task<Void, Never>?
+    private var addedAt: ContinuousClock.Instant?
 
     var template: CPListTemplate { list.template }
 
     init(context: CarPlayContext) {
         self.context = context
-        list = CarPlayList(title: String(localized: "Library"), context: context, asksSiri: true)
+        list = CarPlayList(title: String(localized: "Library"), context: context)
         list.template.tabTitle = String(localized: "Library")
         list.template.tabImage = UIImage(systemName: "books.vertical")
     }
 
     func update(_ state: CarPlayTabState) {
         guard state != self.state else { return }
-        let wasOffline = self.state?.account.isOffline
+        let before = self.state
         self.state = state
-        guard wasOffline != state.account.isOffline else { return }
-        onPhoneObservation?.cancel()
-        musicOnPhone = nil
-        renderID = UUID()
-        if state.account.isOffline { followMusicOnPhone() } else { showCategories() }
+        if before?.account.accountID != state.account.accountID { added = [] }
+        if before?.account != state.account {
+            onPhoneObservation?.cancel()
+            musicOnPhone = nil
+            renderID = UUID()
+            if state.account.isOffline { followMusicOnPhone() } else { showCategories() }
+        }
+        addedAt = nil
+        loadAdded()
     }
 
-    func didSelect() {}
+    func didSelect() { loadAdded() }
 
     private func showCategories() {
         guard let context else { return }
-        let rows = CarPlayLibraryCategory.allCases.map { category in
-            context.row(Self.title(category), image: .symbol(Self.symbol(category)), opens: true) { [weak self] done in
-                guard let self else { return done() }
-                self.open(category, then: done)
-            }
+        var rows = [
+            context.tiles(
+                nil,
+                CarPlayLibraryCategory.allCases.map { category in
+                    CarPlayEntry(
+                        title: Self.title(category), image: .category(Self.symbol(category), Self.color(category))
+                    ) { [weak self] done in
+                        guard let self else { return done() }
+                        self.open(category, then: done)
+                    }
+                })
+        ]
+        if !added.isEmpty {
+            rows.append(
+                context.covers(
+                    CarPlayHeading(title: String(localized: "Recently added")) { [weak context] done in
+                        guard let context else { return done() }
+                        context.openAlbums(sort: .recentlyAdded, title: String(localized: "Recently added"), then: done)
+                    }, added.map { context.albumEntry($0) }))
         }
-        list.show([CarPlayListSection(rows: rows)], ifEmpty: CarPlayMessage(.loading))
+        list.show([CarPlayListSection(rows: rows)], version: AnyHashable(added), ifEmpty: CarPlayMessage(.loading))
+    }
+
+    /// The albums added last: those kept from the last time at once, then the server's, once a minute at most.
+    private func loadAdded() {
+        guard let context, let state, !state.account.isOffline,
+            addedAt.map({ $0.duration(to: .now) > .seconds(60) }) ?? true
+        else { return }
+        addedTask?.cancel()
+        let source = context.source
+        addedTask = Task { [weak self] in
+            let count = CarPlayContext.coversInRow
+            if self?.added.isEmpty == true,
+                let kept = await ScreenResponseCache.loadPage(
+                    AlbumSummary.self, accountID: source.accountID,
+                    key: CarPlayContext.albumsKey(.recentlyAdded))
+            {
+                guard !Task.isCancelled else { return }
+                self?.showAdded(Array(kept.items.prefix(count)))
+            }
+            guard let library = context.library,
+                let page = try? await library.albums(sort: .recentlyAdded, startIndex: 0, limit: count),
+                !Task.isCancelled, source == context.source
+            else { return }
+            self?.addedAt = .now
+            self?.showAdded(page.albums)
+        }
+    }
+
+    private func showAdded(_ albums: [AlbumSummary]) {
+        guard state?.account.isOffline == false, albums != added else { return }
+        added = albums
+        showCategories()
     }
 
     private func followMusicOnPhone() {
@@ -95,29 +149,21 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         case .albums:
             // The phone's saved sort, so the car lists albums in the same order.
             let sort = defaults.string(forKey: "library.albums.sort").flatMap(AlbumSort.init) ?? .recentlyAdded
-            openPaged(
-                title: Self.title(category), cacheKey: "albums:\(sort.rawValue)",
-                empty: CarPlayMessage(String(localized: "No albums")),
-                fetch: { start, limit in
-                    let page = try await library().albums(sort: sort, startIndex: start, limit: limit)
-                    return (page.albums, page.total)
-                },
-                makeRow: { context, album, _, _ in context.albumRow(album) }, then: done
-            )
+            context.openAlbums(sort: sort, title: Self.title(category), then: done)
         case .artists:
             let sort = defaults.string(forKey: "library.artists.sort").flatMap(ArtistSort.init) ?? .name
-            openPaged(
+            context.openPaged(
                 title: Self.title(category), cacheKey: "artists:\(sort.rawValue)",
                 empty: CarPlayMessage(String(localized: "No artists")),
                 fetch: { start, limit in
                     let page = try await library().artists(sort: sort, startIndex: start, limit: limit)
                     return (page.artists, page.total)
                 },
-                makeRow: { context, artist, _, _ in context.artistRow(artist) }, then: done
+                makeRow: { context, artist, _, _ in context.row(context.artistEntry(artist)) }, then: done
             )
         case .songs:
             let sort = defaults.string(forKey: "library.songs.sort").flatMap(SongSort.init) ?? .title
-            openPaged(
+            context.openPaged(
                 title: Self.title(category), cacheKey: "songs:\(sort.rawValue)",
                 empty: CarPlayMessage(String(localized: "No songs")),
                 fetch: { start, limit in
@@ -125,17 +171,20 @@ final class CarPlayLibraryTab: CarPlayTabContent {
                     return (page.songs, page.total)
                 },
                 makeRow: { context, song, index, list in
-                    context.songRow(song.track) { [weak context, weak list] in
-                        guard let list else { return }
-                        let next = list.nextStart
-                        context?.playSongs(
-                            list.items, from: index - list.base, nextStartIndex: next, total: list.total ?? next,
-                            sort: sort, source: source
-                        )
-                    }
+                    context.row(
+                        context.songEntry(song.track) { [weak context, weak list] in
+                            guard let list else { return }
+                            let next = list.nextStart
+                            context?.playSongs(
+                                list.items, from: index - list.base, nextStartIndex: next, total: list.total ?? next,
+                                sort: sort, source: source
+                            )
+                        })
                 },
                 then: done
             )
+        case .favorites:
+            context.openFavorites(opening, then: done)
         case .downloaded:
             done()
         }
@@ -156,13 +205,14 @@ final class CarPlayLibraryTab: CarPlayTabContent {
                 return context.showFailure(String(localized: "Couldn't load playlists. Try again."))
             }
             let pins = context.accounts.musicFeatures.showsPlaylistPins ? (context.runtime.pins?.playlists ?? []) : []
-            let pinned = Array(pins.map(context.playlistRow).prefix(max(0, context.maximumItemCount / 2)))
+            let pinned = Array(
+                pins.map { context.row(context.playlistEntry($0)) }.prefix(max(0, context.maximumItemCount / 2)))
             let page = CarPlayPagedList(
                 title: Self.title(.playlists), context: context, items: playlists,
-                header: pinned.isEmpty ? nil : String(localized: "Playlists").carPlayHeader,
-                leading: [CarPlayListSection(header: String(localized: "Pinned").carPlayHeader, rows: pinned)],
+                header: pinned.isEmpty ? nil : String(localized: "Playlists"),
+                leading: [CarPlayListSection(header: String(localized: "Pinned"), rows: pinned)],
                 empty: CarPlayMessage(String(localized: "No playlists")), fetch: nil
-            ) { context, playlist, _, _ in context.playlistRow(playlist) }
+            ) { context, playlist, _, _ in context.row(context.playlistEntry(playlist)) }
             context.push(page.list.template, owner: page, then: done)
             guard cached != nil else {
                 return await ScreenResponseCache.save(playlists, accountID: source.accountID, key: "playlists")
@@ -173,31 +223,6 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         }
     }
 
-    /// A server list shown from the phone's cached first page, then refreshed in place.
-    private func openPaged<Item: ResponseCacheable & Identifiable & Hashable>(
-        title: String, cacheKey: String, empty: CarPlayMessage,
-        fetch: @escaping CarPlayPagedList<Item>.Fetch, makeRow: @escaping CarPlayPagedList<Item>.MakeRow,
-        then done: @escaping () -> Void
-    ) where Item.ID == String {
-        guard let context else { return done() }
-        let source = context.source
-        Task {
-            let cached = await ScreenResponseCache.loadPage(Item.self, accountID: source.accountID, key: cacheKey)
-            guard context.isCurrentAccount(source) else { return done() }
-            let page = CarPlayPagedList(
-                title: title, context: context, items: cached?.items ?? [], total: cached?.total,
-                empty: empty, fetch: fetch, makeRow: makeRow
-            )
-            page.onFirstPage = { items, total in
-                await ScreenResponseCache.savePage(
-                    items, total: total, nextStartIndex: items.count, accountID: source.accountID, key: cacheKey
-                )
-            }
-            page.refresh()
-            context.push(page.list.template, owner: page, then: done)
-        }
-    }
-
     private static func title(_ category: CarPlayLibraryCategory) -> String {
         switch category {
         case .playlists: String(localized: "Playlists", comment: "Browse or filter label.")
@@ -205,6 +230,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         case .artists: String(localized: "Artists", comment: "Browse or filter label.")
         case .songs: String(localized: "Songs", comment: "Browse or filter label.")
         case .downloaded: String(localized: "Downloaded", comment: "CarPlay library page of music on this iPhone.")
+        case .favorites: String(localized: "Favorites")
         }
     }
 
@@ -212,9 +238,21 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         switch category {
         case .playlists: "music.note.list"
         case .albums: "square.stack"
-        case .artists: "person"
+        case .artists: "person.2.fill"
         case .songs: "music.note"
         case .downloaded: "arrow.down.circle.fill"
+        case .favorites: "star.fill"
+        }
+    }
+
+    private static func color(_ category: CarPlayLibraryCategory) -> UIColor {
+        switch category {
+        case .playlists: UIColor(red: 0.49, green: 0.36, blue: 1, alpha: 1)
+        case .albums: UIColor(red: 1, green: 0.35, blue: 0.37, alpha: 1)
+        case .artists: UIColor(red: 1, green: 0.62, blue: 0.04, alpha: 1)
+        case .songs: UIColor(red: 0.19, green: 0.69, blue: 0.78, alpha: 1)
+        case .downloaded: UIColor(red: 0.2, green: 0.78, blue: 0.35, alpha: 1)
+        case .favorites: UIColor(red: 0.95, green: 0.72, blue: 0, alpha: 1)
         }
     }
 }

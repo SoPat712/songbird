@@ -253,7 +253,7 @@ final class CarPlayUpNextPage {
         list.show(
             sections.map { section in
                 CarPlayListSection(
-                    header: Self.header(section.kind).carPlayHeader,
+                    header: Self.header(section.kind),
                     rows: section.entries.map { entry in
                         context.row(
                             MediaTitleFormatting.song(entry.track.title),
