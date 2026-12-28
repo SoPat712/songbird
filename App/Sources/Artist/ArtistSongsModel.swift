@@ -72,6 +72,8 @@ struct ArtistSongsPage: Hashable {
     let source: LibrarySourceID
     /// Opened to look for a title: the keyboard comes up with the page.
     var findsAtOnce = false
+    /// Opened offline: `topSongs` are the artist's songs on the phone, which say nothing about the most popular ones.
+    var isFromPhone = false
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.artist.id == rhs.artist.id && lhs.source == rhs.source }
     func hash(into hasher: inout Hasher) {
@@ -95,29 +97,30 @@ final class ArtistSongsModel {
     @ObservationIgnored private var loaded: LibrarySourceID?
 
     /// Reads the server's songs of the artist to the end, a service's popular ones after the library's own.
-    func load(_ page: ArtistSongsPage, connection: MusicAccountConnection?, source: LibrarySourceID) async {
+    func load(_ page: ArtistSongsPage, library: (any MusicLibraryClient)?, source: LibrarySourceID) async {
         guard loaded?.library != source.library || songs.isEmpty else { return }
         if songs.isEmpty { songs = page.topSongs }
-        guard let library = connection?.musicLibrary else {
+        guard let library else {
             isLoading = false
             return
         }
         isLoading = true
         hasError = false
         defer { isLoading = false }
+        let top = page.isFromPhone ? [] : page.topSongs
         do {
             var all = try await Self.songs(of: page.artist.id, from: library)
             try Task.checkCancellation()
             if let service = page.services.first, service.artistID != page.artist.id {
                 // The library's own songs are there without a service's, which may not answer.
-                all = Self.merged([page.topSongs, all.sorted { $0.playCount > $1.playCount }])
+                all = Self.merged([top, all.sorted { $0.playCount > $1.playCount }])
                 songs = all
                 all += (try? await Self.songs(of: service.artistID, from: library)) ?? []
                 try Task.checkCancellation()
             } else if page.services.isEmpty {
                 all.sort { $0.playCount > $1.playCount }
             }
-            songs = Self.merged([page.topSongs, all])
+            songs = Self.merged([top, all])
             loaded = source
         } catch {
             guard !Task.isCancelled else { return }
@@ -134,7 +137,8 @@ final class ArtistSongsModel {
         guard words != foundWords else { return }
         guard words.count > 1, let connection, !page.services.isEmpty else {
             found = []
-            foundWords = words
+            // Offline nobody was asked, so the same words are looked for once the server answers again.
+            foundWords = connection == nil ? "" : words
             isFinding = false
             return
         }
