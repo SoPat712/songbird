@@ -83,7 +83,8 @@ enum AllstarrSearch {
         return LibraryTrack(
             track: PlayableTrack(
                 id: id, title: track.title, artist: track.artists.map(\.name).joined(separator: ", "),
-                artistId: track.artists.first?.pageID, album: track.album?.name, albumId: track.album?.pageID,
+                artistId: track.artists.first?.pageID, artists: track.artists.credits, album: track.album?.name,
+                albumId: track.album?.pageID,
                 discNumber: track.disc, trackNumber: track.track,
                 duration: track.durationMs.map { Double($0) / 1_000 },
                 artworkURL: cover(

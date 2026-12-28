@@ -17,6 +17,7 @@ struct SearchRecent: Codable, Hashable, Identifiable {
     private let storedSongCount: Int?
     // Where a song is from: its menu's Go to Artist and Go to Album, and what a queue shows of it.
     private var storedArtistID: String?
+    private var storedArtists: [TrackArtist]?
     private var storedAlbum: String?
     private var storedAlbumID: String?
     private var storedDuration: TimeInterval?
@@ -83,6 +84,7 @@ struct SearchRecent: Codable, Hashable, Identifiable {
 
     private mutating func keepPlace(of track: PlayableTrack) {
         storedArtistID = track.artistId
+        storedArtists = track.artists
         storedAlbum = track.album
         storedAlbumID = track.albumId
         storedDuration = track.duration
@@ -95,7 +97,8 @@ struct SearchRecent: Codable, Hashable, Identifiable {
             .song(
                 LibraryTrack(
                     track: PlayableTrack(
-                        id: id, title: title, artist: artist, artistId: storedArtistID, album: storedAlbum,
+                        id: id, title: title, artist: artist, artistId: storedArtistID, artists: storedArtists,
+                        album: storedAlbum,
                         albumId: storedAlbumID, duration: storedDuration, artworkURL: artworkURL)))
         case .album:
             .album(AlbumSummary(id: id, title: title, artist: artist, artworkURL: artworkURL))

@@ -5,7 +5,9 @@ import Testing
 
 struct SearchHistoryTests {
     private let track = PlayableTrack(
-        id: "song-1", title: "Night Drive", artist: "Paper Harbor", artistId: "artist-1", album: "Night Drive",
+        id: "song-1", title: "Night Drive", artist: "Paper Harbor", artistId: "artist-1",
+        artists: [TrackArtist(id: "artist-1", name: "Paper Harbor"), TrackArtist(id: "artist-2", name: "Juno Reyes")],
+        album: "Night Drive",
         albumId: "album-1", duration: 214)
 
     private func song(of entry: SearchRecent?) throws -> PlayableTrack {

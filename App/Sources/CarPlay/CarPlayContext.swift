@@ -29,6 +29,9 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         fileprivate let tab: CPTemplate?
     }
 
+    /// Says when the car starts or ends limiting lists, as many do between standing and driving.
+    private var session: CPSessionConfiguration?
+    private let pagedLists = NSHashTable<AnyObject>.weakObjects()
     private var latestOpening: UUID?
     /// Counts the pages and tabs that have come on screen.
     private var moves = 0
@@ -45,6 +48,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         artwork = CarPlayArtwork(scale: scale > 0 ? scale : 2)
         super.init()
         interface.delegate = self
+        session = CPSessionConfiguration(delegate: self)
         playingObservation = CarPlayObservation({ [unowned player] in
             CarPlayNowPlaying(trackID: player.currentTrack?.id, context: player.queue.context)
         }) { [weak self] nowPlaying in
@@ -59,7 +63,11 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         }
     }
 
+    /// Fits the list again whenever the car's limit changes.
+    func followLimit(_ list: some CarPlayLimitedList) { pagedLists.add(list) }
+
     func stop() {
+        session = nil
         playingObservation?.cancel()
         failureObservation?.cancel()
         artwork.stop()
@@ -98,7 +106,11 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     var source: LibrarySourceID {
         LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
     }
-    var maximumItemCount: Int { Int(CPListTemplate.maximumItemCount) }
+    var maximumItemCount: Int {
+        CarPlayPaging.itemLimit(
+            maximumItemCount: Int(CPListTemplate.maximumItemCount),
+            listsAreLimited: session?.limitedUserInterfaces.contains(.lists) == true)
+    }
     var maximumSectionCount: Int { Int(CPListTemplate.maximumSectionCount) }
 
     // MARK: Navigation
@@ -399,6 +411,21 @@ final class CarPlayObservation<Value: Equatable & Sendable> {
         guard value != last else { return }
         last = value
         changed(value)
+    }
+}
+
+/// A list that ends in More… before the car cuts it off.
+@MainActor
+protocol CarPlayLimitedList: AnyObject {
+    func limitChanged()
+}
+
+extension CarPlayContext: CPSessionConfigurationDelegate {
+    func sessionConfiguration(
+        _ sessionConfiguration: CPSessionConfiguration,
+        limitedUserInterfacesChanged limitedUserInterfaces: CPLimitableUserInterface
+    ) {
+        for case let list as any CarPlayLimitedList in pagedLists.allObjects { list.limitChanged() }
     }
 }
 

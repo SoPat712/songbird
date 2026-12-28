@@ -161,6 +161,7 @@ public struct JellyfinLibrary: Sendable {
             // The song's own artists, so compilation tracks don't all read "Various Artists".
             artist: Self.artistLine(item.artists ?? []) ?? item.albumArtist ?? "",
             artistId: item.artistItems?.first?.id ?? item.albumArtists?.first?.id,
+            artists: TrackArtist.several((item.artistItems ?? []).map { ($0.id, $0.name) }),
             album: item.album,
             albumId: item.albumId,
             discNumber: item.parentIndexNumber.map(Int.init),

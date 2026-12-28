@@ -70,6 +70,19 @@ struct CarPlayLayoutTests {
 }
 
 struct CarPlayPagingTests {
+    @Test func aListEndsInMoreBeforeADrivingCarCutsItOff() {
+        let standing = CarPlayPaging.itemLimit(maximumItemCount: 500, listsAreLimited: false)
+        let driving = CarPlayPaging.itemLimit(maximumItemCount: 500, listsAreLimited: true)
+        #expect(standing == 500)
+        #expect(
+            CarPlayPaging.layout(loaded: 100, total: 950, maximumItemCount: driving)
+                == .init(visibleCount: 11, end: .continued))
+        #expect(
+            CarPlayPaging.layout(loaded: 12, total: 12, maximumItemCount: driving)
+                == .init(visibleCount: 12, end: .none))
+        #expect(CarPlayPaging.itemLimit(maximumItemCount: 8, listsAreLimited: true) == 8)
+    }
+
     @Test func shortListsShowEverything() {
         #expect(
             CarPlayPaging.layout(loaded: 10, total: 10, maximumItemCount: 100) == .init(visibleCount: 10, end: .none))

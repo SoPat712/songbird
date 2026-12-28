@@ -8,6 +8,8 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
     public var artist: String
     /// The main artist's id, for "Go to Artist".
     public var artistId: String?
+    /// Every artist of a song by several, in the server's order. Nil for a song by one, and in what older builds saved.
+    public var artists: [TrackArtist]?
     public var album: String?
     public var albumId: String?
     public var discNumber: Int?
@@ -28,6 +30,7 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
         title: String,
         artist: String,
         artistId: String? = nil,
+        artists: [TrackArtist]? = nil,
         album: String? = nil,
         albumId: String? = nil,
         discNumber: Int? = nil,
@@ -43,6 +46,7 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
         self.title = title
         self.artist = artist
         self.artistId = artistId
+        self.artists = artists
         self.album = album
         self.albumId = albumId
         self.discNumber = discNumber
@@ -53,5 +57,29 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
         self.albumGain = albumGain
         self.container = container
         self.bitrate = bitrate
+    }
+}
+
+/// One of a song's artists, with the id their page opens by.
+public struct TrackArtist: Hashable, Sendable, Codable {
+    public let id: String
+    public let name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    /// The artists a song's menu offers one by one; nil when there are fewer than two whose page can be opened.
+    /// allstarr's own reference (`art_…`) opens none, so a credit that has only that is left out.
+    public static func several(_ credits: [(id: String?, name: String?)]) -> [TrackArtist]? {
+        var seen: Set<String> = []
+        let artists = credits.compactMap { credit -> TrackArtist? in
+            guard let id = credit.id, let name = credit.name, !id.isEmpty, !name.isEmpty, !id.hasPrefix("art_"),
+                seen.insert(id).inserted
+            else { return nil }
+            return TrackArtist(id: id, name: name)
+        }
+        return artists.count > 1 ? artists : nil
     }
 }
