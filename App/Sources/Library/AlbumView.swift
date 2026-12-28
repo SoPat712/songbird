@@ -269,12 +269,11 @@ struct AlbumView: View {
             await model.loadLateTwins(
                 id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
         }
-        .onChange(of: shown?.tracks.map(\.id), initial: true) {
-            factsStore?.prefetch(model.shownDetail?.tracks.map(\.id) ?? [])
-        }
+        .onChange(of: shown?.tracks.map(\.id), initial: true) { requestFacts(joined: twins?.joinsServices == true) }
+        .onChange(of: twins?.joinsServices == true) { _, joined in requestFacts(joined: joined) }
         .onChange(of: factsStore?.generation) {
             guard openedSource?.accountID == accounts.currentAccountId else { return }
-            factsStore?.prefetch(model.shownDetail?.tracks.map(\.id) ?? [])
+            requestFacts(joined: twins?.joinsServices == true)
         }
         .onChange(of: accounts.currentAccountId) {
             mixMessage = nil
@@ -312,6 +311,13 @@ struct AlbumView: View {
         } message: {
             Text("Try again.")
         }
+    }
+
+    private func requestFacts(joined: Bool) {
+        let songs = model.shownDetail?.tracks.map(\.id) ?? []
+        // First, so the songs of an album on several services never show the one they came from.
+        if joined { factsStore?.join(songs) }
+        factsStore?.prefetch(songs)
     }
 
     /// The album's services as the search that opened this page listed them.
