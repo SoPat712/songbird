@@ -417,8 +417,8 @@ struct CarPlayListSection {
 
 enum CarPlayRowImage {
     case none
-    /// `besideCovers` where the list's other rows show covers.
-    case symbol(String, besideCovers: Bool = false)
+    case symbol(String)
+    case pastSearch
     case artwork([URL])
     case mix(AllstarrMix)
 }
@@ -436,8 +436,10 @@ extension CarPlayContext {
         switch image {
         case .none:
             picture = nil
-        case .symbol(let name, let besideCovers):
-            picture = artwork.symbol(name, besideCovers: besideCovers)
+        case .symbol(let name):
+            picture = UIImage(systemName: name)
+        case .pastSearch:
+            picture = artwork.searchTile
         case .artwork(let covers):
             // A cover already decoded shows at once, so rows rebuilt by a refresh don't flicker.
             if let cached = artwork.cachedImage(for: covers) {
