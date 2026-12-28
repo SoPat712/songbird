@@ -37,7 +37,7 @@ struct ArtistSongsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 LibraryPageHeader(
                     title: String(localized: "\(name) · Songs"),
-                    count: model.isLoading || model.hasError ? nil : shown.count,
+                    count: isCounted(shown) ? shown.count : nil,
                     spokenCount: HomeFormatting.songCount(shown.count))
                 SongColumns(items: shown, isLong: true) { index, song in
                     ArtistSongRow(song: song, number: nil, albumLine: albumLine(song)) {
@@ -95,6 +95,11 @@ struct ArtistSongsView: View {
             hasOpened = true
             isFinding = opened.findsAtOnce
         }
+    }
+
+    /// Whether the number of songs is known: not while more may come, nor where some are missing.
+    private func isCounted(_ shown: [LibraryTrack]) -> Bool {
+        !model.isLoading && !model.hasError && !(isTyping && shown.isEmpty && (model.isFinding || model.couldNotFind))
     }
 
     private func extrasRequest(source: LibrarySourceID, isOffline: Bool) -> ArtistExtrasRequest {
