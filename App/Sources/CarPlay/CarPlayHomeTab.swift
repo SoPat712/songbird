@@ -26,7 +26,8 @@ protocol CarPlayTabContent: AnyObject {
 }
 
 /// Home: what was played last as small tiles, then Made for you, Recently added and Most played as covers, from the
-/// phone's own Home loaders and snapshots. A heading opens the whole list. Offline, the phone's offline Home: downloaded mixes and albums.
+/// phone's own Home loaders and snapshots. A heading opens the whole list. Offline, the phone's offline Home:
+/// downloaded mixes and albums.
 @MainActor
 final class CarPlayHomeTab: CarPlayTabContent {
     private struct Rows: Hashable {
