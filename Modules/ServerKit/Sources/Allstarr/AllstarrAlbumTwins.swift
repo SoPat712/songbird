@@ -303,6 +303,7 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
 
         func twin(connection: JellyfinConnection) -> Twin? {
             guard !id.isEmpty, !title.isEmpty else { return nil }
+            for alias in aliases ?? [] { ServiceNames.shared.remember(provider?.name, forItem: alias) }
             // The page opens by the media server's id, else the older service id, as search's albums do.
             var twin = Twin(
                 id: id, pageID: libraryId ?? aliases?.first { $0.hasPrefix("ext-") }, title: title,
