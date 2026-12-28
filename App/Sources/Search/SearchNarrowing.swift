@@ -259,7 +259,7 @@ extension SearchResultSource {
         let icon = URL(string: "allstarr/v1/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
         return AllstarrProvider(
             id: id, name: searchName,
-            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
-        )
+            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")]),
+            isNamedByServer: false)
     }
 }

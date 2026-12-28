@@ -178,7 +178,8 @@ private struct SearchPlaceList: View {
                     } else {
                         SongProviderIcon(
                             provider: place.provider
-                                ?? AllstarrProvider(id: place.id, name: place.name, iconURL: nil),
+                                ?? AllstarrProvider(
+                                    id: place.id, name: place.name, iconURL: nil, isNamedByServer: false),
                             size: MarkedChoice.markSize)
                     }
                 }
