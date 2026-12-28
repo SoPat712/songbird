@@ -1,5 +1,4 @@
 import Foundation
-import OSLog
 import PlaybackEngine
 import ServerKit
 import SongbirdModels
@@ -28,7 +27,7 @@ final class KeptCopyChecks {
     /// How long a song waits for the answer before its copy plays after all.
     static let patience: Duration = .seconds(2)
 
-    private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "stream")
+    private static let logger = AppLog("stream")
     private static let replacedKey = "replacedCopies"
     private let length: Length
     private let defaults: UserDefaults
@@ -101,7 +100,7 @@ final class KeptCopyChecks {
         }
         found[itemId] = server
         Self.logger.notice(
-            "song=\(itemId, privacy: .public) event=replaced-on-server kept=\(kept) server=\(server)")
+            "song=\(itemId) event=replaced-on-server kept=\(kept) server=\(server)")
         return true
     }
 

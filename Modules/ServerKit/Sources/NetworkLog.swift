@@ -8,6 +8,7 @@ import os
 /// Opt-in diagnostics containing only route names, safe paging values and timing.
 public enum NetworkLog {
     private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "network")
+    private static let troubleLog = AppLog("network")
 
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: "SongbirdNetworkLog") }
 
@@ -152,9 +153,7 @@ public enum NetworkLog {
         guard duration >= slow || status.map({ $0 >= 400 }) ?? true else { return }
         let path = redactedPath(last.request.url?.absoluteString)
         let answer = status.map(String.init) ?? "none"
-        logger.notice(
-            "\(path, privacy: .public) status=\(answer, privacy: .public) seconds=\(duration, format: .fixed(precision: 2), privacy: .public)"
-        )
+        troubleLog.notice("\(path) status=\(answer) seconds=\(AppLog.fixed(duration, 2))")
     }
 
     /// Covers sessions that do not deliver transaction metrics. Restored tasks have unknown timing.

@@ -11,7 +11,7 @@ public typealias JellyfinPlaybackMethod = MusicPlaybackMethod
 /// Sends playback events in order without making playback wait for the server.
 public actor JellyfinPlaybackReporter: MusicPlaybackReporting {
     private let client: JellyfinAPI.Client
-    private let logger = Logger(subsystem: "me.joshpatra.songbird", category: "playback-reporting")
+    private let logger = AppLog("playback-reporting")
     private var pendingReport: Task<Void, Never>?
     private let userId: String
 
@@ -117,7 +117,7 @@ public actor JellyfinPlaybackReporter: MusicPlaybackReporting {
             do {
                 try await operation()
             } catch {
-                logger.error("\(operationID, privacy: .public) failed: \(String(describing: error), privacy: .private)")
+                logger.error("\(operationID) failed:", hidden: String(describing: error))
             }
         }
     }

@@ -1,22 +1,23 @@
 import Foundation
 import OSLog
+import SongbirdModels
 
 extension StreamDiagnostics {
-    private static let offsetLogger = Logger(subsystem: "me.joshpatra.songbird", category: "stream")
+    private static let offsetLogger = AppLog("stream")
 
     static func recordRoute(songID: String, route: String, reason: String) {
         offsetLogger.notice(
-            "song=\(songID, privacy: .public) route=\(route, privacy: .public) event=route reason=\(reason, privacy: .public)"
+            "song=\(songID) route=\(route) event=route reason=\(reason)"
         )
     }
 
     static func recordOffsetFallback(songID: String, position: TimeInterval, reason: String) {
         offsetLogger.notice(
-            "song=\(songID, privacy: .public) route=transcode event=seek-discard position=\(position) reason=\(reason, privacy: .public)"
+            "song=\(songID) route=transcode event=seek-discard position=\(position) reason=\(reason)"
         )
     }
 
     static func recordStoredSeek(songID: String, position: TimeInterval) {
-        offsetLogger.notice("song=\(songID, privacy: .public) route=transcode event=seek-stored position=\(position)")
+        offsetLogger.notice("song=\(songID) route=transcode event=seek-stored position=\(position)")
     }
 }
