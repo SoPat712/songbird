@@ -423,6 +423,60 @@ struct NowPlayingStageGeometryTests {
         #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 300, y: 10), size: .full, isOnSmallCover: true))
     }
 
+    @Test func aSlantedPullTakesTheSmallCoverDown() {
+        typealias Drag = NowPlayingStageDrag
+        #expect(Drag.pullsSmallCover(CGPoint(x: 0, y: 300)))
+        #expect(Drag.pullsSmallCover(CGPoint(x: 160, y: 120)))
+        #expect(Drag.pullsSmallCover(CGPoint(x: -160, y: 120)))
+        #expect(!Drag.pullsSmallCover(CGPoint(x: 300, y: 60)))
+        #expect(!Drag.pullsSmallCover(CGPoint(x: 0, y: -300)))
+        #expect(!Drag.pullsSmallCover(.zero))
+    }
+
+    @Test func onlyAClearlySidewaysDragSwipesTheNameOrTurnsTheCover() {
+        typealias Drag = NowPlayingStageDrag
+        #expect(Drag.swipes(CGPoint(x: 100, y: 0)))
+        #expect(Drag.swipes(CGPoint(x: -100, y: 50)))
+        #expect(!Drag.swipes(CGPoint(x: 100, y: 80)))
+        #expect(!Drag.swipes(CGPoint(x: 20, y: 100)))
+        // Upward the two halves meet: there a drag asks for the big lyrics.
+        #expect(Drag.swipes(CGPoint(x: 100, y: -80)))
+        #expect(!Drag.swipes(CGPoint(x: 80, y: -100)))
+        #expect(Drag.closesPlayer(after: 90, velocity: 0))
+        #expect(Drag.closesPlayer(after: 30, velocity: 900))
+        #expect(!Drag.closesPlayer(after: 40, velocity: 100))
+        #expect(!Drag.closesPlayer(after: 90, velocity: -900))
+    }
+
+    /// Straight down iOS takes the player, up to about 20 degrees to a side; from there the page has to.
+    @Test func everySlantDownIsEitherAPullOrASwipe() {
+        typealias Drag = NowPlayingStageDrag
+        for degrees in stride(from: 0.0, through: 88, by: 4) {
+            for side in [1.0, -1] {
+                let way = CGPoint(x: side * 100 * sin(degrees * .pi / 180), y: 100 * cos(degrees * .pi / 180))
+                let isIOSOwn = degrees <= 20
+                #expect(Drag.pullsPlayerAtSlant(way) == (!isIOSOwn && !Drag.swipes(way)), "\(degrees)")
+                #expect(Drag.swipes(way) == (degrees > 58), "\(degrees)")
+            }
+        }
+        #expect(!Drag.pullsPlayerAtSlant(CGPoint(x: 40, y: -60)))
+    }
+
+    @Test func aDragOnTheSmallCoverCanStillTurnOutToBeTheOtherKind() {
+        typealias Drag = NowPlayingStageDrag
+        #expect(Drag.swipeBecomesPull(CGPoint(x: 30, y: 34)))
+        #expect(!Drag.swipeBecomesPull(CGPoint(x: 6, y: 12)))
+        #expect(!Drag.swipeBecomesPull(CGPoint(x: 60, y: 34)))
+        #expect(!Drag.swipeBecomesPull(CGPoint(x: 10, y: -40)))
+        #expect(Drag.pullBecomesSwipe(CGPoint(x: -40, y: 10)))
+        #expect(!Drag.pullBecomesSwipe(CGPoint(x: 12, y: 2)))
+        #expect(!Drag.pullBecomesSwipe(CGPoint(x: 40, y: 30)))
+        // Neither way, so a finger on the border between the two doesn't change back and forth.
+        for way in [CGPoint(x: 40, y: 30), CGPoint(x: 60, y: 40)] {
+            #expect(!Drag.swipeBecomesPull(way) && !Drag.pullBecomesSwipe(way))
+        }
+    }
+
     /// Let go on the way there, a pull keeps its speed; thrown back, it doesn't start off the wrong way.
     @Test func aPullKeepsItsSpeedWhenItIsLetGo() {
         #expect(NowPlayingStageDrag.approach(after: -140, velocity: -700, travel: 280, changesSize: true) == 5)

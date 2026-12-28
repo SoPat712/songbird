@@ -15,6 +15,7 @@ struct NowPlayingView: View {
     let initialMode: NowPlayingMode?
     let onSearch: @MainActor () -> Void
     @Environment(PlayerController.self) private var player
+    @Environment(PagesUnderPlayer.self) private var pagesUnderPlayer: PagesUnderPlayer?
     @Environment(AccountManager.self) private var accounts
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(LyricsPrefetcher.self) private var lyricsPrefetcher: LyricsPrefetcher?
@@ -753,17 +754,16 @@ struct NowPlayingView: View {
                 onCoverShare: { sideways.layout.coverShare = $0 }, onLyricsSize: { sideways.layout.lyricsSize = $0 },
                 onHold: { arrange(true) }, onArranged: { arrange(false) }, onBarAway: putBarAway,
                 onSong: { songSwipe.follow($0, player: player, reduceMotion: reduceMotion) },
+                // The page behind catches up with a turn of the device before it shows.
+                onSlantedPull: { $0 ? pagesUnderPlayer?.reveal() : pagesUnderPlayer?.hide() },
+                onClose: { dismiss() },
                 onControlsFrame: { touch.controlsBounds = $0 }
             ),
             cover: NowPlayingStagePiece(key: StagePieceKey(piece: cover, size: stageSize)) {
-                // The notes scroll.
-                cover.equatable().simultaneousGesture(
-                    headerDismiss(in: .global) { [stageLook, stageSize] _ in
-                        !stageLook.coverIsPulledDown && (stageSize == .half || !geometry.pullsSmallCoverDown)
-                    }, including: showsNotes ? .subviews : .all)
+                cover.equatable()
             },
             name: NowPlayingStagePiece(key: StagePieceKey(piece: name, size: stageSize)) {
-                name.equatable().simultaneousGesture(headerDismiss(in: .global) { _ in true })
+                name.equatable()
             },
             buttons: stageButtons(headerTrack, followsName: hasBar),
             lyrics: stageLyrics(geometry),

@@ -56,6 +56,9 @@ struct SongRowAccessories: View {
     var showsProvider = true
     /// The list can hold streamed songs too, so the listener's own carry the library server's mark.
     var marksOwnSongs = false
+    /// The service whose own album the page shows. Its streamed songs all carry that service's mark: the ones the server
+    /// had matched, for having been played, carried allstarr's among them, and one album seemed to have two sources.
+    var albumService: AllstarrProvider? = nil
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.redactionReasons) private var redactionReasons
     @Environment(\.wideSongRow) private var wideSongRow
@@ -103,10 +106,11 @@ struct SongRowAccessories: View {
                         .modifier(SongAccessoryAppearance())
                         .accessibilityHidden(true)
                 }
-                if !isKept, let service = facts?.unmatchedService {
+                if let service = albumService ?? (isKept ? nil : facts?.unmatchedService) {
                     opensDetails(
                         SongProviderIcon(provider: service, size: 26),
-                        label: "Song details, streamed, found on \(service.name)")
+                        label: isKept
+                            ? "Song details, saved on your server" : "Song details, streamed, found on \(service.name)")
                 } else {
                     // allstarr brings the services' copies of a song together, or plays its own copy: it is the source.
                     opensDetails(

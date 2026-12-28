@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Synchronization
 
 /// A catalog or serving source. Icons are shown for service streams and kept copies.
@@ -9,33 +10,48 @@ public struct AllstarrProvider: Hashable, Sendable {
     /// A one-color mark of the same brand (a black alpha mask), drawn tinted; nil on older servers.
     public var glyphURL: URL?
 
-    /// Creates source metadata with authenticated icon resource URLs.
-    public init(id: String, name: String, iconURL: URL?, glyphURL: URL? = nil) {
+    /// Creates source metadata with authenticated icon resource URLs. `isNamedByServer` is false for a provider the app
+    /// puts together for a page from what it knows: its name can be the id written as words.
+    public init(id: String, name: String, iconURL: URL?, glyphURL: URL? = nil, isNamedByServer: Bool = true) {
         self.id = id
         self.name = name
         self.iconURL = iconURL
         self.glyphURL = glyphURL
-        ServiceNames.shared.remember(name, for: id)
+        if isNamedByServer { ServiceNames.shared.remember(name, for: id) }
     }
 }
 
 /// The names the server has given its services, by id, for the few answers that carry only an id. The app has no list
 /// of services of its own: which ones exist, and what they are called, is the server's to say.
-public final class ServiceNames: Sendable {
+///
+/// Observable, since a page can be up before any answer has named its service: it wrote the id as words ("Orbit Relay")
+/// and went on saying so beside a list that already had the service's name.
+public final class ServiceNames: Observable, Sendable {
     public static let shared = ServiceNames()
     private let names = Mutex<[String: String]>([:])
+    private let registrar = ObservationRegistrar()
+    /// Stands for all the names: they arrive together, and seldom.
+    private var known: Int { names.withLock(\.count) }
 
     public init() {}
 
     /// Keeps the latest name sent for an id. An id repeated as its own name says nothing.
     public func remember(_ name: String, for id: String) {
         guard !id.isEmpty, !name.isEmpty, name != id else { return }
-        names.withLock { if $0[id] != name { $0[id] = name } }
+        let isNew = names.withLock { names in
+            guard names[id] != name else { return false }
+            names[id] = name
+            return true
+        }
+        guard isNew else { return }
+        // Answers are read off the main actor; the pages that show a name are on it.
+        Task { @MainActor in registrar.withMutation(of: self, keyPath: \.known) {} }
     }
 
     /// The name the server sent for this id, if any answer has carried one.
     public func name(for id: String) -> String? {
-        names.withLock { $0[id] }
+        registrar.access(self, keyPath: \.known)
+        return names.withLock { $0[id] }
     }
 }
 

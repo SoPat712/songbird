@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SongbirdModels
 import Testing
 
@@ -123,6 +124,32 @@ struct ForYouMixTileTests {
     ])
     func anIdTheServerHasNotNamedReadsAsWords(id: String, name: String) {
         #expect(ForYouFormatting.serviceName(id, names: ServiceNames()) == name)
+    }
+
+    /// A page up before any answer had named its service wrote the id as words, and that was then taken for its name.
+    @Test func aNameTheAppMadeUpIsNotRememberedAsTheServers() {
+        let id = "comet-\(UUID().uuidString.lowercased())"
+        let made = ForYouFormatting.serviceProvider(id)
+        #expect(made?.name.hasPrefix("Comet") == true)
+        #expect(ServiceNames.shared.name(for: id) == nil)
+        _ = AllstarrProvider(id: id, name: "Comet Music", iconURL: nil)
+        #expect(ForYouFormatting.serviceName(id) == "Comet Music")
+    }
+
+    @MainActor @Test func aPageThatShowsAServiceHearsOfItsName() async {
+        let names = ServiceNames()
+        await confirmation { changed in
+            await withCheckedContinuation { continuation in
+                withObservationTracking {
+                    _ = ForYouFormatting.serviceName("relay-orbit", names: names)
+                } onChange: {
+                    changed()
+                    continuation.resume()
+                }
+                names.remember("Orbit", for: "relay-orbit")
+            }
+        }
+        #expect(ForYouFormatting.serviceName("relay-orbit", names: names) == "Orbit")
     }
 
     @Test func theServersOwnNameForAServiceComesFirst() {

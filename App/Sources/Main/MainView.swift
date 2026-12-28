@@ -583,6 +583,7 @@ struct MainView: View {
         let cover =
             nowPlaying
             .environment(itemFacts)
+            .environment(pagesUnderPlayer)
             .background {
                 // On an iPad too: turning it laid out Home and its sidebar under the player, which took most of the
                 // quarter of a second the picture stood still. A window resized by hand has its pages follow as the
