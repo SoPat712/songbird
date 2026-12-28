@@ -184,12 +184,13 @@ struct AlbumsContent: View {
 /// Albums' button: how the covers are laid out and in what order.
 struct AlbumsLayoutMenu: View {
     @Binding var sort: AlbumSort
+    let choices: [AlbumSort]
     @AppStorage(CoverLayout.albumsKey) private var layout = CoverLayout.large
 
     var body: some View {
         CoverLayoutMenu("View and sort albums", layout: $layout, currentChoice: sort.libraryTitle) {
             CoverMenuChoices(
-                title: "Sort by", selection: $sort, choices: Array(AlbumSort.allCases), name: \.libraryTitle)
+                title: "Sort by", selection: $sort, choices: choices, name: \.libraryTitle)
         }
     }
 }
@@ -215,12 +216,18 @@ struct AlbumTile: View {
 }
 
 extension AlbumSort {
+    /// The orders an account's server can give: Most played needs one that counts what is played by album.
+    static func choices(on server: MusicServerCapabilities?) -> [AlbumSort] {
+        allCases.filter { $0 != .mostPlayed || server?.albumLists == true }
+    }
+
     var libraryTitle: String {
         switch self {
         case .recentlyAdded: String(localized: "Recently added", comment: "Library sort order.")
         case .title: String(localized: "Title", comment: "Library sort order.")
         case .artist: String(localized: "Artist", comment: "Library sort order.")
         case .year: String(localized: "Year", comment: "Library sort order.")
+        case .mostPlayed: String(localized: "Most played", comment: "Library sort order.")
         }
     }
 }

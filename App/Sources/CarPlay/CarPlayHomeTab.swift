@@ -168,7 +168,11 @@ final class CarPlayHomeTab: CarPlayTabContent {
                         context.openAlbums(sort: .recentlyAdded, title: String(localized: "Recently added"), then: done)
                     }, rows.addedAlbums.map { context.albumEntry($0) })
             case .mostPlayed:
-                context.shelf(String(localized: "Most played"), rows.playedAlbums) { $0.albumEntry($1) }
+                context.covers(
+                    CarPlayHeading(title: String(localized: "Most played")) { [weak context] done in
+                        guard let context else { return done() }
+                        context.openAlbums(sort: .mostPlayed, title: String(localized: "Most played"), then: done)
+                    }, rows.playedAlbums.map { context.albumEntry($0) })
             case .downloadedMixes, .downloadedAlbums:
                 nil
             }

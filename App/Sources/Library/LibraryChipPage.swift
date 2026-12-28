@@ -60,8 +60,11 @@ struct LibraryChipPageView: View {
     @State private var hasNoAlbums = false
 
     private var selection: LibrarySection { page.selection }
+    private var sortChoices: [AlbumSort] { AlbumSort.choices(on: accounts.currentMusicCapabilities) }
     private var albumSort: AlbumSort {
-        page.visitAlbumSort ?? AlbumSort(rawValue: albumSortValue) ?? .recentlyAdded
+        let sort = page.visitAlbumSort ?? AlbumSort(rawValue: albumSortValue) ?? .recentlyAdded
+        // Most played may have been chosen on another account, whose server has it.
+        return sortChoices.contains(sort) ? sort : .recentlyAdded
     }
 
     var body: some View {
@@ -76,7 +79,8 @@ struct LibraryChipPageView: View {
                                 set: {
                                     page.visitAlbumSort = nil
                                     albumSortValue = $0.rawValue
-                                }))
+                                }),
+                            choices: sortChoices)
                         Button(action: shuffleAlbums) {
                             Image(systemName: "shuffle")
                                 .accessibilityHidden(true)

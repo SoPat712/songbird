@@ -68,6 +68,9 @@ public struct JellyfinLibrary: Sendable {
         case .year:
             query.sortBy = [.productionYear]
             query.sortOrder = [.descending]
+        case .mostPlayed:
+            query.sortBy = [.playCount, .sortName]
+            query.sortOrder = [.descending, .ascending]
         }
         let page = try await musicLibraryItems(query)
         let albums = try (page.items ?? []).map { try albumSummary(from: $0) }
