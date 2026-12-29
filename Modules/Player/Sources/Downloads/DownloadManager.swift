@@ -125,8 +125,8 @@ public final class DownloadManager {
         }
     }
 
-    /// Off the screen the playing song's own reports, one a minute, stand in for the routine check. Coming back, the
-    /// server is asked at once unless it answered just now.
+    /// Off the screen the playing song's own reports, at least one a minute, stand in for the routine check. Coming
+    /// back, the server is asked at once unless it answered just now.
     public func setInBackground(_ inBackground: Bool) {
         guard inBackground != isInBackground else { return }
         isInBackground = inBackground
@@ -654,7 +654,7 @@ public final class DownloadManager {
     /// How recent another answer from the server must be to stand in for the routine check: under the 30 s between
     /// checks, so a server that stopped answering is still checked at the next one.
     static let recentAnswer: Duration = .seconds(25)
-    /// The same off the screen, where a song reports once a minute. A song that finds no server says so itself.
+    /// The same off the screen, where a song may report only once a minute. A song that finds no server says so itself.
     static let recentAnswerInBackground: Duration = .seconds(75)
 
     /// Whether the server answers, or nil when the check was cancelled before it could tell.

@@ -229,7 +229,15 @@ struct PlayerControllerTests {
         #expect(await harness.reporter.events.count == count)
     }
 
-    @Test func offTheScreenTheServerHearsTheSongsPlaceEverySixthTime() async throws {
+    @Test func theServerHearsTheSongsPlaceEveryTimeUnlessPowerIsSavedOffTheScreen() {
+        #expect(PlayerController.reportIsDue(afterTurns: 1, inBackground: false, savesPower: false))
+        #expect(PlayerController.reportIsDue(afterTurns: 1, inBackground: true, savesPower: false))
+        #expect(PlayerController.reportIsDue(afterTurns: 1, inBackground: false, savesPower: true))
+        #expect(!PlayerController.reportIsDue(afterTurns: 5, inBackground: true, savesPower: true))
+        #expect(PlayerController.reportIsDue(afterTurns: 6, inBackground: true, savesPower: true))
+    }
+
+    @Test func inLowPowerModeOffTheScreenTheServerHearsTheSongsPlaceEverySixthTime() async throws {
         let song = track("song")
         let harness = PlayerTestHarness(
             specifications: specifications([song]), database: try .makeInMemory(), progressInterval: .milliseconds(20)
@@ -238,6 +246,7 @@ struct PlayerControllerTests {
         harness.controller.play([song])
         try await harness.audio.prepareForRendering()
         try await playerEventually { await harness.reporter.events.contains { $0.kind == .progress } }
+        harness.controller.savesPower = { true }
         harness.controller.setInBackground(true)
         await harness.controller.flushReporting()
         let clock = ContinuousClock()
