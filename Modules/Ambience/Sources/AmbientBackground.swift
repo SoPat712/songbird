@@ -29,6 +29,7 @@ public struct AmbientBackground: View {
     @Environment(\.self) private var environment
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasMeasured = false
     @State private var isVisible = false
     @State private var savesPower = AmbientEconomy.isNeededNow
     @State private var motion = AmbientMotion()
@@ -277,6 +278,10 @@ public struct AmbientBackground: View {
         }
         .task(id: respondsToBeat) {
             guard respondsToBeat, let levels else { return }
+            // Once the page is up: the audio engine can hold the main thread for a frame or two before it lets itself be
+            // measured.
+            if !hasMeasured, (try? await Task.sleep(for: .milliseconds(600))) == nil { return }
+            hasMeasured = true
             // The audio is measured only while this field can show the response.
             levels.beginAmbientLevels()
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(3_600)) }

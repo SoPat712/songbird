@@ -201,12 +201,13 @@ struct NowPlayingStageHost<
             controller.show(piece, in: host, turn, environment, surroundings, transaction)
         }
         controller.follow(song)
+        let hidden = controller.hiddenWhileOpening(state)
         show(cover, in: controller.cover)
-        show(name, in: controller.nameBelow)
-        show(name, in: controller.nameBeside)
+        show(name, in: controller.nameBelow, hidden === controller.nameBelow ? .lyrics : .first)
+        show(name, in: controller.nameBeside, hidden === controller.nameBeside ? .lyrics : .first)
         show(buttons, in: controller.buttons, .buttons)
         show(queue, in: controller.queue)
-        show(followButton, in: controller.followButton)
+        show(followButton, in: controller.followButton, .lyrics)
         show(controls, in: controller.controls.host, .buttons)
         show(smallButtons, in: controller.smallButtons.host, .buttons)
         controller.waitingLyrics = { [weak controller, lyrics] in
@@ -389,7 +390,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private var unseenTask: Task<Void, Never>?
 
     /// A new song reaches the pieces in turns, some frames apart: all of them at once held the page up for a tenth of
-    /// a second, just as the cover began to turn.
+    /// a second, just as the cover began to turn. So does the page that opens, still as small as the bar it grows from.
     enum SongTurn: Int, Comparable {
         case first, buttons, lyrics
         static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
@@ -397,6 +398,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private var song: UUID?
     /// The last turn taken, while a song comes in.
     private var songTurn: SongTurn?
+    private var isOpening = false
     private var waitingForTurn: [ObjectIdentifier: (turn: SongTurn, hand: () -> Void)] = [:]
     private var songTask: Task<Void, Never>?
 
@@ -404,9 +406,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         guard song != self.song else { return }
         let isFirst = self.song == nil
         self.song = song
-        // `-SongbirdDebugSkip songTurns` hands everything on at once, for comparing.
-        guard !isFirst, song != nil, isStill, !NowPlayingDebugSkip.skips("songTurns") else { return }
+        // `-SongbirdDebugSkip songTurns,openTurns` hands everything on at once, for comparing.
+        guard song != nil, isStill, !NowPlayingDebugSkip.skips(isFirst ? "openTurns" : "songTurns") else { return }
         songTurn = .first
+        isOpening = isFirst
         songTask?.cancel()
         songTask = Task { [weak self] in
             for turn in [SongTurn.buttons, .lyrics] {
@@ -414,7 +417,15 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
                 self?.take(turn)
             }
             self?.songTurn = nil
+            self?.isOpening = false
         }
+    }
+
+    /// The name's other place, on a page that has nothing on it yet.
+    fileprivate func hiddenWhileOpening(_ state: NowPlayingStageState) -> UIHostingController<AnyView>? {
+        guard isOpening, self.state == nil else { return nil }
+        let placement = rest(state)
+        return placement.nameBelow.opacity == 0 ? nameBelow : placement.nameBeside.opacity == 0 ? nameBeside : nil
     }
 
     private func take(_ turn: SongTurn) {
@@ -453,7 +464,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             handUnseenLater()
             return
         }
-        if let songTurn, turn > songTurn, shown[id] != nil {
+        if let songTurn, turn > songTurn, isOpening || shown[id] != nil {
             waitingForTurn[id] = (
                 turn,
                 { [weak self, weak host] in
@@ -528,6 +539,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         songTask?.cancel()
         take(.lyrics)
         songTurn = nil
+        isOpening = false
         handUnseen()
     }
 
