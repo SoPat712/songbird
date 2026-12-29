@@ -955,11 +955,12 @@ struct QueueCollectionView: UIViewRepresentable {
             }
         }
 
-        /// A held song lies on a plate in the page's color: without one, its name and the names it passes over could
-        /// not be told apart.
+        /// A held song lies on dark glass: without it, its name and the names it passes over could not be told apart.
+        /// It takes its color from what is behind it, since the page's colors move and a plate in one of them stood
+        /// out where another one lay.
         private func lift(_ cell: UICollectionViewCell?) {
             var plate = UIBackgroundConfiguration.clear()
-            plate.backgroundColor = UIColor(parent.background).withAlphaComponent(0.94)
+            plate.visualEffect = UIBlurEffect(style: .systemThinMaterialDark)
             plate.cornerRadius = SongbirdRadius.coverRow + 6
             plate.backgroundInsets = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)
             heldCell = cell
