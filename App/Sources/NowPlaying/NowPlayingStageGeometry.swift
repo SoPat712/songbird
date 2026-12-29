@@ -577,8 +577,12 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     /// their own margins, which hang outside the pane so the rows line up with the name. Upright it only ever shows
     /// with the page to itself, so out of sight it already has that size and a tap on its button finds it ready.
     func queueLayout(_ size: NowPlayingStageSize) -> CGSize {
-        let pane = placement(isSideways ? size : .full).pane
-        return CGSize(width: pane.width - queueInset(pane) * 2 + Self.queueMargin * 2, height: pane.height)
+        queueLayout(in: placement(isSideways ? size : .full).pane)
+    }
+
+    /// The same for a pane on its way, under the line beside the cover.
+    func queueLayout(in pane: CGRect) -> CGSize {
+        CGSize(width: max(1, pane.width - queueInset(pane) * 2) + Self.queueMargin * 2, height: pane.height)
     }
 
     /// The room left at either side of Up next where an iPad's pane is wider than its rows should be: between a song's

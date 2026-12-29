@@ -66,7 +66,8 @@ struct QueueContent: View {
                 QueueButtons(
                     queue: queue, color: color,
                     onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay,
-                    onRenewAutoplay: onRenewAutoplay
+                    onRenewAutoplay: onRenewAutoplay,
+                    isLoadingAutoplay: state.isLoadingAutoplay && displayed.isAutoplayOn && isPresented
                 )
                 .padding(.horizontal, 20)
             }
@@ -222,6 +223,7 @@ struct QueueButtons: View {
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
     var onRenewAutoplay: @MainActor () -> Void = {}
+    var isLoadingAutoplay = false
     var compact = false
     /// No wider than their words, at the row's start: an iPad's row stretched them into bars.
     var hugsWords = false
@@ -252,7 +254,8 @@ struct QueueButtons: View {
                         color: color, compact: compact, hugsWords: hugsWords, holdAction: onRenewAutoplay,
                         holdName: String(
                             localized: "New Autoplay Songs",
-                            comment: "Replaces the songs Autoplay picked with new ones.")
+                            comment: "Replaces the songs Autoplay picked with new ones."),
+                        isBusy: isLoadingAutoplay
                     ) {
                         onAutoplay(!queue.isAutoplayOn)
                     }
@@ -298,6 +301,8 @@ private struct QueueControlButton: View {
     /// Touch and hold: a second action (Autoplay's new list). The tap that ends the hold does nothing more.
     var holdAction: (@MainActor () -> Void)? = nil
     var holdName: String? = nil
+    /// What the button is for is under way: its sign draws itself until it is done.
+    var isBusy = false
     let action: @MainActor () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var presses = 0
@@ -348,6 +353,7 @@ private struct QueueControlButton: View {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.semibold))
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                .modifier(DrawsWhileBusy(isBusy: isBusy))
                 .foregroundStyle(selected ? SongbirdColor.onAccent : color.opacity(0.85))
                 .frame(width: 32, height: 32)
                 .background(selected ? SongbirdColor.accent : .clear, in: .circle)
@@ -367,6 +373,7 @@ private struct QueueControlButton: View {
                 Image(systemName: symbol)
                     .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                     .symbolEffect(.bounce, options: .speed(1.3), value: presses)
+                    .modifier(DrawsWhileBusy(isBusy: isBusy))
                     .symbolEffectsRemoved(reduceMotion)
                     .accessibilityHidden(true)
                 // Side by side, three to a row, the word shrinks a little rather than break ("Auto-play" at the
@@ -387,6 +394,50 @@ private struct QueueControlButton: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: hugsWords ? nil : .infinity)
+    }
+}
+
+/// A sign whose line is drawn anew, over and over, while the button's work goes on; at least once, however soon the
+/// answer is there. With Reduce Motion it fades instead.
+private struct DrawsWhileBusy: ViewModifier {
+    let isBusy: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isWanted = false
+    @State private var draws = false
+    @State private var isAway = false
+
+    func body(content: Content) -> some View {
+        content
+            .symbolEffect(.drawOff, options: .speed(1.6), isActive: isAway && !reduceMotion)
+            .opacity(isAway && reduceMotion ? 0.35 : 1)
+            .animation(reduceMotion ? .easeInOut(duration: 0.4) : nil, value: isAway)
+            .onChange(of: isBusy, initial: true) {
+                isWanted = isBusy
+                if isBusy { draws = true }
+            }
+            .task(id: draws) {
+                guard draws else { return }
+                repeat {
+                    isAway = true
+                    try? await Task.sleep(for: .milliseconds(420))
+                    isAway = false
+                    guard (try? await Task.sleep(for: .milliseconds(620))) != nil else { return }
+                } while isWanted
+                draws = false
+            }
+    }
+}
+
+/// The songs Autoplay picked step back while others are looked for in their place.
+struct AutoplaySongFade: ViewModifier {
+    let isPicked: Bool
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    func body(content: Content) -> some View {
+        let stepsBack = isPicked && player?.isRenewingAutoplay == true
+        content
+            .opacity(stepsBack ? 0.35 : 1)
+            .animation(.easeInOut(duration: 0.25), value: stepsBack)
     }
 }
 
