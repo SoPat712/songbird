@@ -191,6 +191,12 @@ public struct ArtworkImage: View {
             "wait \(url.absoluteString.suffix(70)) px \(request.pixelSize) \(wasHeld ? "showing the old picture" : "EMPTY")",
             pixels: request.pixelSize)
         #endif
+        // The same picture, only sharper, takes its place at once: in a fade both are see-through for a moment, and the
+        // cover turned grey. Asked before the new one is in memory too.
+        let showsSamePicture =
+            loadedImage == nil
+            ? openedFrom.flatMap { ArtworkPipeline.shared.decodedImage(of: $0, near: request.pixelSize) } != nil
+            : loadedRequest?.url == request.url
         do {
             let image = try await ArtworkPipeline.shared.image(for: url, pixelSize: request.pixelSize)
             try Task.checkCancellation()
@@ -199,7 +205,7 @@ public struct ArtworkImage: View {
                 "loaded \(url.lastPathComponent) after \(Int(Date().timeIntervalSince(waitStart) * 1000)) ms",
                 pixels: request.pixelSize)
             #endif
-            withAnimation(reduceMotion ? nil : .easeIn(duration: 0.2)) {
+            withAnimation(reduceMotion || showsSamePicture ? nil : .easeIn(duration: 0.2)) {
                 loadedImage = image
                 loadedRequest = request
                 loadedItem = item
