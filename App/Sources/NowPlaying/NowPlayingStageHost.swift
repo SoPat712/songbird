@@ -356,6 +356,19 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     // MARK: Content
 
+    /// What a piece's host shows. Given a new root view instead, SwiftUI leaves out every transition below it: the
+    /// song's name jumped where it should slide.
+    @Observable
+    final class Content {
+        var view = AnyView(EmptyView())
+    }
+
+    private struct Root: View {
+        let content: Content
+
+        var body: some View { content.view }
+    }
+
     private struct Shown<Piece: Equatable> {
         let piece: Piece
         let surroundings: NowPlayingStageSurroundings
@@ -363,6 +376,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     /// What each piece was last given.
     private var shown: [ObjectIdentifier: Any] = [:]
+    private var contents: [ObjectIdentifier: Content] = [:]
     /// The lyrics' next content, which a turning page takes once they are out of sight.
     fileprivate var waitingLyrics: (() -> Void)?
 
@@ -382,7 +396,16 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         var environment = environment
         if host === lyrics { sharpenLyrics(&environment) }
         // Hosting controllers start a new tree; forward the inherited objects and values together.
-        host.rootView = AnyView(piece.environment(\.self, environment))
+        let view = AnyView(piece.environment(\.self, environment))
+        if host === nameBelow || host === nameBeside {
+            if let content = contents[id] { return content.view = view }
+            let content = Content()
+            content.view = view
+            contents[id] = content
+            host.rootView = AnyView(Root(content: content))
+        } else {
+            host.rootView = view
+        }
     }
 
     /// An iPad shows the words up to twice as large as they are laid out, on a screen with two pixels a point: they
