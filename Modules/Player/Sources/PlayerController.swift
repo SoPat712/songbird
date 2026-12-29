@@ -1210,14 +1210,15 @@ public final class PlayerController {
         queueDidChange(keepsSong: true)
     }
 
-    /// Enables similar songs after the queue, or removes upcoming recommendations.
+    /// Enables similar songs after the queue, or removes upcoming recommendations. Repeat goes off for them: while it
+    /// is on, nothing comes after the queue, and the button was lit without bringing a song.
     public func setAutoplay(_ on: Bool) {
         if deferUntilQueueRestored({ $0.setAutoplay(on) }) {
             queue.setAutoplay(on)
             return
         }
         queue.setAutoplay(on)
-        if !on { cancelAutoplay() }
+        if on { queue.setRepeat(.off) } else { cancelAutoplay() }
         lastAutoplayRequest = nil
         queueDidChange(keepsSong: true)
     }
@@ -1225,13 +1226,14 @@ public final class PlayerController {
     /// Asks for new songs in place of the ones Autoplay picked, leaving out those and every list replaced before them
     /// since playback started, until the server has no others. The current list stays until
     /// the new one arrives, and stays for good if the server can't answer or has nothing new. Turns Autoplay on if
-    /// it was off.
+    /// it was off, and Repeat off, which would keep the songs from coming.
     public func renewAutoplay() {
         if deferUntilQueueRestored({ $0.renewAutoplay() }) { return }
         guard queue.isAutoplayOn else {
             setAutoplay(true)
             return
         }
+        queue.setRepeat(.off)
         autoplayPicks.noteOffered(autoplayListIDs)
         cancelAutoplay()
         autoplayExclusions = autoplayPicks.offered
@@ -1319,11 +1321,15 @@ public final class PlayerController {
     }
 
     /// Clears what is left of the album, playlist or other list playback started from; the playing song plays on, and
-    /// Autoplay follows it where it is on.
+    /// Autoplay follows it where it is on. Repeat All ends with the list it was for: left on, it went back to the
+    /// songs already played and kept Autoplay from filling the empty queue. Repeat One stays.
     func clearContinuePlaying() {
         if deferUntilQueueRestored({ $0.clearContinuePlaying() }) { return }
         guard !queue.continuePlaying.isEmpty || contextIsLoading else { return }
         queue.clearContinuePlaying()
+        if queue.isAutoplayOn, queue.repeatMode == .all, accounts?.musicFeatures.showsRadio != false {
+            queue.setRepeat(.off)
+        }
         contextTracks = queue.contextTracks
         lastAutoplayRequest = nil
         // A long list still coming in page by page would fill the section again.
