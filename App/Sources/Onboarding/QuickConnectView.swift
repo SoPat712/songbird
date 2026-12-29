@@ -24,7 +24,6 @@ struct QuickConnectView: View {
     @State private var offersNewCode = true
     /// Counts the codes asked for; each new one starts the wait again.
     @State private var attempt = 0
-    @ScaledMetric(relativeTo: .largeTitle) private var codeSize: CGFloat = 46
 
     private var server: ServerSummary { detection.summary }
 
@@ -38,62 +37,24 @@ struct QuickConnectView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SongbirdSpacing.xl) {
-                VStack(alignment: .leading, spacing: SongbirdSpacing.s) {
-                    Text("Quick Connect").font(.largeTitle.bold())
-                    Text("Approve Songbird on a device that's already signed in.")
-                        .foregroundStyle(.secondary)
-                }
+                OnboardingHeading(
+                    title: "Quick Connect", detail: "Approve Songbird on a device that's already signed in.")
 
-                VStack(spacing: SongbirdSpacing.s) {
-                    if code != nil || errorMessage == nil {
-                        Text("YOUR CODE")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
+                VStack(spacing: SongbirdSpacing.l) {
                     if let code {
-                        ViewThatFits(in: .horizontal) {
-                            Text(formatted(code))
-                                .fixedSize()
-                            Text(formatted(code).replacingOccurrences(of: " ", with: "\n"))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .font(.system(size: codeSize, weight: .bold, design: .monospaced))
-                        .tracking(6)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(SongbirdColor.accent)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
+                        CodeDigits(code: code)
                         CopyCodeButton(code: code)
-                            .padding(.bottom, SongbirdSpacing.xs)
-                        if errorMessage == nil {
-                            HStack(spacing: SongbirdSpacing.s) {
-                                LoadingDots(size: .small)
-                                    .controlSize(.small)
-                                    .accessibilityHidden(true)
-                                Text("Waiting for approval…")
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        }
+                        if errorMessage == nil { waiting }
                     } else if errorMessage == nil {
-                        LoadingDots().padding()
+                        LoadingDots(color: .primary)
+                            .frame(minHeight: 64)
                             .accessibilityLabel("Getting a code")
                     }
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.subheadline)
-                            .foregroundStyle(.red)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, SongbirdSpacing.l)
-                    }
+                    if let errorMessage { OnboardingError(message: errorMessage) }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 26)
-                .background(SongbirdColor.accent.opacity(0.09), in: .rect(cornerRadius: SongbirdRadius.cardLarge))
 
-                VStack(alignment: .leading, spacing: 14) {
+                OnboardingBox {
                     Step(
                         number: 1,
                         text: ThisDevice.isPad
@@ -115,20 +76,13 @@ struct QuickConnectView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, SongbirdSpacing.xxl)
-            .padding(.top, SongbirdSpacing.s)
+            .padding(.top, SongbirdSpacing.m)
             .padding(.bottom, SongbirdSpacing.l)
             .onboardingWidth()
         }
         .onboardingCentersOnPad()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !buttonsFollowContent {
-                OnboardingBottomArea {
-                    buttons
-                        .padding(.horizontal, SongbirdSpacing.xxl)
-                        .padding(.bottom, SongbirdSpacing.s)
-                }
-            }
-        }
+        .onboardingFoot(isShown: !buttonsFollowContent) { buttons }
+        .onboardingPage()
         .task(id: attempt) {
             #if DEBUG
             if UITestSupport.route?.isOnboarding == true { return }
@@ -144,6 +98,22 @@ struct QuickConnectView: View {
         OnboardingButtons.followContent(dynamicTypeSize, isPhoneLandscape: isPhoneLandscape)
     }
 
+    private var waiting: some View {
+        // Beside large words the dots were pushed out of the page.
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: SongbirdSpacing.s)) : AnyLayout(HStackLayout(spacing: SongbirdSpacing.s))
+        return layout {
+            LoadingDots(size: .small, color: .primary)
+                .accessibilityHidden(true)
+            Text("Waiting for approval…")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    }
+
     private var buttons: some View {
         VStack(spacing: SongbirdSpacing.m) {
             if errorMessage != nil, offersNewCode {
@@ -153,7 +123,7 @@ struct QuickConnectView: View {
                 } label: {
                     Text("Get New Code").fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.songbirdPrimary)
+                .buttonStyle(.onboarding)
             }
             cancelButton
         }
@@ -165,7 +135,7 @@ struct QuickConnectView: View {
         } label: {
             Text("Cancel").fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.songbirdTinted)
+        .buttonStyle(.onboardingGlass)
     }
 
     private func run() async {
@@ -211,10 +181,29 @@ struct QuickConnectView: View {
         errorMessage = message
         UIAccessibility.post(notification: .announcement, argument: message)
     }
+}
 
-    private func formatted(_ code: String) -> String {
-        guard code.count == 6 else { return code }
-        return "\(code.prefix(3)) \(code.suffix(3))"
+/// The code to type in elsewhere, a pane for each digit and a wider gap in its middle.
+private struct CodeDigits: View {
+    let code: String
+    @ScaledMetric(relativeTo: .largeTitle) private var digitSize: CGFloat = 34
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(Array(code.enumerated()), id: \.offset) { place, digit in
+                Text(String(digit))
+                    .font(.system(size: digitSize, weight: .bold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .padding(.horizontal, SongbirdSpacing.xs)
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .modifier(OnboardingPane(corner: 13))
+                    .padding(.leading, place > 0 && place * 2 == code.count ? 10 : 0)
+            }
+        }
+        .frame(maxWidth: 354)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
     }
 }
 
@@ -227,7 +216,6 @@ private struct CopyCodeButton: View {
 
     var body: some View {
         Button {
-            // The digits alone: the space between them is only for reading.
             UIPasteboard.general.string = code
             copies += 1
             UIAccessibility.post(notification: .announcement, argument: String(localized: "Copied"))
@@ -237,10 +225,12 @@ private struct CopyCodeButton: View {
                 label("Copy Code", symbol: "doc.on.doc").opacity(isCopied ? 0 : 1)
                 label("Copied", symbol: "checkmark").opacity(isCopied ? 1 : 0)
             }
+            .padding(.horizontal, SongbirdSpacing.l)
+            .frame(minHeight: 44)
+            .contentShape(.capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .tint(SongbirdColor.accent)
+        .buttonStyle(.plain)
         .accessibilityLabel("Copy Code")
         .sensoryFeedback(.success, trigger: copies)
         .animation(SongbirdMotion.quick, value: isCopied)
@@ -261,18 +251,22 @@ private struct CopyCodeButton: View {
 private struct Step: View {
     let number: Int
     let text: String
-    @ScaledMetric(relativeTo: .subheadline) private var numberSize: CGFloat = 26
+    @ScaledMetric(relativeTo: .subheadline) private var numberSize: CGFloat = 22
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(alignment: .top, spacing: SongbirdSpacing.m) {
             Text(number.formatted())
-                .font(.subheadline.bold())
+                .font(.caption.bold())
                 .frame(width: numberSize, height: numberSize)
-                .background(Color(.secondarySystemBackground), in: .circle)
-                .accessibilityHidden(true)
+                .background(OnboardingLook(colorScheme).line, in: .circle)
             Text(text)
+                .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.horizontal, OnboardingPane.margin)
+        .padding(.vertical, 11)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Step \(number). \(text)")
     }

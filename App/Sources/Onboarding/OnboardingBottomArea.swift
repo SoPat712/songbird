@@ -1,32 +1,24 @@
 import DesignSystem
 import SwiftUI
 
-struct OnboardingBottomArea<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        content
-            .onboardingWidth()
-            .padding(.top, SongbirdSpacing.m)
-            .background(.background)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(.background)
-                    .frame(height: 20)
-                    .mask {
-                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                    }
-                    .offset(y: -20)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+extension View {
+    /// Buttons at the foot of a phone's page, under the thumb. What scrolls under them fades into the page's colors.
+    func onboardingFoot(isShown: Bool, @ViewBuilder content: @escaping () -> some View) -> some View {
+        scrollEdgeEffectStyle(.soft, for: .bottom)
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                if isShown {
+                    content()
+                        .padding(.horizontal, SongbirdSpacing.xxl)
+                        .padding(.top, SongbirdSpacing.m)
+                        .padding(.bottom, SongbirdSpacing.s)
+                        .onboardingWidth()
+                }
             }
     }
-}
 
-extension View {
-    /// Keeps onboarding's fields and buttons at a comfortable width in the middle of an iPad or a phone on its side.
-    /// `pad` is the width on an iPad, for a page with room for two columns there.
-    func onboardingWidth(pad: CGFloat = 520) -> some View {
+    /// Keeps the setup's fields and buttons at a comfortable width in the middle of an iPad or a phone on its side.
+    /// `pad` is the width on an iPad.
+    func onboardingWidth(pad: CGFloat = 420) -> some View {
         modifier(OnboardingWidth(padWidth: pad))
     }
 
@@ -41,7 +33,7 @@ extension View {
     }
 }
 
-/// Where onboarding's buttons go: at the bottom of a phone, under the thumb, and right after the page's words
+/// Where the setup's buttons go: at the bottom of a phone, under the thumb, and right after the page's words
 /// where that is far from them (an iPad) or takes the room they need.
 @MainActor
 enum OnboardingButtons {
@@ -53,10 +45,12 @@ enum OnboardingButtons {
 private struct OnboardingWidth: ViewModifier {
     let padWidth: CGFloat
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
         content
-            .frame(maxWidth: isPhoneLandscape ? 700 : ThisDevice.isPad ? padWidth : 520)
+            // The margins on both sides are inside it. The largest text needs all the room there is.
+            .frame(maxWidth: ThisDevice.isPad && !dynamicTypeSize.isAccessibilitySize ? padWidth + 48 : 520)
             .frame(maxWidth: .infinity)
     }
 }

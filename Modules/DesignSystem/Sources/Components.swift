@@ -14,26 +14,8 @@ public struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// The tinted secondary button ("Use Quick Connect", "Shuffle").
-public struct TintedButtonStyle: ButtonStyle {
-    public init() {}
-
-    public func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(SongbirdColor.accent)
-            .background(SongbirdColor.accentTint, in: .capsule)
-            .opacity(configuration.isPressed ? 0.7 : 1)
-    }
-}
-
 extension ButtonStyle where Self == PrimaryButtonStyle {
     public static var songbirdPrimary: PrimaryButtonStyle { PrimaryButtonStyle() }
-}
-
-extension ButtonStyle where Self == TintedButtonStyle {
-    public static var songbirdTinted: TintedButtonStyle { TintedButtonStyle() }
 }
 
 /// A round profile image, falling back to an initial while loading or when no image is available.
@@ -152,28 +134,5 @@ public struct AllstarrChip: View {
         .padding(.vertical, 4)
         .background(Color(.secondarySystemFill), in: .capsule)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Page dots for the onboarding intro.
-public struct PageDots: View {
-    let count: Int
-    let current: Int
-
-    public init(count: Int, current: Int) {
-        self.count = count
-        self.current = current
-    }
-
-    public var body: some View {
-        HStack(spacing: 7) {
-            ForEach(0..<count, id: \.self) { index in
-                Capsule()
-                    .fill(index == current ? SongbirdColor.accent : Color(.systemGray4))
-                    .frame(width: index == current ? 18 : 7, height: 7)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Page \(current + 1) of \(count)")
     }
 }

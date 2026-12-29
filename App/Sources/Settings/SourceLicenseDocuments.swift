@@ -30,6 +30,8 @@ extension LicenseDocument {
     /// Which museum objects the genre tiles show. Their photographs are free of any conditions; the museums are named all
     /// the same.
     static let genrePictures = LicenseDocument("Genre-Pictures")
+    /// The prints on the setup's first page, free of any conditions as well.
+    static let welcomePictures = LicenseDocument("Welcome-Pictures")
 }
 
 /// A project whose code or artwork is in the app, with the texts its license asks every copy to carry.
