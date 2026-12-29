@@ -721,6 +721,11 @@ public struct AllstarrAdditionUpdate: Hashable, Sendable {
     public var reason: String?
     public var steps: AllstarrAdditionSteps
 
+    /// Still being added, or in place and not shown by the media server yet: more is to come.
+    public var isOnItsWay: Bool {
+        state == .adding || state == .added && libraryItemId == nil && steps.step == .scanning
+    }
+
     public init(
         id: String, itemId: String, state: AllstarrLibraryState.State, libraryItemId: String? = nil,
         reason: String? = nil, steps: AllstarrAdditionSteps = AllstarrAdditionSteps()
