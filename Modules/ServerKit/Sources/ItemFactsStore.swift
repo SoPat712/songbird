@@ -149,6 +149,9 @@ public final class ItemFactsStore {
     @ObservationIgnored public private(set) var libraryAccountGeneration = UUID()
     @ObservationIgnored private var libraryAdditionsTask: Task<Result<[AllstarrLibraryAddition], any Error>, Never>?
     @ObservationIgnored private var libraryAdditionsLoad = UUID()
+    /// Asks how the adds on their way are doing when the events have been silent.
+    @ObservationIgnored private var additionsCheckTask: Task<Void, Never>?
+    @ObservationIgnored private var libraryAdditionsLoadedAt: ContinuousClock.Instant?
     /// The latest event job for each item changed while the current list was loading.
     @ObservationIgnored private var libraryAdditionsChangedJobs: [String: String] = [:]
     /// Whether this account's adds and requests have been asked for since it was set up or last resynced.
@@ -247,6 +250,7 @@ public final class ItemFactsStore {
         libraryAdditionsTask?.cancel()
         libraryListRefreshTask?.cancel()
         libraryRestorationTask?.cancel()
+        additionsCheckTask?.cancel()
         for task in supplementalTasks.values { task.cancel() }
         for task in iconTasks.values { task.cancel() }
     }
@@ -391,6 +395,9 @@ public final class ItemFactsStore {
         }
 
         AllstarrNowPlayingLoader.shared.reset(accountId: self.accountId, connection: previous)
+        // The words about adds outlast a new session of the same account, which a server update brings: an add goes on
+        // through it, and its notice went away.
+        if self.accountId != accountId || connection == nil { additionUpdates = [] }
         if self.accountId != accountId {
             libraryAccountGeneration = UUID()
             libraryIdempotencyKeys = [:]
@@ -856,7 +863,8 @@ public final class ItemFactsStore {
         libraryAdditionsLoad = UUID()
         libraryAdditionsChangedJobs = [:]
         libraryAdditionsRequested = false
-        additionUpdates = []
+        additionsCheckTask?.cancel()
+        additionsCheckTask = nil
         libraryStates = [:]
         libraryAdditionIds = [:]
         libraryAdditionItems = [:]
@@ -897,6 +905,7 @@ public final class ItemFactsStore {
         if let currentItemId { request([currentItemId]) }
         refreshPlayback()
         loadLibraryAdditionsIfNeeded()
+        if additionUpdates.contains(where: \.isOnItsWay) { checkAdditionsWhileOnTheirWay() }
     }
 
     /// The subscription outlives the stream's stops and starts, so nothing waiting in it is lost.
@@ -1463,6 +1472,7 @@ extension ItemFactsStore {
         switch result {
         case .success(let additions):
             libraryAdditionsRequested = true
+            libraryAdditionsLoadedAt = .now
             applyLibraryAdditions(additions, preserving: changedJobs)
             #if DEBUG
             // `-SongbirdDebugAdditionsProbe`: what the list made, to compare the two APIs' lists.
@@ -1488,6 +1498,53 @@ extension ItemFactsStore {
     /// Keeps an add's latest word as the newest, and the words of the last few dozen adds.
     private func noteAddition(_ update: AllstarrAdditionUpdate) {
         additionUpdates = additionUpdates.filter { $0.id != update.id }.suffix(49) + [update]
+        if update.isOnItsWay { checkAdditionsWhileOnTheirWay() }
+    }
+
+    /// Reads the list of adds once a minute while one is on its way and nothing else has brought the list: the event
+    /// that ends an add can be lost, and its notice would say "Adding" for good.
+    private func checkAdditionsWhileOnTheirWay() {
+        guard additionsCheckTask == nil else { return }
+        let version = generation
+        additionsCheckTask = Task { [weak self] in
+            while true {
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                guard let self, self.generation == version else { return }
+                guard self.additionUpdates.contains(where: \.isOnItsWay) else {
+                    self.additionsCheckTask = nil
+                    return
+                }
+                // Out of sight nobody sees the notice; coming back reads the list by itself.
+                let isRecent = self.libraryAdditionsLoadedAt.map { $0.duration(to: .now) < .seconds(55) } ?? false
+                if self.active, !isRecent { await self.refreshLibraryAdditions() }
+            }
+        }
+    }
+
+    /// Brings what was told about the adds on their way up to a fresh list: how one ended while no events came, or that
+    /// it isn't there any more, cancelled on another device say.
+    private func followListedAdditions(_ listed: [AllstarrLibraryAddition], except changedItems: Set<String>) {
+        for told in additionUpdates where told.isOnItsWay {
+            guard let row = listed.first(where: { $0.id == told.id }) else {
+                // A list that left before the add was sent doesn't have it yet.
+                guard !changedItems.contains(told.itemId), !librarySending.contains(where: { $0.itemId == told.itemId })
+                else { continue }
+                noteAddition(
+                    AllstarrAdditionUpdate(id: told.id, itemId: told.itemId, state: .notAdded, steps: told.steps))
+                continue
+            }
+            guard row.state != .adding, row.state != told.state || row.libraryItemId != told.libraryItemId else {
+                continue
+            }
+            let isShown = row.state != .added || row.libraryItemId != nil
+            noteAddition(
+                AllstarrAdditionUpdate(
+                    id: told.id, itemId: told.itemId, state: row.state, libraryItemId: row.libraryItemId,
+                    reason: row.reason,
+                    steps: AllstarrAdditionSteps(
+                        title: told.steps.title ?? row.title, artist: told.steps.artist ?? row.artist,
+                        step: isShown ? nil : .scanning, unit: row.unit)))
+        }
     }
 
     /// Adds a streaming song or album to the library, or asks the server's admin to; allstarr decides which and
@@ -1729,6 +1786,7 @@ extension ItemFactsStore {
         listedLibraryIds = listed.union(changedItems)
         libraryAdditions = newestFirst(reconciled)
         libraryAdditionsFailed = false
+        followListedAdditions(reconciled, except: changedItems)
         persistLibraryState()
     }
 

@@ -10,6 +10,15 @@ extension AllstarrAlbumTwins {
     func wholeAlbum(_ library: AlbumDetail) -> AlbumDetail {
         library.joined(by: songsMissing(from: library.tracks))
     }
+
+    /// Every place the album is: the media server when it has it, then the services, each named once. One service
+    /// reached two ways is one service to the listener.
+    func places(library: AllstarrProvider?) -> [AllstarrProvider] {
+        var seen: Set<String> = []
+        return ([library] + serviceSources.map(\.provider)).compactMap(\.self).filter {
+            seen.insert($0.name.lowercased()).inserted
+        }
+    }
 }
 
 extension AlbumDetail {

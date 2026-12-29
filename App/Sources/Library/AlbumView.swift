@@ -219,10 +219,8 @@ struct AlbumView: View {
                 router.replaceTop(with: replacement)
             },
             libraryChoice: AlbumLibraryChoice(
-                // Once the library has every song there is one list, and it is allstarr's.
-                showsLibraryOnly: model.showsLibraryOnly
-                    && (model.twins == nil || model.detail == nil
-                        || library.wholeSongCount != library.librarySongCount),
+                showsLibraryOnly: model.showsLibraryOnly,
+                isInLibrary: !(origin?.summary ?? summary).isFromService,
                 librarySongCount: (origin ?? library).librarySongCount,
                 wholeSongCount: (origin ?? library).wholeSongCount,
                 servicePageID: showsAll || origin == nil && !(showsOwnService && isOnSeveral) ? nil : summary.id,
@@ -635,6 +633,7 @@ struct AlbumContent: View {
         let mixesSources = detail.tracks.contains { $0.id.hasPrefix("ext-") && !$0.id.hasPrefix("ext-allstarr-") }
         let hasServiceSongs = detail.tracks.contains { $0.id.hasPrefix("ext-") }
         let service = service
+        let lastID = detail.tracks.last?.id
         return LazyVStack(spacing: 0) {
             ForEach(Array(detail.tracks.enumerated()), id: \.element.id) { index, track in
                 if index > 0,
@@ -659,7 +658,8 @@ struct AlbumContent: View {
                     marksOwnSongs: mixesSources,
                     service: service,
                     keepsMarkPlace: hasServiceSongs,
-                    isOffline: isOffline
+                    isOffline: isOffline,
+                    showsDivider: track.id != lastID
                 ) {
                     play(index, false)
                 }
@@ -1008,6 +1008,12 @@ private struct AlbumHeader: View {
             && (isServiceAlbum ? joinsServices : libraryChoice?.showsLibraryOnly != true)
     }
 
+    /// Where allstarr's album comes from: the media server that has it, then each service, in the menu's order.
+    private var joinedPlaces: [AllstarrProvider] {
+        let library = libraryChoice?.isInLibrary == true ? accounts?.currentCapabilities?.library?.provider : nil
+        return (twins ?? AllstarrAlbumTwins()).places(library: library)
+    }
+
     /// allstarr knows the service's album on several services or in the library, and none of them was picked.
     private var joinsServices: Bool { twins?.hasOtherSources == true && libraryChoice?.servicePageID == nil }
 
@@ -1026,7 +1032,7 @@ private struct AlbumHeader: View {
         if showsAllstarrSource {
             AlbumSourceLabel(
                 provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"),
-                iconStyle: sourceIconStyle)
+                places: joinedPlaces, iconStyle: sourceIconStyle)
         } else {
             DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: sourceIconStyle)
         }

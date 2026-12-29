@@ -20,6 +20,8 @@ struct AlbumTrackRow: View {
     var keepsMarkPlace = false
     /// The server can't be asked. What the phone keeps of a downloaded song says nothing of its plays.
     var isOffline = false
+    /// The line to the next song; the last one has none under it.
+    var showsDivider = true
     let play: @MainActor () -> Void
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -43,11 +45,13 @@ struct AlbumTrackRow: View {
                 .padding(.trailing, pageMargin)
         }
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color(.separator))
-                .frame(height: 0.5)
-                .padding(.leading, numberWidth + 12)
-                .padding(.trailing, pageMargin)
+            if showsDivider {
+                Rectangle()
+                    .fill(Color(.separator))
+                    .frame(height: 0.5)
+                    .padding(.leading, numberWidth + 12)
+                    .padding(.trailing, pageMargin)
+            }
         }
         // The star first, so it slides with the row.
         // Left of the number, clear of a two-digit one: 2 points right of the margin's middle.
