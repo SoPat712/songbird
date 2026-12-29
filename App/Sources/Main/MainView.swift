@@ -272,6 +272,8 @@ struct MainView: View {
             }
             DebugHitchProbe.mark("opening Now Playing")
             showsNowPlaying = true
+            // `-SongbirdDebugTurns`: Now Playing's turns are timed with nothing else going on.
+            guard !ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTurns") else { return }
             // The stress variant: Now Playing's own part (about 52 s), then the app around it.
             if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStress") {
                 await pause(54)

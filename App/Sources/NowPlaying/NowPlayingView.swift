@@ -2328,6 +2328,27 @@ struct NowPlayingView: View {
             } catch {}
             return
         }
+        // `-SongbirdDebugTurns`: only the phone's turns, with every line of the lyrics built, four each way.
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTurns") {
+            do {
+                try await pause(1)
+                debugSelect(.lyrics)
+                try await pause(7)
+                for round in 1...4 {
+                    for (name, orientations) in [
+                        ("turn sideways", UIInterfaceOrientationMask.landscapeRight), ("turn upright", .portrait),
+                    ] {
+                        DebugHitchProbe.mark("\(name) #\(round)")
+                        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations))
+                        }
+                        try await pause(2.2)
+                    }
+                }
+                DebugHitchProbe.mark("turns done")
+            } catch {}
+            return
+        }
         // With `-SongbirdDebugModeCycle` too, the tour is just the mode switches, three rounds, each timed on its own.
         if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugModeCycle") {
             let rounds: [(String, NowPlayingMode)] = [
