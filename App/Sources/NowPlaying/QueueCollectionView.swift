@@ -165,6 +165,7 @@ struct QueueCollectionView: UIViewRepresentable {
         private let detentFeedback = UISelectionFeedbackGenerator()
         private weak var reorderHold: UILongPressGestureRecognizer?
         private var isReordering = false
+        private weak var heldCell: UICollectionViewCell?
         private var reorderEndedAt = Date.distantPast
         private var rowsByID: [ID: Row] = [:]
         private var order: QueueListOrder?
@@ -935,6 +936,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     return
                 }
                 isReordering = true
+                lift(collectionView.cellForItem(at: path))
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             case .changed:
                 if isReordering { collectionView.updateInteractiveMovementTargetPosition(point) }
@@ -947,8 +949,26 @@ struct QueueCollectionView: UIViewRepresentable {
             }
         }
 
+        /// A held song lies on a plate in the page's color: without one, its name and the names it passes over could
+        /// not be told apart.
+        private func lift(_ cell: UICollectionViewCell?) {
+            var plate = UIBackgroundConfiguration.clear()
+            plate.backgroundColor = UIColor(parent.background).withAlphaComponent(0.94)
+            plate.cornerRadius = SongbirdRadius.coverRow + 6
+            plate.backgroundInsets = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)
+            heldCell = cell
+            UIView.animate(withDuration: 0.18) { cell?.backgroundConfiguration = plate }
+        }
+
+        private func setDown() {
+            let cell = heldCell
+            heldCell = nil
+            UIView.animate(withDuration: 0.25, delay: 0.12) { cell?.backgroundConfiguration = .clear() }
+        }
+
         private func reorderEnded() {
             isReordering = false
+            setDown()
             reorderEndedAt = Date()
             guard held != nil else { return }
             // A song that ended meanwhile shows once the drop itself has been taken up (`didReorder`).
@@ -1313,6 +1333,19 @@ private final class QueueCollectionLayout: UICollectionViewCompositionalLayout {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func targetIndexPath(
+        forInteractivelyMovingItem previousIndexPath: IndexPath, withPosition position: CGPoint
+    ) -> IndexPath {
+        let proposed = super.targetIndexPath(forInteractivelyMovingItem: previousIndexPath, withPosition: position)
+        guard proposed != previousIndexPath, let other = layoutAttributesForItem(at: proposed),
+            let held = layoutAttributesForItem(at: previousIndexPath)
+        else { return proposed }
+        let item = QueueReorderPlace.target(
+            proposed: proposed.item, current: previousIndexPath.item, y: position.y, over: other.frame,
+            height: held.size.height)
+        return IndexPath(item: item, section: proposed.section)
+    }
 
     func setTransition(
         _ decision: QueueTransitionDecision, oldIDs: [QueueListOrder.ID], newIDs: [QueueListOrder.ID], animated: Bool,
