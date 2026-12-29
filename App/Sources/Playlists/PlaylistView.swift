@@ -1110,7 +1110,10 @@ struct PlaylistPlaybackButtons: View {
                     .font(.system(size: icon == "shuffle" ? buttonSize * 1.125 : buttonSize, weight: weight))
                     .accessibilityHidden(true)
             }
+            // Side by side the buttons share the page's width, and "Shuffle" ended in dots at the largest ordinary size.
             Text(text)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.7)
         }
         .font(.system(size: buttonSize, weight: weight))
         .frame(maxWidth: .infinity)
