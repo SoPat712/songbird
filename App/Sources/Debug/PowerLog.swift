@@ -7,9 +7,9 @@ import UIKit
 // What Songbird costs while it is used, one line a minute: its processor time and energy, what it wrote to storage, the
 // threads that took most of the time, the battery and the heat. Off the screen iOS can put the minute off, so each line
 // says how long it covers. There, where music plays for hours, a busy one also gets three seconds of call stacks, from
-// every thread that was running. The simulator can't show any of that: it plays from the Mac's network, on the Mac's
-// processor, and its threads aren't optimized. Only the app's own process counts: what helpers of iOS do on its behalf
-// (reading the system log, drawing) shows only from outside.
+// every thread that was running; on the screen a very busy one does while music plays. The simulator can't show any of
+// that: it plays from the Mac's network, on the Mac's processor, and its threads aren't optimized. Only the app's own
+// process counts: what helpers of iOS do on its behalf (reading the system log, drawing) shows only from outside.
 //
 //     <time>  <seconds covered>  <front|behind>  <playing|quiet>  <% of a core>  <milliwatts>  <MB written>
 //     <battery %>  <battery|charging>  <heat>  <threads>
@@ -19,11 +19,13 @@ import UIKit
 enum PowerLog {
     private static var minutes: Task<Void, Never>?
     private static weak var player: PlayerController?
-    private static var lastStacks: ContinuousClock.Instant?
+    private static var lastStacks: [Bool: ContinuousClock.Instant] = [:]
 
-    /// Above this share of a core a minute off the screen is worth its call stacks, at most every ten minutes.
-    /// `-SongbirdDebugPowerStacks`: any minute is, for trying it out.
-    private static let busy = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPowerStacks") ? 0 : 0.25
+    /// Above this share of a core a minute is worth its call stacks, at most every ten minutes: off the screen, and on
+    /// it. `-SongbirdDebugPowerStacks`: any minute is, for trying it out.
+    private static let takesAll = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPowerStacks")
+    private static let busyBehind = takesAll ? 0 : 0.25
+    private static let busyInFront = takesAll ? 0 : 0.4
     private static let stacksEvery: Duration = .seconds(600)
 
     static func start(player: PlayerController) {
@@ -69,13 +71,14 @@ enum PowerLog {
             String(format: "%.1f", use.megabytesWritten), String(Int((device.batteryLevel * 100).rounded())),
             device.batteryState == .unplugged ? "battery" : "charging", heat, threads,
         ].joined(separator: "\t")
-        let isDue = lastStacks.map { $0.duration(to: .now) >= stacksEvery } ?? true
-        let wantsStacks = isBehind && share >= busy && isDue
-        if wantsStacks { lastStacks = .now }
+        let isDue = lastStacks[isBehind].map { $0.duration(to: .now) >= stacksEvery } ?? true
+        let isBusy = isBehind ? share >= busyBehind : player?.isPlaying == true && share >= busyInFront
+        let wantsStacks = isBusy && isDue
+        if wantsStacks { lastStacks[isBehind] = .now }
         let event = "\(percent(share)) % of a core"
         Thread.detachNewThread {
             PowerLogFile.append(line)
-            if wantsStacks { BusyStacks.record(event: event) }
+            if wantsStacks { BusyStacks.record(event: event, place: isBehind ? "behind" : "front") }
         }
     }
 
@@ -179,7 +182,7 @@ private enum BusyStacks {
     private static let capacity = 600
     private static let depth = 192
 
-    static func record(event: String) {
+    static func record(event: String, place: String) {
         let frames = UnsafeMutablePointer<UInt>.allocate(capacity: capacity * depth)
         defer { frames.deallocate() }
         var counts = [Int](repeating: 0, count: capacity)
@@ -205,7 +208,7 @@ private enum BusyStacks {
         var writer = StallStacks.Writer(url: DiagnosticsFolder.url.appendingPathComponent("power-stacks.log"))
         writer.begin()
         writer.write(
-            "\(Date().formatted(.iso8601))\t\(rounds * 50)\tbehind\t\(event)\t", frames: frames, depth: depth,
+            "\(Date().formatted(.iso8601))\t\(rounds * 50)\t\(place)\t\(event)\t", frames: frames, depth: depth,
             counts: counts, offsets: offsets, samples: held)
     }
 

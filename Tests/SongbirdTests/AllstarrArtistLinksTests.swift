@@ -52,6 +52,18 @@ struct AllstarrArtistLinksTests {
         #expect(try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(Self.body.utf8)).candidates.isEmpty)
     }
 
+    /// An artist proven by its page on MusicBrainz, or by something newer than this app, is a proven one like any other:
+    /// only a person's answer can be taken back.
+    @Test func aLinkFromMusicBrainzIsProven() throws {
+        let body = #"""
+            {"links":[{"id":"art_1","source":"tidal","by":"musicbrainz"},{"id":"art_2","source":"qobuz","by":"newer"}],"notSame":[]}
+            """#
+        let links = try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(body.utf8))
+
+        #expect(links.links.map(\.basis) == [.musicbrainz, .songs])
+        #expect(links.links.allSatisfy { $0.basis != .fix })
+    }
+
     /// A same-named artist can come with what tells it apart: counts, genres, a few albums and what the two share.
     /// Each part is optional, and a malformed one is left out without losing the artist.
     @Test func candidatesCarryWhatTellsThemApart() throws {
