@@ -188,7 +188,7 @@ struct MainView: View {
                 guard !showsNowPlaying, let failure = player.playbackFailure, !failure.skipped else { return }
                 playbackError = failure.message
             }
-            .tabBarMinimizeBehavior(player.currentTrack == nil ? .never : .onScrollDown)
+            .tabBarMinimizeBehavior(player.hasCurrentTrack ? .onScrollDown : .never)
             .sheet(isPresented: $showsYou) {
                 // Outside `.environment(itemFacts)` above, so it's passed in; Library requests reads it.
                 YouSheet()
@@ -489,10 +489,10 @@ struct MainView: View {
         let tabs = self.tabs.environment(pagesUnderPlayer)
             .environment(
                 \.playerBarRoom,
-                usesTabletLayout && player.currentTrack != nil ? PlayerBarPieces.height + PlayerBarPieces.margin : 0
+                usesTabletLayout && player.hasCurrentTrack ? PlayerBarPieces.height + PlayerBarPieces.margin : 0
             )
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if usesTabletLayout, player.currentTrack != nil {
+                if usesTabletLayout, player.hasCurrentTrack {
                     Color.clear.frame(height: PlayerBarPieces.height + PlayerBarPlace.bottom).allowsHitTesting(false)
                 }
             }
@@ -512,7 +512,7 @@ struct MainView: View {
                     PlaylistListChanges.shared.changed()
                 }
             )
-        let showsAccessory = player.currentTrack != nil && !usesTabletLayout
+        let showsAccessory = player.hasCurrentTrack && !usesTabletLayout
         if #available(iOS 26.1, *) {
             tabs
                 .tabViewBottomAccessory(isEnabled: showsAccessory) {
@@ -532,7 +532,7 @@ struct MainView: View {
     /// A wide window has no tab bar at its foot to sit on, so the player is a bar of its own in the middle of the page.
     /// Its song menu opens pages on the tab behind it, as the song's rows there do.
     @ViewBuilder private var cornerPlayer: some View {
-        if usesTabletLayout, player.currentTrack != nil {
+        if usesTabletLayout, player.hasCurrentTrack {
             miniPlayer
                 .modifier(PlayerBarPlace())
                 .environment(routerBehindPlayer)
@@ -558,6 +558,7 @@ struct MainView: View {
             }
             .background { NowPlayingRehearsal { nowPlaying.environment(itemFacts) } }
         }
+        .environment(pagesUnderPlayer)
     }
 
     private var playbackErrorTitle: String {
@@ -755,7 +756,7 @@ struct MainView: View {
                     showsNowPlaying = true
                 }
                 .keyboardShortcut("l", modifiers: .command)
-                .disabled(player.currentTrack == nil)
+                .disabled(!player.hasCurrentTrack)
             }
             .hidden()
             .accessibilityHidden(true)

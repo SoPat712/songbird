@@ -165,6 +165,8 @@ struct NowPlayingStageHost<
     QueuePane: View & Equatable, FollowButton: View & Equatable, Controls: View & Equatable,
     SmallButtons: View & Equatable
 >: UIViewControllerRepresentable {
+    /// The entry that plays.
+    let song: UUID?
     let state: NowPlayingStageState
     let look: NowPlayingStageLook
     let actions: NowPlayingStageActions
@@ -191,20 +193,25 @@ struct NowPlayingStageHost<
             controller.traitOverrides.preferredContentSizeCategory = textSize
         }
         let surroundings = NowPlayingStageSurroundings(environment)
-        func show(_ piece: some View & Equatable, in host: UIHostingController<AnyView>) {
-            controller.show(piece, in: host, environment, surroundings)
+        let transaction = context.transaction
+        func show(
+            _ piece: some View & Equatable, in host: UIHostingController<AnyView>,
+            _ turn: NowPlayingStageController.SongTurn = .first
+        ) {
+            controller.show(piece, in: host, turn, environment, surroundings, transaction)
         }
+        controller.follow(song)
         show(cover, in: controller.cover)
         show(name, in: controller.nameBelow)
         show(name, in: controller.nameBeside)
-        show(buttons, in: controller.buttons)
+        show(buttons, in: controller.buttons, .buttons)
         show(queue, in: controller.queue)
         show(followButton, in: controller.followButton)
-        show(controls, in: controller.controls.host)
-        show(smallButtons, in: controller.smallButtons.host)
+        show(controls, in: controller.controls.host, .buttons)
+        show(smallButtons, in: controller.smallButtons.host, .buttons)
         controller.waitingLyrics = { [weak controller, lyrics] in
             guard let controller else { return }
-            controller.show(lyrics, in: controller.lyrics, environment, surroundings)
+            controller.show(lyrics, in: controller.lyrics, .lyrics, environment, surroundings, transaction)
         }
         controller.update(state)
         controller.showWaitingLyrics()
@@ -377,35 +384,151 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     /// What each piece was last given.
     private var shown: [ObjectIdentifier: Any] = [:]
     private var contents: [ObjectIdentifier: Content] = [:]
+    /// What the parts out of sight are still to be given.
+    private var unseen: [ObjectIdentifier: () -> Void] = [:]
+    private var unseenTask: Task<Void, Never>?
+
+    /// A new song reaches the pieces in turns, some frames apart: all of them at once held the page up for a tenth of
+    /// a second, just as the cover began to turn.
+    enum SongTurn: Int, Comparable {
+        case first, buttons, lyrics
+        static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+    }
+    private var song: UUID?
+    /// The last turn taken, while a song comes in.
+    private var songTurn: SongTurn?
+    private var waitingForTurn: [ObjectIdentifier: (turn: SongTurn, hand: () -> Void)] = [:]
+    private var songTask: Task<Void, Never>?
+
+    fileprivate func follow(_ song: UUID?) {
+        guard song != self.song else { return }
+        let isFirst = self.song == nil
+        self.song = song
+        // `-SongbirdDebugSkip songTurns` hands everything on at once, for comparing.
+        guard !isFirst, song != nil, isStill, !NowPlayingDebugSkip.skips("songTurns") else { return }
+        songTurn = .first
+        songTask?.cancel()
+        songTask = Task { [weak self] in
+            for turn in [SongTurn.buttons, .lyrics] {
+                guard (try? await Task.sleep(for: .milliseconds(24))) != nil else { return }
+                self?.take(turn)
+            }
+            self?.songTurn = nil
+        }
+    }
+
+    private func take(_ turn: SongTurn) {
+        songTurn = turn
+        let ready = waitingForTurn.filter { $0.value.turn <= turn }
+        for id in ready.keys { waitingForTurn[id] = nil }
+        for piece in ready.values { piece.hand() }
+    }
+
+    /// Nothing moves, and no finger is about to move anything.
+    private var isStill: Bool { !look.isMoving && drag == nil && pinched == nil && paneTurnID == nil }
+
     /// The lyrics' next content, which a turning page takes once they are out of sight.
     fileprivate var waitingLyrics: (() -> Void)?
 
     fileprivate func show<Piece: View & Equatable>(
-        _ piece: Piece, in host: UIHostingController<AnyView>, _ environment: EnvironmentValues,
-        _ surroundings: NowPlayingStageSurroundings
+        _ piece: Piece, in host: UIHostingController<AnyView>, _ turn: SongTurn, _ environment: EnvironmentValues,
+        _ surroundings: NowPlayingStageSurroundings, _ transaction: Transaction
     ) {
         let id = ObjectIdentifier(host)
+        unseen[id] = nil
+        waitingForTurn[id] = nil
         if let last = shown[id] as? Shown<Piece>, last.surroundings == surroundings, last.piece == piece,
             // `-SongbirdDebugSkip pieceCheck` hands every piece on each time, for comparing.
             !NowPlayingDebugSkip.skips("pieceCheck")
         {
             return
         }
+        if shown[id] != nil, isOutOfSight(host) {
+            unseen[id] = { [weak self, weak host] in
+                guard let host else { return }
+                var still = Transaction()
+                still.disablesAnimations = true
+                self?.hand(piece, to: host, environment, surroundings, still)
+            }
+            handUnseenLater()
+            return
+        }
+        if let songTurn, turn > songTurn, shown[id] != nil {
+            waitingForTurn[id] = (
+                turn,
+                { [weak self, weak host] in
+                    guard let host else { return }
+                    self?.hand(piece, to: host, environment, surroundings, transaction)
+                }
+            )
+            return
+        }
+        hand(piece, to: host, environment, surroundings, transaction)
+    }
+
+    private func hand<Piece: View & Equatable>(
+        _ piece: Piece, to host: UIHostingController<AnyView>, _ environment: EnvironmentValues,
+        _ surroundings: NowPlayingStageSurroundings, _ transaction: Transaction
+    ) {
+        let id = ObjectIdentifier(host)
         DebugBodyCount.tick("stage piece")
         shown[id] = Shown(piece: piece, surroundings: surroundings)
         var environment = environment
         if host === lyrics { sharpenLyrics(&environment) }
         // Hosting controllers start a new tree; forward the inherited objects and values together.
         let view = AnyView(piece.environment(\.self, environment))
-        if host === nameBelow || host === nameBeside {
-            if let content = contents[id] { return content.view = view }
-            let content = Content()
-            content.view = view
-            contents[id] = content
-            host.rootView = AnyView(Root(content: content))
-        } else {
-            host.rootView = view
+        withTransaction(transaction) {
+            if host === nameBelow || host === nameBeside {
+                if let content = contents[id] { return content.view = view }
+                let content = Content()
+                content.view = view
+                contents[id] = content
+                host.rootView = AnyView(Root(content: content))
+            } else {
+                host.rootView = view
+            }
         }
+    }
+
+    /// The name's other place, and the lyrics behind Up next, while the page is still.
+    private func isOutOfSight(_ host: UIHostingController<AnyView>) -> Bool {
+        // `-SongbirdDebugSkip underHold` hands them on at once, for comparing.
+        guard isStill, !NowPlayingDebugSkip.skips("underHold") else { return false }
+        return switch host {
+        case nameBelow: nameBelowSurface.alpha == 0
+        case nameBeside: nameBesideSurface.alpha == 0
+        case lyrics: lyricsSurface.alpha == 0
+        default: false
+        }
+    }
+
+    /// Once the parts in sight have changed over to the new song, which is the busiest moment of the page.
+    private func handUnseenLater() {
+        guard unseenTask == nil else { return }
+        unseenTask = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(1))) != nil, let self else { return }
+            handUnseen()
+            // Built again for the next turn of the cover, rather than drawn with every song until then.
+            if state?.isTurned == false, drag == nil, look.turn == 0, look.notesAreWanted {
+                look.notesAreWanted = false
+            }
+        }
+    }
+
+    private func handUnseen() {
+        unseenTask?.cancel()
+        unseenTask = nil
+        let waiting = unseen
+        unseen = [:]
+        for hand in waiting.values { hand() }
+    }
+
+    /// Everything that waits, at once, when something is about to move: nothing old comes into sight or travels.
+    private func handAll() {
+        songTask?.cancel()
+        take(.lyrics)
+        songTurn = nil
+        handUnseen()
     }
 
     /// An iPad shows the words up to twice as large as they are laid out, on a screen with two pixels a point: they
@@ -482,6 +605,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let rearranges = old.geometry.sidewaysLayout != new.geometry.sidewaysLayout && new.geometry.isSideways
         let moves = old.size != new.size || rotates || rearranges
         let movesBar = old.barIsAway != new.barIsAway && !new.geometry.isSideways
+        // The lyrics come back from behind Up next with the right song's words.
+        if movesBar || old.isTurned != new.isTurned || (old.showsQueue && !new.showsQueue) { handAll() }
         if moves { setMoving(true) }
         if rotates, !new.reduceMotion { turnPane() }
         // The pane that comes into sight is there at its right size before it does.
@@ -1036,6 +1161,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     private func setMoving(_ isMoving: Bool) {
+        if isMoving { handAll() }
         if look.isMoving != isMoving { look.isMoving = isMoving }
         stillness?.setMoving(isMoving)
     }
