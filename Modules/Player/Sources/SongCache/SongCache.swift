@@ -85,6 +85,14 @@ public actor SongCache {
         return nil
     }
 
+    /// The file of the variant played last, for looking at it: nothing counts as a play.
+    func latestFile(accountId: UUID, itemId: String) async -> URL? {
+        await prepare()
+        return entries.filter { $0.key.accountId == accountId && $0.key.itemId == itemId }.values
+            .sorted { $0.lastPlayed > $1.lastPlayed }
+            .first { FileManager.default.fileExists(atPath: $0.file.path(percentEncoded: false)) }?.file
+    }
+
     /// What the server said of the song when its file was kept.
     func details(for key: SongCacheKey) async -> PlayableTrack? {
         await prepare()
