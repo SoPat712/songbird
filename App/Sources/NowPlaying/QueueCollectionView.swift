@@ -60,6 +60,8 @@ struct QueueCollectionView: UIViewRepresentable {
                 let isShuffled: Bool
                 let repeatMode: RepeatMode
                 let isAutoplayOn: Bool
+                /// Songs for Autoplay are being looked for. Only the row with its button shows that.
+                let isLoadingAutoplay: Bool
             }
 
             let id: ID
@@ -70,7 +72,7 @@ struct QueueCollectionView: UIViewRepresentable {
             let isEnabled: Bool
             let controls: Controls?
 
-            init(_ item: QueueListOrder.Item, queue: PlayQueue) {
+            init(_ item: QueueListOrder.Item, queue: PlayQueue, isLoadingAutoplay: Bool) {
                 id = item.id
                 entry = item.entry
                 section = item.section
@@ -85,7 +87,8 @@ struct QueueCollectionView: UIViewRepresentable {
                 controls =
                     item.id == .afterThat || item.id == .nextCard
                     ? Controls(
-                        isShuffled: queue.isShuffled, repeatMode: queue.repeatMode, isAutoplayOn: queue.isAutoplayOn
+                        isShuffled: queue.isShuffled, repeatMode: queue.repeatMode, isAutoplayOn: queue.isAutoplayOn,
+                        isLoadingAutoplay: item.id == .afterThat && isLoadingAutoplay
                     ) : nil
             }
 
@@ -373,7 +376,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     isLoadingAutoplay: next.isLoadingAutoplay
                 )
                 let nextRows = (next.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map {
-                    Row($0, queue: next.queue)
+                    Row($0, queue: next.queue, isLoadingAutoplay: next.isLoadingAutoplay)
                 }
                 let crossfade =
                     next.reducesMotion
@@ -440,6 +443,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     moveActions: moveActions(for: entry.id),
                     showsSongMenu: parent.accounts != nil && parent.player != nil && parent.router != nil
                 )
+                .modifier(AutoplaySongFade(isPicked: entry.origin == .autoplay))
             } else if row.id == .autoplayLoading {
                 ShimmerSkeleton(
                     count: 3, showsTitle: false, rowVerticalPadding: max(0, (CGFloat(heights.song) - 44) / 2),
@@ -457,6 +461,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     onRepeat: { [weak self] in self?.parent.onRepeat($0) },
                     onAutoplay: { [weak self] in self?.parent.onAutoplay($0) },
                     onRenewAutoplay: { [weak self] in self?.parent.onRenewAutoplay() },
+                    isLoadingAutoplay: row.controls?.isLoadingAutoplay == true,
                     hugsWords: parent.playerIsWide
                 )
                 .padding(.vertical, 4)
@@ -469,6 +474,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     showsSongMenu: parent.accounts != nil && parent.player != nil && parent.router != nil
                 )
                 .equatable()
+                .modifier(AutoplaySongFade(isPicked: entry.origin == .autoplay && row.section == .autoplay))
                 // The cell itself is hidden from VoiceOver while the row is off: saying it here as well, also when it's
                 // on, brought the row's own hidden parts back, and every song was read as a favorite.
                 .allowsHitTesting(row.isEnabled)
@@ -654,7 +660,7 @@ struct QueueCollectionView: UIViewRepresentable {
                 isLoadingAutoplay: parent.isLoadingAutoplay
             )
             let fullRows = (parent.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map {
-                Row($0, queue: queue)
+                Row($0, queue: queue, isLoadingAutoplay: parent.isLoadingAutoplay)
             }
             targetRows = fullRows
             let nextRows =

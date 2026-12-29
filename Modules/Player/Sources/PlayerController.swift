@@ -24,6 +24,8 @@ public final class PlayerController {
     public private(set) var hasListenerQueue = false
     /// A recommendation request is running; the queue uses this for its loading placeholders.
     public private(set) var isLoadingAutoplay = false
+    /// Whether others are being looked for in place of the songs Autoplay picked (`renewAutoplay`).
+    public private(set) var isRenewingAutoplay = false
     public private(set) var status: PlaybackStatus = .idle
     public private(set) var currentTrack: PlayableTrack?
     /// Seconds into the current song.
@@ -2201,6 +2203,7 @@ public final class PlayerController {
         let generation = autoplayGeneration
         autoplayRequestId = requestId
         isLoadingAutoplay = true
+        isRenewingAutoplay = replacing
         autoplayRetryTask?.cancel()
         let exclusions = autoplayExclusions
         autoplayExclusions = []
@@ -2246,6 +2249,7 @@ public final class PlayerController {
             self.autoplayTask = nil
             self.autoplayRequestId = nil
             self.isLoadingAutoplay = false
+            self.isRenewingAutoplay = false
             guard !Task.isCancelled, self.autoplayGeneration == generation else {
                 self.requestAutoplay()
                 return
@@ -2383,6 +2387,7 @@ public final class PlayerController {
         autoplayRetryTask = nil
         renewingAutoplay = false
         isLoadingAutoplay = false
+        isRenewingAutoplay = false
         finishAutoplayContinuation()
     }
 
