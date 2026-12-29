@@ -52,6 +52,7 @@ struct NetworkLogTests {
             NetworkLog.redactedPath("/allstarr/v1/tracks/private-song/lyrics/sources")
                 == "/allstarr/v1/tracks/[redacted]/lyrics/sources")
         #expect(NetworkLog.redactedPath("/allstarr/v1/playback/private-request") == "/allstarr/v1/playback/[redacted]")
+        #expect(NetworkLog.redactedPath("/allstarr/v1/playback/resolve") == "/allstarr/v1/playback/resolve")
         #expect(NetworkLog.redactedPath("/Artists/AlbumArtists") == "/Artists/AlbumArtists")
     }
 }
