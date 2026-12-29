@@ -1427,6 +1427,12 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             let cover = dividedCover(state.geometry, start: start, translation: translation)
             let divided = divided(state, cover: cover, caught: caught, translation: translation)
             placePieces(divided, cornerSpring: nil)
+            // Rows are as wide as their pane at every moment. Laid out only once the line was let go, they ran on under
+            // the page's edge, or left it empty, all the way there.
+            if state.showsQueue, paneTurnID == nil {
+                let rows = state.geometry.queueLayout(in: divided.pane)
+                UIView.performWithoutAnimation { size(queueSurface, queue, rows) }
+            }
             // Under its smallest size the cover comes down over the name's row.
             if divided.controls.plan != nil {
                 fadeNames(divided)
