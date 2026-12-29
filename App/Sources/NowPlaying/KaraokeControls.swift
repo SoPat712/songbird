@@ -277,6 +277,17 @@ struct KaraokeSplittingIndicator: View {
     private var isShown: Bool { controls?.isSplitting ?? false }
 
     var body: some View {
+        ZStack {
+            // Built only while it shows: merely faded out, its dots went on moving and had the whole lyrics page
+            // looked through again for every frame of the display.
+            if isShown {
+                note.transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : -8)))
+            }
+        }
+        .animation(SongbirdMotion.quickOut, value: isShown)
+    }
+
+    private var note: some View {
         HStack(spacing: 6) {
             LoadingDots(size: .mini, color: foreground)
             Text("Splitting vocals")
@@ -286,10 +297,6 @@ struct KaraokeSplittingIndicator: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .glassEffect(.regular, in: .capsule)
-        .opacity(isShown ? 1 : 0)
-        .offset(y: isShown || reduceMotion ? 0 : -8)
-        .animation(SongbirdMotion.quickOut, value: isShown)
-        .accessibilityHidden(!isShown)
     }
 }
 
