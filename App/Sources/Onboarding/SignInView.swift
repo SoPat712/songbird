@@ -31,17 +31,15 @@ struct SignInView: View {
     @State private var usesAPIKey = false
     @FocusState private var focusedField: Field?
     @AccessibilityFocusState(for: .voiceOver) private var errorIsFocused: Bool
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 32
+    @Environment(\.colorScheme) private var colorScheme
 
     enum Field { case username, password }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: isInsecure ? 14 : SongbirdSpacing.xl) {
-                serverLabel
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Sign In")
-                    .font(isInsecure ? .system(size: titleSize, weight: .heavy) : .largeTitle.bold())
+            VStack(alignment: .leading, spacing: SongbirdSpacing.xl) {
+                OnboardingHeading(title: "Sign In")
+                serverCard
 
                 if isInsecure { InsecureSignInBanner(offersQuickConnect: quickConnectAvailable) }
 
@@ -66,7 +64,7 @@ struct SignInView: View {
                                             )
                                             .overlay {
                                                 Circle().strokeBorder(
-                                                    SongbirdColor.accent, lineWidth: username == user.name ? 3 : 0
+                                                    .primary, lineWidth: username == user.name ? 3 : 0
                                                 )
                                                 .padding(-5)
                                             }
@@ -88,9 +86,11 @@ struct SignInView: View {
                     }
                 }
 
-                VStack(spacing: SongbirdSpacing.m) {
-                    LabeledField(title: String(localized: "USERNAME"), startTyping: { focusedField = .username }) {
-                        TextField("Username", text: $username)
+                OnboardingBox {
+                    OnboardingField(symbol: "person.fill") {
+                        focusedField = .username
+                    } field: {
+                        TextField("Username", text: $username, prompt: prompt("Username"))
                             .textContentType(.username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -99,12 +99,12 @@ struct SignInView: View {
                             .submitLabel(.next)
                             .onSubmit { focusedField = .password }
                     }
-                    LabeledField(
-                        title: usesAPIKey ? String(localized: "API KEY") : String(localized: "PASSWORD"),
-                        startTyping: { focusedField = .password }
-                    ) {
+                    OnboardingField(symbol: "key.fill") {
+                        focusedField = .password
+                    } field: {
                         SecureField(
-                            usesAPIKey ? String(localized: "API key") : String(localized: "Password"), text: $password
+                            usesAPIKey ? "API key" : "Password", text: $password,
+                            prompt: prompt(usesAPIKey ? "API key" : "Password")
                         )
                         .textContentType(usesAPIKey ? nil : .password)
                         .focused($focusedField, equals: .password)
@@ -114,60 +114,60 @@ struct SignInView: View {
                     }
                     if detection?.supportsAPIKey == true {
                         Toggle("Use API key", isOn: $usesAPIKey)
-                            .frame(minHeight: 44)
+                            .padding(.horizontal, OnboardingPane.margin)
+                            .padding(.vertical, SongbirdSpacing.s)
+                            .frame(minHeight: 52)
                             .accessibilityLabel("Use an OpenSubsonic API key")
                             .onChange(of: usesAPIKey) { password = "" }
                     }
                 }
 
                 if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
+                    OnboardingError(message: errorMessage)
                         .accessibilityFocused($errorIsFocused)
                 }
 
-                Button(action: signIn) {
-                    if isSigningIn {
-                        LoadingDots(size: .small, color: SongbirdColor.onAccent)
-                    } else {
-                        Text("Sign In").fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: SongbirdSpacing.m) {
+                    Button(action: signIn) {
+                        if isSigningIn {
+                            LoadingDots(size: .small, color: OnboardingLook(colorScheme).onButton)
+                        } else {
+                            Text("Sign In").fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                }
-                .buttonStyle(.songbirdPrimary)
-                .accessibilityLabel("Sign In")
-                .accessibilityValue(errorMessage ?? "")
-                .accessibilityActions {
-                    if errorMessage != nil {
-                        Button("Read sign-in error") { errorIsFocused = true }
+                    .buttonStyle(.onboarding(isBusy: isSigningIn))
+                    .accessibilityLabel("Sign In")
+                    .accessibilityValue(errorMessage ?? "")
+                    .accessibilityActions {
+                        if errorMessage != nil {
+                            Button("Read sign-in error") { errorIsFocused = true }
+                        }
                     }
-                }
-                // A password can be empty on Jellyfin, a key can't.
-                .disabled(typedName.isEmpty || (usesAPIKey && password.isEmpty) || isSigningIn)
+                    // A password can be empty on Jellyfin, a key can't.
+                    .disabled(typedName.isEmpty || (usesAPIKey && password.isEmpty) || isSigningIn)
 
-                if quickConnectAvailable {
-                    HStack {
-                        VStack { Divider() }
-                        Text("or").font(.footnote).foregroundStyle(.secondary)
-                        VStack { Divider() }
+                    if quickConnectAvailable {
+                        Button(action: onQuickConnect) {
+                            Label("Use Quick Connect", systemImage: "number.square")
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .buttonStyle(.onboardingGlass)
+                        .transition(.opacity)
                     }
-                    Button(action: onQuickConnect) {
-                        Label("Use Quick Connect", systemImage: "number.square")
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .buttonStyle(.songbirdTinted)
                 }
+                .animation(SongbirdMotion.quick, value: quickConnectAvailable)
 
                 if !isInsecure {
                     Text("Your password only goes to your own server.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, SongbirdSpacing.xxl)
-            .padding(.top, isInsecure ? 20 : SongbirdSpacing.s)
+            .padding(.top, SongbirdSpacing.m)
             .padding(.bottom, SongbirdSpacing.l)
             .onboardingWidth()
         }
@@ -175,6 +175,7 @@ struct SignInView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Sign In")
         .hiddenNavigationTitle()
+        .onboardingPage()
         .task {
             #if DEBUG
             if UITestSupport.route?.isOnboarding == true {
@@ -203,22 +204,40 @@ struct SignInView: View {
         #endif
     }
 
-    private var serverLabel: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                if isInsecure {
-                    Image(systemName: "lock.open")
-                        .accessibilityHidden(true)
-                }
+    private func prompt(_ text: LocalizedStringKey) -> Text {
+        Text(text).foregroundStyle(OnboardingLook(colorScheme).faint)
+    }
+
+    /// Which server this signs in to, and whether the way there is encrypted.
+    private var serverCard: some View {
+        HStack(spacing: SongbirdSpacing.m) {
+            Image(systemName: "server.rack")
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 34, height: 34)
+                .background(OnboardingLook(colorScheme).box, in: .rect(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
                 Text(server.address.host() ?? server.name)
+                    .font(.subheadline.weight(.semibold))
+                if let detection {
+                    Text(serverDescription(detection))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
-            if let detection {
-                Text(serverDescription(detection))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if isInsecure {
+                Image(systemName: "lock.open")
+                    .foregroundStyle(InsecureConnectionStyle.red)
+            } else if server.address.scheme?.lowercased() == "https" {
+                Image(systemName: "lock.fill")
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(isInsecure ? InsecureConnectionStyle.red : Color.secondary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .modifier(OnboardingPane())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             isInsecure
@@ -335,24 +354,5 @@ struct SignInView: View {
     private func reportError(_ message: String) {
         errorMessage = message
         UIAccessibility.post(notification: .announcement, argument: message)
-    }
-}
-
-private struct LabeledField<Field: View>: View {
-    let title: String
-    let startTyping: @MainActor () -> Void
-    @ViewBuilder let field: Field
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-            field
-                .padding(.horizontal, 14)
-                .frame(minHeight: 52)
-                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.control))
-                .wholeBoxStartsTyping(startTyping)
-        }
     }
 }

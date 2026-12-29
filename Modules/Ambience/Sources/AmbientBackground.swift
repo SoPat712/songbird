@@ -21,6 +21,7 @@ public struct AmbientBackground: View {
     let cardInFront: AmbientPlace.Page?
     let song: UUID?
     let nextSong: UUID?
+    /// A picture that is here already, in place of one to load.
     private let previewCover: CGImage?
     /// A way of answering the beat with colors for this field alone, for comparing them side by side.
     private let beatColors: AmbientBeatColors?
@@ -108,6 +109,33 @@ public struct AmbientBackground: View {
         // A second backdrop for the same cover (a sheet over Now Playing) starts finished and in step.
         let source = AmbientArtworkSource(
             url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL))
+        if let known = AmbientMemo.newest(for: source) {
+            _texture = State(initialValue: known.texture)
+            _loadedSource = State(initialValue: known.source)
+        }
+        _grain = State(initialValue: AmbientMemo.grain)
+        if let motion = AmbientMemo.motion { _motion = State(initialValue: motion) }
+    }
+
+    /// A field in colors of its own, for a page where no song plays.
+    public init(picture: AmbientPicture, palette: ArtworkPalette) {
+        artworkURL = picture.url
+        self.palette = palette
+        crossfadePalette = nil
+        crossfade = nil
+        isPlaying = true
+        dimming = 0
+        legibilityRegion = CGRect(x: 0, y: 0, width: 1, height: 1)
+        motionEnabled = true
+        levels = nil
+        place = nil
+        cardInFront = nil
+        song = nil
+        nextSong = nil
+        previewCover = picture.image
+        beatColors = nil
+        let source = AmbientArtworkSource(
+            url: picture.url, revision: ArtworkPipeline.shared.decodedImageRevision(for: picture.url))
         if let known = AmbientMemo.newest(for: source) {
             _texture = State(initialValue: known.texture)
             _loadedSource = State(initialValue: known.source)
@@ -498,7 +526,7 @@ public struct AmbientBackground: View {
             try Task.checkCancellation()
             texture = prepared
             loadedSource = request.source
-            if previewCover == nil, let prepared { AmbientMemo.store(prepared, for: request.source) }
+            if let prepared { AmbientMemo.store(prepared, for: request.source) }
             present(AmbientScene(texture: prepared, appearance: latestAppearance ?? appearance))
         } catch {
             guard !Task.isCancelled else { return }
