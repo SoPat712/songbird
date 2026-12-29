@@ -27,7 +27,15 @@ public final class PlayerController {
     /// Whether others are being looked for in place of the songs Autoplay picked (`renewAutoplay`).
     public private(set) var isRenewingAutoplay = false
     public private(set) var status: PlaybackStatus = .idle
-    public private(set) var currentTrack: PlayableTrack?
+    public private(set) var currentTrack: PlayableTrack? {
+        didSet {
+            let has = currentTrack != nil
+            if has != hasCurrentTrack { hasCurrentTrack = has }
+        }
+    }
+    /// Whether there is a song at all. The window around the pages reads this, not `currentTrack`, so it isn't built
+    /// again for every song.
+    public private(set) var hasCurrentTrack = false
     /// Seconds into the current song.
     public private(set) var position: TimeInterval = 0
     /// The shared display-frame clock for lyrics, including route latency and drift correction.

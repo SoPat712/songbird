@@ -41,59 +41,85 @@ struct MiniPlayerView: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @State private var timelineCache = MiniPlayerLyricsTimelineCache()
 
+    /// All that it shows, so that it is drawn again only when some of this has changed: a new song brings five or six
+    /// changes to what is read here, most of them nothing to see.
+    private struct Shown: Equatable {
+        let track: PlayableTrack
+        let isPlaying: Bool
+        let isWaitingForConnection: Bool
+        let isWaitingForServer: Bool
+        let serverWaitDetail: String?
+        let canGoNext: Bool
+        let status: PlaybackStatus
+        let isShuffled: Bool
+        let repeatMode: RepeatMode
+        let rows: MiniPlayerRows
+        let lyrics: Lyrics?
+        let source: AllstarrProvider?
+        let nextCover: URL?
+        let showsLyricsButton: Bool
+        let isInline: Bool
+        let isBar: Bool
+    }
+
     var body: some View {
         if let track = player.currentTrack {
-            let rows =
-                accounts?.musicFeatures.showsLyrics == false
-                ? MiniPlayerRows.standard
-                : MiniPlayerRows(top: topRow, bottom: bottomRow).resolved
-            let currentLyrics =
-                accounts?.currentServerKind == .subsonic ? subsonicLyricsLoader?.lyrics : lyricsLoader?.lyrics
-            let lyrics = rows.needsLyrics ? currentLyrics : nil
-            let isInline = placement == .inline && !usesTabletLayout
-            let song = MiniPlayerSong(
-                track: track,
-                isPlaying: player.isPlaying,
-                isWaitingForConnection: player.isWaitingForConnection,
-                isWaitingForServer: player.isWaitingForServer,
-                serverWaitDetail: player.serverWaitDetail,
-                canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all,
-                rows: rows,
-                lyricsTimeline: lyrics.map { timelineCache.timeline(for: $0) },
-                transitionNamespace: transitionNamespace,
-                // Like Now Playing, prefer the live serving route over catalog facts for streamed songs.
-                sourceProvider: factsStore?.source(
-                    for: factsStore?.facts(for: track.id), playback: factsStore?.playback(for: track.id),
-                    itemId: track.id
-                ).provider,
-                measures: usesTabletLayout ? .bar : isInline ? .inline : .accessory,
-                onNext: player.next,
-                onPrevious: player.previous,
-                onOpen: { onOpen(nil) }
-            )
-            Group {
-                if usesTabletLayout {
-                    PlayerBar(
-                        song: song, status: player.status, isShuffled: player.queue.isShuffled,
-                        repeatMode: player.queue.repeatMode,
-                        showsLyricsButton: accounts?.musicFeatures.showsLyrics != false,
-                        onTogglePlayPause: player.togglePlayPause, onShuffle: player.setShuffle,
-                        onRepeat: player.setRepeat, onOpenPage: onOpen
-                    )
-                } else {
-                    MiniPlayerContent(
-                        song: song, status: player.status, isInline: isInline,
-                        onTogglePlayPause: player.togglePlayPause
-                    )
-                }
-            }
-            .modifier(
-                PlayerColorsAhead(
-                    item: track.coverItem,
-                    covers: [
-                        track.artworkURL, player.queue.peekNext().flatMap { player.coverWhenPlaying($0) },
-                    ]))
+            KeptUnderPlayer(value: shown(track)) { content($0) }
         }
+    }
+
+    private func shown(_ track: PlayableTrack) -> Shown {
+        let showsLyrics = accounts?.musicFeatures.showsLyrics != false
+        let rows = showsLyrics ? MiniPlayerRows(top: topRow, bottom: bottomRow).resolved : .standard
+        let lyrics = accounts?.currentServerKind == .subsonic ? subsonicLyricsLoader?.lyrics : lyricsLoader?.lyrics
+        return Shown(
+            track: track, isPlaying: player.isPlaying, isWaitingForConnection: player.isWaitingForConnection,
+            isWaitingForServer: player.isWaitingForServer, serverWaitDetail: player.serverWaitDetail,
+            canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all, status: player.status,
+            isShuffled: player.queue.isShuffled, repeatMode: player.queue.repeatMode, rows: rows,
+            lyrics: rows.needsLyrics ? lyrics : nil,
+            // Like Now Playing, prefer the live serving route over catalog facts for streamed songs.
+            source: factsStore?.source(
+                for: factsStore?.facts(for: track.id), playback: factsStore?.playback(for: track.id), itemId: track.id
+            ).provider,
+            nextCover: player.queue.peekNext().flatMap { player.coverWhenPlaying($0) },
+            showsLyricsButton: showsLyrics, isInline: placement == .inline && !usesTabletLayout,
+            isBar: usesTabletLayout)
+    }
+
+    private func content(_ shown: Shown) -> some View {
+        let song = MiniPlayerSong(
+            track: shown.track,
+            isPlaying: shown.isPlaying,
+            isWaitingForConnection: shown.isWaitingForConnection,
+            isWaitingForServer: shown.isWaitingForServer,
+            serverWaitDetail: shown.serverWaitDetail,
+            canGoNext: shown.canGoNext,
+            rows: shown.rows,
+            lyricsTimeline: shown.lyrics.map { timelineCache.timeline(for: $0) },
+            transitionNamespace: transitionNamespace,
+            sourceProvider: shown.source,
+            measures: shown.isBar ? .bar : shown.isInline ? .inline : .accessory,
+            onNext: player.next,
+            onPrevious: player.previous,
+            onOpen: { onOpen(nil) }
+        )
+        return Group {
+            if shown.isBar {
+                PlayerBar(
+                    song: song, status: shown.status, isShuffled: shown.isShuffled, repeatMode: shown.repeatMode,
+                    showsLyricsButton: shown.showsLyricsButton,
+                    onTogglePlayPause: player.togglePlayPause, onShuffle: player.setShuffle,
+                    onRepeat: player.setRepeat, onOpenPage: onOpen
+                )
+            } else {
+                MiniPlayerContent(
+                    song: song, status: shown.status, isInline: shown.isInline,
+                    onTogglePlayPause: player.togglePlayPause
+                )
+            }
+        }
+        .modifier(PlayerColorsAhead(item: shown.track.coverItem, covers: [shown.track.artworkURL, shown.nextCover]))
     }
 }
 

@@ -36,6 +36,50 @@ final class PagesUnderPlayer {
     }
 }
 
+/// Something the open player hides. It is drawn again only when `value` has changed, and under the player it takes a
+/// new one a moment late: a song's change is the busiest moment the player has, and this was drawn in it unseen. It
+/// has the latest value again as the player begins to close.
+struct KeptUnderPlayer<Value: Equatable, Content: View>: View {
+    let value: Value
+    @ViewBuilder let content: @MainActor (Value) -> Content
+    @Environment(PagesUnderPlayer.self) private var pages: PagesUnderPlayer?
+    @State private var kept: Value?
+
+    /// The player's own work for a new song, its picture and its lyrics included, is mostly done by then.
+    private nonisolated static var pause: Duration { .milliseconds(800) }
+
+    private struct Moment: Equatable {
+        let value: Value
+        let isHidden: Bool
+    }
+
+    var body: some View {
+        // `-SongbirdDebugSkip underHold` hands every value on at once, for comparing.
+        let isHidden = pages?.areHidden == true && !NowPlayingDebugSkip.skips("underHold")
+        KeptPiece(value: isHidden ? kept ?? value : value, content: content)
+            .equatable()
+            .task(id: Moment(value: value, isHidden: isHidden)) {
+                guard isHidden else {
+                    kept = nil
+                    return
+                }
+                if kept != nil {
+                    do { try await Task.sleep(for: Self.pause) } catch { return }
+                }
+                kept = value
+            }
+    }
+}
+
+private struct KeptPiece<Value: Equatable, Content: View>: View, Equatable {
+    let value: Value
+    @ViewBuilder let content: @MainActor (Value) -> Content
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.value == rhs.value }
+
+    var body: some View { content(value) }
+}
+
 /// Placed in the player's cover, tells the pages under it when they are hidden. UIKit's own callbacks, because they
 /// come at the start of a pull-down too, before the page behind shows, and again when the pull is let go and the
 /// player stays. Another screen over the player counts as closing: the pages then catch up once, unseen.

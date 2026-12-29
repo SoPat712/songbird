@@ -1172,6 +1172,7 @@ private struct DebugStageScreen: View {
         var onNameWidth: (@MainActor (CGFloat) -> Void)?
         if geometry.isTablet, !geometry.isStacked { onNameWidth = { nameWidth = $0 } }
         return NowPlayingStageHost(
+            song: nil,
             state: NowPlayingStageState(
                 geometry: geometry, size: page.size, showsQueue: showsQueue, isTurned: showsNotes,
                 reduceMotion: reduceMotion, isArranging: isArranging, barIsAway: barIsAway && !showsQueue,

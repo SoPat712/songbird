@@ -692,10 +692,11 @@ struct NowPlayingStageName: View, Equatable {
             .transition(
                 QueueSongTransition(presentation: presentation, isHeader: true, isSideways: !isWithQueue))
         }
-        // A swipe has already brought its song's name to its place.
-        .animation(
-            isWithQueue || swipe?.arrivedTrackID == track.id ? nil : SongArtworkFace.nameSlide, value: entryID
-        )
+        // A swipe has already brought its song's name to its place, and Up next moves it with its rows.
+        .transaction(value: entryID) { change in
+            guard !isWithQueue, !change.disablesAnimations else { return }
+            change.animation = swipe?.arrivedTrackID == track.id ? nil : SongArtworkFace.nameSlide
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height

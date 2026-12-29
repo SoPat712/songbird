@@ -96,13 +96,13 @@ struct NowPlayingView: View {
     @State private var failureAnnouncements = PlaybackFailureAnnouncements()
     @State private var showsSleepTimer = false
     @State private var fallbackLyricsLoader = NowPlayingLyricsLoader()
-    @State private var detail: SongDetail?
+    @State private var loadedDetail: NowPlayingSongDetail?
     @State private var detailIsLoading = true
     @State private var albumTrackCount: Int?
     @State private var albumCounts: [String: Int] = [:]
     /// The next song's details, loaded while this one plays: a skip shows the album's year and "of N" straight
     /// away instead of adding them half a second later.
-    @State private var upcomingDetail: NowPlayingUpcomingDetail?
+    @State private var upcomingDetail: NowPlayingSongDetail?
     @State private var albumCountsSource: LibrarySourceID?
     @State private var palette = ArtworkPalette.nowPlayingFallback
     @State private var prefetchedPalette: NowPlayingPrefetchedPalette?
@@ -725,9 +725,12 @@ struct NowPlayingView: View {
         let hasBar = geometry.isTablet && !geometry.isStacked
         var onNameWidth: (@MainActor (CGFloat) -> Void)?
         if hasBar { onNameWidth = { stageNameWidth = $0 } }
+        // What only the notes on its back show would have the cover drawn again as it loads.
+        let wantsNotes = showsNotes || stageLook.notesAreWanted
         let cover = NowPlayingStageCover(
-            track: track, detail: detail, lyrics: lyrics, isLoading: detailIsLoading, palette: palette,
-            showsNotes: showsNotes, isSmall: stageSize == .full, side: geometry.coverSide, look: stageLook,
+            track: track, detail: wantsNotes ? detail : nil, lyrics: wantsNotes ? lyrics : nil,
+            isLoading: wantsNotes && detailIsLoading, palette: palette, showsNotes: showsNotes,
+            isSmall: stageSize == .full, side: geometry.coverSide, look: stageLook,
             onTap: tapStageCover,
             onTurn: { showsNotes.toggle() }, onFullScreen: onFullScreen
         )
@@ -743,6 +746,7 @@ struct NowPlayingView: View {
         )
         let controls = stageControls
         return NowPlayingStageHost(
+            song: player.queue.current?.id,
             state: NowPlayingStageState(
                 geometry: geometry, size: stageSize, showsQueue: showsQueue, isTurned: showsNotes,
                 reduceMotion: reduceMotion, isArranging: isArranging, barIsAway: barIsAway,
@@ -1992,6 +1996,14 @@ struct NowPlayingView: View {
         return !queue.continuePlaying.isEmpty || queue.repeatMode == .all ? queue.context : nil
     }
 
+    /// The playing song's own from the moment it plays, when they were loaded ahead: swapped in just after it, they
+    /// had the name, the buttons and the cover drawn twice for every song.
+    private var detail: SongDetail? {
+        guard let trackID = player.currentTrack?.id else { return nil }
+        if let loadedDetail, loadedDetail.trackID == trackID { return loadedDetail.detail }
+        return upcomingDetail?.trackID == trackID ? upcomingDetail?.detail : nil
+    }
+
     private func load(_ request: NowPlayingRequest, connection: MusicAccountConnection?) async {
         activeRequest = request
         if albumCountsSource != request.source {
@@ -1999,10 +2011,9 @@ struct NowPlayingView: View {
             albumCountsSource = request.source
         }
         albumTrackCount = request.albumID.flatMap { albumCounts[$0] }
+        if upcomingDetail?.source != request.source { upcomingDetail = nil }
         // Shown until the fresh details replace it.
-        detail = upcomingDetail.flatMap {
-            $0.trackID == request.trackID && $0.source == request.source ? $0.detail : nil
-        }
+        loadedDetail = upcomingDetail?.trackID == request.trackID ? upcomingDetail : nil
         favoriteOverride = nil
         favoriteRequest = nil
         #if DEBUG
@@ -2023,7 +2034,9 @@ struct NowPlayingView: View {
     private func loadDetail(_ library: any MusicLibraryClient, trackID: String, request: NowPlayingRequest) async {
         let loaded = try? await library.songDetail(id: trackID)
         guard !Task.isCancelled, activeRequest == request else { return }
-        detail = loaded
+        if let loaded {
+            loadedDetail = NowPlayingSongDetail(trackID: trackID, source: request.source, detail: loaded)
+        }
         detailIsLoading = false
     }
 
@@ -2041,7 +2054,7 @@ struct NowPlayingView: View {
         if upcomingDetail?.trackID != trackID || upcomingDetail?.source != upcoming.source,
             let loaded = try? await library.songDetail(id: trackID), !Task.isCancelled
         {
-            upcomingDetail = NowPlayingUpcomingDetail(trackID: trackID, source: upcoming.source, detail: loaded)
+            upcomingDetail = NowPlayingSongDetail(trackID: trackID, source: upcoming.source, detail: loaded)
         }
         guard let albumID = upcoming.albumID, albumCountsSource == upcoming.source, albumCounts[albumID] == nil,
             let count = (try? await library.album(id: albumID))?.songCount, count > 0, !Task.isCancelled
@@ -3556,7 +3569,7 @@ private struct NowPlayingUpcomingRequest: Hashable {
     let isActive: Bool
 }
 
-private struct NowPlayingUpcomingDetail {
+private struct NowPlayingSongDetail {
     let trackID: String
     let source: LibrarySourceID
     let detail: SongDetail

@@ -103,7 +103,9 @@ struct QueueNextCard: View {
         return Button(action: onJump) {
             HStack(spacing: 12) {
                 ArtworkImage(
-                    url: entry.track.artworkURL, item: entry.track.coverItem, cornerRadius: SongbirdRadius.coverRow
+                    url: entry.track.artworkURL, item: entry.track.coverItem,
+                    // As its row showed it a moment ago, smaller: the card stood without a cover until its own loaded.
+                    openedFrom: entry.track.artworkURL, cornerRadius: SongbirdRadius.coverRow
                 )
                 .frame(width: 64, height: 64)
                 .shadow(color: .black.opacity(0.35), radius: 7, y: 6)
