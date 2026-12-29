@@ -1329,7 +1329,8 @@ public final class PlayerController {
         if deferUntilQueueRestored({ $0.clearContinuePlaying() }) { return }
         guard !queue.continuePlaying.isEmpty || contextIsLoading else { return }
         queue.clearContinuePlaying()
-        if queue.isAutoplayOn, queue.repeatMode == .all, accounts?.musicFeatures.showsRadio != false {
+        let offersAutoplay = accounts.map { $0.currentMusicCapabilities?.similarTracks == true } ?? true
+        if queue.isAutoplayOn, queue.repeatMode == .all, offersAutoplay {
             queue.setRepeat(.off)
         }
         contextTracks = queue.contextTracks

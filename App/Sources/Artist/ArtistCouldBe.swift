@@ -55,7 +55,7 @@ struct ArtistCouldBeSection: View {
     var detail: ArtistDetail? = nil
     /// The library artist a service artist is proven to be, or nil; set again on every load.
     var tied: @MainActor (String?) -> Void = { _ in }
-    /// The listener answered, so the artist's services have changed.
+    /// The artist's services have changed: the listener answered, or the server found more while the page was open.
     var answered: @MainActor () -> Void = {}
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(BrowseRouter.self) private var router: BrowseRouter?
@@ -232,19 +232,34 @@ struct ArtistCouldBeSection: View {
         guard let service else { return }
         // The server's first read of an artist asks the services for up to three seconds and goes on behind; an
         // empty answer is asked for once more.
-        for attempt in 0..<2 {
+        let opened = ContinuousClock.now
+        var attempt = 0
+        var linkCount: Int?
+        while attempt < 2 {
             if attempt > 0 {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
             }
             let sent = answersSent
             let found = await ArtistMatches.read(service, capabilities: request.capabilities, artist: artist)
             guard !Task.isCancelled, self.request == request, answersSent == sent else { return }
-            guard let found else { continue }
-            entries = found.entries
+            guard let found else {
+                attempt += 1
+                continue
+            }
+            // Nobody is asked about an artist the server may yet prove by itself, for a minute at most.
+            let waits = found.isChecking && opened.duration(to: .now) < .seconds(60)
+            entries = waits ? [] : found.entries
             proven = found.proven
             answers = found.answers
             loadedFor = request
             tied(found.proven?.libraryArtistID)
+            if let linkCount, linkCount != found.linkCount { answered() }
+            linkCount = found.linkCount
+            if waits {
+                do { try await Task.sleep(for: ArtistMatches.checkPause) } catch { return }
+                continue
+            }
+            attempt += 1
             #if DEBUG
             // Screenshots of a real server's candidates open the sheet as well (reading only: nothing is answered).
             if Self.opensReview, !found.entries.isEmpty { isReviewing = true }
