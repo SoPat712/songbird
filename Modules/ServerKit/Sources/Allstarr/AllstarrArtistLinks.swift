@@ -200,7 +200,8 @@ public struct AllstarrArtistIdentity: Equatable, Sendable, Decodable {
         public var libraryId: String
         public var name: String
         public var artworkPath: String?
-        /// "songs", "albums" or "fix" for a proven artist; the server's sentence in `reason` for one it could be.
+        /// "songs", "albums", "musicbrainz" or "fix" for a proven artist; the server's sentence in `reason` for one it
+        /// could be.
         public var by: String?
         public var reason: String?
         public var facts: AllstarrArtistFacts
@@ -257,8 +258,8 @@ public struct AllstarrArtistIdentity: Equatable, Sendable, Decodable {
 
 /// One service artist joined to, or split from, a library artist.
 public struct AllstarrArtistLink: Equatable, Sendable, Decodable {
-    /// Matching songs or a shared album joined them, or someone fixed it by hand.
-    public enum Basis: String, Sendable, Decodable { case songs, albums, fix }
+    /// Matching songs, a shared album or MusicBrainz's own record joined them, or someone fixed it by hand.
+    public enum Basis: String, Sendable, Decodable { case songs, albums, musicbrainz, fix }
     /// Who a hand fix applies to: the whole household (an admin's) or only this listener.
     public enum Scope: String, Sendable, Decodable { case household, you }
 
