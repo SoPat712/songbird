@@ -34,6 +34,39 @@ struct SongCacheTests {
                 try WholeSongFixture.write(streamingCutOff, in: fixture.root), container: "flac", duration: 180))
     }
 
+    /// The server describes no file of a streamed song, so its quality and size come from the copy kept here.
+    @Test func aCopyTellsItsQualityAndSize() async throws {
+        let fixture = try SongCacheFixture()
+        defer { fixture.cleanUp() }
+        let key = fixture.key("ext-deezer-song-42")
+        await fixture.cache.insert(try WholeSongFixture.write(in: fixture.root), for: key, container: "flac")
+        let file = try #require(await fixture.cache.latestFile(accountId: fixture.account, itemId: key.itemId))
+        let copy = try #require(await PhoneCopy.read(file, container: SongCacheKey.container(of: file)))
+        #expect(copy.bytes == Int64(WholeSongFixture.flac.count))
+        #expect(copy.sound?.codec == "flac")
+        #expect(copy.sound?.isLossless == true)
+        #expect(copy.sound?.sampleRate == 44_100)
+        #expect(copy.bitrate(duration: 180) == Int(Double(WholeSongFixture.flac.count) * 8 / 180))
+        #expect(copy.bitrate(duration: nil) == nil)
+        let said = PhoneCopy(sound: AudioQuality(codec: "mp3", isLossless: false, bitrate: 320_000), bytes: 6_480_000)
+        #expect(said.bitrate(duration: 100) == 320_000)
+        #expect(await fixture.cache.latestFile(accountId: UUID(), itemId: key.itemId) == nil)
+        #expect(await fixture.cache.latestFile(accountId: fixture.account, itemId: "another") == nil)
+    }
+
+    /// Looking at a song's file moved it to the front of the songs to keep, ahead of ones that were played.
+    @Test func lookingAtACopyIsNotAPlay() async throws {
+        let fixture = try SongCacheFixture()
+        defer { fixture.cleanUp() }
+        for id in ["first", "second"] {
+            await fixture.cache.insert(
+                try fixture.file(1_000), for: fixture.key(id), container: "mp3",
+                track: PlayableTrack(id: id, title: id, artist: "Juno Reyes"))
+        }
+        _ = await fixture.cache.latestFile(accountId: fixture.account, itemId: "first")
+        #expect(await fixture.cache.cachedSongs(accountId: fixture.account).map(\.track.id) == ["second", "first"])
+    }
+
     @Test func variantLeavesOutSessionDetails() throws {
         let first = try #require(
             URL(

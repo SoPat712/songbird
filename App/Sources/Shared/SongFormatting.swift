@@ -15,10 +15,16 @@ enum SongFormatting {
         _ song: LibraryTrack,
         playCount: Int?,
         facts: ItemFacts? = nil,
-        playback: PlaybackFacts? = nil
+        playback: PlaybackFacts? = nil,
+        sound: AudioQuality? = nil
     ) -> String {
         let provider = Self.provider(facts: facts, playback: playback)
-        let audio = playback?.delivered ?? facts?.audio
+        let audio =
+            playback?.delivered ?? facts?.audio
+            ?? sound.map {
+                AllstarrAudioFacts(
+                    codec: $0.codec, bitDepth: $0.bitDepth, sampleRate: $0.sampleRate, bitrate: $0.bitrate)
+            }
         let format = Self.format(song: song, quality: nil, audio: audio)
         let depth = audio?.bitDepth.flatMap { $0 > 0 ? $0.formatted(.number.grouping(.never)) : nil }
         let rate = audio?.sampleRate.flatMap { $0 > 0 ? kilohertz($0) : nil }
