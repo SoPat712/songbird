@@ -9,16 +9,21 @@ public struct AllstarrArtistLinks: Equatable, Sendable, Decodable {
     /// the listener can say Same or Not the same of each. The server's first read of an artist asks the services
     /// for up to three seconds and goes on in the background, so an empty list may fill on a later read.
     public var candidates: [AllstarrArtistCandidate]
+    /// The server is still comparing this artist with the services, usually for less than half a minute: more links
+    /// may follow, and a candidate may turn out to be the artist without anyone being asked. Older servers don't say.
+    public var checking: Bool
 
     public init(
-        links: [AllstarrArtistLink] = [], notSame: [AllstarrArtistLink] = [], candidates: [AllstarrArtistCandidate] = []
+        links: [AllstarrArtistLink] = [], notSame: [AllstarrArtistLink] = [],
+        candidates: [AllstarrArtistCandidate] = [], checking: Bool = false
     ) {
         self.links = links
         self.notSame = notSame
         self.candidates = candidates
+        self.checking = checking
     }
 
-    private enum CodingKeys: String, CodingKey { case links, notSame, candidates }
+    private enum CodingKeys: String, CodingKey { case links, notSame, candidates, checking }
 
     /// Unknown or malformed entries are skipped rather than failing the whole answer.
     public init(from decoder: any Decoder) throws {
@@ -28,6 +33,7 @@ public struct AllstarrArtistLinks: Equatable, Sendable, Decodable {
         candidates =
             ((try? fields.decodeIfPresent([LossyCandidate].self, forKey: .candidates)) ?? nil)?
             .compactMap(\.candidate) ?? []
+        checking = ((try? fields.decodeIfPresent(Bool.self, forKey: .checking)) ?? nil) ?? false
     }
 
     private struct Lossy: Decodable {

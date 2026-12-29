@@ -52,6 +52,19 @@ struct AllstarrArtistLinksTests {
         #expect(try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(Self.body.utf8)).candidates.isEmpty)
     }
 
+    /// While the server compares, the page waits instead of asking. A server that doesn't say so is done.
+    @Test func aServerStillComparingSaysSo() throws {
+        func checking(_ field: String) throws -> Bool {
+            try JSONDecoder().decode(
+                AllstarrArtistLinks.self, from: Data(#"{"links":[],"notSame":[],"candidates":[]\#(field)}"#.utf8)
+            ).checking
+        }
+        #expect(try checking(#","checking":true"#))
+        #expect(try !checking(#","checking":false"#))
+        #expect(try !checking(#","checking":null"#))
+        #expect(try !checking(""))
+    }
+
     /// An artist proven by its page on MusicBrainz, or by something newer than this app, is a proven one like any other:
     /// only a person's answer can be taken back.
     @Test func aLinkFromMusicBrainzIsProven() throws {

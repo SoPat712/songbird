@@ -25,6 +25,13 @@ struct ArtistMatches: Equatable {
     var proven: ArtistCouldBeEntry?
     /// Only for a library artist: the server doesn't tell a service artist's answers.
     var answers: [ArtistMatchAnswer] = []
+    /// The server is still comparing, so what is undecided now may settle by itself.
+    var isChecking = false
+    /// How many service artists the server knows to be this one.
+    var linkCount = 0
+
+    /// Between two reads while the server compares.
+    static let checkPause: Duration = .seconds(3)
 
     /// Nil when the server didn't answer, which isn't the same as nothing to decide.
     static func read(
@@ -69,7 +76,8 @@ struct ArtistMatches: Equatable {
                 sourceName: link.sourceName, isSame: isSame, libraryArtistID: artist.id,
                 serviceArtistID: link.pageID)
         }
-        return ArtistMatches(entries: entries, answers: answers)
+        return ArtistMatches(
+            entries: entries, answers: answers, isChecking: links.checking, linkCount: links.links.count)
     }
 
     /// The links a person made or refused, "not the same" first: those are seen nowhere else. What songs or albums
@@ -142,8 +150,10 @@ struct ArtistMatchReview: View {
     private func load() async {
         guard let service else { return isLoading = false }
         let capabilities = accounts.currentCapabilities
+        let opened = ContinuousClock.now
         // The server asks the services behind its first answer, and leaves out what one was too slow to tell.
-        for attempt in 0..<2 {
+        var attempt = 0
+        while attempt < 2 {
             if attempt > 0 {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
             }
@@ -151,6 +161,12 @@ struct ArtistMatchReview: View {
             let found = await ArtistMatches.read(service, capabilities: capabilities, artist: artist)
             guard !Task.isCancelled, !isChanging, answersSent == sent else { break }
             loadFailed = found == nil && matches == ArtistMatches()
+            // Asked for by hand, the artists show after half a minute even if the server goes on comparing.
+            if found?.isChecking == true, opened.duration(to: .now) < .seconds(30) {
+                do { try await Task.sleep(for: ArtistMatches.checkPause) } catch { return }
+                continue
+            }
+            attempt += 1
             guard let found else { continue }
             if matches == ArtistMatches() || !found.entries.isEmpty { matches = found }
             if !found.entries.isEmpty { isLoading = false }
