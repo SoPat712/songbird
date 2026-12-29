@@ -18,6 +18,8 @@ struct OnboardingLook {
     var faint: Color { isDark ? .white.opacity(0.5) : Self.night.opacity(0.5) }
     var line: Color { isDark ? .white.opacity(0.16) : Self.night.opacity(0.13) }
     var box: Color { isDark ? .white.opacity(0.1) : .white.opacity(0.55) }
+    /// In place of `box` with Reduce Transparency.
+    var solidBox: Color { isDark ? Color(red: 0.2, green: 0.16, blue: 0.36) : .white }
     var boxEdge: Color { isDark ? .white.opacity(0.15) : .white.opacity(0.8) }
     /// The page's first button is the one light thing on a dark page and the one dark thing on a light one.
     var button: Color { isDark ? .white : SongbirdColor.accent }
@@ -72,6 +74,67 @@ struct OnboardingSoftStyle: ShapeStyle {
 
 extension ShapeStyle where Self == OnboardingSoftStyle {
     static var onboardingSoft: OnboardingSoftStyle { OnboardingSoftStyle() }
+}
+
+extension EnvironmentValues {
+    /// This sheet lies over the setup, not over Settings.
+    @Entry fileprivate(set) var isOverOnboarding = false
+}
+
+extension View {
+    /// A sheet of the setup in the setup's colors. The forms in it take part with `onboardingForm` and
+    /// `onboardingRows`, since Settings opens the same ones in the system's look.
+    func onboardingSheet() -> some View {
+        presentationBackground { OnboardingBackdrop() }
+            .environment(\.isOverOnboarding, true)
+    }
+
+    func onboardingForm() -> some View { modifier(OnboardingForm()) }
+
+    /// The ground of a form's rows.
+    func onboardingRows() -> some View { modifier(OnboardingRows()) }
+
+    /// What a row's words look like when it does something.
+    func formAction(removes: Bool = false) -> some View { modifier(FormAction(removes: removes)) }
+}
+
+private struct OnboardingForm: ViewModifier {
+    @Environment(\.isOverOnboarding) private var isOverOnboarding
+
+    func body(content: Content) -> some View {
+        if isOverOnboarding {
+            content
+                .scrollContentBackground(.hidden)
+                .containerBackground(.clear, for: .navigation)
+                .tint(.primary)
+        } else {
+            content
+        }
+    }
+}
+
+private struct OnboardingRows: ViewModifier {
+    @Environment(\.isOverOnboarding) private var isOverOnboarding
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        let look = OnboardingLook(colorScheme)
+        content.listRowBackground(isOverOnboarding ? (reduceTransparency ? look.solidBox : look.box) : nil)
+    }
+}
+
+/// Said outright: opened from Settings, a form takes that page's white text, and a row that removes something is red.
+private struct FormAction: ViewModifier {
+    let removes: Bool
+    @Environment(\.isOverOnboarding) private var isOverOnboarding
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(
+            removes
+                ? (isOverOnboarding ? InsecureConnectionStyle.red : Color(.systemRed))
+                : (isOverOnboarding ? Color.primary : SongbirdColor.accent))
+    }
 }
 
 /// The page's title and what it is about. An iPad's page stands in the middle, under the app's icon.
@@ -164,7 +227,7 @@ struct OnboardingPane: ViewModifier {
         content
             .background {
                 if reduceTransparency {
-                    shape.fill(look.isDark ? Color(red: 0.2, green: 0.16, blue: 0.36) : .white)
+                    shape.fill(look.solidBox)
                 } else if warns {
                     // Red words need a calmer ground than the moving colors.
                     shape.fill(look.isDark ? .black.opacity(0.5) : .white.opacity(0.8))

@@ -78,9 +78,7 @@ struct CustomHeadersEditor: View {
                             shownValues.remove(row.id)
                             rows.removeAll { $0.id == row.id }
                         }
-                        // Said outright: opened from Settings, the sheet takes that page's white text, and a
-                        // row that removes something is red.
-                        .foregroundStyle(Color(.systemRed))
+                        .formAction(removes: true)
                     } footer: {
                         if let found = problem(with: row) {
                             Text(found.message)
@@ -88,6 +86,7 @@ struct CustomHeadersEditor: View {
                         }
                     }
                     .disabled(isSaving)
+                    .onboardingRows()
                 }
                 Section {
                     Button("Add Header") {
@@ -95,7 +94,7 @@ struct CustomHeadersEditor: View {
                         rows.append(row)
                         focusedName = row.id
                     }
-                    .foregroundStyle(SongbirdColor.accent)
+                    .formAction()
                     .disabled(isSaving)
                 } footer: {
                     if let failure {
@@ -107,7 +106,9 @@ struct CustomHeadersEditor: View {
                         )
                     }
                 }
+                .onboardingRows()
             }
+            .onboardingForm()
             .reportsSheetHeight()
             .navigationTitle("Custom Headers")
             .navigationBarTitleDisplayMode(.inline)

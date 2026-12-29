@@ -128,6 +128,7 @@ struct FindServerView: View {
             CertificateSheet(host: question.host, certificate: question.certificate, purpose: .untrusted) {
                 trust(question)
             }
+            .onboardingSheet()
         }
         .onChange(of: address) {
             cancelCheck()
@@ -211,6 +212,7 @@ struct FindServerView: View {
         .accessibilityHint("Custom headers for a server behind a protected address")
         .sheet(isPresented: $editingCustomHeaders) {
             CustomHeadersEditor(headers: customHeaders) { customHeaders = $0 }
+                .onboardingSheet()
         }
     }
 

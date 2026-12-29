@@ -73,6 +73,7 @@ struct CertificateSheet: View {
                     .textCase(nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .onboardingRows()
             Section {
                 actionRow
                     .disabled(isWorking)
@@ -82,7 +83,9 @@ struct CertificateSheet: View {
                         .foregroundStyle(.red)
                 }
             }
+            .onboardingRows()
         }
+        .onboardingForm()
         .reportsSheetHeight()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -112,17 +115,16 @@ struct CertificateSheet: View {
     @ViewBuilder
     private var actionRow: some View {
         switch purpose {
-        // Colors said outright: opened from Settings, the sheet takes that page's white text.
         case .untrusted:
             actionButton(String(localized: "Trust This Certificate"), action: run)
-                .foregroundStyle(SongbirdColor.accent)
+                .formAction()
         case .changed:
             actionButton(String(localized: "Trust New Certificate"), action: run)
-                .foregroundStyle(SongbirdColor.accent)
+                .formAction()
         case .trusted:
             // A row that removes something is red and asks first.
             actionButton(String(localized: "Stop Trusting This Certificate"), role: .destructive) { asksToStop = true }
-                .foregroundStyle(Color(.systemRed))
+                .formAction(removes: true)
                 .confirmationDialog(
                     "Stop trusting this certificate?", isPresented: $asksToStop, titleVisibility: .visible
                 ) {
