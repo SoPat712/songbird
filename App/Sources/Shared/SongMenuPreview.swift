@@ -1,5 +1,6 @@
 import Ambience
 import DesignSystem
+import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
@@ -18,6 +19,7 @@ struct SongMenuPreview: View {
     /// Makes the menu under the card dark as well.
     var darkensMenu = false
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
     @State private var palette: ArtworkPalette?
@@ -30,7 +32,8 @@ struct SongMenuPreview: View {
     }
     private var metadata: String {
         SongFormatting.previewMetadata(
-            song, playCount: song.shownPlayCount(factsStore), facts: currentFacts, playback: currentPlayback)
+            song, playCount: song.shownPlayCount(factsStore), facts: currentFacts, playback: currentPlayback,
+            sound: player?.currentTrack?.id == song.id ? player?.streamFormat?.sound : nil)
     }
 
     var body: some View {

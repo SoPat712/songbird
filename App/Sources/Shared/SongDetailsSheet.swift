@@ -20,6 +20,7 @@ struct SongDetailsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var detail: SongDetail?
     @State private var isOfflineDetail = false
+    @State private var phoneCopy: PhoneCopy?
     @State private var isLoading = true
     @State private var hasError = false
     @State private var requestID = UUID()
@@ -83,11 +84,22 @@ struct SongDetailsSheet: View {
             match: factsStore?.match(for: song.id),
             lyricsSources: factsStore?.lyricsSources(for: song.id),
             supportsLyrics: accounts.musicFeatures.showsLyrics,
-            isOffline: isOfflineDetail
+            isOffline: isOfflineDetail,
+            phoneCopy: phoneCopy
         )
         .additionNoticeInSheet()
         .sheetShape(phone: [.large], cornerRadius: 36, pad: .form)
         .modifier(SongDetailsTheme(style: style))
+        .task(
+            id: PhoneCopyRequest(
+                songID: song.id, accountID: accounts.currentAccountId, isKept: CachedSongsIndex.shared.contains(song.id)
+            )
+        ) {
+            // A streamed song's file is kept while the page is open, once all of it has arrived.
+            guard let accountID = accounts.currentAccountId else { return phoneCopy = nil }
+            let copy = await PhoneCopy.of(song.id, accountId: accountID)
+            if !Task.isCancelled { phoneCopy = copy }
+        }
         .task(id: request) {
             await load(connection: connection)
             #if DEBUG
@@ -151,6 +163,12 @@ struct SongDetailsSheet: View {
     }
 }
 
+private struct PhoneCopyRequest: Hashable {
+    let songID: String
+    let accountID: UUID?
+    let isKept: Bool
+}
+
 private struct SongDetailsRequest: Hashable {
     let songID: String
     let source: LibrarySourceID
@@ -175,6 +193,8 @@ struct SongDetailsContent: View {
     var supportsLyrics = true
     /// Drawn from the phone alone: the format is the kept file's, and plays nobody told are left out.
     var isOffline = false
+    /// The song's file on this iPhone, which speaks where the server has no file to describe.
+    var phoneCopy: PhoneCopy? = nil
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -201,7 +221,12 @@ struct SongDetailsContent: View {
         if isOffline, let codec = detail?.quality.codec {
             return AllstarrAudioFacts(codec: codec, bitDepth: nil, sampleRate: nil, bitrate: nil)
         }
-        return playback?.delivered ?? facts?.audio
+        if let known = playback?.delivered ?? facts?.audio { return known }
+        guard song.track.container == nil, detail?.quality.codec == nil, let sound = phoneCopy?.sound else {
+            return nil
+        }
+        return AllstarrAudioFacts(
+            codec: sound.codec, bitDepth: sound.bitDepth, sampleRate: sound.sampleRate, bitrate: sound.bitrate)
     }
     private var hasSource: Bool {
         guard let facts else { return false }
@@ -299,6 +324,7 @@ struct SongDetailsContent: View {
             .animation(sizeAnimation, value: song)
             .animation(sizeAnimation, value: facts)
             .animation(sizeAnimation, value: playback)
+            .animation(sizeAnimation, value: phoneCopy)
             .animation(sizeAnimation, value: match)
             .animation(sizeAnimation, value: lyricsSources)
         }
@@ -731,6 +757,15 @@ struct SongDetailsContent: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The server's own file where it names one: a smaller copy's size beside its bitrate would describe neither.
+    private func withPhoneCopy(_ detail: SongDetail) -> SongDetail {
+        guard let phoneCopy, detail.fileSize == nil, detail.bitrate == nil else { return detail }
+        var filled = detail
+        filled.fileSize = phoneCopy.bytes
+        filled.bitrate = phoneCopy.bitrate(duration: detail.duration ?? song.track.duration)
+        return filled
+    }
+
     private func aboutRows(_ detail: SongDetail) -> [SongDetailsRow] {
         var rows: [SongDetailsRow] = []
         func append(_ label: String, _ value: String?, accessibilityValue: String? = nil) {
@@ -751,7 +786,7 @@ struct SongDetailsContent: View {
         append(
             String(localized: "File"),
             SongDetailsFormatting.file(
-                detail, badge: SongFormatting.format(song: song, quality: detail.quality, audio: audio)))
+                withPhoneCopy(detail), badge: SongFormatting.format(song: song, quality: detail.quality, audio: audio)))
         append(String(localized: "Loudness"), detail.loudness.flatMap(SongDetailsFormatting.loudness))
         append(String(localized: "ISRC"), SongDetailsFormatting.nonempty(facts?.isrc) ?? detail.isrc)
         return rows
