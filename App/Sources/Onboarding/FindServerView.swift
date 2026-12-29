@@ -180,7 +180,7 @@ struct FindServerView: View {
     private func note(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.onboardingSoft)
             .padding(.horizontal, SongbirdSpacing.xs)
     }
 
@@ -201,7 +201,7 @@ struct FindServerView: View {
                     .accessibilityHidden(true)
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.onboardingSoft)
             .padding(.horizontal, SongbirdSpacing.xs)
             .frame(minHeight: 44)
             .contentShape(.rect)

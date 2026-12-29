@@ -29,7 +29,8 @@ struct OnboardingBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    private static let night = AmbientPicture(name: "setup-dark", corners: (0x6A4DFF, 0xB04DE0, 0x1A1338, 0x2F49C9))
+    /// Quieter than they come out: the field makes room for white words by deepening colors, which strengthens them.
+    private static let night = AmbientPicture(name: "setup-dark", corners: (0x7C68E4, 0xA960CD, 0x1A1338, 0x3A50BE))
     /// No dark corner: under the white it would come out gray.
     private static let day = AmbientPicture(name: "setup-light", corners: (0x6A4DFF, 0xC850F0, 0x8F5CFF, 0x3F78FF))
     private static let palette = ArtworkPalette(
@@ -53,20 +54,24 @@ struct OnboardingBackdrop: View {
 }
 
 extension View {
-    /// A page of the setup: the colors behind the pages show through it, and `.secondary` is a tone that reads well on
-    /// them.
+    /// A page of the setup: the colors behind the pages show through it.
     func onboardingPage() -> some View { modifier(OnboardingPage()) }
 }
 
 private struct OnboardingPage: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-
     func body(content: Content) -> some View {
-        let look = OnboardingLook(colorScheme)
         content
-            .foregroundStyle(Color.primary, look.soft, look.faint)
             .containerBackground(.clear, for: .navigation)
     }
+}
+
+/// The tone of words that explain. A style of its own, since `.secondary` on a text fades a page's second level again.
+struct OnboardingSoftStyle: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color { OnboardingLook(environment.colorScheme).soft }
+}
+
+extension ShapeStyle where Self == OnboardingSoftStyle {
+    static var onboardingSoft: OnboardingSoftStyle { OnboardingSoftStyle() }
 }
 
 /// The page's title and what it is about. An iPad's page stands in the middle, under the app's icon.
@@ -85,7 +90,7 @@ struct OnboardingHeading: View {
                 .accessibilityAddTraits(.isHeader)
             if let detail {
                 Text(detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.onboardingSoft)
             }
         }
         .multilineTextAlignment(ThisDevice.isPad ? .center : .leading)
@@ -191,7 +196,8 @@ struct OnboardingField<Field: View>: View {
     var body: some View {
         HStack(spacing: SongbirdSpacing.m) {
             Image(systemName: symbol)
-                .foregroundStyle(symbolColor.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
+                .foregroundStyle(symbolColor.map(AnyShapeStyle.init) ?? AnyShapeStyle(.onboardingSoft))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: min(symbolWidth, 40))
                 .accessibilityHidden(true)
             field

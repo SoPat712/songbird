@@ -67,7 +67,7 @@ struct WelcomeView: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Text("Your music, from your own server, beautifully played.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.onboardingSoft)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
                 .padding(.horizontal, isShort ? 0 : SongbirdSpacing.xl)
@@ -281,7 +281,7 @@ struct AllstarrIntroView: View {
             .buttonStyle(.onboarding)
             Text("Songbird also works with Jellyfin and Subsonic servers.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.onboardingSoft)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -300,6 +300,7 @@ private struct FeatureRow: View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
                 .font(.title3.weight(.medium))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: min(symbolWidth, 52))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
@@ -308,7 +309,7 @@ private struct FeatureRow: View {
                 if let detail {
                     Text(detail)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.onboardingSoft)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
