@@ -60,6 +60,8 @@ struct QueueCollectionView: UIViewRepresentable {
                 let isShuffled: Bool
                 let repeatMode: RepeatMode
                 let isAutoplayOn: Bool
+                /// Songs for Autoplay are being looked for. Only the row with its button shows that.
+                let isLoadingAutoplay: Bool
             }
 
             let id: ID
@@ -70,7 +72,7 @@ struct QueueCollectionView: UIViewRepresentable {
             let isEnabled: Bool
             let controls: Controls?
 
-            init(_ item: QueueListOrder.Item, queue: PlayQueue) {
+            init(_ item: QueueListOrder.Item, queue: PlayQueue, isLoadingAutoplay: Bool) {
                 id = item.id
                 entry = item.entry
                 section = item.section
@@ -85,7 +87,8 @@ struct QueueCollectionView: UIViewRepresentable {
                 controls =
                     item.id == .afterThat || item.id == .nextCard
                     ? Controls(
-                        isShuffled: queue.isShuffled, repeatMode: queue.repeatMode, isAutoplayOn: queue.isAutoplayOn
+                        isShuffled: queue.isShuffled, repeatMode: queue.repeatMode, isAutoplayOn: queue.isAutoplayOn,
+                        isLoadingAutoplay: item.id == .afterThat && isLoadingAutoplay
                     ) : nil
             }
 
@@ -165,6 +168,7 @@ struct QueueCollectionView: UIViewRepresentable {
         private let detentFeedback = UISelectionFeedbackGenerator()
         private weak var reorderHold: UILongPressGestureRecognizer?
         private var isReordering = false
+        private weak var heldCell: UICollectionViewCell?
         private var reorderEndedAt = Date.distantPast
         private var rowsByID: [ID: Row] = [:]
         private var order: QueueListOrder?
@@ -372,7 +376,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     isLoadingAutoplay: next.isLoadingAutoplay
                 )
                 let nextRows = (next.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map {
-                    Row($0, queue: next.queue)
+                    Row($0, queue: next.queue, isLoadingAutoplay: next.isLoadingAutoplay)
                 }
                 let crossfade =
                     next.reducesMotion
@@ -439,6 +443,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     moveActions: moveActions(for: entry.id),
                     showsSongMenu: parent.accounts != nil && parent.player != nil && parent.router != nil
                 )
+                .modifier(AutoplaySongFade(isPicked: entry.origin == .autoplay))
             } else if row.id == .autoplayLoading {
                 ShimmerSkeleton(
                     count: 3, showsTitle: false, rowVerticalPadding: max(0, (CGFloat(heights.song) - 44) / 2),
@@ -456,6 +461,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     onRepeat: { [weak self] in self?.parent.onRepeat($0) },
                     onAutoplay: { [weak self] in self?.parent.onAutoplay($0) },
                     onRenewAutoplay: { [weak self] in self?.parent.onRenewAutoplay() },
+                    isLoadingAutoplay: row.controls?.isLoadingAutoplay == true,
                     hugsWords: parent.playerIsWide
                 )
                 .padding(.vertical, 4)
@@ -468,6 +474,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     showsSongMenu: parent.accounts != nil && parent.player != nil && parent.router != nil
                 )
                 .equatable()
+                .modifier(AutoplaySongFade(isPicked: entry.origin == .autoplay && row.section == .autoplay))
                 // The cell itself is hidden from VoiceOver while the row is off: saying it here as well, also when it's
                 // on, brought the row's own hidden parts back, and every song was read as a favorite.
                 .allowsHitTesting(row.isEnabled)
@@ -653,7 +660,7 @@ struct QueueCollectionView: UIViewRepresentable {
                 isLoadingAutoplay: parent.isLoadingAutoplay
             )
             let fullRows = (parent.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map {
-                Row($0, queue: queue)
+                Row($0, queue: queue, isLoadingAutoplay: parent.isLoadingAutoplay)
             }
             targetRows = fullRows
             let nextRows =
@@ -935,6 +942,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     return
                 }
                 isReordering = true
+                lift(collectionView.cellForItem(at: path))
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             case .changed:
                 if isReordering { collectionView.updateInteractiveMovementTargetPosition(point) }
@@ -947,8 +955,27 @@ struct QueueCollectionView: UIViewRepresentable {
             }
         }
 
+        /// A held song lies on dark glass: without it, its name and the names it passes over could not be told apart.
+        /// It takes its color from what is behind it, since the page's colors move and a plate in one of them stood
+        /// out where another one lay.
+        private func lift(_ cell: UICollectionViewCell?) {
+            var plate = UIBackgroundConfiguration.clear()
+            plate.visualEffect = UIBlurEffect(style: .systemThinMaterialDark)
+            plate.cornerRadius = SongbirdRadius.coverRow + 6
+            plate.backgroundInsets = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)
+            heldCell = cell
+            UIView.animate(withDuration: 0.18) { cell?.backgroundConfiguration = plate }
+        }
+
+        private func setDown() {
+            let cell = heldCell
+            heldCell = nil
+            UIView.animate(withDuration: 0.25, delay: 0.12) { cell?.backgroundConfiguration = .clear() }
+        }
+
         private func reorderEnded() {
             isReordering = false
+            setDown()
             reorderEndedAt = Date()
             guard held != nil else { return }
             // A song that ended meanwhile shows once the drop itself has been taken up (`didReorder`).
@@ -1313,6 +1340,19 @@ private final class QueueCollectionLayout: UICollectionViewCompositionalLayout {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func targetIndexPath(
+        forInteractivelyMovingItem previousIndexPath: IndexPath, withPosition position: CGPoint
+    ) -> IndexPath {
+        let proposed = super.targetIndexPath(forInteractivelyMovingItem: previousIndexPath, withPosition: position)
+        guard proposed != previousIndexPath, let other = layoutAttributesForItem(at: proposed),
+            let held = layoutAttributesForItem(at: previousIndexPath)
+        else { return proposed }
+        let item = QueueReorderPlace.target(
+            proposed: proposed.item, current: previousIndexPath.item, y: position.y, over: other.frame,
+            height: held.size.height)
+        return IndexPath(item: item, section: proposed.section)
+    }
 
     func setTransition(
         _ decision: QueueTransitionDecision, oldIDs: [QueueListOrder.ID], newIDs: [QueueListOrder.ID], animated: Bool,
