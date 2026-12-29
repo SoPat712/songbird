@@ -301,7 +301,7 @@ private struct QueueControlButton: View {
     /// Touch and hold: a second action (Autoplay's new list). The tap that ends the hold does nothing more.
     var holdAction: (@MainActor () -> Void)? = nil
     var holdName: String? = nil
-    /// What the button is for is under way: its sign draws itself until it is done.
+    /// What the button is for is under way: a bright piece runs round its sign until it is done.
     var isBusy = false
     let action: @MainActor () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -397,34 +397,82 @@ private struct QueueControlButton: View {
     }
 }
 
-/// A sign whose line is drawn anew, over and over, while the button's work goes on; at least once, however soon the
-/// answer is there. With Reduce Motion it fades instead.
+/// The infinity sign while the button's work goes on: a bright piece runs round its line, over and over, and at least
+/// once round however soon the answer is there. With Reduce Motion the sign fades out and in instead.
 private struct DrawsWhileBusy: ViewModifier {
     let isBusy: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isWanted = false
-    @State private var draws = false
-    @State private var isAway = false
+    /// When the first round began; nil while the sign rests.
+    @State private var began: Date?
+    @State private var isFaint = false
 
     func body(content: Content) -> some View {
+        let runs = began != nil && !reduceMotion
         content
-            .symbolEffect(.drawOff, options: .speed(1.6), isActive: isAway && !reduceMotion)
-            .opacity(isAway && reduceMotion ? 0.35 : 1)
-            .animation(reduceMotion ? .easeInOut(duration: 0.4) : nil, value: isAway)
+            .opacity(runs ? 0 : isFaint ? 0.35 : 1)
+            .overlay {
+                if let began, runs { RunningInfinity(began: began).transition(.opacity) }
+            }
+            .animation(.easeInOut(duration: reduceMotion ? 0.4 : 0.15), value: runs)
+            .animation(.easeInOut(duration: 0.4), value: isFaint)
             .onChange(of: isBusy, initial: true) {
                 isWanted = isBusy
-                if isBusy { draws = true }
+                if isBusy, began == nil { began = .now }
             }
-            .task(id: draws) {
-                guard draws else { return }
+            .task(id: began) {
+                guard began != nil else { return }
                 repeat {
-                    isAway = true
-                    try? await Task.sleep(for: .milliseconds(420))
-                    isAway = false
-                    guard (try? await Task.sleep(for: .milliseconds(620))) != nil else { return }
+                    isFaint = reduceMotion
+                    guard (try? await Task.sleep(for: .seconds(RunningInfinity.round / 2))) != nil else { return }
+                    isFaint = false
+                    guard (try? await Task.sleep(for: .seconds(RunningInfinity.round / 2))) != nil else { return }
                 } while isWanted
-                draws = false
+                began = nil
             }
+    }
+}
+
+/// The infinity sign as a faint line with a bright piece running along it, laid over the system's own sign: its line is
+/// as thick and lies where the sign's does.
+private struct RunningInfinity: View {
+    let began: Date
+    /// Seconds for once round.
+    nonisolated static let round = 1.0
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let place = timeline.date.timeIntervalSince(began) / Self.round
+            Canvas { context, size in
+                let line = Self.line(in: CGRect(origin: .zero, size: size))
+                let style = StrokeStyle(lineWidth: size.height * 0.163, lineCap: .round, lineJoin: .round)
+                var faint = context
+                faint.opacity = 0.35
+                faint.stroke(line, with: .foreground, style: style)
+                let start = place - place.rounded(.down)
+                let end = start + 0.34
+                var piece = line.trimmedPath(from: start, to: min(1, end))
+                if end > 1 { piece.addPath(line.trimmedPath(from: 0, to: end - 1)) }
+                context.stroke(piece, with: .foreground, style: style)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Bernoulli's figure of eight, as high as the sign, begun at its middle.
+    nonisolated private static func line(in sign: CGRect) -> Path {
+        let room = sign.insetBy(dx: sign.height * 0.1875, dy: sign.height * 0.1875)
+        return Path { path in
+            path.addLines(
+                (0...96).map { step in
+                    let angle = Double(step) / 96 * 2 * .pi + .pi / 2
+                    let shrink = 1 + sin(angle) * sin(angle)
+                    return CGPoint(
+                        x: room.midX + cos(angle) / shrink * room.width / 2,
+                        y: room.midY + sin(angle) * cos(angle) / shrink / 0.35355 * room.height / 2)
+                })
+            path.closeSubpath()
+        }
     }
 }
 
