@@ -56,7 +56,7 @@ final class DisplayFrames {
     // update observable spring state from onChange(date): Date() in body made that update trigger itself.
     private(set) var date = Date()
     @ObservationIgnored private var link: CADisplayLink?
-    @ObservationIgnored private var users = 0
+    @ObservationIgnored fileprivate private(set) var users = 0
 
     func retain() {
         users += 1
@@ -80,6 +80,15 @@ final class DisplayFrames {
 
     fileprivate func advance() { date = Date() }
 }
+
+#if DEBUG
+/// How many `FrameTimeline`s run at this moment, for the debug power log. One that nobody can see costs as much as one
+/// on the screen: each of them has its page looked through again for every frame.
+@MainActor
+public enum RunningFrameTimelines {
+    public static var count: Int { DisplayFrames.shared.users }
+}
+#endif
 
 @MainActor
 private final class DisplayFramesTarget: NSObject {
