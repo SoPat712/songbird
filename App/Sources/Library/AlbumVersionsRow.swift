@@ -73,8 +73,8 @@ struct AlbumVersionsMenu<Label: View>: View {
                     id: "allstarr", name: "allstarr", detail: libraryChoice.wholeSongCount.map(AlbumFormatting.songs),
                     mark: .provider(DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr")),
                     isShown: showsLibrary && !libraryChoice.showsLibraryOnly, pick: { libraryChoice.select(false) }))
-            // The media server's own songs, when allstarr's album has more of them.
-            if libraryChoice.offersLibraryOnly {
+            // The media server is one of the places the album is, also when allstarr's album adds nothing to it.
+            if libraryChoice.isInLibrary {
                 choices.append(
                     Choice(
                         id: "library", name: libraryName,
@@ -212,33 +212,56 @@ struct AlbumVersionsMenu<Label: View>: View {
 /// media server's songs.
 struct AlbumLibraryChoice {
     var showsLibraryOnly: Bool
+    /// Whether the media server has the album, whole or in part.
+    var isInLibrary: Bool
     /// The two lists' sizes, nil while the library's album hasn't loaded.
     var librarySongCount: Int?
     var wholeSongCount: Int?
     /// The service album this page shows, when it was picked from the library album's menu.
     var servicePageID: String? = nil
     var select: @MainActor (Bool) -> Void
-
-    /// Only when the two lists differ: otherwise the second entry would show the same songs as the first.
-    var offersLibraryOnly: Bool {
-        guard let librarySongCount, let wholeSongCount else { return false }
-        return wholeSongCount > librarySongCount
-    }
 }
 
-/// One source's mark and name on the album's source line, as the services line draws each of its sources.
+/// allstarr's mark and name on the album's source line, and small beside them the logo of every place it brought the
+/// album together from, as a search result's line has them.
 struct AlbumSourceLabel: View {
     let provider: AllstarrProvider
+    var places: [AllstarrProvider] = []
     var iconStyle: SongProviderIcon.Style = .neutral
 
     var body: some View {
         HStack(spacing: 5) {
             SongProviderIcon(provider: provider, size: 20, style: iconStyle)
-            Text(provider.name).lineLimit(1)
+            Text(provider.name).lineLimit(1).fixedSize()
+            if !places.isEmpty {
+                // As many as the line has room for, and how many more there are.
+                ViewThatFits(in: .horizontal) {
+                    ForEach(Array(stride(from: places.count, through: 1, by: -1)), id: \.self) { logos(first: $0) }
+                }
+                .padding(.leading, 1)
+            }
         }
         .font(.caption)
         .padding(.top, 8)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "Source: \(provider.name)"))
+        .accessibilityLabel(spokenLabel)
+    }
+
+    private func logos(first count: Int) -> some View {
+        HStack(spacing: 3) {
+            ForEach(places.prefix(count), id: \.id) { SongProviderIcon(provider: $0, size: 14, style: iconStyle) }
+            if count < places.count {
+                Text(verbatim: "+\((places.count - count).formatted())")
+                    .font(.caption2)
+                    .fixedSize()
+            }
+        }
+    }
+
+    private var spokenLabel: String {
+        let source = String(localized: "Source: \(provider.name)")
+        guard !places.isEmpty else { return source }
+        let names = ListFormatter.localizedString(byJoining: places.map(\.name))
+        return "\(source), \(String(localized: "also on \(names)"))"
     }
 }

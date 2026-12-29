@@ -22,6 +22,24 @@ struct AlbumSourcesTests {
     private static let service = AllstarrAlbumTwins.Twin(
         id: "alb_1", pageID: "ext-deezer-album-1", title: "Paper Moons")
 
+    /// The media server stands first, and a service reached two ways once.
+    @Test func everyPlaceIsNamedOnce() {
+        func provider(_ id: String, _ name: String) -> AllstarrProvider {
+            AllstarrProvider(id: id, name: name, iconURL: nil, isNamedByServer: false)
+        }
+        func version(_ id: String, _ provider: AllstarrProvider) -> AllstarrAlbumTwins.Twin {
+            AllstarrAlbumTwins.Twin(id: id, pageID: "ext-\(id)", title: "Paper Moons", provider: provider)
+        }
+        let twins = AllstarrAlbumTwins(versions: [
+            version("1", provider("deezer", "Deezer")), version("2", provider("relay-deezer", "Deezer")),
+            version("3", provider("tidal", "Tidal")),
+        ])
+        let library = provider("jellyfin", "Jellyfin")
+        #expect(twins.places(library: library).map(\.name) == ["Jellyfin", "Deezer", "Tidal"])
+        #expect(twins.places(library: nil).map(\.name) == ["Deezer", "Tidal"])
+        #expect(AllstarrAlbumTwins().places(library: library).map(\.id) == ["jellyfin"])
+    }
+
     @Test func missingSongsJoinInAlbumOrder() {
         let twins = AllstarrAlbumTwins(
             serviceAlbum: Self.service, missingSongs: [Self.song("ext-1", track: 1), Self.song("ext-3", track: 3)])
