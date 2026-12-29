@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "eight-bridges.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

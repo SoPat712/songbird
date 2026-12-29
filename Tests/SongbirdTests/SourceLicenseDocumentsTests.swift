@@ -38,6 +38,17 @@ struct SourceLicenseDocumentsTests {
         #expect(list.contains("creativecommons.org/publicdomain/zero"))
     }
 
+    /// So does every print on the setup's first page.
+    @Test func everyWelcomePictureIsListed() throws {
+        let pictures = root.appending(path: "App/Resources/Assets.xcassets/Prints")
+        let count = try FileManager.default.contentsOfDirectory(atPath: pictures.path)
+            .filter { $0.hasSuffix(".imageset") }.count
+        let list = try bundled(LicenseDocument.welcomePictures.fileName)
+        #expect(count > 0)
+        #expect(list.split(separator: "\n").filter { $0.contains("clevelandart.org/art/") }.count == count)
+        #expect(list.contains("creativecommons.org/publicdomain/zero"))
+    }
+
     @Test func copiesMatchTheirOriginals() throws {
         let originals = [
             "SwiftSonic-LICENSE.txt": "Modules/SubsonicAPI/LICENSE", "LICENSE": "LICENSE",

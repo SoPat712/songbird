@@ -39,8 +39,7 @@ struct FindServerView: View {
     @State private var answeredCertificateQuestion = false
     @FocusState private var addressFocused: Bool
     @AccessibilityFocusState(for: .voiceOver) private var errorIsFocused: Bool
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 32
-    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 16
+    @Environment(\.colorScheme) private var colorScheme
 
     init(
         address: String = "", customHeaders: CustomHeaders = CustomHeaders(), trustAttempt: UUID,
@@ -70,66 +69,43 @@ struct FindServerView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: insecureAddress == nil ? SongbirdSpacing.xl : 24) {
-                VStack(alignment: .leading, spacing: SongbirdSpacing.s) {
-                    Text("Connect to your server")
-                        .font(insecureAddress == nil ? .largeTitle.bold() : .system(size: titleSize, weight: .heavy))
-                    Text("Enter the address you open your music server with.")
-                        .font(insecureAddress == nil ? .body : .system(size: bodySize))
-                        .foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: SongbirdSpacing.xl) {
+                OnboardingHeading(
+                    title: "Connect to your server", detail: "Enter the address you open your music server with.")
 
-                VStack(alignment: .leading, spacing: SongbirdSpacing.s) {
-                    Text("SERVER ADDRESS")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 10) {
-                        Image(systemName: insecureAddress == nil ? "globe" : "lock.open")
-                            .foregroundStyle(insecureAddress == nil ? Color.secondary : InsecureConnectionStyle.red)
-                            .accessibilityHidden(true)
-                        TextField("music.example.com", text: $address)
-                            .textContentType(.URL)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.continue)
-                            .focused($addressFocused)
-                            .accessibilityLabel("Server address")
-                            .onSubmit { continueConnecting() }
+                VStack(alignment: .leading, spacing: SongbirdSpacing.m) {
+                    OnboardingField(
+                        symbol: insecureAddress == nil ? "globe" : "lock.open",
+                        symbolColor: insecureAddress == nil ? nil : InsecureConnectionStyle.red
+                    ) {
+                        addressFocused = true
+                    } field: {
+                        TextField(
+                            "Server address", text: $address,
+                            prompt: Text(verbatim: "music.example.com").foregroundStyle(
+                                OnboardingLook(colorScheme).faint)
+                        )
+                        .textContentType(.URL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.continue)
+                        .focused($addressFocused)
+                        .accessibilityLabel("Server address")
+                        .onSubmit { continueConnecting() }
                     }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 52)
-                    .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.control))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: SongbirdRadius.control)
-                            .strokeBorder(
-                                insecureAddress == nil
-                                    ? (addressFocused ? SongbirdColor.accent : .clear) : InsecureConnectionStyle.red,
-                                lineWidth: 2)
-                    }
-                    .wholeBoxStartsTyping { addressFocused = true }
+                    .modifier(OnboardingPane(warns: insecureAddress != nil))
                     if insecureAddress != nil {
                         InsecureAddressWarning()
-                            .padding(.top, 6)
-                        Text("Addresses on your home network, like 192.168.1.20 or nas.local, don't need HTTPS.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 2)
-                            .padding(.top, 2)
+                        note("Addresses on your home network, like 192.168.1.20 or nas.local, don't need HTTPS.")
                     } else {
-                        Text("You can add a second address later.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        note("You can add a second address later.")
                     }
                     if let errorMessage {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(.red)
+                        OnboardingError(message: errorMessage)
                             .accessibilityFocused($errorIsFocused)
                     } else if isTakingLong {
-                        Text("Still looking for your server…")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        note("Still looking for your server…")
                     }
                     advancedRow
                 }
@@ -140,25 +116,19 @@ struct FindServerView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, SongbirdSpacing.xxl)
-            .padding(.top, SongbirdSpacing.xl)
+            .padding(.top, SongbirdSpacing.m)
             .padding(.bottom, SongbirdSpacing.l)
             .onboardingWidth()
         }
         .onboardingCentersOnPad()
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !buttonsFollowContent {
-                OnboardingBottomArea {
-                    continueButton
-                        .padding(.horizontal, SongbirdSpacing.xxl)
-                        .padding(.bottom, SongbirdSpacing.s)
-                }
-            }
-        }
+        .onboardingFoot(isShown: !buttonsFollowContent) { continueButton }
+        .onboardingPage()
         .sheet(item: $certificateQuestion, onDismiss: { certificateQuestionClosed() }) { question in
             CertificateSheet(host: question.host, certificate: question.certificate, purpose: .untrusted) {
                 trust(question)
             }
+            .onboardingSheet()
         }
         .onChange(of: address) {
             cancelCheck()
@@ -208,6 +178,13 @@ struct FindServerView: View {
         return url
     }
 
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.onboardingSoft)
+            .padding(.horizontal, SongbirdSpacing.xs)
+    }
+
     /// A quiet way to the settings few servers need: the headers of a protected address.
     private var advancedRow: some View {
         Button {
@@ -224,8 +201,9 @@ struct FindServerView: View {
                     .font(.caption2.weight(.semibold))
                     .accessibilityHidden(true)
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(.subheadline)
+            .foregroundStyle(.onboardingSoft)
+            .padding(.horizontal, SongbirdSpacing.xs)
             .frame(minHeight: 44)
             .contentShape(.rect)
         }
@@ -234,6 +212,7 @@ struct FindServerView: View {
         .accessibilityHint("Custom headers for a server behind a protected address")
         .sheet(isPresented: $editingCustomHeaders) {
             CustomHeadersEditor(headers: customHeaders) { customHeaders = $0 }
+                .onboardingSheet()
         }
     }
 
@@ -242,13 +221,13 @@ struct FindServerView: View {
             continueConnecting()
         } label: {
             if isChecking {
-                LoadingDots(size: .small, color: SongbirdColor.onAccent)
+                LoadingDots(size: .small, color: OnboardingLook(colorScheme).onButton)
             } else {
                 Text(insecureAddress == nil ? String(localized: "Continue") : String(localized: "Try HTTPS Instead"))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .buttonStyle(.songbirdPrimary)
+        .buttonStyle(.onboarding(isBusy: isChecking))
         .accessibilityLabel(
             insecureAddress == nil ? String(localized: "Continue") : String(localized: "Try HTTPS Instead")
         )
@@ -407,18 +386,22 @@ struct FindServerView: View {
 
 #Preview("Find server") {
     NavigationStack { FindServerView(trustAttempt: UUID()) { _, _, _ in } }
+        .background { OnboardingBackdrop() }
 }
 
 #Preview("Find server · Accessibility") {
     NavigationStack { FindServerView(trustAttempt: UUID()) { _, _, _ in } }
+        .background { OnboardingBackdrop() }
         .dynamicTypeSize(.accessibility5)
 }
 
 #Preview("Find server · Not secure") {
     NavigationStack { FindServerView(address: "http://music.example.com", trustAttempt: UUID()) { _, _, _ in } }
+        .background { OnboardingBackdrop() }
 }
 
 #Preview("Find server · Not secure · Accessibility") {
     NavigationStack { FindServerView(address: "http://music.example.com", trustAttempt: UUID()) { _, _, _ in } }
+        .background { OnboardingBackdrop() }
         .dynamicTypeSize(.accessibility5)
 }
