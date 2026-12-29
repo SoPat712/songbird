@@ -218,15 +218,13 @@ struct SongDetailsContent: View {
         return facts?.isExternal != true || playback.provider != nil || playsKeptCopy
     }
     private var audio: AllstarrAudioFacts? {
+        let copy = phoneCopy?.sound.map(AllstarrAudioFacts.init(sound:))
         if isOffline, let codec = detail?.quality.codec {
-            return AllstarrAudioFacts(codec: codec, bitDepth: nil, sampleRate: nil, bitrate: nil)
+            return copy ?? AllstarrAudioFacts(codec: codec, bitDepth: nil, sampleRate: nil, bitrate: nil)
         }
-        if let known = playback?.delivered ?? facts?.audio { return known }
-        guard song.track.container == nil, detail?.quality.codec == nil, let sound = phoneCopy?.sound else {
-            return nil
-        }
-        return AllstarrAudioFacts(
-            codec: sound.codec, bitDepth: sound.bitDepth, sampleRate: sound.sampleRate, bitrate: sound.bitrate)
+        // What is heard: the stream the server sends, or the copy that plays from here. The server's word for the song
+        // names what its service offers, and can say FLAC while an MP3 of it plays.
+        return playback?.delivered ?? copy ?? facts?.audio
     }
     private var hasSource: Bool {
         guard let facts else { return false }
