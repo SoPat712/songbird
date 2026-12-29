@@ -63,6 +63,8 @@ struct QuickConnectView: View {
                         .foregroundStyle(SongbirdColor.accent)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
+                        CopyCodeButton(code: code)
+                            .padding(.bottom, SongbirdSpacing.xs)
                         if errorMessage == nil {
                             HStack(spacing: SongbirdSpacing.s) {
                                 LoadingDots(size: .small)
@@ -213,6 +215,46 @@ struct QuickConnectView: View {
     private func formatted(_ code: String) -> String {
         guard code.count == 6 else { return code }
         return "\(code.prefix(3)) \(code.suffix(3))"
+    }
+}
+
+/// Puts the code on the clipboard, for a Jellyfin that is open on this same device.
+private struct CopyCodeButton: View {
+    let code: String
+    /// How often it was pressed; each press shows its answer anew.
+    @State private var copies = 0
+    @State private var isCopied = false
+
+    var body: some View {
+        Button {
+            // The digits alone: the space between them is only for reading.
+            UIPasteboard.general.string = code
+            copies += 1
+            UIAccessibility.post(notification: .announcement, argument: String(localized: "Copied"))
+        } label: {
+            ZStack {
+                // Both words take their room, so the button keeps its size.
+                label("Copy Code", symbol: "doc.on.doc").opacity(isCopied ? 0 : 1)
+                label("Copied", symbol: "checkmark").opacity(isCopied ? 1 : 0)
+            }
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(SongbirdColor.accent)
+        .accessibilityLabel("Copy Code")
+        .sensoryFeedback(.success, trigger: copies)
+        .animation(SongbirdMotion.quick, value: isCopied)
+        .task(id: copies) {
+            guard copies > 0 else { return }
+            isCopied = true
+            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            isCopied = false
+        }
+    }
+
+    private func label(_ title: LocalizedStringKey, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.subheadline.weight(.semibold))
     }
 }
 
