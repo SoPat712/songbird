@@ -111,7 +111,7 @@ struct QuickConnectView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.onboardingSoft)
     }
 
     private var buttons: some View {

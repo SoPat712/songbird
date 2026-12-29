@@ -55,7 +55,7 @@ struct InsecureAddressWarning: View {
                 "This address uses HTTP, so your password and everything you play would travel unencrypted. Outside your home network, Songbird connects only with HTTPS."
             )
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.onboardingSoft)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -95,7 +95,7 @@ struct InsecureSignInBanner: View {
                     }
                 }
                 .font(.system(size: detailSize))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.onboardingSoft)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -32,10 +32,57 @@ struct SignInView: View {
     @FocusState private var focusedField: Field?
     @AccessibilityFocusState(for: .voiceOver) private var errorIsFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     enum Field { case username, password }
 
+    /// The name of the page's main button for scrolling to it.
+    private static let signInButton = "sign-in"
+
     var body: some View {
+        ScrollViewReader { page in
+            content
+                // The keyboard would lie over the button that comes after the password.
+                .onScrollGeometryChange(for: CGFloat.self, of: \.contentInsets.bottom) { before, now in
+                    // On its side the phone has room for little more than the line that is typed in.
+                    guard now > before, focusedField != nil, verticalSizeClass != .compact else { return }
+                    withAnimation(SongbirdMotion.list) { page.scrollTo(Self.signInButton, anchor: .bottom) }
+                }
+        }
+        .onboardingCentersOnPad()
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Sign In")
+        .hiddenNavigationTitle()
+        .onboardingPage()
+        .task {
+            #if DEBUG
+            if UITestSupport.route?.isOnboarding == true {
+                quickConnectAvailable = detection?.kind != .subsonic
+                return
+            }
+            #endif
+            guard detection?.kind != .subsonic else { return }
+            // Side by side: a slow list of users must not hold Quick Connect back.
+            async let hasQuickConnect = offersQuickConnect()
+            async let listed = publicUsers()
+            quickConnectAvailable = await hasQuickConnect
+            users = await listed ?? users
+        }
+        .onChange(of: username) { errorMessage = nil }
+        .onAppear { if username.isEmpty { username = initialUsername } }
+        .onChange(of: password) { errorMessage = nil }
+        .onDisappear {
+            signInTask?.cancel()
+            signInTask = nil
+            signInRequest = nil
+            isSigningIn = false
+        }
+        #if DEBUG
+        .debugRouteLoaded("onboarding-signin")
+        #endif
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SongbirdSpacing.xl) {
                 OnboardingHeading(title: "Sign In")
@@ -47,7 +94,7 @@ struct SignInView: View {
                     VStack(alignment: .leading, spacing: SongbirdSpacing.m) {
                         Text("WHO'S LISTENING?")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.onboardingSoft)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: SongbirdSpacing.l) {
                                 ForEach(users) { user in
@@ -127,7 +174,7 @@ struct SignInView: View {
                         .accessibilityFocused($errorIsFocused)
                 }
 
-                VStack(spacing: SongbirdSpacing.m) {
+                VStack(spacing: 0) {
                     Button(action: signIn) {
                         if isSigningIn {
                             LoadingDots(size: .small, color: OnboardingLook(colorScheme).onButton)
@@ -145,6 +192,9 @@ struct SignInView: View {
                     }
                     // A password can be empty on Jellyfin, a key can't.
                     .disabled(typedName.isEmpty || (usesAPIKey && password.isEmpty) || isSigningIn)
+                    // Part of what is scrolled to, so the button doesn't stand on the keyboard's edge.
+                    .padding(.bottom, SongbirdSpacing.m)
+                    .id(Self.signInButton)
 
                     if quickConnectAvailable {
                         Button(action: onQuickConnect) {
@@ -155,12 +205,13 @@ struct SignInView: View {
                         .transition(.opacity)
                     }
                 }
+                .padding(.bottom, quickConnectAvailable ? 0 : -SongbirdSpacing.m)
                 .animation(SongbirdMotion.quick, value: quickConnectAvailable)
 
                 if !isInsecure {
                     Text("Your password only goes to your own server.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.onboardingSoft)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
@@ -171,37 +222,6 @@ struct SignInView: View {
             .padding(.bottom, SongbirdSpacing.l)
             .onboardingWidth()
         }
-        .onboardingCentersOnPad()
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Sign In")
-        .hiddenNavigationTitle()
-        .onboardingPage()
-        .task {
-            #if DEBUG
-            if UITestSupport.route?.isOnboarding == true {
-                quickConnectAvailable = detection?.kind != .subsonic
-                return
-            }
-            #endif
-            guard detection?.kind != .subsonic else { return }
-            // Side by side: a slow list of users must not hold Quick Connect back.
-            async let hasQuickConnect = offersQuickConnect()
-            async let listed = publicUsers()
-            quickConnectAvailable = await hasQuickConnect
-            users = await listed ?? users
-        }
-        .onChange(of: username) { errorMessage = nil }
-        .onAppear { if username.isEmpty { username = initialUsername } }
-        .onChange(of: password) { errorMessage = nil }
-        .onDisappear {
-            signInTask?.cancel()
-            signInTask = nil
-            signInRequest = nil
-            isSigningIn = false
-        }
-        #if DEBUG
-        .debugRouteLoaded("onboarding-signin")
-        #endif
     }
 
     private func prompt(_ text: LocalizedStringKey) -> Text {
@@ -213,15 +233,20 @@ struct SignInView: View {
         HStack(spacing: SongbirdSpacing.m) {
             Image(systemName: "server.rack")
                 .font(.subheadline.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 34, height: 34)
                 .background(OnboardingLook(colorScheme).box, in: .rect(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(server.address.host() ?? server.name)
                     .font(.subheadline.weight(.semibold))
+                    // An address broken in two reads like two.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .truncationMode(.middle)
                 if let detection {
                     Text(serverDescription(detection))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.onboardingSoft)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -232,7 +257,7 @@ struct SignInView: View {
             } else if server.address.scheme?.lowercased() == "https" {
                 Image(systemName: "lock.fill")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.onboardingSoft)
             }
         }
         .padding(.horizontal, 14)
