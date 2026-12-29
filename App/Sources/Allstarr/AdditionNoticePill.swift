@@ -256,6 +256,8 @@ private struct AdditionNoticePill: View {
         Button(action: tap) {
             HStack(spacing: isSmall ? 0 : 10) {
                 icon
+                    // Its room is fixed, and with the largest text the sign grew over the words.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .frame(width: 26, height: 26)
                 if !isSmall {
                     words.transition(.opacity)
