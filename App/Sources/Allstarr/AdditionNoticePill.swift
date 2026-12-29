@@ -271,7 +271,7 @@ private struct AdditionNoticePill: View {
         .buttonStyle(.plain)
         // A tint towards the page keeps the words readable over whatever lies under the pill: an album's large title
         // showed through them.
-        .glassEffect(.regular.tint(Color(.secondarySystemBackground).opacity(0.85)).interactive(), in: shape)
+        .glassEffect(.regular.tint(Color(.secondarySystemBackground).opacity(0.94)).interactive(), in: shape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([notice.title, notice.detail].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
@@ -288,7 +288,8 @@ private struct AdditionNoticePill: View {
             if let detail = notice.detail {
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    // A gray of its own: on glass the system's grew too faint to read.
+                    .foregroundStyle(Color(.label).opacity(0.72))
                     .lineLimit(detailLines)
                     .fixedSize(horizontal: false, vertical: true)
             }
