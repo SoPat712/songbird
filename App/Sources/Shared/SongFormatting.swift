@@ -19,12 +19,7 @@ enum SongFormatting {
         sound: AudioQuality? = nil
     ) -> String {
         let provider = Self.provider(facts: facts, playback: playback)
-        let audio =
-            playback?.delivered ?? facts?.audio
-            ?? sound.map {
-                AllstarrAudioFacts(
-                    codec: $0.codec, bitDepth: $0.bitDepth, sampleRate: $0.sampleRate, bitrate: $0.bitrate)
-            }
+        let audio = playback?.delivered ?? sound.map(AllstarrAudioFacts.init(sound:)) ?? facts?.audio
         let format = Self.format(song: song, quality: nil, audio: audio)
         let depth = audio?.bitDepth.flatMap { $0 > 0 ? $0.formatted(.number.grouping(.never)) : nil }
         let rate = audio?.sampleRate.flatMap { $0 > 0 ? kilohertz($0) : nil }
@@ -174,5 +169,13 @@ enum SongFormatting {
     private static func kilohertz(_ sampleRate: Int) -> String {
         (Double(sampleRate) / 1_000)
             .formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
+    }
+}
+
+extension AllstarrAudioFacts {
+    /// What a copy on this iPhone holds, told like a stream.
+    init(sound: AudioQuality) {
+        self.init(
+            codec: sound.codec, bitDepth: sound.bitDepth, sampleRate: sound.sampleRate, bitrate: sound.bitrate)
     }
 }
