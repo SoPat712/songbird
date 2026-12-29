@@ -173,15 +173,21 @@ struct NowPlayingStageControls: View, Equatable {
 
     @ViewBuilder private var lyricsButton: some View {
         if supportsLyrics {
-            modeButton(
-                systemImage: "quote.bubble", selected: showsLyrics,
-                label: showsLyrics
-                    ? String(localized: "Lyrics on, change their size") : String(localized: "Show Lyrics"),
-                action: onLyrics
-            )
-            .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
-            .keyboardShortcut("l", modifiers: .command)
-            .disabled(!hasLyrics)
+            let label =
+                showsLyrics ? String(localized: "Lyrics on, change their size") : String(localized: "Show Lyrics")
+            modeButton(systemImage: "quote.bubble", selected: showsLyrics, label: label, action: onLyrics)
+                .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
+                .disabled(!hasLyrics)
+                .background {
+                    // The shortcut is on a button of its own: one with a shortcut that was disabled from the start, on
+                    // a page already in sight, often missed that it was and stayed bright.
+                    if hasLyrics {
+                        Button(label, action: onLyrics)
+                            .keyboardShortcut("l", modifiers: .command)
+                            .hidden()
+                            .accessibilityHidden(true)
+                    }
+                }
         } else {
             // The lyrics button's empty slot, so Play stays in the middle opposite the queue button.
             Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
