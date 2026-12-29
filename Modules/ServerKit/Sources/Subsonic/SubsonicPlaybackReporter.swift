@@ -171,8 +171,8 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
     }
 
     /// How far a playing song can have come since its last report, `elapsed` ago; a longer way was a jump. It says
-    /// where it is every ten seconds, and once a minute while the app is off the screen. Time spent paused brings a
-    /// song no further.
+    /// where it is every ten seconds, and once a minute in Low Power Mode while the app is off the screen. Time spent
+    /// paused brings a song no further.
     static func longestStep(after elapsed: Duration, wasPaused: Bool = false) -> TimeInterval {
         wasPaused ? 30 : max(30, elapsed / .seconds(1) + 5)
     }
