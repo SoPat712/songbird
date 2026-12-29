@@ -119,7 +119,7 @@ private struct SongDetailsPreview: View {
             facts: isLoading ? nil : SongPreviewData.facts,
             playback: isLoading ? nil : SongPreviewData.playback
         )
-        .background { SongDetailsBackground(palette: SongPreviewData.palette) }
+        .background { SongTintedBackground(artworkURL: nil, palette: SongPreviewData.palette, isPlaying: false) }
         .preferredColorScheme(.dark)
     }
 }

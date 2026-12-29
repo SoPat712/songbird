@@ -89,7 +89,7 @@ struct SongDetailsSheet: View {
         )
         .additionNoticeInSheet()
         .sheetShape(phone: [.large], cornerRadius: 36, pad: .form)
-        .modifier(SongDetailsTheme(style: style))
+        .modifier(SongDetailsTheme(style: style, artworkURL: song.track.artworkURL))
         .task(
             id: PhoneCopyRequest(
                 songID: song.id, accountID: accounts.currentAccountId, isKept: CachedSongsIndex.shared.contains(song.id)
@@ -902,7 +902,6 @@ struct SongDetailsContent: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(.rect)
             }
-            .tint(SongbirdColor.accent)
             .accessibilityLabel("Try loading song details again")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -911,30 +910,19 @@ struct SongDetailsContent: View {
     }
 }
 
-/// Now Playing keeps its dark glass; elsewhere the sheet uses the system's own background and color scheme, so it
-/// no longer forces dark mode onto the page behind it.
+/// Over the player the sheet takes the song's colors, as every other sheet there does; elsewhere it uses the system's own
+/// background and color scheme.
 private struct SongDetailsTheme: ViewModifier {
     let style: SongDetailsStyle
+    let artworkURL: URL?
 
     func body(content: Content) -> some View {
         switch style {
         case .nowPlaying:
-            content
-                .presentationBackground { SongDetailsBackground() }
-                .darkSheet()
+            content.modifier(SongTintedTheme(artworkURL: artworkURL))
         case .app:
             content
         }
-    }
-}
-
-struct SongDetailsBackground: View {
-    var palette: ArtworkPalette? = nil
-
-    var body: some View {
-        Color.clear
-            .glassEffect(.regular, in: .rect(cornerRadius: SongbirdRadius.sheet))
-            .background(.black.opacity(0.22), in: .rect(cornerRadius: SongbirdRadius.sheet))
     }
 }
 
@@ -1213,8 +1201,7 @@ private struct SongDetailsMetadataPreview: View {
             song: song, detail: isLoading ? nil : detail, isLoading: isLoading, hasError: false,
             showArtist: {}, showAlbum: {}, close: {}, retry: {}, facts: facts, match: match
         )
-        .background { SongDetailsBackground() }
-        .preferredColorScheme(.dark)
+        .modifier(SongDetailsTheme(style: .nowPlaying, artworkURL: nil))
     }
 }
 
