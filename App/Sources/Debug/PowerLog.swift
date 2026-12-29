@@ -1,5 +1,6 @@
 #if DEBUG
 import Darwin
+import DesignSystem
 import Foundation
 import Player
 import UIKit
@@ -12,7 +13,7 @@ import UIKit
 // process counts: what helpers of iOS do on its behalf (reading the system log, drawing) shows only from outside.
 //
 //     <time>  <seconds covered>  <front|behind>  <playing|quiet>  <% of a core>  <milliwatts>  <MB written>
-//     <battery %>  <battery|charging>  <heat>  <threads>
+//     <battery %>  <battery|charging>  <heat>  <threads>  <small animations running, seen or not>
 //
 // `power.log` and `power-stacks.log`, beside the stall log. `scripts/stall-stacks.py` reads the second one too.
 @MainActor
@@ -70,6 +71,7 @@ enum PowerLog {
             percent(share), String(format: "%.0f", use.joules / elapsed * 1_000),
             String(format: "%.1f", use.megabytesWritten), String(Int((device.batteryLevel * 100).rounded())),
             device.batteryState == .unplugged ? "battery" : "charging", heat, threads,
+            String(RunningFrameTimelines.count),
         ].joined(separator: "\t")
         let isDue = lastStacks[isBehind].map { $0.duration(to: .now) >= stacksEvery } ?? true
         let isBusy = isBehind ? share >= busyBehind : player?.isPlaying == true && share >= busyInFront
