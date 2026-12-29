@@ -45,7 +45,7 @@ struct CertificateSheet: View {
                 }
             }
         }
-        .tint(SongbirdColor.accent)
+        .onboardingBarTint()
         .padSheetShape(.fitted(about: 460))
     }
 
@@ -53,16 +53,19 @@ struct CertificateSheet: View {
         Form {
             Section {
                 if !certificate.subject.isEmpty {
-                    LabeledContent("Issued To", value: certificate.subject)
+                    LabeledContent("Issued To") { Text(certificate.subject).formTone(.explains) }
                 }
                 if let expires = certificate.expires {
-                    LabeledContent("Expires", value: expires.formatted(date: .abbreviated, time: .omitted))
+                    LabeledContent("Expires") {
+                        Text(expires.formatted(date: .abbreviated, time: .omitted)).formTone(.explains)
+                    }
                 }
                 VStack(alignment: .leading, spacing: SongbirdSpacing.xs) {
                     Text("SHA-256 Fingerprint")
                     // Pairs of digits with spaces between wrap at any text size, and can be selected to copy.
                     Text(certificate.groupedFingerprint)
                         .font(.footnote.monospaced())
+                        .formTone(.explains)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -70,6 +73,7 @@ struct CertificateSheet: View {
             } header: {
                 Text(explanation)
                     .font(.subheadline)
+                    .formTone(.explains)
                     .textCase(nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -80,7 +84,7 @@ struct CertificateSheet: View {
             } footer: {
                 if let failure {
                     Text(failure)
-                        .foregroundStyle(.red)
+                        .formTone(.warns)
                 }
             }
             .onboardingRows()
@@ -117,14 +121,14 @@ struct CertificateSheet: View {
         switch purpose {
         case .untrusted:
             actionButton(String(localized: "Trust This Certificate"), action: run)
-                .formAction()
+                .formTone(.acts)
         case .changed:
             actionButton(String(localized: "Trust New Certificate"), action: run)
-                .formAction()
+                .formTone(.acts)
         case .trusted:
             // A row that removes something is red and asks first.
             actionButton(String(localized: "Stop Trusting This Certificate"), role: .destructive) { asksToStop = true }
-                .formAction(removes: true)
+                .formTone(.warns)
                 .confirmationDialog(
                     "Stop trusting this certificate?", isPresented: $asksToStop, titleVisibility: .visible
                 ) {

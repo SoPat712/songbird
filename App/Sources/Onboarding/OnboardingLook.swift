@@ -94,8 +94,20 @@ extension View {
     /// The ground of a form's rows.
     func onboardingRows() -> some View { modifier(OnboardingRows()) }
 
-    /// What a row's words look like when it does something.
-    func formAction(removes: Bool = false) -> some View { modifier(FormAction(removes: removes)) }
+    /// Buttons in the sheet's bar, which would vanish in the accent color on the setup's violet.
+    func onboardingBarTint() -> some View { modifier(OnboardingBarTint()) }
+
+    /// The color of a form's words by what they do.
+    func formTone(_ tone: FormTone) -> some View { modifier(FormToneColor(tone: tone)) }
+}
+
+enum FormTone {
+    /// A row that does something.
+    case acts
+    /// A row that removes something, or what went wrong.
+    case warns
+    /// A value or an explanation. In Settings the form colors it by itself.
+    case explains
 }
 
 private struct OnboardingForm: ViewModifier {
@@ -120,20 +132,38 @@ private struct OnboardingRows: ViewModifier {
 
     func body(content: Content) -> some View {
         let look = OnboardingLook(colorScheme)
-        content.listRowBackground(isOverOnboarding ? (reduceTransparency ? look.solidBox : look.box) : nil)
+        content
+            .listRowBackground(isOverOnboarding ? (reduceTransparency ? look.solidBox : look.box) : nil)
+            .listRowSeparatorTint(isOverOnboarding ? look.line : nil)
     }
 }
 
-/// Said outright: opened from Settings, a form takes that page's white text, and a row that removes something is red.
-private struct FormAction: ViewModifier {
-    let removes: Bool
+private struct OnboardingBarTint: ViewModifier {
     @Environment(\.isOverOnboarding) private var isOverOnboarding
 
+    func body(content: Content) -> some View { content.tint(isOverOnboarding ? Color.primary : SongbirdColor.accent) }
+}
+
+/// Said outright: opened from Settings, a form takes that page's white text, and a row that removes something is red.
+private struct FormToneColor: ViewModifier {
+    let tone: FormTone
+    @Environment(\.isOverOnboarding) private var isOverOnboarding
+    @Environment(\.colorScheme) private var colorScheme
+
     func body(content: Content) -> some View {
-        content.foregroundStyle(
-            removes
-                ? (isOverOnboarding ? InsecureConnectionStyle.red : Color(.systemRed))
-                : (isOverOnboarding ? Color.primary : SongbirdColor.accent))
+        if let color {
+            content.foregroundStyle(color)
+        } else {
+            content
+        }
+    }
+
+    private var color: Color? {
+        switch tone {
+        case .acts: isOverOnboarding ? .primary : SongbirdColor.accent
+        case .warns: isOverOnboarding ? InsecureConnectionStyle.red : Color(.systemRed)
+        case .explains: isOverOnboarding ? OnboardingLook(colorScheme).soft : nil
+        }
     }
 }
 
