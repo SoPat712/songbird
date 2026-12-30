@@ -36,14 +36,15 @@ struct PlayFromChoices: Equatable {
     /// By id and not by name: an extension can carry the name of a service that is built in, and where the one fails
     /// the other may play.
     private static func place(_ candidate: AllstarrMatchCandidate) -> String {
-        candidate.isExternal ? candidate.provider.id : "library"
+        candidate.isExternal ? service(candidate.provider) : "library"
     }
 
     /// The place's name, told apart from others of the same name the way the server does it for albums.
     func name(of place: AllstarrMatchCandidate) -> String {
         let provider = place.provider
         let namesakes = places.filter {
-            $0.isExternal && $0.provider.id != provider.id && Self.plain($0.provider.name) == Self.plain(provider.name)
+            $0.isExternal && Self.service($0.provider) != Self.service(provider)
+                && Self.plain($0.provider.name) == Self.plain(provider.name)
         }
         guard place.isExternal, !namesakes.isEmpty, !Self.isBuiltIn(provider) else { return provider.name }
         return namesakes.allSatisfy { Self.isBuiltIn($0.provider) }
@@ -51,9 +52,16 @@ struct PlayFromChoices: Equatable {
             : "\(provider.name) (\(provider.id))"
     }
 
+    /// The server's own Apple Music goes by several ids: older copies of a song still carry the older ones.
+    private static func service(_ provider: AllstarrProvider) -> String {
+        ["apple-download", "applemusic", "apple-music"].contains(provider.id) ? appleMusic : provider.id
+    }
+
+    private static let appleMusic = "apple-musickit"
+
     /// The server doesn't say which services are its own. Theirs are the ids that are the name, and Apple Music's.
     private static func isBuiltIn(_ provider: AllstarrProvider) -> Bool {
-        ["apple-download", "apple-musickit"].contains(provider.id) || plain(provider.id) == plain(provider.name)
+        service(provider) == appleMusic || plain(provider.id) == plain(provider.name)
     }
 
     private static func plain(_ text: String) -> String {
