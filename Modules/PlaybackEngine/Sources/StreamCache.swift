@@ -83,10 +83,10 @@ enum StreamDiagnostics {
     }
 
     /// Keeps allstarr's playback request id from a stream response, error answers included, for problem reports.
-    static func recordPlaybackRequest(_ response: HTTPURLResponse) {
+    static func recordPlaybackRequest(_ response: HTTPURLResponse, ofFile isFile: Bool = false) {
         guard let value = response.value(forHTTPHeaderField: "X-Allstarr-Playback-Request"), let url = response.url
         else { return }
-        AllstarrPlaybackRequests.record(value, songID: songID(from: url))
+        AllstarrPlaybackRequests.record(value, songID: songID(from: url), ofFile: isFile)
     }
 
     static func record(
@@ -117,32 +117,53 @@ enum StreamDiagnostics {
 /// The latest allstarr playback request per song (from `X-Allstarr-Playback-Request` on stream responses), so a problem
 /// report about a song can carry the server's trace of how it was played.
 public enum AllstarrPlaybackRequests {
-    private static let latest = Mutex<[String: String]>([:])
+    /// The song's last stream, and the whole file that has come since then, if one has. A download can end while its
+    /// song streams, from another service than the one that is heard.
+    private struct Requests {
+        var stream: String?
+        var file: String?
+    }
 
-    /// Posted, with the song's id as its object, when a song's stream answers with a request id it didn't have.
+    private static let requests = Mutex<[String: Requests]>([:])
+
+    /// Posted, with the song's id as its object, when a song's stream or file answers with a request id it didn't have.
     public static let didRecord = Notification.Name("AllstarrPlaybackRequests.didRecord")
 
     /// Notes the id a whole file came with that wasn't played as a stream: a song loaded ahead, or a download.
     public static func note(_ response: URLResponse?) {
         guard let response = response as? HTTPURLResponse else { return }
-        StreamDiagnostics.recordPlaybackRequest(response)
+        StreamDiagnostics.recordPlaybackRequest(response, ofFile: true)
     }
 
-    static func record(_ value: String, songID: String) {
+    static func record(_ value: String, songID: String, ofFile isFile: Bool = false) {
         let id = value.trimmingCharacters(in: .whitespaces).lowercased()
         guard id.count == 32, id.allSatisfy(\.isHexDigit) else { return }
-        let isNew = latest.withLock { requests in
+        let isNew = requests.withLock { requests in
             if requests.count > 200 { requests.removeAll() }
-            let isNew = requests[songID] != id
-            requests[songID] = id
-            return isNew
+            let earlier = requests[songID]
+            guard id != (isFile ? earlier?.file : earlier?.stream) else { return false }
+            requests[songID] = isFile ? Requests(stream: earlier?.stream, file: id) : Requests(stream: id)
+            return true
         }
         if isNew { NotificationCenter.default.post(name: didRecord, object: songID) }
     }
 
     /// The song's latest request id, hyphenated as the report contract's GUID (8-4-4-4-12).
     public static func latest(for songID: String) -> String? {
-        guard let id = latest.withLock({ $0[songID] }) else { return nil }
+        requests.withLock { $0[songID] }.flatMap { $0.file ?? $0.stream }.map(hyphenated)
+    }
+
+    /// The request id of the song's last stream, whatever file has come since.
+    public static func latestStream(for songID: String) -> String? {
+        requests.withLock { $0[songID]?.stream }.map(hyphenated)
+    }
+
+    /// The request id of the song's whole file, when that has come since its last stream.
+    public static func latestFile(for songID: String) -> String? {
+        requests.withLock { $0[songID]?.file }.map(hyphenated)
+    }
+
+    private static func hyphenated(_ id: String) -> String {
         let characters = Array(id)
         return [0..<8, 8..<12, 12..<16, 16..<20, 20..<32].map { String(characters[$0]) }.joined(separator: "-")
     }

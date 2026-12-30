@@ -208,6 +208,44 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem(nil)
     }
 
+    /// A download can end while its song streams, and come from another service. The mark, the quality and the service of
+    /// what is heard stay as they are, and the file's are shown once the song plays from it.
+    @Test func aDownloadThatEndsWhileItsSongStreamsChangesNothingAboutTheStream() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let account = try await insertAccount(in: database)
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(
+                    itemId: "song", provider: request.number == 1 ? "heard" : "downloaded", delivered: true)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
+        var file: String?
+        store.fileRequestID = { _ in file }
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+        let heard = try #require(store.playback(for: "song"))
+        #expect(heard.provider == provider("heard"))
+
+        file = "file"
+        store.streamAnswered(for: "song")
+        await store.arrivalsCompletion?.value
+        #expect(transport.paths.contains("/allstarr/v1/playback/file"))
+        #expect(store.playbackCompletion == nil)
+        #expect(store.playback(for: "song") == heard)
+        #expect(store.currentOrigin == provider("heard"))
+        await store.finishPersistence()
+        #expect(try await database.songOrigins(accountId: account.id) == ["song": provider("downloaded")])
+
+        let asked = await transport.playbackCount
+        store.setCurrentItem("song")
+        #expect(store.playback(for: "song")?.provider == provider("downloaded"))
+        #expect(store.currentOrigin == provider("downloaded"))
+        #expect(await transport.playbackCount == asked)
+        store.setCurrentItem(nil)
+    }
+
     /// The listener picks another service while the server is asked about the file that came before.
     @Test func anAnswerAboutAFileFromBeforeThePickIsDropped() async throws {
         let gate = PlaybackProviderGate()
