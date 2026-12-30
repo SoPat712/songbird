@@ -628,10 +628,6 @@ struct AlbumContent: View {
     }
 
     private func tracks(_ detail: AlbumDetail) -> some View {
-        // A library album with songs from a service mixes both: the listener's own then carry the server's mark, as
-        // in the queue, so the one library song among streamed ones doesn't read as having no source.
-        let mixesSources = detail.tracks.contains { $0.id.hasPrefix("ext-") && !$0.id.hasPrefix("ext-allstarr-") }
-        let hasServiceSongs = detail.tracks.contains { $0.id.hasPrefix("ext-") }
         let service = service
         let lastID = detail.tracks.last?.id
         return LazyVStack(spacing: 0) {
@@ -655,9 +651,7 @@ struct AlbumContent: View {
                     number: track.track.trackNumber ?? index + 1,
                     marksCurrent: currentTrackID == track.id,
                     isPlaying: isPlaying,
-                    marksOwnSongs: mixesSources,
                     service: service,
-                    keepsMarkPlace: hasServiceSongs,
                     isOffline: isOffline,
                     showsDivider: track.id != lastID
                 ) {
