@@ -146,6 +146,14 @@ struct AlbumShelfMergeTests {
         #expect(AlbumSuggestion.merged([], library: library, excluding: "talk") == library.map(AlbumSuggestion.library))
     }
 
+    @Test func suggestionsLeaveOutTheAlbumsAboveThem() {
+        let suggestions = AlbumSuggestion.merged(
+            [pick("ext-glass", source: "deezer")], library: [album("fields"), album("ember")], excluding: "talk")
+        #expect(
+            AlbumSuggestion.leavingOut([album("fields"), album("other")], of: suggestions).map(\.id)
+                == ["album:ext-glass", "album:ember"])
+    }
+
     @Test func allstarrsPicksComeFirstAndLibraryAlbumsStay() {
         let picks = [
             pick("ext-glass", source: "deezer"), pick("fields", source: "library"), pick("talk", source: "library"),
