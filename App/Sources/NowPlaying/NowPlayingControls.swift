@@ -854,7 +854,7 @@ struct NowPlayingScrubber: View {
     /// the times and the bar again with nobody to see them. The first look back reads the player's own position.
     @State private var positionOffScreen: TimeInterval?
     @State private var scrubPublisher = NowPlayingScrubPublisher()
-    @State private var showsSourceDetails = false
+    @State private var isSourcePressed = false
     @State private var sourceBounds = CGRect.zero
     @State private var width: CGFloat = 1
     @Namespace private var touchSpace
@@ -1041,14 +1041,14 @@ struct NowPlayingScrubber: View {
             .onEnded { value in
                 var completedTouch = touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation)
                 completedTouch.update(translation: value.translation)
-                let opensDetails = completedTouch.opensDetails(in: sourceBounds, endLocation: value.location)
+                let pressesSource = completedTouch.pressesLabel(in: sourceBounds, endLocation: value.location)
                 let start = dragStartPosition
                 let target = target(for: value.translation.width)
                 let seeks =
                     total > 0 && completedTouch.isScrubbing && start != nil
                     && abs(value.translation.width) >= 1 && target != start
                 endTouch(seeking: seeks ? target : nil)
-                if opensDetails { showsSourceDetails = true }
+                if pressesSource { isSourcePressed = true }
                 if completedTouch.isPanelSwipe {
                     onPanelSwipe?(value.translation)
                     return
@@ -1117,7 +1117,7 @@ struct NowPlayingScrubber: View {
             Spacer(minLength: 0)
         } else if sound.showsSource || sourcePill?.shown != nil, let track {
             SongPlaybackSourceLine(
-                track: track, showsDetails: $showsSourceDetails, quality: sound.played, color: color,
+                track: track, isPressed: $isSourcePressed, quality: sound.played, color: color,
                 state: sourcePill, part: namesSource ? .markAndQuality : .quality
             )
             .frame(maxWidth: .infinity)

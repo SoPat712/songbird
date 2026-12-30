@@ -630,6 +630,10 @@ struct SongMenuItems: View {
                 queueButton
             }
             Section {
+                // Playing is what a song is for, and which copy of it plays is chosen before it starts.
+                if canFixSong, !OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
+                    PlayFromMenu(track: song.track)
+                }
                 // Offline a playlist can't be changed; the sheet only failed to load its list.
                 if accounts.musicFeatures.showsPlaylistEditing {
                     playlistButton.disabled(OfflinePages.isOffline(accounts: accounts, downloads: downloads))
@@ -644,10 +648,7 @@ struct SongMenuItems: View {
                 detailsButton
                 shareButton
             }
-            Section {
-                if !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
-                correctionMenu
-            }
+            Section { correctionMenu }
         }
     }
 
@@ -656,6 +657,7 @@ struct SongMenuItems: View {
             favoriteButton
             libraryButton
             queueButton
+            if canFixSong, !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
             if accounts.musicFeatures.showsPlaylistEditing,
                 !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
             {
@@ -667,7 +669,6 @@ struct SongMenuItems: View {
             downloadButton
             detailsButton
             shareButton
-            if !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
             correctionButtons
         }
     }
@@ -893,16 +894,13 @@ struct SongMenuItems: View {
         }
     }
 
-    /// Which of the services that have the song it plays from.
-    @ViewBuilder
+    /// Which of the services that have the song it plays from: for VoiceOver's list of actions, which has no submenus.
     private var playFromButton: some View {
-        if canFixSong {
-            menuButton(AllstarrFixDestination.playFrom.title, systemImage: "arrow.triangle.branch") {
-                present(.playFrom)
-            }
-            .accessibilityLabel(
-                String(localized: "Play From", comment: "Title of the sheet for choosing a song's source."))
+        menuButton(AllstarrFixDestination.playFrom.title, systemImage: "arrow.triangle.branch") {
+            present(.playFrom)
         }
+        .accessibilityLabel(
+            String(localized: "Play From", comment: "Title of the sheet for choosing a song's source."))
     }
 
     private var canFixSong: Bool {

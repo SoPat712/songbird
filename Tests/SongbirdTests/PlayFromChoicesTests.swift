@@ -1,3 +1,4 @@
+import ServerKit
 import SongbirdModels
 import Testing
 
@@ -96,5 +97,58 @@ struct PlayFromChoicesTests {
         #expect(own.chosen == .candidate("a"))
         #expect(PlayFromChoices(match([playing], current: playing, authority: "household")).chosen == .automatic)
         #expect(PlayFromChoices(match([playing], current: nil, authority: "personal")).chosen == .automatic)
+    }
+
+    @Test func aPickIsTheSamePlaceInANewerList() {
+        let shown = PlayFromChoices(match([candidate("a", "tide"), candidate("b", "orbit")], current: nil))
+        let latest = PlayFromChoices(match([candidate("c", "orbit"), candidate("a", "wave")], current: nil))
+        #expect(latest.same(as: .candidate("b"), from: shown) == .candidate("c"))
+        #expect(latest.same(as: .candidate("a"), from: shown) == nil)
+        #expect(latest.same(as: .automatic, from: shown) == .automatic)
+    }
+}
+
+struct SourcePickNoticeTests {
+    private let tide = AllstarrProvider(id: "tide", name: "Tide", iconURL: nil)
+    private let orbit = AllstarrProvider(id: "orbit", name: "Orbit", iconURL: nil)
+
+    private func attempts(
+        _ outcome: AllstarrPlaybackAttempts.Attempt.Outcome?, failed: Bool = false, provider: AllstarrProvider? = nil
+    ) -> AllstarrPlaybackAttempts {
+        AllstarrPlaybackAttempts(
+            failed: failed,
+            attempts: outcome.map { [.init(providerId: "tide", providerName: "Tide", outcome: $0)] } ?? [],
+            provider: provider)
+    }
+
+    @Test func aPickThatPlaysNeedsNoWords() {
+        #expect(SourcePickNotice.text(wanted: tide, attempts: attempts(nil, provider: tide)) == nil)
+        // It failed at first, and played after all.
+        #expect(SourcePickNotice.text(wanted: tide, attempts: attempts(.timedOut, provider: tide)) == nil)
+        #expect(SourcePickNotice.text(wanted: tide, attempts: attempts(nil)) == nil)
+    }
+
+    @Test func aPickAnotherServicePlaysForSaysWhichAndWhy() {
+        #expect(
+            SourcePickNotice.text(wanted: tide, attempts: attempts(.rateLimited, provider: orbit))
+                == "Tide is busy. Playing from Orbit.")
+        #expect(
+            SourcePickNotice.text(wanted: tide, attempts: attempts(.timedOut, provider: orbit))
+                == "Tide took too long. Playing from Orbit.")
+        #expect(
+            SourcePickNotice.text(wanted: tide, attempts: attempts(nil, provider: orbit))
+                == "Tide isn't available. Playing from Orbit.")
+    }
+
+    @Test func aPickNobodyCouldPlayForSaysOnlyWhy() {
+        #expect(
+            SourcePickNotice.text(wanted: tide, attempts: attempts(.notFound, failed: true))
+                == "Tide doesn't have this song.")
+    }
+
+    @Test func theBuiltInAppleMusicIsOneServiceUnderEachOfItsIDs() {
+        let wanted = AllstarrProvider(id: "apple-download", name: "Apple Music", iconURL: nil)
+        let playing = AllstarrProvider(id: "apple-musickit", name: "Apple Music", iconURL: nil)
+        #expect(SourcePickNotice.text(wanted: wanted, attempts: attempts(nil, provider: playing)) == nil)
     }
 }

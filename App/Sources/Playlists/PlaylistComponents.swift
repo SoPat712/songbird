@@ -407,7 +407,8 @@ enum QueueConfirmation {
 
     private static weak var shown: UIView?
 
-    static func show(_ message: String, systemImage: String) {
+    /// `seconds` is how long it stays; a sentence takes longer to read than the name of an action.
+    static func show(_ message: String, systemImage: String, seconds: Double = 1.4) {
         guard
             let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                 .first(where: { $0.activationState == .foregroundActive }),
@@ -456,7 +457,7 @@ enum QueueConfirmation {
         }
         UIAccessibility.post(notification: .announcement, argument: message)
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.4))
+            try? await Task.sleep(for: .seconds(seconds))
             UIView.animate(withDuration: 0.3, animations: { card.alpha = 0 }) { _ in card.removeFromSuperview() }
         }
     }

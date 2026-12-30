@@ -1137,12 +1137,22 @@ public final class PlayerController {
         if preloadedNext?.id == id { invalidatePreload(reason: "recording") }
     }
 
-    /// The listener chose which service this song plays from. The one that is playing changes over at once: they chose
-    /// because of what they heard.
+    /// The listener chose which service this song plays from. The one that is playing changes over within the same
+    /// play: they chose because of what they heard.
     public func sourceChosen(forTrackID id: String) {
         recordingChanged(forTrackID: id)
         guard engineLoaded, remoteTarget == nil, queue.current?.track.id == id else { return }
         audio.openAgain(trackID: id)
+    }
+
+    /// The song that plays goes on, while the source chosen for it opens.
+    public var isChangingSource: Bool { audio.isChangingSource }
+
+    /// Plays a song at once from the service the listener chose for it, and keeps the queue.
+    public func playFromChosenSource(_ track: PlayableTrack) {
+        recordingChanged(forTrackID: track.id)
+        streamResolver?.streamsNext(itemId: track.id)
+        playNow(track)
     }
 
     /// The server has another file for a song than the copy on this iPhone, which was opened to play or to come next.

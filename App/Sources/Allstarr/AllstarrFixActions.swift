@@ -283,7 +283,7 @@ struct AllstarrFixSheet: View {
                 let source = openedSource ?? source
                 switch destination {
                 case .playFrom:
-                    PlayFromSheet(track: track, service: service, source: source)
+                    PlayFromSheet(track: track)
                 case .wrongSong:
                     WrongSongSheet(track: track, service: service, source: source)
                 case .wrongLyrics:
