@@ -154,7 +154,7 @@ struct PlayOnSheet: View {
                                     : String(localized: "Looking for Cast devices…")
                             )
                             .font(.subheadline)
-                            .foregroundStyle(foreground.dimmed(0.65))
+                            .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
                         }
                         .frame(minHeight: 44)
                     } else {
@@ -176,7 +176,7 @@ struct PlayOnSheet: View {
                         )
                 )
                 .font(.footnote)
-                .foregroundStyle(foreground.dimmed(0.6))
+                .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
                 .fixedSize(horizontal: false, vertical: true)
             }
             .padding(isPopover ? 18 : 24)
@@ -232,7 +232,7 @@ struct PlayOnSheet: View {
                         .lineLimit(2)
                     Text(MediaTitleFormatting.artist(track.artist))
                         .font(.caption)
-                        .foregroundStyle(foreground.dimmed(0.65))
+                        .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
                         .lineLimit(2)
                 }
             }
@@ -285,7 +285,7 @@ struct PlayOnSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Allow Local Network for Songbird in Settings to find Cast devices.")
                 .font(.subheadline)
-                .foregroundStyle(foreground.dimmed(0.65))
+                .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -376,7 +376,7 @@ struct PlayOnSheet: View {
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(foreground.dimmed(0.65))
+                    .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

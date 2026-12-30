@@ -190,7 +190,7 @@ private struct ReportProblemContent: View {
                         }
                         Text("Sent to your server's admin with details of what was playing.")
                             .font(.footnote)
-                            .foregroundStyle(palette.primaryText.dimmed(0.65))
+                            .foregroundStyle(palette.primaryText.dimmed(SongTintedTheme.grayText))
                             .padding(.horizontal, 32)
                             .padding(.top, 8)
                             .padding(.bottom, 20)
@@ -247,7 +247,7 @@ private struct ReportProblemContent: View {
                         .compactMap { $0 }.joined(separator: " · ")
                 )
                 .font(.footnote)
-                .foregroundStyle(palette.primaryText.dimmed(0.65))
+                .foregroundStyle(palette.primaryText.dimmed(SongTintedTheme.grayText))
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -261,7 +261,7 @@ private struct ReportProblemContent: View {
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
             .font(.footnote)
-            .foregroundStyle(palette.primaryText.dimmed(0.65))
+            .foregroundStyle(palette.primaryText.dimmed(SongTintedTheme.grayText))
             .padding(.horizontal, 32)
             .padding(.top, 18)
             .padding(.bottom, 6)
