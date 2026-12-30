@@ -73,6 +73,12 @@ enum AlbumSuggestion: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// The suggestions without albums the page already shows: a media server's similar albums are often the artist's own.
+    static func leavingOut(_ shown: [AlbumSummary], of suggestions: [AlbumSuggestion]) -> [AlbumSuggestion] {
+        let ids = Set(shown.map { "album:\($0.id)" })
+        return suggestions.filter { !ids.contains($0.id) }
+    }
+
     /// allstarr's picks first, then the library's similar albums it didn't pick. Neither repeats this album.
     static func merged(
         _ picks: [AllstarrSimilarAlbum], library: [AlbumSummary], excluding albumId: String

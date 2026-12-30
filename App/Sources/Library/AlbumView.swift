@@ -116,7 +116,7 @@ struct AlbumView: View {
                 await twins
             },
             featuredOn: model.featuredOn,
-            suggestions: accounts.musicFeatures.showsSimilarAlbums ? model.suggestions : [],
+            suggestions: accounts.musicFeatures.showsSimilarAlbums ? model.shownSuggestions : [],
             openingMixID: model.openingMixID,
             isFavorite: model.isFavorite,
             isSavingFavorite: model.isSavingFavorite || model.isRefreshingHeader,
@@ -1120,6 +1120,10 @@ private final class AlbumModel {
     private(set) var isRefreshingHeader = false
     private(set) var featuredOn: [AlbumFeature]?
     private(set) var suggestions: [AlbumSuggestion]?
+    /// "You may also like" without the albums that "More from" shows right above it.
+    var shownSuggestions: [AlbumSuggestion]? {
+        suggestions.map { AlbumSuggestion.leavingOut(detail?.moreFromArtist ?? [], of: $0) }
+    }
     private(set) var openingMixID: String?
     /// The service albums this library album is or could be (allstarr), nil until known or where nothing is.
     private(set) var twins: AllstarrAlbumTwins?
