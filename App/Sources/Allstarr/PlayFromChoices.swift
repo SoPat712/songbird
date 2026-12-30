@@ -7,10 +7,10 @@ enum PlayFromChoice: Hashable {
 }
 
 /// The places a song can play from: of each service, and of the library, the copy the server puts first. Another
-/// recording of the song is no choice of a place, unless it is the one that plays now.
+/// recording of the song is no choice of a place, unless it is the one the song is matched to.
 struct PlayFromChoices: Equatable {
     let places: [AllstarrMatchCandidate]
-    /// What plays now, whoever chose it.
+    /// What the server or the listener has matched the song to. Another service can still deliver it.
     let current: AllstarrMatchCandidate?
     let isPersonal: Bool
 

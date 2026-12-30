@@ -173,7 +173,7 @@ private struct PlayFromContent: View {
             VStack(spacing: 0) {
                 row(
                     .automatic, name: String(localized: "Automatic", comment: "The server picks a song's source."),
-                    detail: automaticDetail(choices), in: choices
+                    detail: String(localized: "allstarr picks the source"), in: choices
                 ) {
                     Image(systemName: "wand.and.sparkles")
                         .font(.system(size: markSize * 0.75, weight: .medium))
@@ -248,13 +248,6 @@ private struct PlayFromContent: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: ([name] + detail).joined(separator: ", ")))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
-    }
-
-    private func automaticDetail(_ choices: PlayFromChoices) -> String {
-        guard !choices.isPersonal, let current = choices.current else {
-            return String(localized: "allstarr picks the source")
-        }
-        return String(localized: "Now from \(current.provider.name)", comment: "Where a song plays from by itself.")
     }
 
     /// The album it is on there and how long it is, which tell a single from the album and a clean cut from the full
