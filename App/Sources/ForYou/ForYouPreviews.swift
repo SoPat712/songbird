@@ -6,9 +6,9 @@ import SwiftUI
 enum ForYouPreviewData {
     static let now = Date(timeIntervalSince1970: 1_793_664_000)
     static let mixes: [ForYouStoredMix] = [
-        mix("daily-1", kind: "daily-mix", name: "Daily Mix 1", detail: "The Lantern Choir, Paper Harbor and more"),
-        mix("daily-2", kind: "daily-mix", name: "Daily Mix 2", detail: "Marlowe Kane, Harbor & Vale and more"),
-        mix("daily-3", kind: "daily-mix", name: "Daily Mix 3", detail: "The Tidelines and more"),
+        mix("daily-1", kind: "daily-mix", name: "Daily Mix 1", detail: "Pierce Murphy, Josh Woodward and more"),
+        mix("daily-2", kind: "daily-mix", name: "Daily Mix 2", detail: "Cloudkicker, Stellardrone and more"),
+        mix("daily-3", kind: "daily-mix", name: "Daily Mix 3", detail: "Chris Zabriskie, oji and more"),
         mix("discover", kind: "discover-weekly", name: "Discover Weekly", detail: "Fresh finds for your week"),
         mix("radar", kind: "release-radar", name: "Release Radar", detail: "New music from your favorites"),
         mix("repeat", kind: "on-repeat", name: "On Repeat", detail: "The songs you keep coming back to"),
@@ -26,19 +26,19 @@ enum ForYouPreviewData {
     ]
     static let releases: [AllstarrRelease] = [
         AllstarrRelease(
-            id: "nightshift", title: "Nightshift", kind: "album", date: "2026-11-01",
-            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "nightshift",
-            coverURL: SampleCovers.url("Nightshift")
+            id: "quiet-music", title: "quiet music.", kind: "album", date: "2026-11-01",
+            artist: .init(artistId: "oji", name: "oji"), albumId: "quiet-music",
+            coverURL: SampleCovers.url("quiet music.")
         ),
         AllstarrRelease(
-            id: "salt-static", title: "Salt & Static", kind: "single", date: "2026-10-31",
-            artist: .init(artistId: "paper-harbor", name: "Paper Harbor"), albumId: "salt-static",
-            coverURL: SampleCovers.url("Salt & Static")
+            id: "fellow-traveler", title: "Fellow Traveler", kind: "album", date: "2026-10-31",
+            artist: .init(artistId: "pierce-murphy", name: "Pierce Murphy"), albumId: "fellow-traveler",
+            coverURL: SampleCovers.url("Fellow Traveler")
         ),
         AllstarrRelease(
-            id: "tidewater", title: "Tidewater", kind: "ep", date: "2026-10-24",
-            artist: .init(artistId: "tidelines", name: "The Tidelines"), albumId: "tidewater",
-            coverURL: SampleCovers.url("Tidewater")
+            id: "hengestesieg", title: "Hengestesieg", kind: "ep", date: "2026-10-24",
+            artist: .init(artistId: "axletree", name: "Axletree"), albumId: "hengestesieg",
+            coverURL: SampleCovers.url("Hengestesieg")
         ),
     ]
     static let unavailableMixes = [

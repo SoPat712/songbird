@@ -8,8 +8,9 @@ import SwiftUI
 enum SampleCovers {
     /// Albums whose covers the sample mixes are made of.
     private static let albums = [
-        "Paper Moons", "Northern Lights", "Ember Season", "Nightshift", "Halcyon Days", "Salt & Static", "Night Drive",
-        "Tidewater", "Lanterns", "Slow Tide", "Low Tide Songs", "Cartographer", "Fields", "Kindling",
+        "Through The Olive Branches", "Let Yourself Be Huge", "Unending", "quiet music", "Interplanetary Forest",
+        "The Shade from Our Trees", "Cylinders", "Songs From An Unmade World 2", "The Wake", "Light Years", "Monomyth",
+        "CHILL FOR REAL !", "Fellow Traveler", "EAU",
     ]
 
     static var areShown: Bool { url("") != nil }
