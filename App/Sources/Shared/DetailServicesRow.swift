@@ -273,6 +273,10 @@ private struct DetailServicesFlow: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
 
+    /// The line is as wide as its longest row, and its place on the screen is rounded to whole pixels. Rounded down, that
+    /// row no longer fitted and broke once more: there was a row more than room for it, over what stood beneath.
+    private static let rounding: CGFloat = 0.5
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let lines = lines(in: proposal.width ?? .infinity, subviews)
         return CGSize(
@@ -302,7 +306,7 @@ private struct DetailServicesFlow: Layout {
         for index in subviews.indices {
             // A label wider than the whole line is held to it and truncates.
             let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if var last = lines.last, last.width + spacing + size.width <= width {
+            if var last = lines.last, last.width + spacing + size.width <= width + Self.rounding {
                 last.indices.append(index)
                 last.width += spacing + size.width
                 last.height = max(last.height, size.height)

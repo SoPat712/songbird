@@ -272,21 +272,6 @@ struct SongKeepGlyph: View {
     }
 }
 
-/// The copy ring before its percentage is known: an arc going round once a second, still with Reduce Motion.
-private struct SongSaveWaitingArc: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        FrameTimeline(paused: reduceMotion) { date in
-            let turn = reduceMotion ? 0 : date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-            Circle()
-                .trim(from: 0, to: 0.28)
-                .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .rotationEffect(.degrees(turn * 360 - 90))
-        }
-    }
-}
-
 /// The favorite star's copy-progress ring and small retained-copy badge.
 struct SongSaveGlyph: View {
     let isSaved: Bool
@@ -312,7 +297,7 @@ struct SongSaveGlyph: View {
                     } else {
                         // No percentage yet: an arc goes round where the ring will fill. Loading dots stood here
                         // and landed on top of the star.
-                        SongSaveWaitingArc()
+                        WaitingArc(hasTrack: false)
                             .padding(2)
                     }
                 }
