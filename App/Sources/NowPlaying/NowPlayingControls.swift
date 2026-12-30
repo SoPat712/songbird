@@ -1012,7 +1012,8 @@ struct NowPlayingScrubber: View {
                     draggedPosition = nil
                     needsNewTouch = false
                 }
-                var currentTouch = touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation)
+                var currentTouch =
+                    touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation, label: sourceBounds)
                 currentTouch.update(translation: value.translation)
                 touch = currentTouch
                 guard currentTouch.isScrubbing else {
@@ -1039,7 +1040,8 @@ struct NowPlayingScrubber: View {
                 )
             }
             .onEnded { value in
-                var completedTouch = touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation)
+                var completedTouch =
+                    touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation, label: sourceBounds)
                 completedTouch.update(translation: value.translation)
                 let pressesSource = completedTouch.pressesLabel(sourceBounds, endLocation: value.location)
                 let start = dragStartPosition

@@ -282,9 +282,11 @@ struct NowPlayingScrubberTouch: Sendable {
     private(set) var maximumDistance: CGFloat = 0
     private var hasMovedSideways = false
 
-    init(startLocation: CGPoint) {
+    /// The bar's band reaches down over the label's upper half. A touch there is the label's: the bar swelled under it
+    /// and pushed the label out from under the finger.
+    init(startLocation: CGPoint, label: CGRect) {
         self.startLocation = startLocation
-        isScrubbing = startLocation.y <= Self.touchSlop + 6 + 12
+        isScrubbing = startLocation.y <= Self.touchSlop + 6 + 12 && !label.contains(startLocation)
     }
 
     mutating func update(translation: CGSize) {
@@ -300,10 +302,9 @@ struct NowPlayingScrubberTouch: Sendable {
         isScrubbing = isScrubbing || hasMovedSideways
     }
 
-    /// The label is a small target, so a tap counts a little above and below it too, except where that is the bar's. On
-    /// the label itself a tap always counts: the bar's band reaches down over its upper half, where nothing happened.
+    /// The label is a small target, so a tap counts a little above and below it too, except where that is the bar's.
     func pressesLabel(_ label: CGRect, endLocation: CGPoint) -> Bool {
-        guard !label.isEmpty, maximumDistance < 4, !isScrubbing || label.contains(startLocation) else { return false }
+        guard !label.isEmpty, maximumDistance < 4, !isScrubbing else { return false }
         let reach = label.insetBy(dx: 0, dy: -Self.labelReach)
         return reach.contains(startLocation) && reach.contains(endLocation)
     }
