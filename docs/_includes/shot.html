@@ -1,0 +1,20 @@
+{%- comment -%}
+A picture of the app in its device. `name` is a file in images/screens without its ending: name.webp for a screen that
+looks the same in light and dark, or name-light.webp and name-dark.webp. Until the file is there, a marked place with
+`shows` stands in for it. `device` is iphone, iphone-side, ipad-side, carplay or watch; `alt` describes the picture.
+{%- endcomment -%}
+{%- assign one = "/images/screens/" | append: include.name | append: ".webp" -%}
+{%- assign light = "/images/screens/" | append: include.name | append: "-light.webp" -%}
+{%- assign dark = "/images/screens/" | append: include.name | append: "-dark.webp" -%}
+{%- assign has_one = site.static_files | where: "path", one | size -%}
+{%- assign has_light = site.static_files | where: "path", light | size -%}
+{%- assign has_dark = site.static_files | where: "path", dark | size -%}
+<div class="device {{ include.device }}">
+{%- if has_one > 0 -%}
+<img src="{{ one | relative_url }}" alt="{{ include.alt }}" loading="lazy" decoding="async">
+{%- elsif has_light > 0 and has_dark > 0 -%}
+<picture><source srcset="{{ dark | relative_url }}" media="(prefers-color-scheme: dark)"><img src="{{ light | relative_url }}" alt="{{ include.alt }}" loading="lazy" decoding="async"></picture>
+{%- else -%}
+<p class="missing"><strong>Picture to come</strong>{{ include.shows }}</p>
+{%- endif -%}
+</div>

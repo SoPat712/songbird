@@ -8,6 +8,8 @@
 
 Jellyfin · OpenSubsonic (Navidrome and friends) · [allstarr](https://github.com/SoPat712/allstarr)
 
+[Website](https://projects.joshpatra.me/songbird/) · [Guides](https://projects.joshpatra.me/songbird/guides/) · [Support](https://projects.joshpatra.me/songbird/support/)
+
 ![iOS 26+](https://img.shields.io/badge/iOS-26%2B-000000?logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-5B3FE0)](LICENSE)
@@ -18,17 +20,17 @@ Jellyfin · OpenSubsonic (Navidrome and friends) · [allstarr](https://github.co
   <img src="docs/images/player.png" width="23%" alt="Now Playing with a big cover, the song's name, the line being sung and the playback controls">
   <img src="docs/images/up-next.png" width="23%" alt="Up Next: the next song on a card, the songs after it, and buttons for Shuffle, Repeat and Autoplay">
   <img src="docs/images/for-you-mixes.png" width="23%" alt="For You with allstarr: daily mixes, mixes made for you and new releases">
-  <img src="docs/images/search.png" width="23%" alt="Search before anything is typed: colored tiles for decades and for genres such as Classical, Folk and Hip-Hop">
+  <img src="docs/images/search.png" width="23%" alt="Search before anything is typed: colored tiles for decades and for genres such as Folk, Electronic and Jazz">
 </p>
 
+<p align="center"><sub>The albums in the pictures are real: <a href="https://projects.joshpatra.me/songbird/credits/">who made them</a>.</sub></p>
 
 I wanted a music app for my own server that felt like it actually belonged on the iPhone, so I built one. Songbird
 uses Apple's own frameworks for everything: Liquid Glass, Dynamic Type, VoiceOver, the Lock Screen and Dynamic Island,
 widgets, Siri, CarPlay and the Watch. It only talks to the server you sign in to. There's no account to make, no
 analytics and no tracking.
 
-> **Status:** still in active development, and not on the App Store yet. You can build it from source today, just
-> expect some rough edges!
+> **Get it:** Songbird is coming to the App Store, free, with no ads and nothing to unlock.
 
 ## Features
 

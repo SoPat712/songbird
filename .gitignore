@@ -28,8 +28,15 @@ __pycache__/
 /docs/*
 !/docs/ARCHITECTURE.md
 !/docs/images/
-!/docs/.nojekyll
+!/docs/_config.yml
+!/docs/_data/
+!/docs/_includes/
+!/docs/_layouts/
+!/docs/credits/
+!/docs/guides/
 !/docs/index.html
-!/docs/site.css
+!/docs/player.js
 !/docs/privacy/
+!/docs/sideways.js
+!/docs/site.css
 !/docs/support/

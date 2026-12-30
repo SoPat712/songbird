@@ -1,0 +1,95 @@
+# Every sentence on the front page. index.html holds the layout; change the words here.
+# **Bold** and [links][name] work in the longer texts; the names are in links.yml.
+hero:
+  headline: "Your music server, beautifully."
+  opening: "Songbird is a native iPhone and iPad player for the music on your own Jellyfin, Navidrome or other OpenSubsonic server."
+  button: "Get it on the App Store"
+  soon: "Coming to the App Store"
+  second_button: "Connect your server"
+  state: "Free and open source, for iPhone, iPad, Apple Watch and CarPlay."
+  drawing: "Drawn on this page, without sound."
+
+lyrics:
+  heading: "Lyrics that keep time with the singer"
+  text: "Each word fills in as it's sung. In a duet the singers take opposite sides, background vocals sit under the line they belong to, and a tap on any line takes the song there."
+  more: "Lyrics timed by the line go line by line. Your iPhone can translate them, and the line being sung can also show on the Lock Screen, in the Dynamic Island and on your Apple Watch."
+  pictures:
+    - "Lyrics on an iPhone, the words filling in as they are sung."
+    - "Another song's lyrics on an iPhone, in the colors of its cover."
+    - "Lyrics on an iPhone with their translation under each line."
+
+player:
+  heading: "A player you can take apart"
+  text: "The background is made from the cover's colors and moves with the music. The rest is yours to arrange."
+  upright: "**Upright.** Pull up on the cover and the lyrics fill the screen. Swipe down, and the controls leave too."
+  sideways: "**Sideways.** Drag the line beside the cover to size it, pinch the lyrics, or pick one of two layouts."
+  behind: "**Behind the cover.** Drag the big cover sideways and it turns over. On the back are the liner notes: who wrote and produced the song, when it came out, its sound quality and how often you've played it."
+  sideways_picture: "The player on its side: the cover, a line to drag, and the lyrics."
+  line: "Size of the cover"
+
+offline:
+  heading: "Take it where there's no signal"
+  text: "Download songs, albums, playlists or your whole library, at the quality you choose. Covers and lyrics come along."
+  more: "A downloaded playlist picks up the songs you add to it later, and your favorites can download themselves. What you play and favorite offline reaches your server when it's back in range."
+  link: "Downloads and offline listening"
+  picture: "The page On this iPhone, with downloaded songs and their covers."
+
+sound:
+  heading: "And how it sounds"
+  rows:
+    - { name: "Gapless playback", text: "Always on" }
+    - { name: "Crossfade", text: "Up to 12 seconds, and not inside albums unless you want it" }
+    - { name: "Loudness", text: "Evened out by song or by album" }
+    - { name: "Equalizer", text: "10 bands, with presets" }
+    - { name: "Streaming quality", text: "One for Wi-Fi and one for cellular, from the original file down" }
+    - { name: "Sleep timer", text: "After any time you pick, or when the song or album ends" }
+
+everywhere:
+  heading: "In the car, on your wrist, across the room"
+  cover: "unending"
+  carplay: "**CarPlay** has your Home, Library, Search and the queue."
+  watch: "**Apple Watch** has the controls, the lyrics, the queue and your library. The music plays from your iPhone."
+  also:
+    - "AirPlay and Google Cast speakers"
+    - "Siri and Shortcuts"
+    - "Widgets for the Home Screen and Lock Screen"
+    - "Controls in Control Center"
+    - "Driving Mode, with big buttons for a phone in a mount"
+    - "A layout with a sidebar on iPad"
+  carplay_picture: "Songbird's Home on a CarPlay screen."
+  watch_picture: "Lyrics on an Apple Watch."
+
+servers:
+  heading: "Works with the server you already run"
+  text: "Plain servers come first: there's nothing to install next to them, and every screen is complete."
+  jellyfin: "Jellyfin"
+  opensubsonic: "Navidrome and other OpenSubsonic servers"
+  rows:
+    - { name: "Version", jellyfin: "10.9 or later", opensubsonic: "Any that speaks the OpenSubsonic API" }
+    - { name: "Sign in with", jellyfin: "A password or Quick Connect", opensubsonic: "A password, or an API key where the server takes one" }
+    - { name: "Library, playlists, favorites, search, downloads", jellyfin: "Yes", opensubsonic: "Yes" }
+    - { name: "Synced lyrics", jellyfin: "Word by word where they're timed that way, otherwise line by line", opensubsonic: "Line by line" }
+    - { name: "Mixes on Home, made from what you play most", jellyfin: "Yes", opensubsonic: "No" }
+    - { name: "Address behind a sign-in page such as Cloudflare Access", jellyfin: "Yes, with custom headers", opensubsonic: "Yes, with custom headers" }
+
+allstarr:
+  heading: "allstarr is an extra, not a requirement"
+  text: "If your Jellyfin server runs [allstarr][allstarr], a free add-on you host yourself, Songbird gets a For You tab with mixes, new releases and your listening stats. Search reaches the music services connected to your server, you can put a wrong song or wrong lyrics right, and karaoke takes the singer's voice out on your iPhone."
+  more: "Without it none of that shows up."
+  link: "What allstarr adds"
+  picture: "The For You tab, with mixes, new releases and listening stats."
+
+get:
+  heading: "Get Songbird"
+  text: "It's free on the App Store, with no ads and nothing to unlock. Songbird runs on iPhone and iPad with iOS 26 or later, and on Apple Watch with watchOS 26 or later."
+  soon: "It's coming to the App Store, free, with no ads and nothing to unlock. Songbird runs on iPhone and iPad with iOS 26 or later, and on Apple Watch with watchOS 26 or later."
+  more: "If you enjoy it, there's a tip jar in Settings. The code is [on GitHub][github]."
+  button: "Get it on the App Store"
+
+guides:
+  heading: "Guides"
+
+privacy:
+  heading: "It keeps to itself"
+  text: "Songbird has no account of its own, no analytics and no tracking. It talks to the servers you add, and to other services only when you use them. The [privacy policy][privacy] names each one."
+  more: "Something not working? [Support][support] has the common questions and how to get in touch."

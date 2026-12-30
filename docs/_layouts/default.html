@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{%- assign frame = site.data.frame %}
+{%- assign address = page.url | replace: "index.html", "" | absolute_url %}
+<title>{{ page.title | smartify }}</title>
+<meta name="description" content="{{ page.description | smartify }}">
+<link rel="canonical" href="{{ address }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ frame.name }}">
+<meta property="og:title" content="{{ page.title | smartify }}">
+<meta property="og:description" content="{{ page.description | smartify }}">
+<meta property="og:url" content="{{ address }}">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+{%- if page.stage %}
+<meta name="theme-color" content="#3b1a72">
+{%- else %}
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+{%- endif %}
+{%- comment %} The app has no icon yet; an empty one keeps browsers from asking for a file that isn't there. {% endcomment %}
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{{ '/site.css' | relative_url }}">
+{%- if page.stage %}
+<script src="{{ '/player.js' | relative_url }}" defer></script>
+<script src="{{ '/sideways.js' | relative_url }}" defer></script>
+{%- endif %}
+</head>
+<body{% if page.stage %} class="has-stage"{% endif %}>
+<a class="skip" href="#main">{{ frame.skip }}</a>
+<header class="top">
+  <a class="brand" href="{{ '/' | relative_url }}">{{ frame.name }}</a>
+  <nav aria-label="Pages">
+    <a href="{{ '/guides/' | relative_url }}"{% if page.url contains '/guides/' %} aria-current="{% if page.url == '/guides/' %}page{% else %}true{% endif %}"{% endif %}>{{ frame.guides }}</a>
+    <a href="{{ '/support/' | relative_url }}"{% if page.url contains '/support/' %} aria-current="page"{% endif %}>{{ frame.support }}</a>
+    <a href="{{ '/privacy/' | relative_url }}"{% if page.url contains '/privacy/' %} aria-current="page"{% endif %}>{{ frame.privacy }}</a>
+    <a href="https://github.com/SoPat712/songbird">{{ frame.source }}</a>
+  </nav>
+</header>
+{{ content }}
+<footer class="foot">
+  {% include text.html t=frame.foot %}
+</footer>
+</body>
+</html>

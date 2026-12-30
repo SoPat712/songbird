@@ -1,0 +1,8 @@
+{%- comment -%} A text from _data: `t` in Markdown, its named links from links.yml. `inline` leaves out the paragraph. {%- endcomment -%}
+{%- capture links %}{% for link in site.data.links %}{% if link[1] %}
+[{{ link[0] }}]: {{ link[1] }}
+{% endif %}{%- endfor %}{% endcapture -%}
+{%- assign html = include.t | append: "
+
+" | append: links | markdownify | strip -%}
+{%- if include.inline %}{{ html | remove: "<p>" | remove: "</p>" }}{% else %}{{ html }}{% endif -%}

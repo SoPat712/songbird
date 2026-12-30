@@ -51,6 +51,22 @@ Nothing tied to one machine or person lives in the repository. Scripts read thes
 - Animations and lyrics must hold the display's full frame rate; measure before claiming a speed-up.
 - Tests and debug tours never play audio out loud: launch with `-SongbirdDebugSilent`.
 
+## Website
+
+- GitHub Pages builds https://projects.joshpatra.me/songbird/ from `docs/` with Jekyll; a push to the published branch
+  is online minutes later. Preview it with the `github-pages` gem:
+  `bundle exec jekyll serve --source docs --destination <folder outside the repo>`.
+- Words and layout are apart. The front page's texts are in `docs/_data/home.yml`, the menu and foot in
+  `docs/_data/frame.yml`, the player drawing's songs in `docs/_data/songs.yml`. Guides, support and privacy are their own
+  text files with their title and description at the top. Check a new text at 390, 820 and 1440 points wide.
+- App pictures go in `docs/images/screens/` under the name `index.html` gives them, as WebP: `name.webp`, or
+  `name-light.webp` and `name-dark.webp`. A marked place shows until the file is there. They show only albums listed in
+  `docs/_data/albums.yml`, whose licenses allow it (CC BY or CC0, never NC or ND), and made-up accounts. The credits page
+  is made from that list.
+- `app_store` in `docs/_data/links.yml` is empty until the app is in the store; the store buttons appear with it.
+- No scripts, fonts or trackers from elsewhere. `/support/` and `/privacy/` are linked from the app and keep their
+  addresses.
+
 ## Commits and privacy
 
 - Small commits on a branch. Every subject follows [Conventional Commits](https://www.conventionalcommits.org):
