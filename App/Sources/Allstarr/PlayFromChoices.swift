@@ -39,19 +39,21 @@ struct PlayFromChoices: Equatable {
         candidate.isExternal ? candidate.provider.id : "library"
     }
 
-    /// The place's name, told apart from others of the same name the way the server does it for albums. The built-in
-    /// service is the one whose id is its name.
+    /// The place's name, told apart from others of the same name the way the server does it for albums.
     func name(of place: AllstarrMatchCandidate) -> String {
         let provider = place.provider
-        let name = Self.plain(provider.name)
         let namesakes = places.filter {
-            $0.isExternal && $0.provider.id != provider.id && Self.plain($0.provider.name) == name
+            $0.isExternal && $0.provider.id != provider.id && Self.plain($0.provider.name) == Self.plain(provider.name)
         }
-        guard place.isExternal, !namesakes.isEmpty, Self.plain(provider.id) != name else { return provider.name }
-        let isOnlyExtension = namesakes.count == 1 && Self.plain(namesakes[0].provider.id) == name
-        return isOnlyExtension
+        guard place.isExternal, !namesakes.isEmpty, !Self.isBuiltIn(provider) else { return provider.name }
+        return namesakes.allSatisfy { Self.isBuiltIn($0.provider) }
             ? String(localized: "\(provider.name) (extension)", comment: "A service that an extension brings.")
             : "\(provider.name) (\(provider.id))"
+    }
+
+    /// The server doesn't say which services are its own. Theirs are the ids that are the name, and Apple Music's.
+    private static func isBuiltIn(_ provider: AllstarrProvider) -> Bool {
+        ["apple-download", "apple-musickit"].contains(provider.id) || plain(provider.id) == plain(provider.name)
     }
 
     private static func plain(_ text: String) -> String {

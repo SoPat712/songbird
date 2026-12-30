@@ -41,6 +41,19 @@ struct PlayFromChoicesTests {
         #expect(choices.places.map(choices.name) == ["Blue Tide", "Orbit", "Blue Tide (extension)"])
     }
 
+    @Test func appleMusicsOwnIDIsKnownAsTheBuiltInOne() {
+        let ways = [
+            candidate("a", "spotiflac-apple-music", name: "Apple Music"),
+            candidate("b", "apple-download", name: "Apple Music"),
+            candidate("c", "deezer"), candidate("d", "spotiflac-deezer", name: "Deezer"),
+        ]
+        let choices = PlayFromChoices(match(ways, current: nil))
+        #expect(
+            choices.places.map(choices.name) == [
+                "Apple Music (extension)", "Apple Music", "Deezer", "Deezer (extension)",
+            ])
+    }
+
     @Test func extensionsOfOneNameAreToldApartByTheirID() {
         let ways = [candidate("a", "one", name: "Tide"), candidate("b", "two", name: "Tide")]
         let choices = PlayFromChoices(match(ways, current: nil))
