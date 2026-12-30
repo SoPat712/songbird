@@ -10,16 +10,6 @@ import SwiftUI
 final class SourcePicker {
     static let shared = SourcePicker()
 
-    struct Offer {
-        fileprivate(set) var match: AllstarrMatch?
-        /// The question on its way to the server.
-        fileprivate var request: UUID?
-        fileprivate(set) var hasFailed = false
-
-        var choices: PlayFromChoices? { match.map(PlayFromChoices.init) }
-        var isLoading: Bool { request != nil }
-    }
-
     /// What a pick is made with; a list and a menu have it in their surroundings.
     @MainActor
     struct Context {
@@ -40,7 +30,7 @@ final class SourcePicker {
         }
     }
 
-    private(set) var offers: [String: Offer] = [:]
+    private(set) var offers: [String: PlayFromOffer] = [:]
     /// The song whose pick is on its way to the server.
     private(set) var saving: String?
     /// The services' marks for the song menu, whose rows can only show pictures.
@@ -67,19 +57,19 @@ final class SourcePicker {
         forgetOtherAccounts(context)
         guard offers[itemId]?.isLoading != true, let service = context.service else { return }
         let request = UUID()
-        offers[itemId, default: Offer()].request = request
-        offers[itemId]?.hasFailed = false
+        offers[itemId, default: PlayFromOffer()].ask(request)
         Task {
-            let match = try? await service.match(itemId: itemId)
-            // A pick made meanwhile knows better.
-            guard offers[itemId]?.request == request else { return }
-            offers[itemId]?.request = nil
-            guard let match else {
-                offers[itemId]?.hasFailed = offers[itemId]?.match == nil
-                return
+            do {
+                let match = try await service.match(itemId: itemId)
+                // A pick made meanwhile knows better.
+                guard offers[itemId]?.request == request else { return }
+                offers[itemId]?.answer(match)
+            } catch {
+                guard offers[itemId]?.request == request else { return }
+                offers[itemId]?.fail()
             }
-            offers[itemId]?.match = match
-            await loadMarks(PlayFromChoices(match).places.map(\.provider), in: context)
+            guard let places = offers[itemId]?.choices?.places else { return }
+            await loadMarks(places.map(\.provider), in: context)
         }
     }
 
@@ -172,8 +162,7 @@ final class SourcePicker {
                 saved = try await send(choice, from: choices, for: itemId, to: latest, service: service)
             }
             guard self.source == source else { return }
-            offers[itemId]?.match = saved
-            offers[itemId]?.request = nil
+            offers[itemId]?.answer(saved)
         }
         lastSave = task
         return task

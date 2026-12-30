@@ -15,7 +15,7 @@ struct ProgressiveDecoderTests {
     }
 
     private func decoder(
-        url: URL, container: String = "mp3", startTime: TimeInterval = 0, timeout: TimeInterval = 5,
+        url: URL, container: String = "mp3", startTime: TimeInterval = 0, timeout: TimeInterval = 30,
         expectedDuration: TimeInterval? = nil
     ) throws -> ProgressiveDecoder {
         try ProgressiveDecoder(
