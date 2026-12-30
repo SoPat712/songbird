@@ -387,6 +387,8 @@ struct SongDetailsContent: View {
                     : MediaTitleFormatting.song(song.track.title)
             )
             .accessibilityAddTraits(.isHeader)
+            // The artist's link reaches up over the title for the finger, and was read before it.
+            .accessibilitySortPriority(1)
 
             if !song.track.artist.isEmpty {
                 metadataLink(
