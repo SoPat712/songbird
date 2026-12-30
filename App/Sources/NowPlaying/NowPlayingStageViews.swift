@@ -199,7 +199,7 @@ struct NowPlayingStageControls: View, Equatable {
             systemImage: "list.bullet", selected: showsQueue,
             label: !showsQueue
                 ? String(localized: "Show Up Next")
-                : liesSideways
+                : liesSideways && (hasLyrics || !supportsLyrics)
                     ? String(localized: "Up Next, showing. Change its size") : String(localized: "Hide Up Next"),
             action: onQueue)
     }

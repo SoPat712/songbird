@@ -24,6 +24,9 @@ public final class KaraokeControlsState {
     public private(set) var levels = KaraokeSettings(vocals: 0.4)
     /// Whether the retained mix is applied to the player.
     public private(set) var isOn = false
+    /// The listener's choice in the mixer, kept across launches: karaoke stays on from song to song until it is turned
+    /// off. Otherwise it is for one song.
+    public private(set) var staysOn: Bool
     /// Whether the volume panel is visible.
     public private(set) var showsSliders = false
     /// A tap while the model loaded: open the sliders (all four when true) once it is ready.
@@ -44,6 +47,10 @@ public final class KaraokeControlsState {
     @ObservationIgnored private weak var player: PlayerController?
     @ObservationIgnored private let preparationFailed: Bool
     @ObservationIgnored private var didWarmUp = false
+    /// The listener turned karaoke on and hasn't turned it off. A song it can't run for doesn't change that, nor does
+    /// another device that plays for a while.
+    @ObservationIgnored private var isWanted = false
+    @ObservationIgnored private var followed: Followed?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var isTouching = false
     /// Whether the listener moves between controls one at a time, so an open panel has to wait for them.
@@ -67,6 +74,7 @@ public final class KaraokeControlsState {
         self.modelAvailable = modelAvailable
         self.preparationFailed = preparationFailed
         self.staysOpen = staysOpen
+        staysOn = defaults.bool(forKey: Self.staysOnKey)
         stems = sourceCount >= 6 ? KaraokeStem.allCases : [.vocals, .drums, .bass, .other]
     }
 
@@ -76,9 +84,64 @@ public final class KaraokeControlsState {
         offerTask?.cancel()
     }
 
-    /// Karaoke stays with the song it was turned on for. The next song plays
-    /// normally while the mic offers the previous mix for ten seconds; the levels are kept, so a tap restores them.
+    /// What the player says that karaoke goes by.
+    private struct Followed: Equatable {
+        let song: String?
+        let device: String?
+        let needsConnection: Bool
+    }
+
+    /// Follows the player's song and device itself. A view told it before, and views aren't updated while the app is in
+    /// the background: karaoke went on for the songs that started there and stopped in the middle of one on return.
+    public func followPlayer() {
+        guard let player else { return }
+        let now = withObservationTracking {
+            Followed(
+                song: player.currentTrack?.id, device: player.remoteDeviceName,
+                needsConnection: player.karaokeNeedsConnection)
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followPlayer() }
+        }
+        guard let last = followed else {
+            followed = now
+            return
+        }
+        followed = now
+        if now.device != last.device { playbackDeviceDidChange() }
+        if now.song != last.song {
+            songDidChange()
+        } else if last.needsConnection, !now.needsConnection {
+            // The rest of the song has come, or the service is back.
+            turnBackOn()
+        }
+    }
+
+    /// The key of the mixer's choice.
+    public static let staysOnKey = "karaoke.staysOn"
+
+    /// Keeps karaoke on for the songs to come, or lets it end with this one.
+    public func setStaysOn(_ staysOn: Bool) {
+        guard self.staysOn != staysOn else { return }
+        self.staysOn = staysOn
+        defaults.set(staysOn, forKey: Self.staysOnKey)
+        toggleFeedback += 1
+        scheduleHide()
+    }
+
+    /// Karaoke goes on with the next song where the listener chose that. Otherwise it stays with the song it was turned
+    /// on for: the next one plays normally while the mic offers the previous mix for ten seconds; the levels are kept,
+    /// so a tap restores them.
     public func songDidChange() {
+        if staysOn {
+            if isOn, modelState == .failed {
+                // One song that couldn't be split doesn't end it for the ones after it.
+                player?.karaoke = nil
+                player?.karaoke = levels
+            }
+            turnBackOn()
+            return
+        }
+        isWanted = false
         guard isOn else { return }
         turnOff()
         offersPreviousMix = true
@@ -92,8 +155,12 @@ public final class KaraokeControlsState {
     /// Another device took over playing, or gave it back: karaoke is off then, rather than shown as on over a speaker
     /// playing the whole song.
     public func playbackDeviceDidChange() {
-        guard player?.remoteDeviceName != nil else { return }
+        guard player?.remoteDeviceName != nil else {
+            turnBackOn()
+            return
+        }
         if isOn { turnOff() }
+        if !staysOn { isWanted = false }
         offerTask?.cancel()
         offersPreviousMix = false
     }
@@ -174,6 +241,7 @@ public final class KaraokeControlsState {
         offerTask?.cancel()
         offersPreviousMix = false
         if isOn && isLoading {
+            isWanted = false
             turnOff()
         } else if isOn && showsSliders {
             hideSliders()
@@ -189,6 +257,7 @@ public final class KaraokeControlsState {
         offerTask?.cancel()
         offersPreviousMix = false
         if isOn {
+            isWanted = false
             turnOff()
         } else {
             activate(expanded: false)
@@ -230,6 +299,7 @@ public final class KaraokeControlsState {
 
     /// The model was removed: karaoke turns off and the mic goes, instead of staying with nothing behind it.
     public func modelWasRemoved() {
+        isWanted = false
         turnOff()
         showsFailure = false
         failureNeedsConnection = false
@@ -261,7 +331,19 @@ public final class KaraokeControlsState {
         }
     }
 
+    /// Karaoke that stays on, after a song it couldn't run for or another device that played. It says nothing where it
+    /// still can't, and comes on with the next song that it can run for.
+    private func turnBackOn() {
+        guard staysOn, isWanted, !isOn, isOffered, !preparationFailed, !needsConnection else { return }
+        showsFailure = false
+        failureNeedsConnection = false
+        failureTask?.cancel()
+        isOn = true
+        player?.karaoke = levels
+    }
+
     private func activate(expanded: Bool) {
+        isWanted = true
         guard !preparationFailed else {
             fail()
             return

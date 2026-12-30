@@ -177,21 +177,52 @@ struct KaraokeSliderStack: View {
         let stems = controls.stems
         let count = stems.count
         let width = KaraokeStemSlider.width(count: count)
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(0..<count, id: \.self) { index in
-                VStack(spacing: 6) {
-                    KaraokeStemSlider(stem: stems[index], controls: controls, foreground: foreground, width: width)
-                    Text(stems[index].title)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(foreground.opacity(0.85))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityHidden(true)
+        VStack(spacing: 2) {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(0..<count, id: \.self) { index in
+                    VStack(spacing: 6) {
+                        KaraokeStemSlider(stem: stems[index], controls: controls, foreground: foreground, width: width)
+                        Text(stems[index].title)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(foreground.opacity(0.85))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minWidth: 44, maxWidth: .infinity)
                 }
-                .frame(minWidth: 44, maxWidth: .infinity)
             }
+            KaraokeStaysOnButton(controls: controls, foreground: foreground)
         }
         .padding(.bottom, bottomPadding)
+    }
+}
+
+/// Under the faders: whether karaoke goes on with the songs to come, or ends with this one.
+private struct KaraokeStaysOnButton: View {
+    let controls: KaraokeControlsState
+    let foreground: Color
+
+    var body: some View {
+        Button {
+            controls.setStaysOn(!controls.staysOn)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: controls.staysOn ? "checkmark.circle.fill" : "circle")
+                    .font(.body.weight(.semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .accessibilityHidden(true)
+                Text("Keep on for every song")
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+            }
+            .foregroundStyle(foreground.opacity(controls.staysOn ? 1 : 0.85))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(controls.staysOn ? String(localized: "On") : String(localized: "Off"))
     }
 }
 
@@ -222,7 +253,7 @@ struct KaraokeMixerCard: View {
 
     private var card: some View {
         let isShown = isBuilt && controls.showsSliders
-        return KaraokeSliderStack(controls: controls, foreground: foreground, bottomPadding: 12)
+        return KaraokeSliderStack(controls: controls, foreground: foreground, bottomPadding: 4)
             .padding(.top, 14)
             .padding(.horizontal, 8)
             .foregroundStyle(foreground)

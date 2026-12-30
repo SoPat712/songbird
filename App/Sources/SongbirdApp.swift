@@ -48,12 +48,6 @@ struct SongbirdApp: App {
                         .environment(session.pins)
                         .environment(deepLinks)
                         .modifier(CastFailureAlert(cast: session.cast))
-                        .onChange(of: session.player.currentTrack?.id) { _, _ in
-                            session.karaokeControls.songDidChange()
-                        }
-                        .onChange(of: session.player.remoteDeviceName) { _, _ in
-                            session.karaokeControls.playbackDeviceDidChange()
-                        }
                         .onChange(of: scenePhase, initial: true) { _, phase in
                             if phase == .active {
                                 session.cast.setApplicationActive(true)
@@ -214,6 +208,7 @@ private final class AppSession {
             sourceCount: model.sourceCount,
             staysOpen: { UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
         )
+        karaokeControls.followPlayer()
         let cast = CastController()
         cast.configure(player: player, accounts: accounts)
         self.cast = cast
