@@ -24,7 +24,7 @@ struct JellyfinDiscoverTests {
         if count == 8 {
             let mix = try #require(feed.madeForYou.first)
             #expect(mix.title == "Heavy Rotation")
-            #expect(mix.reason == "Your most played, last 30 days")
+            #expect(mix.reason == "Songs you keep coming back to")
             #expect(mix.tracks.map(\.id) == (0..<count).reversed().map { "recent-\($0)" })
         } else {
             #expect(feed.madeForYou.isEmpty)

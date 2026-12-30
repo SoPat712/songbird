@@ -86,7 +86,8 @@ private struct ForYouFollowingList: View {
                 } else if !model.releasesFailed {
                     ContentUnavailableView(
                         "Follow your favorite artists", systemImage: "person.2",
-                        description: Text("Artists you follow will appear here, along with their new releases.")
+                        description: Text(
+                            "The artists you follow show up here, and their new music shows up in New releases.")
                     )
                 }
             } else {

@@ -430,7 +430,7 @@ private struct DrivingShortcutPreview: View {
                 if shortcut == .mixes {
                     DrivingShortcutRow(
                         title: String(localized: "Heavy Rotation"),
-                        subtitle: String(localized: "Your most played, last 30 days"), artworkURL: nil, action: {})
+                        subtitle: String(localized: "Songs you keep coming back to"), artworkURL: nil, action: {})
                     DrivingShortcutRow(
                         title: String(localized: "Long Lost"),
                         subtitle: String(localized: "Favorites worth another listen"), artworkURL: nil, action: {})
