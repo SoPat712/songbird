@@ -58,15 +58,12 @@ struct GenreTile: View {
     @ScaledMetric(relativeTo: .headline) private var titleSize = 18
 
     var body: some View {
-        Text(genre.title)
-            .font(.system(size: titleSize, weight: .heavy))
+        name
             .foregroundStyle(.white)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             .minimumScaleFactor(0.75)
             .multilineTextAlignment(.leading)
             .padding(.leading, 14)
-            // Where a long name's lines end; the picture stands behind their ends at the most.
-            .padding(.trailing, 40)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 100, maxHeight: .infinity, alignment: .topLeading)
             .background { background }
@@ -75,6 +72,41 @@ struct GenreTile: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(genre.title)
             .accessibilityHint("Browse songs in this genre")
+    }
+
+    /// A word wider than its line is broken in two before the text shrinks by itself, "Contempora-ry", so a name with
+    /// a long word gets the tile's whole width, and a smaller size where that isn't enough. So does one that two short
+    /// lines don't hold.
+    @ViewBuilder private var name: some View {
+        if longestWord(at: titleSize) <= Self.sureWidth, width(of: genre.title, at: titleSize) <= 2 * Self.sureWidth {
+            Text(genre.title)
+                .font(.system(size: titleSize, weight: .heavy))
+                // Where a long name's lines end; the picture stands behind their ends at the most.
+                .padding(.trailing, 40)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ForEach([1, 0.88, 0.76, 0.66], id: \.self) { scale in
+                    Text(genre.title)
+                        .font(.system(size: titleSize * scale, weight: .heavy))
+                        .frame(idealWidth: longestWord(at: titleSize * scale), maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.trailing, 12)
+        }
+    }
+
+    /// What even the narrowest tile has room for beside its picture.
+    private static let sureWidth: CGFloat = 86
+
+    private func longestWord(at size: CGFloat) -> CGFloat {
+        genre.title.split { $0.isWhitespace || $0 == "/" || $0 == "-" }.reduce(0) {
+            max($0, width(of: String($1), at: size))
+        }
+    }
+
+    private func width(of words: String, at size: CGFloat) -> CGFloat {
+        let font = UIFont.systemFont(ofSize: size, weight: .heavy)
+        return (words as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
     }
 
     private var background: some View {

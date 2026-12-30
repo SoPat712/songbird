@@ -361,7 +361,9 @@ extension JellyfinLibrary {
             // sort name keep songs of the same title in one order, so that no page repeats one or leaves it out.
             query.sortBy = [.name, .album, .sortName]
         case .artist:
-            query.sortBy = [.artist, .album, .parentIndexNumber, .indexNumber]
+            // The album's artist: by a song's own the server takes whichever of them comes first in the alphabet, so
+            // a guest's name would decide where a song stands.
+            query.sortBy = [.albumArtist, .album, .parentIndexNumber, .indexNumber]
         case .album:
             query.sortBy = [.album, .parentIndexNumber, .indexNumber]
         case .recentlyAdded:

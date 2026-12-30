@@ -31,12 +31,50 @@ struct PlayFromChoicesTests {
         #expect(choices.chosen == .automatic)
     }
 
-    @Test func aServiceReachedInTwoWaysIsOnePlace() {
+    @Test func anExtensionWithABuiltInServicesNameIsAPlaceOfItsOwn() {
         let ways = [
-            candidate("a", "tide", name: "Tide"), candidate("b", "orbit"), candidate("c", "tide-2", name: "Tide"),
+            candidate("a", "blue-tide", name: "Blue Tide"), candidate("b", "orbit"),
+            candidate("c", "helper-tide", name: "Blue Tide"), candidate("d", "helper-tide", name: "Blue Tide"),
         ]
-        #expect(PlayFromChoices(match(ways, current: nil)).places.map(\.id) == ["a", "b"])
+        let choices = PlayFromChoices(match(ways, current: nil))
+        #expect(choices.places.map(\.id) == ["a", "b", "c"])
+        #expect(choices.places.map(choices.name) == ["Blue Tide", "Orbit", "Blue Tide (extension)"])
+    }
+
+    @Test func appleMusicsOwnIDIsKnownAsTheBuiltInOne() {
+        let ways = [
+            candidate("a", "spotiflac-apple-music", name: "Apple Music"),
+            candidate("b", "apple-download", name: "Apple Music"),
+            candidate("c", "deezer"), candidate("d", "spotiflac-deezer", name: "Deezer"),
+        ]
+        let choices = PlayFromChoices(match(ways, current: nil))
+        #expect(
+            choices.places.map(choices.name) == [
+                "Apple Music (extension)", "Apple Music", "Deezer", "Deezer (extension)",
+            ])
+    }
+
+    @Test func theBuiltInAppleMusicIsOnePlaceUnderEachOfItsIDs() {
+        let ways = [
+            candidate("a", "apple-musickit", name: "Apple Music"), candidate("b", "deezer"),
+            candidate("c", "apple-download", name: "Apple Music"),
+        ]
+        let choices = PlayFromChoices(match(ways, current: nil))
+        #expect(choices.places.map(\.id) == ["a", "b"])
+        #expect(choices.places.map(choices.name) == ["Apple Music", "Deezer"])
         #expect(PlayFromChoices(match(ways, current: ways[2])).places.map(\.id) == ["c", "b"])
+    }
+
+    @Test func extensionsOfOneNameAreToldApartByTheirID() {
+        let ways = [candidate("a", "one", name: "Tide"), candidate("b", "two", name: "Tide")]
+        let choices = PlayFromChoices(match(ways, current: nil))
+        #expect(choices.places.map(choices.name) == ["Tide (one)", "Tide (two)"])
+    }
+
+    @Test func aServiceTheServerToldApartKeepsTheNameItGave() {
+        let ways = [candidate("a", "tide"), candidate("b", "helper", name: "Tide (extension)")]
+        let choices = PlayFromChoices(match(ways, current: nil))
+        #expect(choices.places.map(choices.name) == ["Tide", "Tide (extension)"])
     }
 
     @Test func anotherRecordingIsNoPlaceToPlayFromUnlessItPlays() {
