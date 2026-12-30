@@ -16,18 +16,26 @@ struct SongPlaybackSourceLine: View {
     }
 
     let track: PlayableTrack
-    @Binding var showsDetails: Bool
+    /// Set by a tap, which not every place that shows the line can take itself: opens the places the song can play
+    /// from, or its details where there is nothing to choose.
+    @Binding var isPressed: Bool
     var quality: AudioQuality? = nil
     var color: Color = .primary
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(PlayerController.self) private var player: PlayerController?
+    @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.lyricsArtworkPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reportsControlHold) private var reportsControlHold
     /// The pill as drawn, kept by the panel: the scrubber is rebuilt for every song, which threw the pill away before
     /// it could change. Nil keeps it here, for a scrubber on its own.
     var state: SongPlaybackPillState? = nil
     var part = Part.markAndQuality
     @State private var ownState = SongPlaybackPillState()
+    @State private var showsPlaces = false
+    @State private var showsDetails = false
+    /// The list of places closes first: nothing opens from under a popover that is still there.
+    @State private var detailsFollow = false
 
     private var pillState: SongPlaybackPillState { state ?? ownState }
     private typealias Pill = SongPlaybackPillState.Pill
@@ -57,6 +65,20 @@ struct SongPlaybackSourceLine: View {
             isFinal: isKnown)
     }
 
+    private var choosesPlace: Bool {
+        part != .quality && SourcePicker.isOffered(for: track.id, factsStore: factsStore, accounts: accounts)
+    }
+
+    /// The chosen source is on its way.
+    private var isChanging: Bool {
+        SourcePicker.shared.saving == track.id
+            || player?.currentTrack?.id == track.id && player?.isChangingSource == true
+    }
+
+    private func open() {
+        if choosesPlace { showsPlaces = true } else { showsDetails = true }
+    }
+
     var body: some View {
         ZStack {
             // A player that has just opened shows what is known from its first frame on.
@@ -68,9 +90,30 @@ struct SongPlaybackSourceLine: View {
             }
         }
         .task(id: current) { await present(current) }
+        .popover(isPresented: $showsPlaces, arrowEdge: .bottom) {
+            PlayFromList(track: track) { detailsFollow = true }
+                // The controls left after a few quiet seconds, and the list hung in the air.
+                .onAppear { reportsControlHold(true) }
+                .onDisappear {
+                    reportsControlHold(false)
+                    if detailsFollow { showsDetails = true }
+                    detailsFollow = false
+                }
+        }
         .sheet(isPresented: $showsDetails) { SongDetailsSheet(song: LibraryTrack(track: track), style: .nowPlaying) }
-        .onChange(of: factsStore?.generation) { showsDetails = false }
-        .onChange(of: track.id) { showsDetails = false }
+        .onChange(of: isPressed) {
+            guard isPressed else { return }
+            isPressed = false
+            open()
+        }
+        .onChange(of: factsStore?.generation) { close() }
+        .onChange(of: track.id) { close() }
+    }
+
+    private func close() {
+        detailsFollow = false
+        showsPlaces = false
+        showsDetails = false
     }
 
     /// A mark on its own stays as it is from one song of a service to the next.
@@ -81,20 +124,18 @@ struct SongPlaybackSourceLine: View {
     private func pill(_ pill: Pill) -> some View {
         let markSize: CGFloat = part == .mark ? 26 : 20
         return HStack(spacing: 5) {
-            if part == .quality {
-                EmptyView()
-            } else if let provider = pill.source.provider {
-                SongProviderIcon(
-                    provider: provider, size: markSize,
-                    style: .nowPlaying(
-                        tint: palette?.background ?? ArtworkPalette.nowPlayingFallback.background, ink: color)
-                )
-            } else {
-                Image(systemName: "arrow.down.to.line")
-                    .font(.system(size: part == .mark ? 14 : 9, weight: .bold))
-                    .frame(width: part == .mark ? markSize : 14, height: part == .mark ? markSize : 14)
-                    .background(color.opacity(0.14), in: .rect(cornerRadius: SongbirdRadius.mark))
-                    .accessibilityHidden(true)
+            if part != .quality {
+                mark(of: pill, size: markSize)
+                    .overlay {
+                        if isChanging {
+                            // Round the corners of the logo, which are farther out than its sides.
+                            WaitingArc()
+                                .foregroundStyle(color)
+                                .padding(-0.24 * markSize)
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isChanging)
             }
             // An empty text would still take the gap before it and push the mark out of the middle.
             if part != .mark, !pill.text.isEmpty {
@@ -113,8 +154,25 @@ struct SongPlaybackSourceLine: View {
         .accessibilityHidden(part == .quality)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(accessibilityLabel(pill.source))
-        .accessibilityHint("Show song details")
-        .accessibilityAction { showsDetails = true }
+        .accessibilityHint(choosesPlace ? Text("Choose where this song plays from") : Text("Show song details"))
+        .accessibilityAction { open() }
+    }
+
+    @ViewBuilder
+    private func mark(of pill: Pill, size: CGFloat) -> some View {
+        if let provider = pill.source.provider {
+            SongProviderIcon(
+                provider: provider, size: size,
+                style: .nowPlaying(
+                    tint: palette?.background ?? ArtworkPalette.nowPlayingFallback.background, ink: color)
+            )
+        } else {
+            Image(systemName: "arrow.down.to.line")
+                .font(.system(size: part == .mark ? 14 : 9, weight: .bold))
+                .frame(width: part == .mark ? size : 14, height: part == .mark ? size : 14)
+                .background(color.opacity(0.14), in: .rect(cornerRadius: SongbirdRadius.mark))
+                .accessibilityHidden(true)
+        }
     }
 
     /// The pill stays in place. On a song change it dims at once, so it never claims the previous
@@ -216,6 +274,7 @@ struct NowPlayingScrubberTouch: Sendable {
     static let touchSlop: CGFloat = 16
     /// Downward travel, before any sideways movement, that hands the touch to the panel's swipe-to-hide.
     static let swipeSlop: CGFloat = 8
+    static let labelReach: CGFloat = 15
     let startLocation: CGPoint
     private(set) var isScrubbing: Bool
     /// A downward swipe that started on the scrubber: it hides the panel and never seeks.
@@ -223,9 +282,11 @@ struct NowPlayingScrubberTouch: Sendable {
     private(set) var maximumDistance: CGFloat = 0
     private var hasMovedSideways = false
 
-    init(startLocation: CGPoint) {
+    /// The bar's band reaches down over the label's upper half. A touch there is the label's: the bar swelled under it
+    /// and pushed the label out from under the finger.
+    init(startLocation: CGPoint, label: CGRect) {
         self.startLocation = startLocation
-        isScrubbing = startLocation.y <= Self.touchSlop + 6 + 12
+        isScrubbing = startLocation.y <= Self.touchSlop + 6 + 12 && !label.contains(startLocation)
     }
 
     mutating func update(translation: CGSize) {
@@ -241,8 +302,10 @@ struct NowPlayingScrubberTouch: Sendable {
         isScrubbing = isScrubbing || hasMovedSideways
     }
 
-    func opensDetails(in bounds: CGRect, endLocation: CGPoint) -> Bool {
-        !isScrubbing && maximumDistance < 4
-            && bounds.contains(startLocation) && bounds.contains(endLocation)
+    /// The label is a small target, so a tap counts a little above and below it too, except where that is the bar's.
+    func pressesLabel(_ label: CGRect, endLocation: CGPoint) -> Bool {
+        guard !label.isEmpty, maximumDistance < 4, !isScrubbing else { return false }
+        let reach = label.insetBy(dx: 0, dy: -Self.labelReach)
+        return reach.contains(startLocation) && reach.contains(endLocation)
     }
 }

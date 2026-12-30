@@ -623,13 +623,21 @@ struct SongMenuItems: View {
         if accessibilityOnly {
             accessibilityButtons
         } else {
-            // Favorite first, then Add to Library, then the queue's one action.
+            // Favorite first, then Add to Library, then the queue's two. The group has room for three; a fourth became
+            // a row of its own, above everything else.
+            let hasLibraryButton = libraryMenuItem != nil
             ControlGroup {
                 favoriteButton.onAppear { opened() }
                 libraryButton
-                queueButton
+                playNextButton
+                if !hasLibraryButton { playLastButton }
             }
             Section {
+                // Playing is what a song is for, and which copy of it plays is chosen before it starts.
+                if canFixSong, !OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
+                    PlayFromMenu(track: song.track)
+                }
+                if hasLibraryButton { playLastButton }
                 // Offline a playlist can't be changed; the sheet only failed to load its list.
                 if accounts.musicFeatures.showsPlaylistEditing {
                     playlistButton.disabled(OfflinePages.isOffline(accounts: accounts, downloads: downloads))
@@ -644,10 +652,7 @@ struct SongMenuItems: View {
                 detailsButton
                 shareButton
             }
-            Section {
-                if !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
-                correctionMenu
-            }
+            Section { correctionMenu }
         }
     }
 
@@ -655,7 +660,9 @@ struct SongMenuItems: View {
         Group {
             favoriteButton
             libraryButton
-            queueButton
+            playNextButton
+            playLastButton
+            if canFixSong, !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
             if accounts.musicFeatures.showsPlaylistEditing,
                 !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
             {
@@ -667,7 +674,6 @@ struct SongMenuItems: View {
             downloadButton
             detailsButton
             shareButton
-            if !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
             correctionButtons
         }
     }
@@ -687,13 +693,15 @@ struct SongMenuItems: View {
 
     /// Apple Music's two: Play Next puts the song first in the listener's own queue, Play Last at its end (still
     /// ahead of the rest of the album or playlist).
-    @ViewBuilder
-    private var queueButton: some View {
+    private var playNextButton: some View {
         menuButton(String(localized: "Play Next"), systemImage: "text.line.first.and.arrowtriangle.forward") {
             player.playNext([song.track])
             QueueConfirmation.show(next: true)
         }
         .disabled(isUnavailable)
+    }
+
+    private var playLastButton: some View {
         menuButton(String(localized: "Play Last"), systemImage: "text.line.last.and.arrowtriangle.forward") {
             player.playLast([song.track])
             QueueConfirmation.show(next: false)
@@ -893,16 +901,13 @@ struct SongMenuItems: View {
         }
     }
 
-    /// Which of the services that have the song it plays from.
-    @ViewBuilder
+    /// Which of the services that have the song it plays from: for VoiceOver's list of actions, which has no submenus.
     private var playFromButton: some View {
-        if canFixSong {
-            menuButton(AllstarrFixDestination.playFrom.title, systemImage: "arrow.triangle.branch") {
-                present(.playFrom)
-            }
-            .accessibilityLabel(
-                String(localized: "Play From", comment: "Title of the sheet for choosing a song's source."))
+        menuButton(AllstarrFixDestination.playFrom.title, systemImage: "arrow.triangle.branch") {
+            present(.playFrom)
         }
+        .accessibilityLabel(
+            String(localized: "Play From", comment: "Title of the sheet for choosing a song's source."))
     }
 
     private var canFixSong: Bool {

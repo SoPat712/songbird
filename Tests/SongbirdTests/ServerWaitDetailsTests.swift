@@ -59,6 +59,25 @@ struct ServerWaitDetailsTests {
         let attempts = try #require(try AllstarrPlaybackAttempts(status: json))
         #expect(!attempts.failed)
         #expect(attempts.attempts == [.init(providerId: "deezer", providerName: "Deezer", outcome: .timedOut)])
+        #expect(attempts.isSettled)
+        #expect(attempts.provider?.name == "Qobuz")
+        #expect(ServerWaitSummary.text(attempts) == nil)
+    }
+
+    /// Right after the stream's first answer the server doesn't know yet how the playback goes.
+    @Test func anEarlyAnswerIsNotSettled() throws {
+        let attempts = try #require(
+            try AllstarrPlaybackAttempts(status: Data(#"{"delivered": null, "attempts": []}"#.utf8)))
+        #expect(!attempts.isSettled)
+        #expect(attempts.provider == nil)
+    }
+
+    /// The server leaves the attempts out where no service failed, which is an answer too.
+    @Test func aPlaybackNoServiceFailedForIsSettled() throws {
+        let json = Data(#"{"outcome": "played", "provider": {"id": "deezer", "name": "Deezer"}}"#.utf8)
+        let attempts = try #require(try AllstarrPlaybackAttempts(status: json))
+        #expect(attempts.isSettled && !attempts.failed && attempts.attempts.isEmpty)
+        #expect(attempts.provider?.id == "deezer")
         #expect(ServerWaitSummary.text(attempts) == nil)
     }
 

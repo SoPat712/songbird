@@ -7,6 +7,7 @@ import Synchronization
 
 /// Keeps a finished stream in the song cache and reports that its song no longer needs the network.
 private struct PlayerSongCaching: Sendable {
+    let id = UUID()
     let cache: SongCache
     let key: SongCacheKey
     let container: String?
@@ -29,6 +30,8 @@ private final class PlayerStreamPolicies: Sendable {
     let values = Mutex<[StreamSource: Snapshot]>([:])
     let connection = Mutex<MusicAccountConnection?>(nil)
     let definiteSongFailures = Mutex<Set<String>>([])
+    /// Streams the listener chose another source over. They play on until that one is ready, and are not to be kept.
+    let superseded = Mutex<Set<UUID>>([])
 
     func reconnectRequest(_ request: URLRequest, original: MusicAccountConnection?) throws -> URLRequest {
         guard let original, let current = connection.withLock({ $0 }),
@@ -78,6 +81,8 @@ final class PlayerStreamSession {
     var isResolving = false
     /// The song cache entry this play reads or fills.
     var cacheKey: SongCacheKey?
+    /// The stream that fills it.
+    fileprivate var caching: UUID?
     /// True once the song plays from a local file or its stream has finished downloading.
     var isFullyLoaded = false
     /// The engine already replaced a failed local copy with a fresh stream for this play.
@@ -258,6 +263,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         upcoming = []
         streamPolicies.values.withLock { $0.removeAll() }
         streamPolicies.definiteSongFailures.withLock { $0.removeAll() }
+        streamPolicies.superseded.withLock { $0.removeAll() }
         songCacheDidChange()
         headsDidChange()
     }
@@ -319,6 +325,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
                         )
                     }
                 }
+            session.caching = caching?.id
             streamPolicies.values.withLock { policies in
                 if policies.count >= 256 { policies.removeAll() }
                 policies[identified] = PlayerStreamPolicies.Snapshot(
@@ -368,6 +375,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             session.source = nil
             session.cacheKey = nil
             session.isFullyLoaded = false
+            if let caching = session.caching { _ = streamPolicies.superseded.withLock { $0.insert(caching) } }
         }
         streamsOnly.insert(track.id)
         // Of a file the server has replaced nothing on this iPhone is of use, whichever copy was playing.
@@ -391,6 +399,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     func recordingChanged(itemId: String) {
         outdated.insert(itemId)
         discardOutdatedCopies()
+    }
+
+    /// The song's next play streams, also when its old copies haven't left this iPhone by then.
+    func streamsNext(itemId: String) {
+        streamsOnly.insert(itemId)
     }
 
     private func discardOutdatedCopies() {
@@ -744,6 +757,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             guard let caching = snapshot?.caching else { return try open() }
             return try StreamCache.withCompletion(
                 { file in
+                    guard !policies.superseded.withLock({ $0.contains(caching.id) }) else { return }
                     // Linked before the stream can delete its file, and only when it plays as the whole song:
                     // a server can end a stream early without saying so. The song finishes loading either way.
                     let staged = file.flatMap { file in
