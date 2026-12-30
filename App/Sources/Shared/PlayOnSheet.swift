@@ -346,12 +346,12 @@ struct PlayOnSheet: View {
                         Spacer(minLength: 0)
                         routeMark(selected: selected, connecting: connecting)
                     }
-                    routeNames(name: name, subtitle: subtitle)
+                    routeNames(name: name, subtitle: subtitle, selected: selected)
                 }
             } else {
                 HStack(spacing: 14) {
                     routeSymbol(symbol)
-                    routeNames(name: name, subtitle: subtitle)
+                    routeNames(name: name, subtitle: subtitle, selected: selected)
                     Spacer(minLength: 0)
                     routeMark(selected: selected, connecting: connecting)
                 }
@@ -368,16 +368,17 @@ struct PlayOnSheet: View {
             .accessibilityHidden(true)
     }
 
-    private func routeNames(name: String, subtitle: String?) -> some View {
+    private func routeNames(name: String, subtitle: String?, selected: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(name)
                 .font(.body.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle, !subtitle.isEmpty {
-                // A row's fill is lighter than the sheet, so its gray has to be stronger to stay readable.
+                // A row's fill is lighter than the sheet, and the chosen one's lighter still: the gray has to be
+                // stronger there to stay readable.
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(foreground.dimmed(0.84))
+                    .foregroundStyle(foreground.dimmed(selected ? 0.92 : 0.84))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
