@@ -66,8 +66,20 @@ enum ServerWaitSummary {
             return String(localized: "Not found on \(list)")
         }
         let list = names.formatted(.list(type: .and))
-        if outcomes.allSatisfy({ $0 != .notFound }) {
-            return names.count == 1 ? String(localized: "\(list) is busy") : String(localized: "\(list) are busy")
+        let isOne = names.count == 1
+        // "Busy" only where a service said so: a file that can't be played or a service that is down isn't.
+        if outcomes.allSatisfy({ $0 == .rateLimited || $0 == .paused }) {
+            return isOne ? String(localized: "\(list) is busy") : String(localized: "\(list) are busy")
+        }
+        if outcomes.allSatisfy({ $0 == .unplayable }) {
+            return isOne
+                ? String(localized: "\(list)'s file won't play")
+                : String(localized: "The files from \(list) won't play")
+        }
+        if outcomes.allSatisfy({ $0 != .notFound && $0 != .unplayable }) {
+            return isOne
+                ? String(localized: "\(list) isn't available")
+                : String(localized: "\(list) aren't available")
         }
         return String(localized: "Tried \(list)")
     }

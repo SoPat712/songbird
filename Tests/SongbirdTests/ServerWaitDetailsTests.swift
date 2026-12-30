@@ -72,13 +72,38 @@ struct ServerWaitDetailsTests {
             failed: true,
             attempts: [
                 .init(providerId: "deezer", providerName: "Deezer", outcome: .rateLimited),
-                .init(providerId: "ytmusic", providerName: "YouTube Music", outcome: .blocked),
+                .init(providerId: "ytmusic", providerName: "YouTube Music", outcome: .paused),
                 .init(providerId: "deezer", providerName: "Deezer", outcome: .paused),
             ])
         #expect(ServerWaitSummary.text(attempts) == "Deezer and YouTube Music are busy")
-        let one = AllstarrPlaybackAttempts(
-            failed: true, attempts: [.init(providerId: "tidal", providerName: "Tidal", outcome: .timedOut)])
-        #expect(ServerWaitSummary.text(one) == "Tidal is busy")
+        #expect(ServerWaitSummary.text(failed(.rateLimited)) == "Tidal is busy")
+    }
+
+    /// "Busy" is said only of a service that turned the server away for asking too much.
+    @Test(arguments: [AllstarrPlaybackAttempts.Attempt.Outcome.blocked, .timedOut, .unavailable])
+    func aServiceThatIsDownIsNotCalledBusy(_ outcome: AllstarrPlaybackAttempts.Attempt.Outcome) {
+        #expect(ServerWaitSummary.text(failed(outcome)) == "Tidal isn't available")
+        let two = AllstarrPlaybackAttempts(
+            failed: true,
+            attempts: [
+                .init(providerId: "deezer", providerName: "Deezer", outcome: .rateLimited),
+                .init(providerId: "tidal", providerName: "Tidal", outcome: outcome),
+            ])
+        #expect(ServerWaitSummary.text(two) == "Deezer and Tidal aren't available")
+    }
+
+    @Test func aFileThatCantBePlayedIsNamedAsThat() throws {
+        let json = Data(
+            #"{"outcome": "failed", "attempts": [{"providerId": "a", "providerName": "Tidal", "outcome": "unplayable"}]}"#
+                .utf8)
+        #expect(
+            ServerWaitSummary.text(try #require(try AllstarrPlaybackAttempts(status: json)))
+                == "Tidal's file won't play")
+    }
+
+    private func failed(_ outcome: AllstarrPlaybackAttempts.Attempt.Outcome) -> AllstarrPlaybackAttempts {
+        AllstarrPlaybackAttempts(
+            failed: true, attempts: [.init(providerId: "tidal", providerName: "Tidal", outcome: outcome)])
     }
 
     @Test func aSongNoServiceHasSaysSo() {
