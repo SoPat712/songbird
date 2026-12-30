@@ -31,7 +31,6 @@ struct QueueNextCard: View {
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10.5
-    @State private var remaining: Int?
     /// The colors the card shows (`NextSongBackdrop`); none without a cover and until its colors are ready.
     @State private var coverColors: ArtworkPalette?
     /// Where the card last was on screen.
@@ -54,21 +53,12 @@ struct QueueNextCard: View {
         .modifier(moveActions)
         .padding(.top, 6)
         .padding(.bottom, 8)
-        .task {
-            // Timing is sampled here, outside observation, so playback never redraws the card per audio update.
-            repeat {
-                let duration = player?.duration ?? sampleRemaining
-                let anchor = player?.timingAnchor
-                let position =
-                    anchor.map { max(0, $0.position(at: PlaybackTimingAnchor.currentHostTime) - $0.outputLatency) } ?? 0
-                let seconds = duration.flatMap {
-                    $0.isFinite && $0 > 0 ? Int(min(Double(Int.max / 2), ceil(max(0, $0 - position)))) : nil
-                }
-                if remaining != seconds { remaining = seconds }
-                guard player != nil else { return }
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            } while !Task.isCancelled
-        }
+    }
+
+    /// The player's own count, which the bar with the times shows as well. A clock of the card's own stood a second
+    /// apart from it.
+    private var remaining: Int? {
+        player.map(\.secondsLeft) ?? sampleRemaining.map { Int($0) }
     }
 
     /// The cover the player will show for the song, which is the one its field is made from. The queue's own
@@ -191,8 +181,7 @@ struct QueueNextCard: View {
     private var countdownLabel: String {
         if waitsForSkip { return String(localized: "WHEN YOU SKIP") }
         guard let remaining else { return String(localized: "NEXT") }
-        let time = Duration.seconds(remaining).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1)))
-        return String(localized: "NEXT · IN \(time)")
+        return String(localized: "NEXT · IN \(NowPlayingTime.string(TimeInterval(remaining)))")
     }
 
     private var accessibilityLabel: String {

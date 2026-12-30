@@ -37,7 +37,12 @@ public final class PlayerController {
     /// again for every song.
     public private(set) var hasCurrentTrack = false
     /// Seconds into the current song.
-    public private(set) var position: TimeInterval = 0
+    public private(set) var position: TimeInterval = 0 {
+        didSet { countSecondsLeft() }
+    }
+    /// The whole seconds the current song still has, for a countdown beside the bar with the times. It changes once a
+    /// second, in the same moment as the time left there; nil while the song's length isn't known.
+    public private(set) var secondsLeft: Int?
     /// The shared display-frame clock for lyrics, including route latency and drift correction.
     public private(set) var lyricsClock = LyricsClock()
     /// The latest render position and its monotonic host time, before lyrics compensation.
@@ -49,7 +54,9 @@ public final class PlayerController {
     }
     /// Changes after each explicit seek, independently of ordinary progress updates.
     public private(set) var seekRevision = 0
-    public private(set) var duration: TimeInterval?
+    public private(set) var duration: TimeInterval? {
+        didSet { countSecondsLeft() }
+    }
     /// The local audio overlap, paired with `timingAnchor` for display-frame progress.
     public private(set) var crossfade: AudioPlayer.Crossfade?
     /// True while the listener wants audio (playing, loading or buffering), false when paused or
@@ -1898,6 +1905,14 @@ public final class PlayerController {
         }
         if reportSession?.resolution.track.id == track?.id { reportSession?.position = position }
         if metadataChanged || nowPlaying?.hasDrifted(from: position) == true { updateSystemControls() }
+    }
+
+    private func countSecondsLeft() {
+        let left: Int? = duration.flatMap { duration in
+            guard duration.isFinite, duration > 0, position.isFinite else { return nil }
+            return Int(min(Double(Int.max / 2), (duration - min(max(0, position), duration)).rounded(.down)))
+        }
+        if secondsLeft != left { secondsLeft = left }
     }
 
     private func synchronizeLyricsClock() {
