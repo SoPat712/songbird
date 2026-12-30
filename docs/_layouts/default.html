@@ -13,11 +13,7 @@
 <meta property="og:title" content="{{ page.title | smartify }}">
 <meta property="og:description" content="{{ page.description | smartify }}">
 <meta property="og:url" content="{{ address }}">
-<meta property="og:image" content="{{ '/images/share.jpg' | absolute_url }}">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{{ frame.preview_picture | smartify }}">
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="light dark">
 {%- if page.stage %}
 <meta name="theme-color" content="#3b1a72">
@@ -25,8 +21,8 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 {%- endif %}
-<link rel="icon" href="{{ '/images/favicon.png' | relative_url }}" sizes="48x48" type="image/png">
-<link rel="apple-touch-icon" href="{{ '/images/icon.png' | relative_url }}">
+{%- comment %} The app has no icon yet; an empty one keeps browsers from asking for a file that isn't there. {% endcomment %}
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="{{ '/site.css' | relative_url }}">
 {%- if page.stage %}
 <script src="{{ '/player.js' | relative_url }}" defer></script>
@@ -35,7 +31,7 @@
 <body{% if page.stage %} class="has-stage"{% endif %}>
 <a class="skip" href="#main">{{ frame.skip }}</a>
 <header class="top">
-  <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/images/icon.png' | relative_url }}" width="32" height="32" alt="">{{ frame.name }}</a>
+  <a class="brand" href="{{ '/' | relative_url }}">{{ frame.name }}</a>
   <nav aria-label="Pages">
     <a href="{{ '/guides/' | relative_url }}"{% if page.url contains '/guides/' %} aria-current="{% if page.url == '/guides/' %}page{% else %}true{% endif %}"{% endif %}>{{ frame.guides }}</a>
     <a href="{{ '/support/' | relative_url }}"{% if page.url contains '/support/' %} aria-current="page"{% endif %}>{{ frame.support }}</a>
