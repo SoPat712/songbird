@@ -1,3 +1,4 @@
+import Foundation
 import ServerKit
 import SongbirdModels
 import Testing
@@ -21,6 +22,28 @@ struct PlayFromChoicesTests {
         AllstarrMatch(
             state: "matched", confidence: 0.9, authority: authority, current: current, candidates: candidates,
             revision: "1")
+    }
+
+    @Test func aQuestionThatFailsKeepsThePlacesNamedBefore() {
+        var offers: [String: PlayFromOffer] = [:]
+        offers["song", default: PlayFromOffer()].ask(UUID())
+        #expect(offers["song"]?.isLoading == true)
+        offers["song"]?.fail()
+        #expect(offers["song"]?.isLoading == false && offers["song"]?.hasFailed == true)
+
+        offers["song"]?.ask(UUID())
+        #expect(offers["song"]?.hasFailed == false)
+        offers["song"]?.answer(match([candidate("a", "tide")], current: nil))
+        offers["song"]?.ask(UUID())
+        offers["song"]?.fail()
+        #expect(offers["song"]?.hasFailed == false && offers["song"]?.choices?.places.map(\.id) == ["a"])
+    }
+
+    @Test func aSongTheServerKnowsNowhereElseIsAnAnswer() {
+        var offer = PlayFromOffer()
+        offer.ask(UUID())
+        offer.answer(nil)
+        #expect(!offer.isLoading && !offer.hasFailed && offer.choices == nil)
     }
 
     @Test func eachServiceIsListedOnceWithTheCopyThatPlaysNow() {

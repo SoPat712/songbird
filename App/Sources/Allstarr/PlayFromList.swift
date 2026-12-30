@@ -60,7 +60,7 @@ struct PlayFromList: View {
     }
 
     @ViewBuilder
-    private func waiting(_ offer: SourcePicker.Offer?) -> some View {
+    private func waiting(_ offer: PlayFromOffer?) -> some View {
         if offer?.hasFailed == true {
             MarkedChoiceRow(name: String(localized: "Try Again")) {
                 picker.load(track.id, in: context)
