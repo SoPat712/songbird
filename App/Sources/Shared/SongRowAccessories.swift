@@ -45,8 +45,8 @@ struct SongAlsoOnMarks: View {
 /// What a song row says about where the song is from: one quiet mark
 /// for a song that is streamed, with the kept-copy mark before it, and for one of the listener's own the mark of
 /// the server the library lives on, the same one Now Playing and Song details show for it.
-/// The own mark shows in lists that can also hold streamed songs
-/// (`marksOwnSongs`); a list that is the listener's alone, like Songs or an album's tracks, stays clean. Which service a
+/// The own mark shows in lists that can also hold streamed songs and on every album
+/// (`marksOwnSongs`); a list that is the listener's alone, like Songs, stays clean. Which service a
 /// streamed song plays from shows in Now Playing and Song details once it plays: a row that named a service was
 /// naming the server's forecast, which could say Deezer and then play from Apple Music. Albums and artists keep
 /// their service's mark. The download mark is on the cover (`songCoverDownloadBadge`), and explicit is beside

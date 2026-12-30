@@ -52,6 +52,7 @@ final class CarPlayArtistPage {
                     context.openArtistSongs(artist, source: source, then: done)
                 })
         }
+        let isAllstarr = context.connection?.isAllstarr == true
         var sections = [
             CarPlayListSection(rows: top.rows),
             CarPlayListSection(header: String(localized: "Top songs"), rows: songRows),
@@ -60,7 +61,8 @@ final class CarPlayArtistPage {
             sections.append(
                 CarPlayListSection(rows: [
                     context.shelf(String(localized: "Albums", comment: "Browse or filter label."), detail.albums) {
-                        context, album in context.albumEntry(album, detail: AlbumFormatting.yearAndSongs(album))
+                        context, album in
+                        context.albumEntry(album, detail: AlbumFormatting.shelfLine(album, isAllstarr: isAllstarr))
                     }
                 ]))
         }
