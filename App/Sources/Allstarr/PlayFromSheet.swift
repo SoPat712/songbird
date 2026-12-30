@@ -184,7 +184,7 @@ private struct PlayFromContent: View {
                         .frame(height: 0.5)
                         .padding(.leading, 14 + markSize + 14)
                     row(
-                        .candidate(place.id), name: place.provider.name,
+                        .candidate(place.id), name: choices.name(of: place),
                         detail: MediaTitleFormatting.knownAlbum(place.album),
                         length: place.duration.map(AllstarrPresentation.duration), in: choices
                     ) {
