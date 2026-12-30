@@ -166,6 +166,8 @@ private struct SongContextMenuModifier: ViewModifier {
                     AddToPlaylistSheet(songs: [currentSong])
                 case .details:
                     SongDetailsSheet(song: currentSong)
+                case .playFrom:
+                    AllstarrFixSheet(track: currentSong.track, destination: .playFrom)
                 case .wrongSong:
                     AllstarrFixSheet(track: currentSong.track, destination: .wrongSong)
                 case .wrongLyrics:
@@ -636,6 +638,7 @@ struct SongMenuItems: View {
                 shareButton
             }
             Section {
+                if !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
                 correctionMenu
             }
         }
@@ -657,6 +660,7 @@ struct SongMenuItems: View {
             downloadButton
             detailsButton
             shareButton
+            if !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
             correctionButtons
         }
     }
@@ -882,6 +886,18 @@ struct SongMenuItems: View {
         }
     }
 
+    /// Which of the services that have the song it plays from.
+    @ViewBuilder
+    private var playFromButton: some View {
+        if canFixSong {
+            menuButton(AllstarrFixDestination.playFrom.title, systemImage: "arrow.triangle.branch") {
+                present(.playFrom)
+            }
+            .accessibilityLabel(
+                String(localized: "Play From", comment: "Title of the sheet for choosing a song's source."))
+        }
+    }
+
     private var canFixSong: Bool {
         supports(.fixesMatch)
             && AllstarrPresentation.canRematch(
@@ -1065,7 +1081,7 @@ private struct SongMenuFactsRequest: Hashable {
 }
 
 enum SongMenuPresentation: String, Identifiable {
-    case playlist, details, wrongSong, wrongLyrics, report
+    case playlist, details, playFrom, wrongSong, wrongLyrics, report
 
     var id: String { rawValue }
 }

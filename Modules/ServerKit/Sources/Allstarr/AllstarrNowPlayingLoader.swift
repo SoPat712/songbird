@@ -455,6 +455,7 @@ struct BatchTrack: Decodable {
     let aliases: [String]
     let libraryItemId: String?
     let canonicalRecordingId: String?
+    let onlyAtProvider: AllstarrFlag?
     let isExternal: Bool
     let provider: Provider?
     let externalIds: [String: String]
@@ -477,7 +478,7 @@ struct BatchTrack: Decodable {
     let lyrics: Availability
 
     func facts(id: String, connection: JellyfinConnection) -> ItemFacts {
-        ItemFacts(
+        var facts = ItemFacts(
             id: id, isExternal: isExternal, canonicalRecordingId: canonicalRecordingId, isrc: externalIds["isrc"],
             provider: provider.map {
                 AllstarrProvider(
@@ -500,6 +501,8 @@ struct BatchTrack: Decodable {
                 source: lyrics.source),
             playCount: playCount, lastPlayedAt: lastPlayedAt
         )
+        facts.isOnlyAtProvider = onlyAtProvider?.isSet == true
+        return facts
     }
 
     func playable(connection: JellyfinConnection) -> PlayableTrack {

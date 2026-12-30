@@ -53,8 +53,7 @@ struct SearchNarrowingRow: View {
             }
         }
         .padding(.horizontal, pageMargin)
-        .padding(.top, -2)
-        .padding(.bottom, 6)
+        .modifier(SearchRowUnderTabs())
         .onAppear {
             guard takesFocus else { return }
             takesFocus = false
@@ -80,19 +79,19 @@ struct SearchNarrowingRow: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .frame(minWidth: 44, minHeight: SearchRowUnderTabs.reach)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear the filter")
-                .padding(.vertical, -2)
+                .padding(.vertical, (SearchRowUnderTabs.height - SearchRowUnderTabs.reach) / 2)
             }
         }
-        .font(.callout)
+        .font(.subheadline)
         .padding(.leading, 13)
-        .frame(minHeight: 40)
+        .frame(minHeight: SearchRowUnderTabs.height)
         .background(Color(.secondarySystemBackground), in: .capsule)
-        .frame(minHeight: 44)
+        .frame(minHeight: SearchRowUnderTabs.reach)
         // The text itself is lower than a finger; anywhere on the field starts typing.
         .contentShape(.rect)
         .onTapGesture { isFocused = true }
@@ -135,9 +134,9 @@ private struct SearchPlaceMenu: View {
             }
             .foregroundStyle(Color.primary)
             .padding(.horizontal, 13)
-            .frame(minHeight: 40)
+            .frame(minHeight: SearchRowUnderTabs.height)
             .background(Color(.secondarySystemBackground), in: .capsule)
-            .frame(minHeight: 44)
+            .frame(minHeight: SearchRowUnderTabs.reach)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

@@ -111,6 +111,22 @@ struct LyricsStageModelTests {
         #expect(!rows[1].isActive)
     }
 
+    @Test func bothVoicesOfADuetStayLitWhileBothAreSung() {
+        let lyrics = Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 0, start: 0, end: 6, text: "First voice"),
+                LyricLine(id: 1, start: 4, end: 10, text: "Second voice"),
+            ])
+        let timeline = LyricsTimeline(lyrics: lyrics)
+        let rows = makeRowStates(lyrics, groupIDs: [0, 1])
+        updateRows(rows, current: 1, groupID: 1, position: 5, timeline: timeline)
+        #expect(rows[0].isActive && rows[1].isActive)
+        #expect(!rows[0].isCurrent && rows[1].isCurrent)
+        updateRows(rows, current: 1, groupID: 1, position: 6, timeline: timeline)
+        #expect(!rows[0].isActive && rows[1].isActive)
+    }
+
     @Test func introEmphasisDoesNotInvalidateCurrentLineColor() {
         let lyrics = Lyrics(timing: .line, lines: [LyricLine(id: 0, start: 3, end: 6, text: "Opening line")])
         let timeline = LyricsTimeline(lyrics: lyrics)

@@ -108,6 +108,8 @@ public struct ItemFacts: Identifiable, Hashable, Sendable {
     public var id: String
     public var isExternal: Bool
     public var canonicalRecordingId: String?
+    /// The recording is linked to `provider` alone, so nothing else can deliver the song.
+    public var isOnlyAtProvider = false
     public var isrc: String?
     public var provider: AllstarrProvider?
     public var audio: AllstarrAudioFacts?
@@ -602,6 +604,9 @@ public struct LyricSearchHit: Identifiable, Hashable, Sendable {
     public var synced: Bool?
     /// UTF-16 ranges within `text`, suitable for attributed-string highlighting.
     public var highlights: [NSRange]
+    /// The same within `before` and `after`, for a phrase that begins or ends on the neighbouring line.
+    public var highlightsBefore: [NSRange] = []
+    public var highlightsAfter: [NSRange] = []
     public var score: Double
     public var source: Source
 

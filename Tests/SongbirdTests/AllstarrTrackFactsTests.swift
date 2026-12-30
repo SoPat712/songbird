@@ -34,6 +34,24 @@ struct AllstarrTrackFactsTests {
         #expect(values.count == 3)
     }
 
+    /// A recording one service has alone is named by that service; the server leaves the field out for every other song.
+    @Test func aSongOnlyOneServiceHasIsTold() throws {
+        func facts(_ field: String) throws -> ItemFacts {
+            let body = #"""
+                {"tracks":[{"id":"trk_1","aliases":["ext-orbit-song-1"],"libraryItemId":null,"canonicalRecordingId":"rec",
+                  \#(field)"isExternal":true,"provider":{"id":"orbit","name":"Orbit","iconUrl":null,"glyphUrl":null},
+                  "format":null,"explicit":null,"saved":false,"playCount":0,"lastPlayedAt":null,
+                  "keep":{"state":"none","progress":null},"match":null,
+                  "lyrics":{"available":false,"format":null,"source":null}}],"missing":[]}
+                """#
+            let values = try AllstarrTrackFacts.values(
+                from: Data(body.utf8), asked: ["ext-orbit-song-1"], connection: Self.connection())
+            return try #require(values["ext-orbit-song-1"])
+        }
+        #expect(try facts(#""onlyAtProvider":true,"#).isOnlyAtProvider)
+        #expect(try !facts("").isOnlyAtProvider)
+    }
+
     @Test func theFactsAloneReadWithoutTheRestOfTheTrack() throws {
         let body = #"""
             {"tracks":[{"id":"trk_1","aliases":["ext-deezer-song-1"],"libraryItemId":null,"canonicalRecordingId":null,
