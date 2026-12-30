@@ -28,7 +28,9 @@ struct SongDetailsFile: Equatable {
 
     /// What is heard: the stream the server sends, or the copy that plays from here. `offered` is the server's word for
     /// what the song's service has, and can say FLAC while an MP3 of it plays.
-    func sound(delivered: AllstarrAudioFacts?, offered: AllstarrAudioFacts?, detail: SongDetail?) -> AllstarrAudioFacts? {
+    func sound(
+        delivered: AllstarrAudioFacts?, offered: AllstarrAudioFacts?, detail: SongDetail?
+    ) -> AllstarrAudioFacts? {
         let copy = shownCopy(detail)?.sound.map(AllstarrAudioFacts.init(sound:))
         if isOffline, let codec = detail?.quality.codec {
             return copy ?? AllstarrAudioFacts(codec: codec, bitDepth: nil, sampleRate: nil, bitrate: nil)
