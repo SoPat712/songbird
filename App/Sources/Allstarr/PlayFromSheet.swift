@@ -120,6 +120,7 @@ private struct PlayFromContent: View {
     let choose: @MainActor (PlayFromChoice) -> Void
     let retry: @MainActor () -> Void
     @Environment(\.allstarrSheetPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 24
 
     var body: some View {
@@ -182,7 +183,11 @@ private struct PlayFromContent: View {
                         .fill(palette.primaryText.opacity(0.12))
                         .frame(height: 0.5)
                         .padding(.leading, 14 + markSize + 14)
-                    row(.candidate(place.id), name: place.provider.name, detail: detail(place), in: choices) {
+                    row(
+                        .candidate(place.id), name: place.provider.name,
+                        detail: MediaTitleFormatting.knownAlbum(place.album),
+                        length: place.duration.map(AllstarrPresentation.duration), in: choices
+                    ) {
                         SongProviderIcon(provider: place.provider, size: markSize)
                     }
                 }
@@ -198,10 +203,11 @@ private struct PlayFromContent: View {
     }
 
     private func row(
-        _ choice: PlayFromChoice, name: String, detail: String, in choices: PlayFromChoices,
+        _ choice: PlayFromChoice, name: String, detail: String?, length: String? = nil, in choices: PlayFromChoices,
         @ViewBuilder mark: () -> some View
     ) -> some View {
         let isChosen = (saved ?? choices.chosen) == choice
+        let detail = [detail, length].compactMap(\.self).filter { !$0.isEmpty }
         return Button {
             choose(choice)
         } label: {
@@ -213,7 +219,7 @@ private struct PlayFromContent: View {
                     Text(verbatim: name)
                         .font(.body.weight(isChosen ? .semibold : .regular))
                     if !detail.isEmpty {
-                        Text(verbatim: detail)
+                        detailLine(detail)
                             .font(.footnote)
                             .foregroundStyle(palette.primaryText.dimmed(0.65))
                     }
@@ -240,7 +246,7 @@ private struct PlayFromContent: View {
         // Not disabled while saving, which dimmed every row; another tap is ignored instead.
         .allowsHitTesting(saving == nil && saved == nil)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: detail.isEmpty ? name : "\(name), \(detail)"))
+        .accessibilityLabel(Text(verbatim: ([name] + detail).joined(separator: ", ")))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -252,13 +258,18 @@ private struct PlayFromContent: View {
     }
 
     /// The album it is on there and how long it is, which tell a single from the album and a clean cut from the full
-    /// one.
-    private func detail(_ candidate: AllstarrMatchCandidate) -> String {
-        [
-            MediaTitleFormatting.knownAlbum(candidate.album),
-            candidate.duration.map(AllstarrPresentation.duration),
-        ]
-        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    /// one. The tick takes some of the line's room: the album gives way to it and not the length, and no row gets
+    /// higher by being chosen.
+    @ViewBuilder
+    private func detailLine(_ parts: [String]) -> some View {
+        if let first = parts.first, parts.count > 1, !typeSize.isAccessibilitySize {
+            HStack(spacing: 0) {
+                Text(verbatim: first).lineLimit(1).truncationMode(.tail)
+                Text(verbatim: " · " + parts.dropFirst().joined(separator: " · ")).fixedSize()
+            }
+        } else {
+            Text(verbatim: parts.joined(separator: " · "))
+        }
     }
 }
 
