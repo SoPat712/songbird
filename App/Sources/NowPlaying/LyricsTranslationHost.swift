@@ -80,7 +80,7 @@ struct LyricsTranslationHost: View {
     private var request: Request {
         let target: String
         #if DEBUG
-        target = usesFakeTranslator ? "en" : targetLanguage
+        target = usesFakeTranslator && Self.fileTranslations == nil ? "en" : targetLanguage
         #else
         target = targetLanguage
         #endif
@@ -122,6 +122,19 @@ struct LyricsTranslationHost: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
+
+    #if DEBUG
+    /// `-SongbirdDebugTranslationsFile <name>`: what the stand-in translator answers, from a JSON file in the app's Caches
+    /// folder (each line's words and their translation), so pictures can show a real translation. The simulator has no
+    /// translator of its own, and the words stay out of the repository.
+    private static let fileTranslations: [String: String]? = {
+        guard let name = UserDefaults.standard.string(forKey: "SongbirdDebugTranslationsFile"),
+            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+            let data = try? Data(contentsOf: caches.appending(path: name))
+        else { return nil }
+        return try? JSONDecoder().decode([String: String].self, from: data)
+    }()
+    #endif
 
     private func prepare(_ request: Request) async {
         let revision = UUID()
@@ -220,7 +233,11 @@ struct LyricsTranslationHost: View {
 
         #if DEBUG
         if input.usesFakeTranslator {
-            let translations = Dictionary(uniqueKeysWithValues: plan.lines.map { ($0.index, "[EN] " + $0.text) })
+            let translations = Dictionary(
+                uniqueKeysWithValues: plan.lines.compactMap { line in
+                    guard let texts = Self.fileTranslations else { return (line.index, "[EN] " + line.text) }
+                    return texts[line.text].map { (line.index, $0) }
+                })
             onTranslationsChange(plan.expanding(translations, over: lines))
             onPhaseChange(.done)
             return
