@@ -25,7 +25,13 @@ final class SubsonicLyricsLoader {
 
     init(
         fetch: @escaping @MainActor (String, MusicAccountConnection) async throws -> Lyrics? = {
-            try await $1.musicLibrary.lyrics(itemId: $0, allstarrRich: false)
+            let lyrics = try await $1.musicLibrary.lyrics(itemId: $0, allstarrRich: false)
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugWordTimings") {
+                return lyrics?.withEstimatedWords
+            }
+            #endif
+            return lyrics
         },
         retryDelay: @escaping @Sendable (Int) -> Duration = NowPlayingLyricsLoader.retryDelay,
         isOnline: @escaping @Sendable () -> Bool = { NetworkMonitor.shared.isConnected }
@@ -109,3 +115,31 @@ final class SubsonicLyricsLoader {
         }
     }
 }
+
+#if DEBUG
+extension Lyrics {
+    /// `-SongbirdDebugWordTimings`: gives each timed line's words a share of its time by their length. A local demo
+    /// server only knows when lines start, and pictures of the app should show the words lighting up one by one.
+    fileprivate var withEstimatedWords: Lyrics {
+        guard timing == .line else { return self }
+        let timed: [LyricLine] = lines.indices.compactMap { index in
+            var line = lines[index]
+            let words = line.text.split(separator: " ")
+            guard let start = line.start, !words.isEmpty else { return nil }
+            let next = lines.indices.contains(index + 1) ? lines[index + 1].start : nil
+            let end = max(line.end ?? next ?? start + 4, start + 0.5)
+            let sung = (end - start) * 0.92
+            let letters = Double(words.reduce(0) { $0 + $1.count + 2 })
+            var time = start
+            line.words = words.enumerated().map { index, word in
+                let from = time
+                time += sung * Double(word.count + 2) / letters
+                return LyricWord(start: from, end: time, text: index == words.count - 1 ? String(word) : word + " ")
+            }
+            line.end = time
+            return line
+        }
+        return Lyrics(timing: .word, lines: timed, sourceName: sourceName)
+    }
+}
+#endif

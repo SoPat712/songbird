@@ -125,10 +125,41 @@ private final class PreviewSource: WatchMusicSource, @unchecked Sendable {
     }
 }
 
+/// `-SongbirdDebugSample <folder>`: the song the stand-in iPhone plays, from `song.json` and `cover.jpg` in that folder on
+/// the Mac running the simulator, so pictures can show a real album and its words without either in the repository.
+private struct PreviewSample: Decodable {
+    struct Line: Decodable {
+        let start: Double
+        let end: Double
+        let text: String
+    }
+
+    let title: String
+    let artist: String
+    let album: String
+    let duration: Double
+    let position: Double
+    let lines: [Line]
+
+    static let folder = UserDefaults.standard.string(forKey: "SongbirdDebugSample").map {
+        URL(filePath: $0, directoryHint: .isDirectory)
+    }
+    static let given: Self? = folder.flatMap { folder in
+        guard let data = try? Data(contentsOf: folder.appending(path: "song.json")) else { return nil }
+        return try? JSONDecoder().decode(Self.self, from: data)
+    }
+
+    var song: WatchSong {
+        WatchSong(id: "s1", title: title, artist: artist, album: album, artwork: "sample", duration: duration)
+    }
+}
+
 private enum PreviewData {
-    static let song = WatchSong(
-        id: "s1", title: "Two Moons Over Ohio", artist: "Juno Reyes", album: "Paper Moons", artwork: "0.08",
-        duration: 214)
+    static let song =
+        PreviewSample.given?.song
+        ?? WatchSong(
+            id: "s1", title: "Two Moons Over Ohio", artist: "Juno Reyes", album: "Paper Moons", artwork: "0.08",
+            duration: 214)
     static let longSong = WatchSong(
         id: "s1", title: "The Longest Evening of the Year (Live at the River House)",
         artist: "Juno Reyes, Ada Mirren & The Northern Lights Orchestra", album: "Paper Moons", artwork: "0.55",
@@ -163,6 +194,9 @@ private enum PreviewData {
 
     /// A plain cover in the hue the address names, or in white.
     static func cover(_ url: String, pixels: Int) -> Data? {
+        if url == "sample" {
+            return PreviewSample.folder.flatMap { try? Data(contentsOf: $0.appending(path: "cover.jpg")) }
+        }
         guard let hue = url == "white" ? 0 : Double(url),
             let context = CGContext(
                 data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
@@ -185,19 +219,26 @@ private enum PreviewData {
     }
 
     static let lyrics: WatchLyrics = {
-        let texts = [
-            "Meet me by the river", "Watch the evening turn to gold", "Two moons over Ohio", "Long lost and paper thin",
-        ]
+        let texts =
+            PreviewSample.given?.lines.map { (text: $0.text, start: $0.start, end: $0.end) }
+            ?? [
+                "Meet me by the river", "Watch the evening turn to gold", "Two moons over Ohio",
+                "Long lost and paper thin",
+            ].enumerated().map { index, text in
+                let start = 4 + Double(index) * 4
+                return (text, start, start + 0.6 * Double(text.split(separator: " ").count))
+            }
         var lines: [WatchLyrics.Line] = []
-        var cues = [WatchLyrics.Cue(at: 0, gap: WatchLyrics.Gap(next: 0, start: 0, end: 4))]
-        for (index, text) in texts.enumerated() {
-            let start = 4 + Double(index) * 4
+        var cues = [WatchLyrics.Cue(at: 0, gap: WatchLyrics.Gap(next: 0, start: 0, end: texts.first?.start ?? 0))]
+        for (index, (text, start, end)) in texts.enumerated() {
             var time = start
             var pieces: [WatchLyrics.Piece] = []
-            for (offset, word) in text.split(separator: " ").enumerated() {
+            let words = text.split(separator: " ")
+            let share = (end - start) / Double(max(1, words.count))
+            for (offset, word) in words.enumerated() {
                 if offset > 0 { pieces.append(WatchLyrics.Piece(" ")) }
-                pieces.append(WatchLyrics.Piece(String(word), start: time, end: time + 0.6))
-                time += 0.6
+                pieces.append(WatchLyrics.Piece(String(word), start: time, end: time + share))
+                time += share
             }
             lines.append(WatchLyrics.Line(start: start, pieces: pieces))
             cues.append(WatchLyrics.Cue(at: start - 0.2, line: index))
@@ -209,7 +250,8 @@ private enum PreviewData {
         WatchPhoneState(
             account: .ready,
             nowPlaying: WatchNowPlaying(
-                song: song, isPlaying: true, anchor: WatchPlaybackAnchor(position: 5, date: .now, rate: 1),
+                song: song, isPlaying: true,
+                anchor: WatchPlaybackAnchor(position: PreviewSample.given?.position ?? 5, date: .now, rate: 1),
                 isSaved: saved, lyrics: .available(revision: "preview"), source: "Heavy Rotation"
             ),
             upNext: songs.dropFirst().map { WatchQueueEntry(id: UUID(), song: $0) }, upNextCount: 47
