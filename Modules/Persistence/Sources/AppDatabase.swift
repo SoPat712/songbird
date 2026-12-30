@@ -106,6 +106,19 @@ public final class AppDatabase: Sendable {
                 table.add(column: "isOnlyAtProvider", .boolean).notNull().defaults(to: false)
             }
         }
+        migrator.registerMigration("v7-song-origins") { db in
+            try db.create(table: "songOrigin") { table in
+                table.column("accountId", .blob).notNull()
+                    .references("account", column: "id", onDelete: .cascade)
+                table.column("id", .text).notNull()
+                table.column("providerId", .text).notNull()
+                table.column("providerName", .text).notNull()
+                table.column("providerIconURL", .text)
+                table.column("providerGlyphURL", .text)
+                table.column("savedAt", .datetime).notNull()
+                table.primaryKey(["accountId", "id"])
+            }
+        }
         return migrator
     }
 }

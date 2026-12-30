@@ -138,6 +138,7 @@ final class SongPrefetcher {
                 if http.expectedContentLength > 0 { throw ShorterThanStated() }
                 throw URLError(.networkConnectionLost)
             }
+            AllstarrPlaybackRequests.note(http)
             return file
         } catch {
             try? FileManager.default.removeItem(at: file)

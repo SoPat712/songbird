@@ -93,6 +93,25 @@ struct ItemFactsPersistenceTests {
         #expect(second.first?.isExternal == false)
     }
 
+    @Test func songOriginsKeepTheLatestOfEachAccountAndLeaveWithIt() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let firstId = try await insertAccount(in: database, user: "first")
+        let secondId = try await insertAccount(in: database, user: "second")
+        for (index, song) in ["one", "two", "three"].enumerated() {
+            try await database.saveSongOrigin(
+                provider, for: song, accountId: firstId, at: Date(timeIntervalSince1970: Double(index)), limit: 2)
+        }
+        try await database.saveSongOrigin(provider, for: "one", accountId: secondId)
+        #expect(try await database.songOrigins(accountId: firstId) == ["two": provider, "three": provider])
+        try await database.saveSongOrigin(nil, for: "two", accountId: firstId)
+        #expect(try await database.songOrigins(accountId: firstId).keys.sorted() == ["three"])
+
+        try database.delete(accountId: firstId)
+        try await database.saveSongOrigin(provider, for: "late", accountId: firstId)
+        #expect(try await database.songOrigins(accountId: firstId).isEmpty)
+        #expect(try await database.songOrigins(accountId: secondId).keys.sorted() == ["one"])
+    }
+
     @Test func accountDeletionCascadesAndLateWritesCannotRestoreFacts() async throws {
         let database = try AppDatabase.makeInMemory()
         let deletedId = try await insertAccount(in: database, user: "deleted")

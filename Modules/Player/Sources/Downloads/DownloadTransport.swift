@@ -1,4 +1,5 @@
 import Foundation
+import PlaybackEngine
 import ServerKit
 import SongbirdModels
 import Synchronization
@@ -319,6 +320,7 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
                 finish(.failed(id, resumeData: nil, retryable: true), task: downloadTask)
                 return
             }
+            AllstarrPlaybackRequests.note(downloadTask.response)
             let contentType = downloadTask.response?.mimeType
             if !finish(.completed(id, file: staged, bytes: bytes, contentType: contentType), task: downloadTask) {
                 try? FileManager.default.removeItem(at: staged)

@@ -70,6 +70,7 @@ struct PlayFromSheet: View {
                     try await service.setMatch(itemId: track.id, candidateId: id, revision: review.revision)
                 }
             guard result != nil else { throw AllstarrServiceError.unavailable }
+            factsStore?.forgetOrigin(of: track.id)
             player.sourceChosen(forTrackID: track.id)
             Task { await factsStore?.refresh([track.id]) }
         }
