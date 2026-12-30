@@ -3,6 +3,11 @@ import ServerKit
 import SwiftUI
 import UIKit
 
+/// Quick Connect's sign on every page that offers it. Jellyfin's own is a phone with a lock.
+enum QuickConnectSign {
+    static let symbol = "lock.iphone"
+}
+
 /// Signs in another device by the Quick Connect code it shows, opened from the current account's page. It is the other
 /// side of `QuickConnectView`, where Songbird is the one that shows a code.
 ///
@@ -25,11 +30,10 @@ struct ApproveDeviceSheet: View {
     /// The code on its way to the server. The field keeps it and the page stays until the answer: an approval can't be
     /// taken back, so the listener always hears how it ended.
     @State private var sentCode: String?
-    @State private var fieldWidth: CGFloat = 0
     @FocusState private var isFocused: Bool
     @AccessibilityFocusState(for: .voiceOver) private var successIsFocused: Bool
-    @ScaledMetric(relativeTo: .largeTitle) private var codeSize: CGFloat = 46
-    @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 46
+    @ScaledMetric(relativeTo: .largeTitle) private var digitSize: CGFloat = 34
+    @ScaledMetric(relativeTo: .title) private var signSize: CGFloat = 26
 
     /// Everything but the first and the last argument is for fixtures, which open the page part of the way through.
     init(
@@ -46,19 +50,14 @@ struct ApproveDeviceSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: SongbirdSpacing.xl) {
-                    VStack(alignment: .leading, spacing: SongbirdSpacing.s) {
-                        BrowseContentTitle(title: String(localized: "Quick Connect"))
-                        if !isApproved {
-                            Text("Enter the code another device shows to sign it in as \(userName).")
-                                .foregroundStyle(.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: SongbirdSpacing.xl) {
+                    heading
+                    if !isApproved {
+                        VStack(spacing: SongbirdSpacing.m) {
+                            codeField
+                            if let failure { failureText(failure) }
+                            pasteButton
                         }
-                    }
-                    if isApproved {
-                        approvedCard
-                    } else {
-                        codeCard
                         Label(
                             "Only approve a code from your own device. It gets into your account without a password.",
                             systemImage: "hand.raised"
@@ -69,6 +68,7 @@ struct ApproveDeviceSheet: View {
                     }
                     if !keepsButtonInReach { button }
                 }
+                .frame(maxWidth: .infinity)
                 .padding(.horizontal, SongbirdSpacing.page)
                 .padding(.bottom, SongbirdSpacing.xl)
             }
@@ -100,18 +100,65 @@ struct ApproveDeviceSheet: View {
         }
         // A sheet of its own: the account sheet's background, which its pages show through to, isn't behind it.
         .settingsSheetTheme()
-        .padSheetShape(.fitted(about: 440))
+        .padSheetShape(.fitted(about: 520))
         .interactiveDismissDisabled(sentCode != nil)
         .sensoryFeedback(.success, trigger: isApproved)
         .onAppear { isFocused = !isApproved }
     }
 
-    private var codeCard: some View {
+    /// The sign, what the page is for and what to do; once the code is approved, that it is.
+    private var heading: some View {
         VStack(spacing: SongbirdSpacing.s) {
-            Text("SIX-DIGIT CODE")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondaryText)
+            Image(systemName: isApproved ? "checkmark" : QuickConnectSign.symbol)
+                .font(.system(size: signSize, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(SongbirdColor.onAccent)
+                .frame(width: signSize * 2.2, height: signSize * 2.2)
+                .background(SongbirdColor.accent, in: .circle)
+                .padding(.bottom, SongbirdSpacing.xs)
                 .accessibilityHidden(true)
+            Text(isApproved ? "Device Approved" : "Quick Connect")
+                .font(.title.bold())
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($successIsFocused)
+            Text(
+                isApproved
+                    ? "The other device is signing in as \(userName)."
+                    : "Enter the code another device shows to sign it in as \(userName)."
+            )
+            .foregroundStyle(.secondaryText)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        // The button VoiceOver was on is gone, so it goes to what happened instead of the top of the page.
+        .onChange(of: isApproved) { if isApproved { successIsFocused = true } }
+    }
+
+    /// A pane for each digit with a wider gap in the middle, as the device that shows the code has them. They are one
+    /// text field, whose own words and cursor can't be seen.
+    private var codeField: some View {
+        let digits = Array(typed)
+        return HStack(spacing: 7) {
+            ForEach(0..<QuickConnectCode.length, id: \.self) { place in
+                let isNext = isFocused && sentCode == nil && place == min(digits.count, QuickConnectCode.length - 1)
+                Text(verbatim: place < digits.count ? String(digits[place]) : " ")
+                    .font(.system(size: digitSize, weight: .bold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .padding(.horizontal, SongbirdSpacing.xs)
+                    .frame(maxWidth: .infinity, minHeight: 62)
+                    .settingsSurface(cornerRadius: 13, usesGlass: false)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 13)
+                            .strokeBorder(.white.opacity(isNext ? 0.9 : 0), lineWidth: 1.5)
+                    }
+                    .padding(.leading, place * 2 == QuickConnectCode.length ? 10 : 0)
+            }
+        }
+        .frame(maxWidth: 354)
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: digits.count)
+        .accessibilityHidden(true)
+        .overlay {
             TextField("", text: $typed)
                 // An iPad's number pad floats over the sheet: it hid the title and what to do, and its white digits
                 // were hard to read. The keyboard with the digits in its top row stays below.
@@ -119,62 +166,52 @@ struct ApproveDeviceSheet: View {
                 .textContentType(.oneTimeCode)
                 .autocorrectionDisabled()
                 .focused($isFocused)
-                .multilineTextAlignment(.center)
-                .font(.system(size: fittedCodeSize, weight: .bold, design: .monospaced))
-                .background {
-                    // Drawn behind the field: as the field's own prompt, VoiceOver would read it as a code.
-                    if typed.isEmpty {
-                        Text(verbatim: String(repeating: "0", count: QuickConnectCode.length))
-                            .font(.system(size: fittedCodeSize, weight: .bold, design: .monospaced))
-                            .fixedSize()
-                            .opacity(0.18)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.size.width
-                } action: {
-                    fieldWidth = $0
-                }
+                .foregroundStyle(.clear)
+                .tint(.clear)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
                 .accessibilityLabel("Six-digit code")
                 .speechSpellsOutCharacters()
                 .onChange(of: typed) { before, _ in tidy(before) }
-            if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(SongbirdColor.destructiveOnTint)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, SongbirdSpacing.l)
-        .padding(.vertical, 26)
-        .settingsSurface(cornerRadius: SongbirdRadius.cardLarge)
         .wholeBoxStartsTyping { isFocused = true }
     }
 
-    private var approvedCard: some View {
-        VStack(spacing: SongbirdSpacing.s) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: markSize))
-                .foregroundStyle(SongbirdColor.accent)
-                .accessibilityHidden(true)
-            Text("Device Approved")
-                .font(.title2.bold())
-                .fixedSize(horizontal: false, vertical: true)
-            Text("The other device is signing in as \(userName).")
-                .foregroundStyle(.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+    private func failureText(_ failure: String) -> some View {
+        Label(failure, systemImage: "exclamationmark.triangle.fill")
+            .font(.subheadline)
+            .foregroundStyle(SongbirdColor.destructiveOnTint)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The system's own button: it reads the clipboard at the tap, without a question. It only fills in the code, and
+    /// makes way once that is whole, for the button that sends it.
+    private var pasteButton: some View {
+        PasteButton(payloadType: String.self) { texts in
+            Task { @MainActor in paste(texts.first ?? "") }
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, SongbirdSpacing.l)
-        .padding(.vertical, 26)
-        .settingsSurface(cornerRadius: SongbirdRadius.cardLarge)
-        .accessibilityElement(children: .combine)
-        .accessibilityFocused($successIsFocused)
-        // The button VoiceOver was on is gone, so it goes to what happened instead of the top of the page.
-        .task { successIsFocused = true }
+        .labelStyle(.titleAndIcon)
+        .buttonBorderShape(.capsule)
+        .tint(SongbirdColor.accent)
+        .opacity(canPaste ? 1 : 0)
+        .disabled(!canPaste)
+        .accessibilityHidden(!canPaste)
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: canPaste)
+    }
+
+    private var canPaste: Bool { sentCode == nil && !QuickConnectCode.isComplete(typed) }
+
+    private func paste(_ text: String) {
+        guard sentCode == nil else { return }
+        let code = QuickConnectCode.cleaned(text)
+        guard QuickConnectCode.isComplete(code) else {
+            let message = String(localized: "There's no six-digit code in what you copied.")
+            failure = message
+            UIAccessibility.post(notification: .announcement, argument: message)
+            return
+        }
+        failure = nil
+        typed = code
     }
 
     /// The page's one button: Approve, and Done once that is done.
@@ -205,13 +242,6 @@ struct ApproveDeviceSheet: View {
 
     /// The button stays at the bottom while the page is read, except where it would take the room the words need.
     private var keepsButtonInReach: Bool { !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape }
-
-    /// The code's size at the listener's text size, or the largest at which every digit and the cursor fit the card.
-    private var fittedCodeSize: CGFloat {
-        guard fieldWidth > 0 else { return codeSize }
-        // A digit of the system's monospaced font is 0.62 of its size wide.
-        return min(codeSize, fieldWidth / (CGFloat(QuickConnectCode.length) + 0.5) / 0.62)
-    }
 
     /// Leaves only a code's digits in the field, and takes the reason of the last failure away once they change.
     private func tidy(_ before: String) {

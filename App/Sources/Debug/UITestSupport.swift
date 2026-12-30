@@ -246,7 +246,7 @@ enum UITestSupport {
                     return
                 }
             case "you", "accounts", "settings", "settings-playback", "settings-eq", "settings-swipes",
-                "settings-downloads",
+                "settings-downloads", "settings-server",
                 "settings-storage", "settings-library-requests",
                 "settings-scrobbling":
                 showYou()

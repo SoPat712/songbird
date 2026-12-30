@@ -198,7 +198,7 @@ struct SignInView: View {
 
                     if quickConnectAvailable {
                         Button(action: onQuickConnect) {
-                            Label("Use Quick Connect", systemImage: "number.square")
+                            Label("Use Quick Connect", systemImage: QuickConnectSign.symbol)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .buttonStyle(.onboardingGlass)

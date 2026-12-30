@@ -148,6 +148,7 @@ struct SettingsView: View {
         .navigationDestination(isPresented: $debugShowsDestination) {
             switch UITestSupport.route?.name {
             case "accounts": AccountsView(close: close)
+            case "settings-server": AccountServerView().debugRouteLoaded("settings-server")
             // `settings-playback:mini` opens the Mini player page, `:tuning` the test-build tuning.
             case "settings-playback":
                 PlaybackSettingsView(
