@@ -67,6 +67,8 @@ final class KaraokePlayback {
     /// plays at once. Only songs in the queue window keep theirs, and nothing goes to disk, since
     /// stems can be split again for any song.
     @ObservationIgnored private var stemCache: [String: KaraokeStemCache] = [:]
+    /// How often each song's recording has changed: stems of the one before, still being split then, aren't kept.
+    @ObservationIgnored private var recordingChanges: [String: Int] = [:]
     @ObservationIgnored private weak var currentSong: EngineSong?
     @ObservationIgnored private weak var joiningSong: EngineSong?
     @ObservationIgnored private(set) var scheduledRanges: [Range<AVAudioFramePosition>] = []
@@ -380,6 +382,12 @@ final class KaraokePlayback {
         onReady?()
     }
 
+    /// Another file stands for the song from now on. Its old stems would sing the old recording over the new one.
+    func recordingChanged(ofTrackID id: String) {
+        recordingChanges[id, default: 0] += 1
+        stemCache[id] = nil
+    }
+
     func retainSongs(_ songs: [EngineSong]) {
         let identities = Set(songs.map(ObjectIdentifier.init))
         let tracks = Set(songs.map(\.track.id))
@@ -424,6 +432,7 @@ final class KaraokePlayback {
                 (segments: run.segments.map { $0.moved(by: -base) }, through: run.through - base)
             }
             let trackID = song.track.id
+            let changes = recordingChanges[trackID]
             // Only enabling karaoke during playback joins the plain mix; seeks hold for full cancellation.
             session = KaraokeSongStream(
                 origin: cached?.through ?? through, sampleRate: graph.format.sampleRate,
@@ -440,7 +449,9 @@ final class KaraokePlayback {
                 if let stems = result.stems {
                     active.pending.append(stems)
                     active.separatedThrough = stems.end
-                    self.stemCache[trackID, default: KaraokeStemCache()].add(stems.moved(by: base))
+                    if self.recordingChanges[trackID] == changes {
+                        self.stemCache[trackID, default: KaraokeStemCache()].add(stems.moved(by: base))
+                    }
                 }
                 self.schedule(song, graph: graph, at: graph.frame)
                 if let timing = result.timing {

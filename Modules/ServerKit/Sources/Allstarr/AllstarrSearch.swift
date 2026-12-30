@@ -6,14 +6,19 @@ import SongbirdModels
 /// each, like every linked copy, names the id its page opens by: `libraryId` when it is in the listener's library, else
 /// its older `ext-` id in `aliases` (Allstarr e77710ed).
 enum AllstarrSearch {
-    static func request(term: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
+    /// `sources` names the services to ask by their provider IDs, all of them when it is empty; only for a server with
+    /// `searchSources`.
+    static func request(
+        term: String, limit: Int, sources: [String] = [], connection: JellyfinConnection
+    ) throws -> URLRequest {
         var request = URLRequest(
             url: try connection.url(
                 path: ["allstarr", "v1", "search"],
                 query: [
                     URLQueryItem(name: "q", value: term), URLQueryItem(name: "limit", value: String(limit)),
                     URLQueryItem(name: "types", value: "songs,albums,artists,playlists"),
-                ]), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+                ] + (sources.isEmpty ? [] : [URLQueryItem(name: "sources", value: sources.joined(separator: ","))])),
+            cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
         return request
@@ -29,9 +34,12 @@ enum AllstarrSearch {
             try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
         }
         let line = try decoder.decode(Line.self, from: line)
+        // A service can be counted here without a hit in the lists that would name it.
+        for (id, name) in line.sourceNames?.value ?? [:] { ServiceNames.shared.remember(name, for: id) }
         var sources: [String: SearchResultSource] = [:]
         func hit(_ entry: Lossy<Hit>) -> SearchHit? {
             guard let entry = entry.value, let found = entry.hit(connection: connection) else { return nil }
+            entry.nameServices(of: found)
             let own = entry.source.flatMap { id in id.isEmpty ? nil : SearchResultSource(id: id, name: entry.sourceName)
             }
             // A hit can come twice (the top match and its place in a list); the first copy's source stands, and a
@@ -59,13 +67,35 @@ enum AllstarrSearch {
         )
         return RankedSearchSnapshot(
             revision: line.revision, done: line.done ?? false, providers: line.providers ?? [], late: line.late ?? [],
-            top: top, items: items, sections: sections, sources: sources
+            top: top, items: items, sections: sections, sources: sources, matches: line.matches?.value ?? [:]
         )
     }
 
     /// The id a page opens by: the media server's, else the older service id, else allstarr's own.
     private static func pageID(libraryId: String?, aliases: [String]?, id: String) -> String {
         libraryId ?? aliases?.first { $0.hasPrefix("ext-") } ?? aliases?.first ?? id
+    }
+
+    /// A whole track as a list's row, by the id its pages and playback use.
+    static func song(_ track: BatchTrack, connection: JellyfinConnection) -> LibraryTrack {
+        let id =
+            track.libraryItemId ?? track.aliases.first { $0.hasPrefix("ext-") } ?? track.aliases.first ?? track.id
+        return LibraryTrack(
+            track: PlayableTrack(
+                id: id, title: track.title, artist: track.artists.map(\.name).joined(separator: ", "),
+                artistId: track.artists.first?.pageID, artists: track.artists.credits, album: track.album?.name,
+                albumId: track.album?.pageID,
+                discNumber: track.disc, trackNumber: track.track,
+                duration: track.durationMs.map { Double($0) / 1_000 },
+                artworkURL: cover(
+                    track.artwork?.url, libraryId: track.album?.libraryId ?? track.libraryItemId,
+                    connection: connection
+                ),
+                trackGain: track.trackGainDb, albumGain: track.albumGainDb,
+                container: track.format?.container, bitrate: track.format?.bitrate
+            ),
+            playCount: track.playCount ?? 0, isFavorite: track.saved, isExplicit: track.explicit
+        )
     }
 
     private static func cover(_ path: String?, libraryId: String?, connection: JellyfinConnection) -> URL? {
@@ -91,6 +121,8 @@ enum AllstarrSearch {
         let top: Lossy<Hit>?
         let items: [Lossy<Hit>]?
         let sections: Sections?
+        let matches: Lossy<[String: RankedSearchMatches]>?
+        let sourceNames: Lossy<[String: String]>?
     }
 
     private struct Sections: Decodable {
@@ -112,26 +144,7 @@ enum AllstarrSearch {
 
         func hit(connection: JellyfinConnection) -> SearchHit? {
             if let track {
-                let id =
-                    track.libraryItemId ?? track.aliases.first { $0.hasPrefix("ext-") } ?? track.aliases.first
-                    ?? track.id
-                return .song(
-                    LibraryTrack(
-                        track: PlayableTrack(
-                            id: id, title: track.title, artist: track.artists.map(\.name).joined(separator: ", "),
-                            artistId: track.artists.first?.pageID, album: track.album?.name,
-                            albumId: track.album?.pageID,
-                            discNumber: track.disc, trackNumber: track.track,
-                            duration: track.durationMs.map { Double($0) / 1_000 },
-                            artworkURL: AllstarrSearch.cover(
-                                track.artwork?.url, libraryId: track.album?.libraryId ?? track.libraryItemId,
-                                connection: connection
-                            ),
-                            trackGain: track.trackGainDb, albumGain: track.albumGainDb,
-                            container: track.format?.container, bitrate: track.format?.bitrate
-                        ),
-                        playCount: track.playCount ?? 0, isFavorite: track.saved, isExplicit: track.explicit
-                    ))
+                return .song(AllstarrSearch.song(track, connection: connection))
             }
             if let album {
                 return .album(
@@ -162,6 +175,18 @@ enum AllstarrSearch {
                     ))
             }
             return nil
+        }
+
+        /// An album or artist found in one place is there under that service's own id; found in several, each copy is.
+        func nameServices(of found: SearchHit) {
+            let copies = linked
+            for copy in copies { copy.itemID.map { ServiceNames.shared.remember(copy.name, forItem: $0) } }
+            guard copies.isEmpty else { return }
+            switch found {
+            case .album(let album): ServiceNames.shared.remember(sourceName, forItem: album.id)
+            case .artist(let artist): ServiceNames.shared.remember(sourceName, forItem: artist.id)
+            default: break
+            }
         }
 
         /// The other places this hit is, each service once, in the server's order.

@@ -5,17 +5,24 @@ import SwiftUI
 extension EnvironmentValues {
     /// Runs the search again, after a fix changed which artists the server shows together.
     @Entry var searchRefresh: (@MainActor () -> Void)? = nil
+    /// Opens the sheet that compares one of the library's artists with everyone of that name.
+    @Entry var searchArtistReview: (@MainActor (ArtistSummary) -> Void)? = nil
 }
 
-/// "Same artist" on a service artist that shares a name with one of the listener's library artists but isn't
+/// "Same artist?" on a service artist that shares a name with one of the listener's library artists but isn't
 /// joined to it, and "Not the same" on each service a library artist was joined to. Only on
 /// servers with artist links; everything else keeps its row as it was.
+///
+/// The question opens the review sheet rather than joining at once: the row stands for everyone of that name on up to
+/// nine services, who can be several people, and a join tied only the first of them, which looked like nothing had
+/// happened.
 struct SearchArtistLinkMenu: ViewModifier {
     let hit: SearchHit
     let origin: SearchResultOrigin?
 
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.searchRefresh) private var refresh
+    @Environment(\.searchArtistReview) private var review
     @State private var isChanging = false
     @State private var failure: String?
     @State private var failureFeedback = 0
@@ -59,21 +66,21 @@ struct SearchArtistLinkMenu: ViewModifier {
                 .contextMenu {
                     ForEach(namesakes, id: \.id) { namesake in
                         Button {
-                            change(library: namesake.id, service: artistID, same: true)
+                            review?(ArtistSummary(id: namesake.id, name: namesake.name))
                         } label: {
                             Label(
                                 String(
-                                    localized: "Same Artist as Your “\(namesake.name)”",
+                                    localized: "Same Artist as Your “\(namesake.name)”?",
                                     comment:
-                                        "Joins a streaming artist to the listener's library artist of the same name."),
+                                        "Opens a sheet that compares streaming artists with the library artist of the same name."
+                                ),
                                 systemImage: "link"
                             )
                         }
-                        .disabled(isChanging)
                     }
                     ForEach(linked, id: \.id) { link in
                         Button {
-                            change(library: artistID, service: link.id, same: false)
+                            split(from: link.id)
                         } label: {
                             Label(
                                 String(
@@ -102,16 +109,20 @@ struct SearchArtistLinkMenu: ViewModifier {
         }
     }
 
-    private func change(library: String?, service serviceID: String?, same: Bool) {
-        guard let library, let serviceID, let service, !isChanging else { return }
+    private func split(from serviceID: String) {
+        guard let library = artistID, let service, !isChanging else { return }
         isChanging = true
         Task { @MainActor in
             defer { isChanging = false }
             do {
-                _ = try await service.setArtistLink(libraryArtistID: library, serviceArtistID: serviceID, same: same)
+                // The server no longer knows one of the two, so nothing was saved.
+                guard
+                    try await service.setArtistLink(
+                        libraryArtistID: library, serviceArtistID: serviceID, same: false) != nil
+                else { throw AllstarrServiceError.notFound }
                 doneFeedback += 1
                 refresh?()
-            } catch AllstarrArtistLinkError.householdFix {
+            } catch AllstarrLinkError.householdFix {
                 failureFeedback += 1
                 failure = String(localized: "Your server's admin set this one. Ask them to change it.")
             } catch {

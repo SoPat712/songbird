@@ -103,6 +103,8 @@ struct OnboardingFlow: View {
                 .hiddenNavigationTitle()
             }
         }
+        // One field behind all the pages: it moves on while they come and go.
+        .background { OnboardingBackdrop() }
         // Adding a server is something the listener asks for: it reaches the network whatever the current
         // account's Offline mode says.
         .onAppear { OfflineGate.signInAppeared() }
@@ -178,6 +180,7 @@ private struct OnboardingPreview<Content: View>: View {
 
     var body: some View {
         NavigationStack { content }
+            .background { OnboardingBackdrop() }
             .environment(accounts)
     }
 }

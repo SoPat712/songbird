@@ -5,7 +5,7 @@ import CarPlayContent
 /// continues in a new one rather than growing. Rows already known (a cached page, or a whole album) show
 /// first; the server's first page replaces them in place when it arrives.
 @MainActor
-final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where Item.ID == String {
+final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable>: CarPlayLimitedList where Item.ID == String {
     typealias Fetch = @MainActor (_ startIndex: Int, _ limit: Int) async throws -> (items: [Item], total: Int)
     typealias MakeRow =
         @MainActor (
@@ -29,6 +29,8 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where It
     var onFirstPage: (@MainActor (_ items: [Item], _ total: Int) async -> Void)?
     private let title: String?
     private let header: String?
+    /// What the page is and its Play and Shuffle, once there is a song to play. A continued list goes without.
+    private let top: CarPlayPageTop?
     private let leading: [CarPlayListSection]
     private let empty: CarPlayMessage
     private let fetch: Fetch?
@@ -46,7 +48,8 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where It
     init(
         title: String?, in list: CarPlayList? = nil, context: CarPlayContext, base: Int = 0, items: [Item] = [],
         nextStart: Int? = nil,
-        total: Int? = nil, header: String? = nil, leading: [CarPlayListSection] = [], empty: CarPlayMessage,
+        total: Int? = nil, top: CarPlayPageTop? = nil, header: String? = nil, leading: [CarPlayListSection] = [],
+        empty: CarPlayMessage,
         fetch: Fetch?, join: @escaping Join = { $0 + $1 }, makeRow: @escaping MakeRow
     ) {
         self.nextStart = nextStart ?? base + items.count
@@ -58,13 +61,17 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where It
         self.items = items
         self.total = fetch == nil ? base + items.count : total
         self.header = header
-        self.leading = leading
+        self.top = top
+        self.leading = (top.map { [CarPlayListSection(rows: $0.rows)] } ?? []) + leading
         self.empty = empty
         self.fetch = fetch
         self.join = join
         self.makeRow = makeRow
         render()
+        context.followLimit(self)
     }
+
+    func limitChanged() { render() }
 
     /// Replaces the rows, as when a fresh copy of a cached album arrives; unchanged rows change nothing.
     func replace(_ items: [Item], total: Int? = nil) {
@@ -138,7 +145,7 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where It
                     self.continueInNewList(after: shown, done)
                 })
         }
-        if rows.isEmpty, leading.allSatisfy(\.rows.isEmpty) {
+        if rows.isEmpty, top != nil || leading.allSatisfy(\.rows.isEmpty) {
             if isLoading {
                 list.showEmpty(.loading)
             } else if hasFailed {
@@ -148,6 +155,7 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where It
             }
             return
         }
+        top?.attach(to: list.template)
         list.show(leading + [CarPlayListSection(header: header, rows: rows)], ifEmpty: empty)
     }
 

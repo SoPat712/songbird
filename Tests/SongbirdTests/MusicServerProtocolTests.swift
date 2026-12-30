@@ -311,6 +311,8 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
     MusicLibraryPlaylists, MusicLibraryHome, MusicLibraryLyrics
 {
     let tracks: [LibraryTrack]
+    /// The artists whose songs the server doesn't answer for.
+    var silentArtists: Set<String> = []
     let capabilities = MusicServerCapabilities()
     let scope = MusicLibraryScope("in-memory-library")
 
@@ -348,7 +350,9 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
     }
 
     func artistSongs(id: String, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
-        ([], 0)
+        guard !silentArtists.contains(id) else { throw URLError(.timedOut) }
+        let songs = tracks.filter { $0.track.artistId == id }
+        return (Array(songs.dropFirst(startIndex).prefix(limit)), songs.count)
     }
 
     func songOffset(before letter: String) async throws -> Int { throw SongOffsetError.unavailable }

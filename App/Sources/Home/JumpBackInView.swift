@@ -262,7 +262,9 @@ private enum JumpBackInPreviewData {
             .playlist(
                 PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_200),
                 playedAt: now.addingTimeInterval(-10_800)),
-            .artist(ArtistSummary(id: "static-bloom", name: "Static Bloom"), playedAt: now.addingTimeInterval(-14_400)),
+            .artist(
+                ArtistSummary(id: "faint-machinery", name: "Faint Machinery"), playedAt: now.addingTimeInterval(-14_400)
+            ),
         ]
         + (0..<12).map { index in
             .album(

@@ -87,6 +87,58 @@ struct CoverTile<Picture: View>: View {
     }
 }
 
+/// The covers of a page with a View button. One grid for every layout, so that a change of layout moves what is in it
+/// and builds nothing anew; its list has the columns of `OpeningRows`.
+struct CoverGrid<Content: View>: View {
+    let layout: CoverLayout
+    /// Between the page's margins.
+    let width: CGFloat
+    @ViewBuilder let content: Content
+    @Environment(\.widePage) private var widePage
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var columns: [GridItem] {
+        let isAccessibilitySize = dynamicTypeSize.isAccessibilitySize
+        guard layout == .list, let widePage else {
+            return layout.columns(width: width, isAccessibilitySize: isAccessibilitySize)
+        }
+        let count = WidePage.openingRowColumns(
+            in: widePage.contentWidth, spacing: widePage.margin, isAccessibilitySize: isAccessibilitySize)
+        return Array(repeating: GridItem(.flexible(), spacing: widePage.margin, alignment: .top), count: count)
+    }
+
+    var body: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: layout.rowSpacing) { content }
+            .scrollTargetLayout()
+    }
+}
+
+extension View {
+    /// Covers the picture of something that is being opened with the dots, as on Home's and For You's cards.
+    func coverLoading(_ isLoading: Bool) -> some View {
+        modifier(CoverLoading(isLoading: isLoading))
+    }
+}
+
+private struct CoverLoading: ViewModifier {
+    let isLoading: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isLoading {
+                    ZStack {
+                        Color(.secondarySystemBackground)
+                        LoadingDots(size: .small)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoading)
+    }
+}
+
 /// The one button of a page of covers: its symbol is the page's layout, its menu holds the four layouts side by side
 /// and under them how the page is sorted or what it shows.
 struct CoverLayoutMenu<Choices: View>: View {
@@ -113,7 +165,12 @@ struct CoverLayoutMenu<Choices: View>: View {
         Menu {
             Picker("View", selection: Binding(get: { drawn }, set: { layout = $0 })) {
                 ForEach(CoverLayout.choices(isAccessibilitySize: isAccessibilitySize), id: \.self) { choice in
-                    Label(choice.title, systemImage: choice.symbol).tag(choice)
+                    Label {
+                        Text(choice.title)
+                    } icon: {
+                        Image(uiImage: choice.namedSymbol)
+                    }
+                    .tag(choice)
                 }
             }
             .pickerStyle(.palette)
@@ -125,6 +182,19 @@ struct CoverLayoutMenu<Choices: View>: View {
         }
         .accessibilityLabel(Text(title))
         .accessibilityValue([drawn.title, currentChoice].compactMap(\.self).joined(separator: ", "))
+    }
+}
+
+extension CoverLayout {
+    /// The symbol, drawn as a plain picture under the layout's name. A row of symbols in a menu is read out by the
+    /// system's names for them and not by the labels': "Small Grid" was the layout in between.
+    fileprivate var namedSymbol: UIImage {
+        let look = UIImage.SymbolConfiguration(textStyle: .body)
+        guard let symbol = UIImage(systemName: symbol, withConfiguration: look) else { return UIImage() }
+        let image = UIGraphicsImageRenderer(size: symbol.size).image { _ in symbol.draw(at: .zero) }
+            .withRenderingMode(.alwaysTemplate)
+        image.accessibilityLabel = title
+        return image
     }
 }
 
@@ -153,15 +223,31 @@ final class CoverPlace {
     /// The cover the last change of layout kept at the top, until a finger scrolls the page. Choosing anew each time
     /// took the row half hidden at the top, and trying the layouts one after the other crept up the page.
     var kept: String?
+
+    /// Scrolls a cover to the top, and again once the rows around it are laid out. Under headings a page only estimates
+    /// where a cover lies until then, and Artists ended up a dozen names away.
+    func bring(_ cover: String, to scroll: ScrollViewProxy) {
+        scroll.scrollTo(cover, anchor: .top)
+        Task {
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(17))
+                guard kept == cover else { return }
+                scroll.scrollTo(cover, anchor: .top)
+            }
+        }
+    }
 }
 
 extension View {
     /// Keeps the first cover on screen where it is when the layout changes: the same distance down the page is
     /// another part of the list once twice as many covers share a row. The covers' stack is a `scrollTargetLayout`.
+    /// - Parameter hasSections: the page's covers stand under headings in one stack and say themselves whether they are
+    ///   on screen (`tellsCoverPlace`). There the system's own answer keeps covers of a heading left long ago.
     func keepsCoverPlace(
-        _ place: CoverPlace, layout: CoverLayout, ids: @escaping @MainActor () -> [String], scroll: ScrollViewProxy
+        _ place: CoverPlace, layout: CoverLayout, hasSections: Bool = false,
+        ids: @escaping @MainActor () -> [String], scroll: ScrollViewProxy
     ) -> some View {
-        onScrollTargetVisibilityChange(idType: String.self) { place.visible = Set($0) }
+        onScrollTargetVisibilityChange(idType: String.self) { if !hasSections { place.visible = Set($0) } }
             .onScrollPhaseChange { _, phase in
                 if phase == .tracking || phase == .interacting { place.kept = nil }
             }
@@ -169,13 +255,21 @@ extension View {
                 let ids = ids()
                 // Another order can have moved it off the screen, and then it says nothing about the place.
                 if let kept = place.kept, place.visible.contains(kept) {
-                    scroll.scrollTo(kept, anchor: .top)
+                    place.bring(kept, to: scroll)
                     return
                 }
                 // With the page's first covers on screen it is at its top and stays there.
                 guard let first = ids.firstIndex(where: place.visible.contains), first >= 4 else { return }
                 place.kept = ids[first]
-                scroll.scrollTo(ids[first], anchor: .top)
+                place.bring(ids[first], to: scroll)
             }
+    }
+
+    /// Notes for a cover's page whether the cover is on screen, where the page has sections.
+    func tellsCoverPlace(_ place: CoverPlace, id: String) -> some View {
+        onScrollVisibilityChange(threshold: 0.5) { isVisible in
+            if isVisible { place.visible.insert(id) } else { place.visible.remove(id) }
+        }
+        .onDisappear { place.visible.remove(id) }
     }
 }

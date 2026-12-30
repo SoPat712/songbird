@@ -4,6 +4,7 @@ hero:
   headline: "Your music server, beautifully."
   opening: "Songbird is a native iPhone and iPad player for the music on your own Jellyfin, Navidrome or other OpenSubsonic server."
   button: "Get it on the App Store"
+  soon: "Coming to the App Store"
   second_button: "Connect your server"
   state: "Free and open source, for iPhone, iPad, Apple Watch and CarPlay."
   drawing: "Drawn on this page, without sound."
@@ -81,6 +82,7 @@ allstarr:
 get:
   heading: "Get Songbird"
   text: "It's free on the App Store, with no ads and nothing to unlock. Songbird runs on iPhone and iPad with iOS 26 or later, and on Apple Watch with watchOS 26 or later."
+  soon: "It's coming to the App Store, free, with no ads and nothing to unlock. Songbird runs on iPhone and iPad with iOS 26 or later, and on Apple Watch with watchOS 26 or later."
   more: "If you enjoy it, there's a tip jar in Settings. The code is [on GitHub][github]."
   button: "Get it on the App Store"
 

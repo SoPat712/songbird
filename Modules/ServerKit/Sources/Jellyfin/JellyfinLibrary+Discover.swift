@@ -137,7 +137,7 @@ extension JellyfinLibrary {
         let isStreamed = play.isExternal || id.hasPrefix("ext-")
         let track = PlayableTrack(
             id: id, title: play.title, artist: play.artist, artistId: play.artistId,
-            album: play.album, albumId: play.albumId, duration: play.duration,
+            artists: play.artists, album: play.album, albumId: play.albumId, duration: play.duration,
             artworkURL: isStreamed ? play.artworkURL ?? ownCover : ownCover ?? play.artworkURL
         )
         return RecentPlay(song: LibraryTrack(track: track), playedAt: play.playedAt)
@@ -202,9 +202,82 @@ extension JellyfinLibrary {
             for try await (index, items) in group { results[index] = items }
             return variants.indices.flatMap { results[$0] ?? [] }
         }
+        let related =
+            asksEachKind && !connection.isAllstarr ? await relatedItems(to: term, found: found, limit: limit) : []
         var seen = Set<String>()
-        let items = found.filter { item in item.id.map { seen.insert($0).inserted } ?? true }
-        return try rankedSearch(items, variants: variants, limit: limit)
+        let items = (found + related).filter { item in item.id.map { seen.insert($0).inserted } ?? true }
+        return try rankedSearch(items, term: term, limit: limit)
+    }
+
+    /// What the words say beyond one name. The server compares them with each item's
+    /// own name only: an artist's name brought up the artist without a song of theirs, and a song typed with its artist
+    /// ("humble kendrick lamar") nothing at all. The search has its answer already, so a failure here adds nothing.
+    private func relatedItems(
+        to term: String, found: [Components.Schemas.BaseItemDto], limit: Int
+    ) async -> [Components.Schemas.BaseItemDto] {
+        let artists = found.filter {
+            $0._type?.value1 == .musicArtist && SearchNameMatch.tier(name: $0.name ?? "", term: term) == 0
+        }.compactMap(\.id)
+        if !artists.isEmpty { return await music(byArtists: Array(artists.prefix(2)), limit: limit) }
+        guard found.isEmpty else { return [] }
+        return await itemsTitledWithTheirArtist(term)
+    }
+
+    private func music(byArtists ids: [String], limit: Int) async -> [Components.Schemas.BaseItemDto] {
+        var songs = discoverQuery()
+        songs.includeItemTypes = [.audio]
+        songs.artistIds = ids
+        songs.fields = [.mediaSources]
+        songs.sortBy = [.playCount, .sortName]
+        songs.sortOrder = [.descending, .ascending]
+        songs.limit = Int32(exactly: limit)
+        var albums = discoverQuery()
+        albums.includeItemTypes = [.musicAlbum]
+        albums.albumArtistIds = ids
+        albums.fields = [.childCount]
+        albums.sortBy = [.premiereDate, .productionYear]
+        albums.sortOrder = [.descending]
+        albums.limit = Int32(exactly: limit)
+        async let songItems = try? musicLibraryItemsInTurn(songs)
+        async let albumItems = try? musicLibraryItemsInTurn(albums)
+        return (await albumItems ?? []) + (await songItems ?? [])
+    }
+
+    /// Takes the words apart at every place, asks for the one side as a title and keeps what the other side credits.
+    private func itemsTitledWithTheirArtist(_ term: String) async -> [Components.Schemas.BaseItemDto] {
+        let words = SearchNameMatch.words(term)
+        let typed = term.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard (2...6).contains(words.count), typed.count == words.count else { return [] }
+        let parts = (1..<words.count).flatMap { at in
+            [
+                (title: typed[..<at], artist: Array(words[at...])),
+                (title: typed[at...], artist: Array(words[..<at])),
+            ]
+        }
+        // The longest title says the most: "the" of "the hills the weeknd" is in half of the library.
+        .sorted { $0.title.count > $1.title.count }
+        return await withTaskGroup(of: (Int, [Components.Schemas.BaseItemDto]).self) { group in
+            for (index, part) in parts.enumerated() {
+                group.addTask {
+                    var query = self.discoverQuery()
+                    query.searchTerm = part.title.joined(separator: " ")
+                    query.includeItemTypes = [.audio, .musicAlbum]
+                    query.fields = [.mediaSources, .childCount]
+                    query.limit = 100
+                    let items = (try? await self.musicLibraryItemsInTurn(query)) ?? []
+                    return (
+                        index,
+                        items.filter { item in
+                            let names = (item.artists ?? []) + [item.albumArtist].compactMap { $0 }
+                            return SearchNameMatch.credits(names, hold: part.artist)
+                        }
+                    )
+                }
+            }
+            var results: [Int: [Components.Schemas.BaseItemDto]] = [:]
+            for await (index, items) in group where !items.isEmpty { results[index] = items }
+            return results.keys.min().flatMap { results[$0] } ?? []
+        }
     }
 
     /// Straight quotes for the keyboard's curly ones, trimmed.
@@ -263,7 +336,7 @@ extension JellyfinLibrary {
     }
 
     private func rankedSearch(
-        _ items: [Components.Schemas.BaseItemDto], variants: [String], limit: Int
+        _ items: [Components.Schemas.BaseItemDto], term: String, limit: Int
     ) throws -> SearchResults {
         let ranked = try items.enumerated().compactMap { index, item -> JellyfinDiscoverSearchHit? in
             let hit: SearchHit
@@ -286,7 +359,7 @@ extension JellyfinLibrary {
             }
             return JellyfinDiscoverSearchHit(
                 hit: hit,
-                tier: variants.map { Self.discoverMatchTier(name: item.name ?? "", term: $0) }.min() ?? Int.max,
+                tier: SearchNameMatch.tier(of: hit, term: term),
                 kind: kind,
                 playCount: item.userData?.value1.playCount ?? 0,
                 index: index
@@ -331,7 +404,7 @@ extension JellyfinLibrary {
             albumTitle: item.album,
             year: item.productionYear.map(Int.init) ?? Self.releaseYear(item.premiereDate),
             quality: audioQuality(from: item),
-            lastPlayed: item.userData?.value1.lastPlayedDate,
+            lastPlayed: item.userData?.value1.lastPlayedDate?.known,
             credits: Self.discoverCredits(from: item.people ?? []),
             genres: item.genres ?? [],
             tags: item.tags ?? [],
@@ -349,7 +422,7 @@ extension JellyfinLibrary {
             fileSize: source?.size,
             channels: audio?.channels.map(Int.init),
             loudness: loudness,
-            dateAdded: item.dateCreated,
+            dateAdded: item.dateCreated?.known,
             isrc: isrc,
             artists: (item.artistItems ?? []).compactMap { artist in
                 guard let id = artist.id, let name = artist.name, !name.isEmpty else { return nil }
@@ -442,7 +515,7 @@ extension JellyfinLibrary {
 
     fileprivate func discoverDatedPlays(_ items: [Components.Schemas.BaseItemDto]) -> [JellyfinDiscoverPlay] {
         items.compactMap { item in
-            item.userData?.value1.lastPlayedDate.map { JellyfinDiscoverPlay(item: item, playedAt: $0) }
+            item.userData?.value1.lastPlayedDate?.known.map { JellyfinDiscoverPlay(item: item, playedAt: $0) }
         }.sorted {
             if $0.playedAt != $1.playedAt { return $0.playedAt > $1.playedAt }
             return ($0.item.id ?? "") < ($1.item.id ?? "")
@@ -468,7 +541,7 @@ extension JellyfinLibrary {
         if heavy.count >= 8 {
             mixes.append(
                 try discoverMix(
-                    id: "heavy-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days",
+                    id: "heavy-rotation", title: "Heavy Rotation", reason: "Songs you keep coming back to",
                     plays: heavy))
         }
         if lost.count >= 8, let latest = lost.map(\.playedAt).max() {
@@ -584,7 +657,7 @@ extension JellyfinLibrary {
             artist: item.albumArtist ?? item.albumArtists?.first?.name ?? item.artists?.first ?? "",
             year: item.productionYear.map(Int.init),
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-            dateAdded: item.dateCreated
+            dateAdded: item.dateCreated?.known
         )
     }
 
@@ -604,20 +677,12 @@ extension JellyfinLibrary {
             songCount: item.childCount.map(Int.init) ?? item.songCount.map(Int.init) ?? 0,
             duration: (item.runTimeTicks ?? item.cumulativeRunTimeTicks).map { Double($0) / 10_000_000 } ?? 0,
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-            dateCreated: item.dateCreated
+            dateCreated: item.dateCreated?.known
         )
     }
 
     fileprivate static func discoverFolded(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-    }
-
-    fileprivate static func discoverMatchTier(name: String, term: String) -> Int {
-        let name = discoverFolded(name)
-        let term = discoverFolded(term)
-        if name == term { return 0 }
-        if name.hasPrefix(term) { return 1 }
-        return name.contains(term) ? 2 : 3
     }
 
     fileprivate static func discoverCredits(from people: [Components.Schemas.BaseItemPerson]) -> [Credit] {

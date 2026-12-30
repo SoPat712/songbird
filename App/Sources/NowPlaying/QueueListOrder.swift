@@ -1,6 +1,20 @@
 import Foundation
 import PlaybackEngine
 
+/// Where a row held over another goes: it changes places with it once it covers more than half of it.
+///
+/// UIKit has the two change places as soon as the finger is over the other row. The next-song card is taller than a
+/// song: after the swap the finger was over the card again, and song and card went back and forth with every
+/// movement, with a tick each time, for as long as the song was held there.
+enum QueueReorderPlace {
+    /// `frame` is the row's at `proposed`, as things lie now; `height` is that of the held row, whose middle is `y`.
+    static func target(proposed: Int, current: Int, y: CGFloat, over frame: CGRect, height: CGFloat) -> Int {
+        if proposed < current { return y < frame.midY + height / 2 ? proposed : proposed + 1 }
+        if proposed > current { return y > frame.midY - height / 2 ? proposed : proposed - 1 }
+        return current
+    }
+}
+
 /// One native reorder range, with fixed headers marking the queue's section boundaries.
 struct QueueListOrder {
     enum ID: Hashable, Sendable {

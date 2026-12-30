@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 import SongbirdModels
 import Testing
 
@@ -151,6 +152,37 @@ struct SearchNarrowingTests {
         #expect(first == later)
     }
 
+    /// A relay that answers after its service was chosen is searched too.
+    @Test func aChosenPlaceTakesInItsLaterIDs() {
+        let chosen = SearchPlace.service(named: "Tidal", sourceIDs: ["tidal"])
+        let places = [
+            SearchPlace.service(named: "Tidal", sourceIDs: ["tidal-relay"]),
+            SearchPlace.service(named: "Deezer", sourceIDs: ["deezer"]),
+        ]
+        #expect(chosen.joining(places).sourceIDs == ["tidal", "tidal-relay"])
+        #expect(chosen.joining([]).sourceIDs == ["tidal"])
+    }
+
+    /// Coming back to the page with a whole answer asks nothing; one that a service missed, or that lacks an id of the
+    /// place, is asked for again and stays on the page meanwhile.
+    @Test func onlyAWholeAnswerIsNotAskedForAgain() {
+        let account = LibrarySourceID(accountID: UUID(), musicConnection: nil)
+        let place = SearchPlace.service(named: "Tidal", sourceIDs: ["tidal"])
+        func answer(isWhole: Bool) -> SearchPlaceAnswer {
+            SearchPlaceAnswer(
+                place: place, query: "days", source: account, results: SearchResults(top: nil, merged: []),
+                sections: .init(songs: Self.hits), isWhole: isWhole)
+        }
+        let relayed = SearchPlace.service(named: "Tidal", sourceIDs: ["tidal", "tidal-relay"])
+        #expect(answer(isWhole: true).covers(place))
+        #expect(!answer(isWhole: false).covers(place))
+        #expect(!answer(isWhole: true).covers(relayed))
+        #expect(answer(isWhole: true).isAbout(relayed, query: "days", source: account))
+        #expect(!answer(isWhole: true).isAbout(place, query: "nights", source: account))
+        #expect(!answer(isWhole: true).isAbout(.library(), query: "days", source: account))
+        #expect(answer(isWhole: true).count == Self.hits.count)
+    }
+
     @Test func lateResultsJoinWhatIsLeft() {
         let narrowing = SearchNarrowing(isOpen: true, words: "days", place: .service(named: "Tidal"))
         let names = SearchNameIndex()
@@ -195,6 +227,36 @@ struct SearchNarrowingTests {
         #expect(listed.shown == 2 && listed.found == 5)
     }
 
+    /// ArtistGrid's songs rank behind two hundred others: the count is all that says it has some.
+    @Test func aServiceWithoutAListedResultIsAPlaceByItsCount() throws {
+        ServiceNames.shared.remember("QuietGrid", for: "quietgrid")
+        let library = AllstarrProvider(id: "jellyfin", name: "Jellyfin", iconURL: nil, glyphURL: nil)
+        let places = SearchPlace.places(
+            of: Self.hits, sources: Self.sources,
+            matches: [
+                "quietgrid": .init(songs: 3), "tidal": .init(songs: 9), "jellyfin": .init(songs: 1),
+                "deezer-relay": .init(songs: 2), "allstarr": .init(songs: 40),
+                "mute": .init(songs: 0, playlists: 5),
+            ],
+            library: library)
+        #expect(places.map(\.name).contains("QuietGrid"))
+        #expect(!places.contains { $0.name.lowercased().contains("mute") || $0.name.lowercased() == "allstarr" })
+        #expect(places.filter { $0 == .library() }.count == 1)
+        let grid = try #require(places.first { $0.name == "QuietGrid" })
+        #expect(grid.sourceIDs == ["quietgrid"])
+        #expect(places.first { $0.name == "Tidal" }?.sourceIDs == ["tidal"])
+        #expect(places.first { $0 == .library() }?.sourceIDs == ["jellyfin"])
+    }
+
+    /// One service under two ids is one place, and searching it asks both.
+    @Test func aServiceReachedTwoWaysIsOnePlaceWithBothIDs() {
+        ServiceNames.shared.remember("Tidal", for: "tidal-relay")
+        let places = SearchPlace.places(
+            of: Self.hits, sources: Self.sources, matches: ["tidal-relay": .init(songs: 2), "tidal": .init(songs: 1)],
+            library: nil)
+        #expect(places.filter { $0.name == "Tidal" }.map(\.sourceIDs) == [["tidal", "tidal-relay"]])
+    }
+
     @Test func onlyWordsOrAPlaceNarrow() {
         #expect(!SearchNarrowing(isOpen: true).isActive)
         #expect(!SearchNarrowing(isOpen: true, words: "  ( ").isActive)
@@ -207,5 +269,45 @@ struct SearchNarrowingTests {
         var narrowing = SearchNarrowing(isOpen: true, words: "live", place: .library())
         narrowing.clear()
         #expect(narrowing == SearchNarrowing(isOpen: true))
+    }
+
+    // MARK: Marks
+
+    private static let jellyfin = SearchResultSource(id: "jellyfin", name: "Jellyfin").searchProvider(library: nil)
+
+    private static func origin(_ source: String, alsoOn: [String] = []) -> SearchResultOrigin {
+        func named(_ id: String) -> SearchResultSource { .init(id: id, name: id.capitalized) }
+        return SearchResultOrigin(
+            provider: named(source).searchProvider(library: jellyfin),
+            alsoOn: alsoOn.map { named($0).searchProvider(library: jellyfin) },
+            source: .init(id: source, name: source.capitalized, alsoOn: alsoOn.map(named)), library: jellyfin)
+    }
+
+    /// The mark and the small logos beside it, by their ids.
+    private static func marks(_ hit: SearchHit, _ origin: SearchResultOrigin) -> [String] {
+        [origin.mark(for: hit).id] + origin.logos(for: hit).map(\.id)
+    }
+
+    @Test func whatSeveralServicesHaveIsAllstarrs() {
+        let streamed = Self.album("ext-deezer-album-1", "Halcyon", by: "Marlowe Kane")
+        #expect(Self.marks(streamed, Self.origin("deezer")) == ["deezer"])
+        #expect(Self.marks(streamed, Self.origin("deezer", alsoOn: ["tidal"])) == ["allstarr", "deezer", "tidal"])
+        // allstarr itself is none of the services, and one service is still one when the server joined it.
+        #expect(
+            Self.marks(streamed, Self.origin("allstarr", alsoOn: ["deezer", "tidal"])) == [
+                "allstarr", "deezer", "tidal",
+            ])
+        #expect(Self.marks(streamed, Self.origin("allstarr", alsoOn: ["deezer"])) == ["deezer"])
+    }
+
+    @Test func whatTheListenerOwnsKeepsTheLibrarysMark() {
+        let own = Self.song("own-1", "Halcyon Days", by: "Marlowe Kane")
+        #expect(Self.marks(own, Self.origin("jellyfin")) == ["jellyfin"])
+        #expect(Self.marks(own, Self.origin("jellyfin", alsoOn: ["deezer"])) == ["jellyfin", "deezer"])
+        // Whoever the server names first: it brought the copies together, or a service delivered the file.
+        #expect(
+            Self.marks(own, Self.origin("allstarr", alsoOn: ["jellyfin", "deezer"])) == ["jellyfin", "deezer"])
+        #expect(
+            Self.marks(own, Self.origin("deezer", alsoOn: ["deezer", "tidal"])) == ["jellyfin", "deezer", "tidal"])
     }
 }

@@ -8,6 +8,7 @@ import os
 /// Opt-in diagnostics containing only route names, safe paging values and timing.
 public enum NetworkLog {
     private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "network")
+    private static let troubleLog = AppLog("network")
 
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: "SongbirdNetworkLog") }
 
@@ -24,9 +25,11 @@ public enum NetworkLog {
         "/allstarr/v1/tracks/{id}/lyrics/source", "/allstarr/v1/tracks/{id}/match",
         "/allstarr/v1/tracks/{id}/match/reject", "/allstarr/v1/artists/{id}/follow",
         "/allstarr/v1/mixes", "/allstarr/v1/mixes/{id}/rows", "/allstarr/v1/mixes/{id}/cover",
-        "/allstarr/v1/playback/{id}", "/allstarr/v1/providers/{id}/icon", "/allstarr/v1/releases",
+        "/allstarr/v1/playback/resolve", "/allstarr/v1/playback/{id}", "/allstarr/v1/providers/{id}/icon",
+        "/allstarr/v1/releases",
         "/allstarr/v1/reports", "/allstarr/v1/me/preferences", "/allstarr/v1/search/lyrics/services",
-        "/allstarr/v1/search/lyrics",
+        "/allstarr/v1/search/lyrics", "/allstarr/v1/search", "/allstarr/v1/library/additions",
+        "/allstarr/v1/artists/{id}/links", "/allstarr/v1/albums/{id}/links",
         "/Artists/AlbumArtists", "/Artists", "/Artists/{id}",
         "/Audio/{id}/stream", "/Audio/{id}/stream.mp3", "/Audio/{id}/Lyrics",
         "/DisplayPreferences/{id}", "/Items", "/Items/{id}",
@@ -152,9 +155,7 @@ public enum NetworkLog {
         guard duration >= slow || status.map({ $0 >= 400 }) ?? true else { return }
         let path = redactedPath(last.request.url?.absoluteString)
         let answer = status.map(String.init) ?? "none"
-        logger.notice(
-            "\(path, privacy: .public) status=\(answer, privacy: .public) seconds=\(duration, format: .fixed(precision: 2), privacy: .public)"
-        )
+        troubleLog.notice("\(path) status=\(answer) seconds=\(AppLog.fixed(duration, 2))")
     }
 
     /// Covers sessions that do not deliver transaction metrics. Restored tasks have unknown timing.

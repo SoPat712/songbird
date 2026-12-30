@@ -1,7 +1,7 @@
 # Where the named links in home.yml go.
 allstarr: https://projects.joshpatra.me/allstarr/
 github: https://github.com/SoPat712/songbird
-# The number comes with the App Store listing; the site goes online only with the real one.
-app_store: https://apps.apple.com/app/id0000000000
+# The listing's address. While it's empty the site shows the "soon" texts of home.yml in place of the store buttons.
+app_store:
 privacy: /songbird/privacy/
 support: /songbird/support/

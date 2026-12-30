@@ -27,7 +27,7 @@ struct QueueView: View {
             onJump: player.jump,
             onRemove: { player.remove($0) },
             onMove: { player.move(entryID: $0, to: $1, at: $2) },
-            onClear: player.clearPlayingNext,
+            onClear: player.clear,
             onShuffle: player.setShuffle,
             onRepeat: player.setRepeat,
             onAutoplay: player.setAutoplay,
@@ -46,7 +46,7 @@ struct QueueContent: View {
     let onJump: @MainActor (UUID) -> Void
     let onRemove: @MainActor (UUID) -> Void
     let onMove: @MainActor (UUID, PlayQueue.Section, Int) -> Void
-    let onClear: @MainActor () -> Void
+    let onClear: @MainActor (PlayQueue.Section) -> Void
     let onShuffle: @MainActor (Bool) -> Void
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
@@ -66,7 +66,8 @@ struct QueueContent: View {
                 QueueButtons(
                     queue: queue, color: color,
                     onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay,
-                    onRenewAutoplay: onRenewAutoplay
+                    onRenewAutoplay: onRenewAutoplay,
+                    isLoadingAutoplay: state.isLoadingAutoplay && displayed.isAutoplayOn && isPresented
                 )
                 .padding(.horizontal, 20)
             }
@@ -97,11 +98,11 @@ struct QueueContent: View {
         }
     }
 
-    private func clear() {
+    private func clear(_ section: PlayQueue.Section) {
         var next = displayed
-        next.clearPlayingNext()
+        next.clear(section)
         state.update(next, isPresented: isPresented, reduceMotion: reduceMotion)
-        onClear()
+        onClear(section)
     }
 
     private func move(_ moves: [QueueListOrder.Move]) {
@@ -117,6 +118,17 @@ struct QueueContent: View {
         next.remove(Set(entryIDs))
         state.update(next, isPresented: isPresented, reduceMotion: reduceMotion)
         for entryID in entryIDs { onRemove(entryID) }
+    }
+}
+
+extension PlayQueue {
+    /// What a section's Clear does; Autoplay has its own switch instead.
+    mutating func clear(_ section: Section) {
+        switch section {
+        case .playingNext: clearPlayingNext()
+        case .continuePlaying: clearContinuePlaying()
+        case .autoplay: break
+        }
     }
 }
 
@@ -211,6 +223,7 @@ struct QueueButtons: View {
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
     var onRenewAutoplay: @MainActor () -> Void = {}
+    var isLoadingAutoplay = false
     var compact = false
     /// No wider than their words, at the row's start: an iPad's row stretched them into bars.
     var hugsWords = false
@@ -241,7 +254,8 @@ struct QueueButtons: View {
                         color: color, compact: compact, hugsWords: hugsWords, holdAction: onRenewAutoplay,
                         holdName: String(
                             localized: "New Autoplay Songs",
-                            comment: "Replaces the songs Autoplay picked with new ones.")
+                            comment: "Replaces the songs Autoplay picked with new ones."),
+                        isBusy: isLoadingAutoplay
                     ) {
                         onAutoplay(!queue.isAutoplayOn)
                     }
@@ -287,6 +301,8 @@ private struct QueueControlButton: View {
     /// Touch and hold: a second action (Autoplay's new list). The tap that ends the hold does nothing more.
     var holdAction: (@MainActor () -> Void)? = nil
     var holdName: String? = nil
+    /// What the button is for is under way: a bright piece runs round its sign until it is done.
+    var isBusy = false
     let action: @MainActor () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var presses = 0
@@ -337,6 +353,7 @@ private struct QueueControlButton: View {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.semibold))
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                .modifier(DrawsWhileBusy(isBusy: isBusy))
                 .foregroundStyle(selected ? SongbirdColor.onAccent : color.opacity(0.85))
                 .frame(width: 32, height: 32)
                 .background(selected ? SongbirdColor.accent : .clear, in: .circle)
@@ -356,6 +373,7 @@ private struct QueueControlButton: View {
                 Image(systemName: symbol)
                     .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                     .symbolEffect(.bounce, options: .speed(1.3), value: presses)
+                    .modifier(DrawsWhileBusy(isBusy: isBusy))
                     .symbolEffectsRemoved(reduceMotion)
                     .accessibilityHidden(true)
                 // Side by side, three to a row, the word shrinks a little rather than break ("Auto-play" at the
@@ -376,6 +394,98 @@ private struct QueueControlButton: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: hugsWords ? nil : .infinity)
+    }
+}
+
+/// The infinity sign while the button's work goes on: a bright piece runs round its line, over and over, and at least
+/// once round however soon the answer is there. With Reduce Motion the sign fades out and in instead.
+private struct DrawsWhileBusy: ViewModifier {
+    let isBusy: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isWanted = false
+    /// When the first round began; nil while the sign rests.
+    @State private var began: Date?
+    @State private var isFaint = false
+
+    func body(content: Content) -> some View {
+        let runs = began != nil && !reduceMotion
+        content
+            .opacity(runs ? 0 : isFaint ? 0.35 : 1)
+            .overlay {
+                if let began, runs { RunningInfinity(began: began).transition(.opacity) }
+            }
+            .animation(.easeInOut(duration: reduceMotion ? 0.4 : 0.15), value: runs)
+            .animation(.easeInOut(duration: 0.4), value: isFaint)
+            .onChange(of: isBusy, initial: true) {
+                isWanted = isBusy
+                if isBusy, began == nil { began = .now }
+            }
+            .task(id: began) {
+                guard began != nil else { return }
+                repeat {
+                    isFaint = reduceMotion
+                    guard (try? await Task.sleep(for: .seconds(RunningInfinity.round / 2))) != nil else { return }
+                    isFaint = false
+                    guard (try? await Task.sleep(for: .seconds(RunningInfinity.round / 2))) != nil else { return }
+                } while isWanted
+                began = nil
+            }
+    }
+}
+
+/// The infinity sign as a faint line with a bright piece running along it, laid over the system's own sign: its line is
+/// as thick and lies where the sign's does.
+private struct RunningInfinity: View {
+    let began: Date
+    /// Seconds for once round.
+    nonisolated static let round = 1.0
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let place = timeline.date.timeIntervalSince(began) / Self.round
+            Canvas { context, size in
+                let line = Self.line(in: CGRect(origin: .zero, size: size))
+                let style = StrokeStyle(lineWidth: size.height * 0.163, lineCap: .round, lineJoin: .round)
+                var faint = context
+                faint.opacity = 0.35
+                faint.stroke(line, with: .foreground, style: style)
+                let start = place - place.rounded(.down)
+                let end = start + 0.34
+                var piece = line.trimmedPath(from: start, to: min(1, end))
+                if end > 1 { piece.addPath(line.trimmedPath(from: 0, to: end - 1)) }
+                context.stroke(piece, with: .foreground, style: style)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Bernoulli's figure of eight, as high as the sign, begun at its middle.
+    nonisolated private static func line(in sign: CGRect) -> Path {
+        let room = sign.insetBy(dx: sign.height * 0.1875, dy: sign.height * 0.1875)
+        return Path { path in
+            path.addLines(
+                (0...96).map { step in
+                    let angle = Double(step) / 96 * 2 * .pi + .pi / 2
+                    let shrink = 1 + sin(angle) * sin(angle)
+                    return CGPoint(
+                        x: room.midX + cos(angle) / shrink * room.width / 2,
+                        y: room.midY + sin(angle) * cos(angle) / shrink / 0.35355 * room.height / 2)
+                })
+            path.closeSubpath()
+        }
+    }
+}
+
+/// The songs Autoplay picked step back while others are looked for in their place.
+struct AutoplaySongFade: ViewModifier {
+    let isPicked: Bool
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    func body(content: Content) -> some View {
+        let stepsBack = isPicked && player?.isRenewingAutoplay == true
+        content
+            .opacity(stepsBack ? 0.35 : 1)
+            .animation(.easeInOut(duration: 0.25), value: stepsBack)
     }
 }
 

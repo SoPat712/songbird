@@ -1,7 +1,10 @@
+import CoreGraphics
 import Foundation
 import LyricsKit
 import SongbirdModels
 import Testing
+
+@testable import DesignSystem
 
 /// The lyric on the Lock Screen and in the Dynamic Island: what shows at each moment, and the
 /// moments it changes, which the app wakes for.
@@ -155,6 +158,20 @@ struct LyricsActivityMomentTests {
         #expect(LyricsActivityText.clipped(emoji)?.count == LyricsActivityText.longest)
     }
 
+    /// With lyrics translated, each line carries its own; a line without one, a break and the song carry none.
+    @Test func aTranslatedLineCarriesItsTranslation() {
+        let translations = [1: "Erste Zeile", 3: "Letzte Zeile"]
+        #expect(LyricsActivityMoment.at(6, in: Self.timeline, translations: translations).translation == "Erste Zeile")
+        #expect(LyricsActivityMoment.at(10, in: Self.timeline, translations: translations).translation == nil)
+        #expect(LyricsActivityMoment.at(15, in: Self.timeline, translations: translations).translation == nil)
+        #expect(
+            LyricsActivityMoment.at(19, in: Self.timeline, translations: translations).translation == "Letzte Zeile")
+        #expect(LyricsActivityMoment.at(40, in: Self.timeline, translations: translations) == .song)
+        let plan = LyricsActivityPlan.make(
+            position: 19, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline, translations: translations)
+        #expect(plan.moment.line == "Last line" && plan.moment.translation == "Letzte Zeile")
+    }
+
     /// The widget reads only covers the app named, from its own folder: never a path from elsewhere.
     @Test func coverNamesStayInTheirFolder() {
         #expect(
@@ -168,6 +185,60 @@ struct LyricsActivityMomentTests {
         {
             #expect(LyricsActivityFiles.cover(named: bad) == nil, "\(bad ?? "nil")")
         }
+    }
+}
+
+/// The colors behind the car's lyric come from the cover, and white text has to be read on all of them at a glance.
+struct LyricsActivityBackdropTests {
+    private static func cover(_ colors: [(red: Double, green: Double, blue: Double)]) throws -> CGImage {
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(
+            CGContext(
+                data: nil, width: 120, height: 120, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let width = 120 / CGFloat(colors.count)
+        for (place, color) in colors.enumerated() {
+            context.setFillColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)
+            context.fill(CGRect(x: CGFloat(place) * width, y: 0, width: width, height: 120))
+        }
+        return try #require(context.makeImage())
+    }
+
+    /// The brightest pixel's luminance, as contrast is reckoned.
+    private static func mostLight(in image: CGImage) throws -> Double {
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try #require(
+                CGContext(
+                    data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                    bytesPerRow: image.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        func linear(_ value: UInt8) -> Double {
+            let value = Double(value) / 255
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return stride(from: 0, to: pixels.count, by: 4).map {
+            0.2126 * linear(pixels[$0]) + 0.7152 * linear(pixels[$0 + 1]) + 0.0722 * linear(pixels[$0 + 2])
+        }.max() ?? 0
+    }
+
+    @Test func whiteTextIsReadableOnEveryCover() throws {
+        let covers: [[(red: Double, green: Double, blue: Double)]] = [
+            [(1, 1, 1)], [(1, 1, 0)], [(0, 1, 1)], [(1, 0.6, 0.7)], [(1, 1, 1), (0, 0, 0)],
+            [(1, 0, 0), (0, 1, 0), (0, 0, 1)],
+        ]
+        for colors in covers {
+            let field = try #require(LyricsActivityBackdrop.field(of: Self.cover(colors)))
+            let contrast = 1.05 / (try Self.mostLight(in: field) + 0.05)
+            #expect(contrast >= 4.5, "\(colors): \(contrast)")
+        }
+    }
+
+    @Test func aDarkCoverStaysAsItIs() throws {
+        let field = try #require(LyricsActivityBackdrop.field(of: Self.cover([(0.2, 0.1, 0.3)])))
+        #expect(abs(try Self.mostLight(in: field) - 0.0195) < 0.004)
     }
 }
 

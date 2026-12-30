@@ -45,6 +45,7 @@ enum UITestSupport {
             switch name {
             case "wrong-lyrics": .wrongLyrics
             case "wrong-song": .wrongSong
+            case "play-from": .playFrom
             case "report-problem": .report
             default: nil
             }
@@ -194,6 +195,7 @@ enum UITestSupport {
         usesTabletLayout: Bool,
         selectTab: (BrowseTab) -> Void,
         showLibrary: (LibrarySection) -> Void,
+        showList: (LibraryListPage) -> Void,
         showYou: () -> Void,
         showDetails: (LibraryTrack) -> Void,
         showNowPlaying: () -> Void
@@ -219,14 +221,22 @@ enum UITestSupport {
             case "on-device": showLibrary(.onDevice)
             case "favorites":
                 // Favorites opens from the Library list by a link of its own; the tour pushes it by a debug value.
-                // A tablet has no Library page of its own: there it lies over the first of the sidebar's.
-                if usesTabletLayout { showLibrary(.playlists) } else { selectTab(.library) }
-                libraryRouter.path = []
-                libraryRouter.show(DebugFavoritesPage())
+                // A tablet has no Library page of its own: there it is one of the sidebar's.
+                if usesTabletLayout {
+                    showList(.favorites)
+                } else {
+                    selectTab(.library)
+                    libraryRouter.path = []
+                    libraryRouter.show(DebugFavoritesPage())
+                }
             case "genres":
-                if usesTabletLayout { showLibrary(.playlists) } else { selectTab(.library) }
-                libraryRouter.path = []
-                libraryRouter.show(LibraryListPage.genres)
+                if usesTabletLayout {
+                    showList(.genres)
+                } else {
+                    selectTab(.library)
+                    libraryRouter.path = []
+                    libraryRouter.show(LibraryListPage.genres)
+                }
             case "search", "search-results", "search-lyrics":
                 selectTab(.search)
                 if route.name != "search", route.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -237,11 +247,11 @@ enum UITestSupport {
                     return
                 }
             case "you", "accounts", "settings", "settings-playback", "settings-eq", "settings-swipes",
-                "settings-downloads",
+                "settings-downloads", "settings-server",
                 "settings-storage", "settings-library-requests",
                 "settings-scrobbling":
                 showYou()
-            case "for-you", "for-you-listening", "for-you-recap":
+            case "for-you", "for-you-listening", "for-you-recap", "for-you-releases":
                 while !accounts.isLoaded, !accounts.loadFailed, !session.isFinished {
                     try await Task.sleep(for: .milliseconds(50))
                 }
@@ -562,7 +572,8 @@ enum UITestSupport {
                     showDetails(first)
                 }
             case "play-first-album", "now-playing-lyrics", "now-playing-artwork", "now-playing-notes",
-                "now-playing-queue", "wrong-lyrics", "wrong-song", "report-problem", "sleep-timer", "driving":
+                "now-playing-queue", "wrong-lyrics", "wrong-song", "play-from", "report-problem", "sleep-timer",
+                "driving":
                 selectTab(.home)
                 let library = try await routeLibrary(accounts, session: session)
                 if let destination = route.fixDestination,
@@ -585,9 +596,9 @@ enum UITestSupport {
                     guard !session.isFinished else { return }
                     DebugHitchProbe.startIfRequested()
                     player.play([track], startingAt: 0, context: nil)
-                } else if route.name == "wrong-song", !query.isEmpty {
-                    // `wrong-song:<words>` plays the first streamed song that search finds: a song of the library has
-                    // no match to correct, so the sheet never opens for it.
+                } else if ["wrong-song", "play-from"].contains(route.name), !query.isEmpty {
+                    // `wrong-song:<words>` and `play-from:<words>` play the first streamed song that search finds: a
+                    // song of the library has no match to correct, so the sheet never opens for it.
                     guard let streamed = await streamedSong(for: query, accounts: accounts) else {
                         throw RouteError.empty
                     }
@@ -617,10 +628,13 @@ enum UITestSupport {
                 guard !session.isFinished else { return }
                 // What happens at the end of a song: `-SongbirdDebugRepeat off|one|all`, `-SongbirdDebugCrossfade on|off`
                 // (both are remembered between launches), and `-SongbirdDebugEndIn <seconds>`, which jumps to that
-                // long before the playing song's end.
+                // long before the playing song's end. `-SongbirdDebugShuffle on|off` turns the button on or off.
                 let arguments = ProcessInfo.processInfo.arguments
                 if let flag = arguments.firstIndex(of: "-SongbirdDebugRepeat"), arguments.indices.contains(flag + 1) {
                     player.setRepeat(["all": .all, "one": .one][arguments[flag + 1]] ?? .off)
+                }
+                if let flag = arguments.firstIndex(of: "-SongbirdDebugShuffle"), arguments.indices.contains(flag + 1) {
+                    player.setShuffle(arguments[flag + 1] == "on")
                 }
                 if let flag = arguments.firstIndex(of: "-SongbirdDebugCrossfade"), arguments.indices.contains(flag + 1)
                 {
@@ -774,7 +788,7 @@ final class UITestRouteSession {
                 ["now-playing-lyrics", "now-playing-artwork", "play-first-album"].contains(requested.name)
                 && !requested.query.isEmpty
             // The services are searched, the song found is streamed, and then its matches load.
-            let searchesMatch = requested.name == "wrong-song" && !requested.query.isEmpty
+            let searchesMatch = ["wrong-song", "play-from"].contains(requested.name) && !requested.query.isEmpty
             // Lyric search also waits for the lyrics services, which take one to three seconds after a pause.
             let asksServices = requested.name == "search-lyrics"
             let probes = requested.name == "follow-probe"
@@ -812,7 +826,10 @@ final class UITestRouteSession {
         deadlineTask?.cancel()
         // The phone has no marker reader; the console shows how a route ended.
         print("ROUTE \(route.name) \(status)")
-        if status == "ready" { DebugAutoScroll.startIfRequested() }
+        if status == "ready" {
+            DebugAutoScroll.startIfRequested()
+            DebugSidebarSwitch.startIfRequested()
+        }
         Task { await UITestSupport.writeMarker(route: route, status: status) }
     }
 

@@ -34,8 +34,13 @@ struct ArtworkImageRequest: Hashable, Sendable {
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.url.map(ArtworkCacheIdentity.url(for:)) == rhs.url.map(ArtworkCacheIdentity.url(for:))
-            && lhs.pixelSize == rhs.pixelSize && lhs.authorizationRevision == rhs.authorizationRevision
+        guard lhs.pixelSize == rhs.pixelSize, lhs.authorizationRevision == rhs.authorizationRevision else {
+            return false
+        }
+        // Asked for each cover on a page whenever the page is laid out. Nearly always it is the very same address, which
+        // needn't be taken apart.
+        return lhs.url == rhs.url
+            || lhs.url.map(ArtworkCacheIdentity.url(for:)) == rhs.url.map(ArtworkCacheIdentity.url(for:))
     }
 
     func hash(into hasher: inout Hasher) {
@@ -44,9 +49,11 @@ struct ArtworkImageRequest: Hashable, Sendable {
         hasher.combine(authorizationRevision)
     }
 
+    /// The sizes covers are decoded at.
+    static let buckets = [64, 96, 128, 192, 256, 384, 512, 600, 768, 1_024, 1_200]
+
     static func bucket(for pixels: CGFloat) -> Int {
-        [64, 96, 128, 192, 256, 384, 512, 600, 768, 1_024, 1_200]
-            .first { CGFloat($0) >= pixels } ?? 1_200
+        buckets.first { CGFloat($0) >= pixels } ?? 1_200
     }
 }
 
@@ -235,9 +242,33 @@ public final class ArtworkPipeline {
     }
 
     func cachedPalette(for url: URL) -> ArtworkPalette? {
-        let url = CoverVersions.shared.current(url)
+        let url = asked(CoverVersions.shared.current(asked(url)))
         guard (try? ArtworkRedirectDelegate.validate(url, authorizer: authorizer)) != nil else { return nil }
         return palettes.object(forKey: ArtworkCacheIdentity.url(for: url) as NSURL)?.palette
+    }
+
+    /// The colors of a cover without loading anything: sampled before, or now from a picture of it in memory. The sample
+    /// is 40 pixels wide, so the smallest picture will do.
+    func knownPalette(for url: URL) -> ArtworkPalette? {
+        if let known = cachedPalette(for: url) { return known }
+        guard let picture = decodedImage(of: url, near: 600),
+            let palette = ArtworkDecoder.palette(from: picture.image)
+        else { return nil }
+        store(palette, for: asked(CoverVersions.shared.current(asked(url))))
+        return palette
+    }
+
+    /// The cover as it is in memory at any size, the one nearest to `pixelSize` first.
+    func decodedImage(of url: URL, near pixelSize: Int) -> ArtworkDecodedImage? {
+        let url = asked(CoverVersions.shared.current(asked(url)))
+        guard (try? ArtworkRedirectDelegate.validate(url, authorizer: authorizer)) != nil else { return nil }
+        let revision = requestRevision(for: url)
+        for size in ArtworkImageRequest.buckets.sorted(by: { abs($0 - pixelSize) < abs($1 - pixelSize) }) {
+            if let image = cachedImage(for: ImageKey(url: url, pixelSize: size, authorizationRevision: revision)) {
+                return image
+            }
+        }
+        return nil
     }
 
     func requestRevision(for url: URL?) -> UInt64 {

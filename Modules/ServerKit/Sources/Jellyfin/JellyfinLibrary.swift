@@ -68,6 +68,9 @@ public struct JellyfinLibrary: Sendable {
         case .year:
             query.sortBy = [.productionYear]
             query.sortOrder = [.descending]
+        case .mostPlayed:
+            query.sortBy = [.playCount, .sortName]
+            query.sortOrder = [.descending, .ascending]
         }
         let page = try await musicLibraryItems(query)
         let albums = try (page.items ?? []).map { try albumSummary(from: $0) }
@@ -161,6 +164,7 @@ public struct JellyfinLibrary: Sendable {
             // The song's own artists, so compilation tracks don't all read "Various Artists".
             artist: Self.artistLine(item.artists ?? []) ?? item.albumArtist ?? "",
             artistId: item.artistItems?.first?.id ?? item.albumArtists?.first?.id,
+            artists: TrackArtist.several((item.artistItems ?? []).map { ($0.id, $0.name) }),
             album: item.album,
             albumId: item.albumId,
             discNumber: item.parentIndexNumber.map(Int.init),
@@ -224,7 +228,7 @@ public struct JellyfinLibrary: Sendable {
             artist: item.albumArtist ?? item.albumArtists?.first?.name ?? item.artists?.first ?? "",
             year: item.productionYear.map(Int.init),
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-            dateAdded: item.dateCreated,
+            dateAdded: item.dateCreated?.known,
             songCount: item.childCount.map(Int.init)
         )
     }

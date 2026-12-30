@@ -1,6 +1,5 @@
 import Casting
 import DesignSystem
-import OSLog
 import Observation
 import Persistence
 import PlaybackEngine
@@ -27,6 +26,12 @@ struct SongbirdApp: App {
         CastDebugProbe.runIfRequested()
         #endif
         PlaybackLeftovers.remove()
+        // Before the first page: it names services by what the server last said.
+        ServiceNames.shared.restore(
+            UserDefaults.standard.dictionary(forKey: "services.names") as? [String: String] ?? [:]
+        ) {
+            UserDefaults.standard.set($0, forKey: "services.names")
+        }
         _launch = State(initialValue: AppLaunchModel())
         TipTransactions.shared.start()
     }
@@ -43,12 +48,6 @@ struct SongbirdApp: App {
                         .environment(session.pins)
                         .environment(deepLinks)
                         .modifier(CastFailureAlert(cast: session.cast))
-                        .onChange(of: session.player.currentTrack?.id) { _, _ in
-                            session.karaokeControls.songDidChange()
-                        }
-                        .onChange(of: session.player.remoteDeviceName) { _, _ in
-                            session.karaokeControls.playbackDeviceDidChange()
-                        }
                         .onChange(of: scenePhase, initial: true) { _, phase in
                             if phase == .active {
                                 session.cast.setApplicationActive(true)
@@ -91,6 +90,7 @@ struct SongbirdApp: App {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, launch.loadFailed { Task { await launch.load() } }
                 launch.session?.player.setInBackground(phase == .background)
+                DownloadManager.shared.setInBackground(phase == .background)
                 // The system may have emptied Caches while the app was away.
                 if phase == .active { Task { await CachedSongsIndex.shared.refresh() } }
             }
@@ -111,7 +111,7 @@ private final class AppLaunchModel {
     /// The last opening error, shown under the message in debug builds.
     private(set) var loadError: String?
     @ObservationIgnored private var loading: Task<Void, Never>?
-    private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "launch")
+    private static let logger = AppLog("launch")
 
     init() {
         SongbirdIntentRuntime.shared.prepare { [weak self] in
@@ -151,7 +151,7 @@ private final class AppLaunchModel {
                     return
                 } catch {
                     Self.logger.error(
-                        "Opening the database failed (attempt \(attempt + 1)): \(String(describing: error), privacy: .public)"
+                        "Opening the database failed (attempt \(attempt + 1)): \(String(describing: error))"
                     )
                     loadError = String(describing: error)
                     if attempt < pauses.count { try? await Task.sleep(for: pauses[attempt]) }
@@ -173,6 +173,7 @@ private final class AppSession {
     let pins: PinnedPlaylists
     private let widgetWriter: WidgetSnapshotWriter
     private let watch: WatchBridge
+    private let playingLyrics: PlayingLyrics
     private let lyricsActivity: LyricsActivityBridge
     private let songWait: BackgroundSongWait
     /// Runs whatever is on screen: the phone, CarPlay alone, or nothing.
@@ -198,6 +199,7 @@ private final class AppSession {
         player.nowPlayingArtwork = NowPlayingCovers()
         #if DEBUG
         PlaybackLog.shared.start(player: player)
+        PowerLog.start(player: player)
         #endif
         self.player = player
         model.configure(player: player)
@@ -206,6 +208,7 @@ private final class AppSession {
             sourceCount: model.sourceCount,
             staysOpen: { UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
         )
+        karaokeControls.followPlayer()
         let cast = CastController()
         cast.configure(player: player, accounts: accounts)
         self.cast = cast
@@ -219,8 +222,10 @@ private final class AppSession {
             try await ScrobblingManager.shared.signOut(accountID: accountID)
         }
         SongbirdIntentRuntime.shared.configure(accounts: accounts, player: player, pins: pins, writer: writer)
-        watch = WatchBridge(accounts: accounts, player: player, pins: pins)
-        lyricsActivity = LyricsActivityBridge(player: player)
+        let playingLyrics = PlayingLyrics(accounts: accounts, player: player)
+        self.playingLyrics = playingLyrics
+        watch = WatchBridge(accounts: accounts, player: player, pins: pins, lyrics: playingLyrics)
+        lyricsActivity = LyricsActivityBridge(accounts: accounts, player: player, lyrics: playingLyrics)
         songWait = BackgroundSongWait(player: player)
         reconnector = ServerReconnector(player: player, accounts: accounts)
         serverWaitDetails = ServerWaitDetails(player: player, accounts: accounts)

@@ -1,4 +1,5 @@
 import Foundation
+import SongbirdModels
 
 /// How the server's music services answered one playback, in the order it tried them (`playbackAttempts`).
 public struct AllstarrPlaybackAttempts: Equatable, Sendable {
@@ -11,6 +12,8 @@ public struct AllstarrPlaybackAttempts: Equatable, Sendable {
             case timedOut = "timed-out"
             /// Skipped while it cools down after an earlier refusal.
             case paused
+            /// It sent a file that can't be played.
+            case unplayable
             /// Any other failure, and outcomes a newer server adds.
             case unavailable
         }
@@ -33,27 +36,44 @@ public struct AllstarrPlaybackAttempts: Equatable, Sendable {
     /// The soonest a service said to try again, when every one tried gave a time.
     public let retryAfterSeconds: Int?
     public let attempts: [Attempt]
+    /// The service that delivers the audio, where the server knows it.
+    public let provider: AllstarrProvider?
+    /// The server knows how the playback went; right after the stream's first answer it can be too early for that.
+    public let isSettled: Bool
 
-    public init(failed: Bool, retryAfterSeconds: Int? = nil, attempts: [Attempt]) {
+    public init(
+        failed: Bool, retryAfterSeconds: Int? = nil, attempts: [Attempt], provider: AllstarrProvider? = nil,
+        isSettled: Bool = true
+    ) {
         self.failed = failed
         self.retryAfterSeconds = retryAfterSeconds
         self.attempts = attempts
+        self.provider = provider
+        self.isSettled = isSettled
     }
 
-    /// Reads the attempts from a playback's answer; nil when it carries none (a server without the feature).
+    /// Reads the attempts from a playback's answer; nil when it can carry none (a server without the feature). One that
+    /// says how the playback went and lists no attempts had no service fail.
     public init?(status data: Data) throws {
         let body = try JSONDecoder().decode(Body.self, from: data)
-        guard let attempts = body.attempts else { return nil }
+        guard body.attempts != nil || body.outcome != nil else { return nil }
         self.init(
             failed: body.outcome == "failed", retryAfterSeconds: body.retryAfterSeconds.map { Int($0.rounded(.up)) },
-            attempts: attempts.compactMap { attempt in
+            attempts: (body.attempts ?? []).compactMap { attempt in
                 guard let id = attempt.providerId else { return nil }
                 return Attempt(
                     providerId: id, providerName: attempt.providerName ?? id,
                     outcome: attempt.outcome.flatMap(Attempt.Outcome.init(rawValue:)) ?? .unavailable,
                     retryAfterSeconds: attempt.retryAfterSeconds.map { Int($0.rounded(.up)) }
                 )
-            }
+            },
+            provider: body.provider.flatMap { provider in
+                provider.id.map {
+                    AllstarrProvider(
+                        id: $0, name: provider.name ?? $0, iconURL: nil, isNamedByServer: provider.name != nil)
+                }
+            },
+            isSettled: body.outcome != nil
         )
     }
 
@@ -61,6 +81,12 @@ public struct AllstarrPlaybackAttempts: Equatable, Sendable {
         let outcome: String?
         let retryAfterSeconds: Double?
         let attempts: [Item]?
+        let provider: Provider?
+    }
+
+    private struct Provider: Decodable {
+        let id: String?
+        let name: String?
     }
 
     private struct Item: Decodable {

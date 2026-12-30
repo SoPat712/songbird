@@ -346,7 +346,7 @@ struct NowPlayingControls: View, Equatable {
             // wider touch areas still reach past their slots.
             if supportsLyrics {
                 modeButton(
-                    systemImage: "quote.bubble", size: 21, selected: showsLyrics && !showsQueue,
+                    systemImage: "quote.bubble", selected: showsLyrics && !showsQueue,
                     label: showsLyrics && !showsQueue
                         ? String(localized: "Lyrics on, show artwork") : String(localized: "Show Lyrics"),
                     action: onToggleLyrics
@@ -383,7 +383,7 @@ struct NowPlayingControls: View, Equatable {
             .opacity(canGoNext ? 1 : 0.4)
             Spacer(minLength: 0)
             modeButton(
-                systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue,
+                systemImage: "list.bullet", selected: showsQueue,
                 label: showsQueue ? String(localized: "Queue, showing. Close queue") : String(localized: "Show queue"),
                 action: onToggleQueue)
         }
@@ -460,13 +460,12 @@ struct NowPlayingControls: View, Equatable {
         .accessibilityLabel(label)
     }
 
-    /// Sizes differ per symbol so the tall bubble and the wide queue glyph carry the same weight.
     private func modeButton(
-        systemImage: String, size: CGFloat, selected: Bool, label: String, action: @escaping @MainActor () -> Void
+        systemImage: String, selected: Bool, label: String, action: @escaping @MainActor () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: size, weight: .semibold))
+                .font(.system(size: 21, weight: .semibold))
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         }
@@ -778,6 +777,18 @@ struct NowPlayingSound {
         return player.streamFormat?.quality(original: quality)
     }
 
+    /// What there is to say before that: a wait, an error, or the device playing.
+    func notice(namesRemoteDevice: Bool) -> String? {
+        guard let player else { return nil }
+        if player.isWaitingForConnection {
+            return player.isWaitingForServer
+                ? player.serverWaitDetail ?? String(localized: "Waiting for the server")
+                : String(localized: "Waiting for connection")
+        }
+        if let error = player.lastError { return error }
+        return namesRemoteDevice ? player.remoteDeviceName.map { String(localized: "Playing on \($0)") } : nil
+    }
+
     var text: String? { text(spoken: false) }
 
     /// The label as VoiceOver says it: "FLAC, 16-bit, 44.1 kilohertz" rather than "16 slash 44.1".
@@ -825,18 +836,25 @@ struct NowPlayingScrubber: View {
     var sourcePill: SongPlaybackPillState? = nil
     /// The times at the bar's two ends instead of under it, for a row with the width but not the height.
     var isInline = false
-    /// Hidden times still show while the position is being dragged.
+    /// What stands between the times has a place of its own on the page, away from the bar.
+    var labelIsApart = false
+    /// Under the bar, hidden times still show while the position is being dragged. At its two ends they always show.
     var showsTimes = true
     /// Without it the place between the times is for a wait, an error or the device playing.
     var showsQuality = true
+    /// Whether the service's mark stands before the quality, for a page without another place for it.
+    var namesSource = true
     @GestureState private var isTouching = false
     @State private var touch: NowPlayingScrubberTouch?
     @State private var needsNewTouch = true
     @State private var holdProgress: CGFloat = 0
     @State private var dragStartPosition: TimeInterval?
     @State private var draggedPosition: TimeInterval?
+    /// Where the song was when the app left the screen. The position changes ten times a second, and each change drew
+    /// the times and the bar again with nobody to see them. The first look back reads the player's own position.
+    @State private var positionOffScreen: TimeInterval?
     @State private var scrubPublisher = NowPlayingScrubPublisher()
-    @State private var showsSourceDetails = false
+    @State private var isSourcePressed = false
     @State private var sourceBounds = CGRect.zero
     @State private var width: CGFloat = 1
     @Namespace private var touchSpace
@@ -847,6 +865,7 @@ struct NowPlayingScrubber: View {
     @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.reportsControlHold) private var reportsControlHold
     @Environment(\.nowPlayingScrubPreview) private var scrubPreview
+    @Environment(\.scenePhase) private var scenePhase
 
     private var total: TimeInterval { duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0 }
     /// How much of the playing song is on this iPhone, shown as a lighter fill (updates at most twice a second).
@@ -859,11 +878,13 @@ struct NowPlayingScrubber: View {
     }
     /// The song moves on and nothing else holds the bar.
     private var runsWithSong: Bool {
-        guard draggedPosition == nil, position == nil, let player, player.timingAnchor.rate > 0 else { return false }
+        guard draggedPosition == nil, position == nil, positionOffScreen == nil, let player,
+            player.timingAnchor.rate > 0
+        else { return false }
         return track == nil || player.currentTrack?.id == track?.id
     }
     private var elapsed: TimeInterval {
-        let value = draggedPosition ?? position ?? player?.position ?? 0
+        let value = draggedPosition ?? position ?? positionOffScreen ?? player?.position ?? 0
         guard value.isFinite else { return 0 }
         return total > 0 ? min(max(0, value), total) : max(0, value)
     }
@@ -881,27 +902,22 @@ struct NowPlayingScrubber: View {
         Group {
             if isInline {
                 HStack(spacing: 12) {
-                    if showsTimes { elapsedLabel }
+                    elapsedLabel
                     bar
                         .overlay(alignment: .top) {
-                            Group {
-                                if !showsTimes, draggedPosition != nil {
-                                    HStack {
-                                        elapsedLabel
-                                        remainingLabel
-                                    }
-                                } else {
-                                    timeMiddle(isStacked: true)
-                                }
+                            if !labelIsApart {
+                                timeMiddle(isStacked: true)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .offset(y: 13 + 5 * holdProgress)
                             }
-                            .lineLimit(1)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .offset(y: 13 + 5 * holdProgress)
                         }
-                    if showsTimes { remainingLabel }
+                    remainingLabel
                 }
                 .modifier(NowPlayingTimeStyle(isTabletLayout: isTabletLayout, color: color))
-                .frame(minHeight: 44)
+                // At one height in any text size, for the page to place, and high enough up that a touch on it scrubs.
+                .frame(height: labelIsApart ? NowPlayingStageBarPlan.lineHeight : nil)
+                .frame(minHeight: 44, alignment: labelIsApart ? .top : .center)
             } else {
                 VStack(spacing: isTabletLayout ? 6 : 5) {
                     // With nothing to say most of the time, the row keeps no height: what comes up lies over the
@@ -928,6 +944,9 @@ struct NowPlayingScrubber: View {
         .onChange(of: isTouching) {
             reportsControlHold(isTouching)
             if !isTouching { endTouch() }
+        }
+        .onChange(of: scenePhase, initial: true) {
+            positionOffScreen = scenePhase == .background ? player?.position : nil
         }
         .onDisappear {
             reportsControlHold(false)
@@ -993,7 +1012,8 @@ struct NowPlayingScrubber: View {
                     draggedPosition = nil
                     needsNewTouch = false
                 }
-                var currentTouch = touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation)
+                var currentTouch =
+                    touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation, label: sourceBounds)
                 currentTouch.update(translation: value.translation)
                 touch = currentTouch
                 guard currentTouch.isScrubbing else {
@@ -1020,16 +1040,17 @@ struct NowPlayingScrubber: View {
                 )
             }
             .onEnded { value in
-                var completedTouch = touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation)
+                var completedTouch =
+                    touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation, label: sourceBounds)
                 completedTouch.update(translation: value.translation)
-                let opensDetails = completedTouch.opensDetails(in: sourceBounds, endLocation: value.location)
+                let pressesSource = completedTouch.pressesLabel(sourceBounds, endLocation: value.location)
                 let start = dragStartPosition
                 let target = target(for: value.translation.width)
                 let seeks =
                     total > 0 && completedTouch.isScrubbing && start != nil
                     && abs(value.translation.width) >= 1 && target != start
                 endTouch(seeking: seeks ? target : nil)
-                if opensDetails { showsSourceDetails = true }
+                if pressesSource { isSourcePressed = true }
                 if completedTouch.isPanelSwipe {
                     onPanelSwipe?(value.translation)
                     return
@@ -1088,22 +1109,8 @@ struct NowPlayingScrubber: View {
     /// What sits between the times: a wait or an error, the device playing, the song's source or its quality.
     @ViewBuilder
     private func timeMiddle(isStacked: Bool) -> some View {
-        if player?.isWaitingForConnection == true {
-            Text(
-                player?.isWaitingForServer == true
-                    ? player?.serverWaitDetail ?? String(localized: "Waiting for the server")
-                    : String(localized: "Waiting for connection")
-            )
-            .foregroundStyle(color)
-            .frame(maxWidth: .infinity)
-            .multilineTextAlignment(.center)
-        } else if let error = player?.lastError {
-            Text(error)
-                .foregroundStyle(color)
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
-        } else if isPadDevice || namesRemoteDevice, let deviceName = player?.remoteDeviceName {
-            Text("Playing on \(deviceName)")
+        if let notice = sound.notice(namesRemoteDevice: isPadDevice || namesRemoteDevice) {
+            Text(notice)
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
@@ -1112,13 +1119,13 @@ struct NowPlayingScrubber: View {
             Spacer(minLength: 0)
         } else if sound.showsSource || sourcePill?.shown != nil, let track {
             SongPlaybackSourceLine(
-                track: track, showsDetails: $showsSourceDetails, quality: sound.played, color: color,
-                state: sourcePill
+                track: track, isPressed: $isSourcePressed, quality: sound.played, color: color,
+                state: sourcePill, part: namesSource ? .markAndQuality : .quality
             )
             .frame(maxWidth: .infinity)
             .multilineTextAlignment(.center)
             .onGeometryChange(for: CGRect.self) { geometry in
-                geometry.frame(in: .named(touchSpace)).insetBy(dx: 0, dy: -15)
+                geometry.frame(in: .named(touchSpace))
             } action: {
                 sourceBounds = $0
             }

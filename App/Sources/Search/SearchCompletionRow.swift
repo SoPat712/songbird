@@ -23,9 +23,9 @@ struct SearchCompletionRow: View {
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 34)
+                        .frame(minHeight: SearchRowUnderTabs.height)
                         .background(Color(.tertiarySystemFill), in: .capsule)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: SearchRowUnderTabs.reach)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -35,8 +35,19 @@ struct SearchCompletionRow: View {
             .padding(.horizontal, pageMargin)
         }
         .scrollIndicators(.hidden)
-        // The chips' touch area is taller than their shape; the row keeps the shape's spacing.
-        .padding(.top, -5)
-        .padding(.bottom, 3)
+        .modifier(SearchRowUnderTabs())
+    }
+}
+
+/// The room of the row under the result tabs, which has either ways to finish the search's words or the filter in it:
+/// the results under it stay where they are when one takes the other's place.
+struct SearchRowUnderTabs: ViewModifier {
+    /// Of the shapes that are seen in it, and of the finger's reach around them.
+    static let height: CGFloat = 34
+    static let reach: CGFloat = 44
+
+    func body(content: Content) -> some View {
+        // The row keeps the shapes' spacing, not their reach's.
+        content.padding(.top, -5).padding(.bottom, 3)
     }
 }

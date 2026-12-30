@@ -65,6 +65,24 @@ struct PlaylistEntryLoadingTests {
         #expect(requests.filter { $0.operationID == "GetPlaylistItems" }.count == 1)
     }
 
+    /// Jellyfin sends year 1 as a playlist's last addition once it was renamed.
+    @Test func anEmptyDateIsNotShownAsTheYearOne() async throws {
+        let transport = PlaylistPageTransport { _, operation in
+            if operation == "GetItem" {
+                return
+                    #"{"Id":"playlist","Name":"Favorites","Type":"Playlist","ChildCount":1,"DateCreated":"2026-01-01T12:00:00Z","DateLastMediaAdded":"0001-01-01T00:00:00.0000000Z"}"#
+            }
+            return
+                #"{"Items":[{"Id":"song","PlaylistItemId":"entry","Name":"Song","DateCreated":"0001-01-01T00:00:00Z"}],"TotalRecordCount":1}"#
+        }
+        let library = makeLibrary(transport)
+        let created = ISO8601DateFormatter().date(from: "2026-01-01T12:00:00Z")
+        let presentation = try await library.playlistPresentation(id: "playlist")
+        #expect(presentation.updatedDate == created)
+        #expect(presentation.page.dateAddedByEntryID["entry"] == nil)
+        #expect(try await library.playlistUpdatedDate(id: "playlist") == created)
+    }
+
     @Test func overlappingPagesAdvanceByRawCountAndKeepExistingOccurrences() async throws {
         let transport = PlaylistPageTransport { request, _ in
             if try playlistPageQuery(request)["startIndex"] == ["0"] {

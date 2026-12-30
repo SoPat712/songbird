@@ -17,9 +17,42 @@ final class BrowseRouter {
     /// Library albums to open with only the library's own songs, picked on a service's page.
     @ObservationIgnored var opensLibraryOnly: Set<String> = []
 
+    /// The album whose page is on top, however it was opened.
+    var shownAlbumID: String? {
+        switch path.last?.base {
+        case let album as AlbumSummary: album.id
+        case let page as AlbumAtService: page.album.id
+        case let found as SearchDetailDestination:
+            if case .album(let album) = found.hit { album.id } else { nil }
+        default: nil
+        }
+    }
+
     /// Pushes a page by value: AlbumSummary, ArtistSummary, PlaylistSummary, Mix or Decade.
     func show(_ value: some Hashable) {
         path.append(AnyHashable(value))
+    }
+
+    /// Pushes a page unless it is the one on top already: an artist's song opened from the artist's page leads back to
+    /// that page, not to a second copy of it.
+    func showUnlessOnTop(_ page: AnyHashable) {
+        if let top = path.last, let id = Self.pageID(page), Self.pageID(top) == id { return }
+        path.append(page)
+    }
+
+    private static func pageID(_ page: AnyHashable) -> String? {
+        switch page.base {
+        case let artist as ArtistSummary: "artist \(artist.id)"
+        case let album as AlbumSummary: "album \(album.id)"
+        case let playlist as PlaylistSummary: "playlist \(playlist.id)"
+        case let found as SearchDetailDestination:
+            switch found.hit {
+            case .artist(let artist): "artist \(artist.id)"
+            case .album(let album): "album \(album.id)"
+            default: nil
+            }
+        default: nil
+        }
     }
 
     /// Swaps the page on top for another, as when an album's versions menu opens a different edition: Back still

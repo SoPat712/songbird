@@ -29,6 +29,8 @@ struct LovedSongMark: ViewModifier {
         if let song {
             let isLoved = Self.debugShowsEveryStar || (factsStore?.isFavorite(for: song.id) ?? song.isFavorite)
             content
+                // Before the star is laid over the row: after it, the star would carry the value too.
+                .accessibilityValue(accessibilityValue(for: song, isLoved: isLoved))
                 .overlay(alignment: .leading) {
                     Image(systemName: "star.fill")
                         .font(.system(size: 9.5))
@@ -44,7 +46,6 @@ struct LovedSongMark: ViewModifier {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
-                .accessibilityValue(accessibilityValue(for: song, isLoved: isLoved))
                 .task(
                     id: LovedSongFactsRequest(
                         itemId: song.id, generation: factsStore?.generation,

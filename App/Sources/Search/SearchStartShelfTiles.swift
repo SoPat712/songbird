@@ -38,6 +38,7 @@ struct SearchStartAlbumTile: View {
         .buttonStyle(.plain)
         .albumContextMenu(album)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(title), \(artist)")
     }
 }
@@ -68,6 +69,7 @@ struct SearchStartArtistTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(name)
     }
 }

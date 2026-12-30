@@ -124,13 +124,18 @@ public struct DownloadItem: Identifiable, Equatable, Sendable {
     public let quality: DownloadQuality
     /// When the song first entered the account's download queue.
     public let addedAt: Date
+    /// The format of the file on the device, which a smaller copy doesn't share with the server's; nil until it's here.
+    public let container: String?
 
     /// Creates a download's presentation snapshot.
-    public init(track: PlayableTrack, state: DownloadState, quality: DownloadQuality, addedAt: Date) {
+    public init(
+        track: PlayableTrack, state: DownloadState, quality: DownloadQuality, addedAt: Date, container: String? = nil
+    ) {
         self.track = track
         self.state = state
         self.quality = quality
         self.addedAt = addedAt
+        self.container = container
     }
 
     /// Whether the entire file is ready for playback.

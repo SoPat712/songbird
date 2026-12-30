@@ -213,7 +213,10 @@ private struct MixContent: View {
     @State private var palette: ArtworkPalette?
     @State private var loadedCoverURLs: [URL] = []
     @State private var loadedArtworkRequest: MixHeaderArtworkRequest?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var coverIsUnderStatusBar = true
+    /// What the phone's top buttons stand on.
+    @State private var headerUnderBar = HeaderUnderBar.picture(eighth: 1)
 
     private var artworkRequest: MixHeaderArtworkRequest {
         let songCovers = mix.tracks.compactMap(\.artworkURL)
@@ -237,23 +240,27 @@ private struct MixContent: View {
         onPhone.map { !$0.playable(mix.tracks).isEmpty } ?? !mix.tracks.isEmpty
     }
 
-    /// The cover's colors, from the shared cache when it was sampled before, so a wide page's header opens in them.
+    /// The cover's colors, at once when the cover was on screen before, so a wide page's header opens in them.
     private var shownPalette: ArtworkPalette? {
-        palette ?? (widePage == nil ? nil : ArtworkPalette.cached(for: coverURLs.first))
+        palette ?? (widePage == nil ? nil : ArtworkPalette.known(for: coverURLs.first))
     }
 
     private var navigationColorScheme: ColorScheme? {
-        guard !showsSideColumn, !isPhoneLandscape, coverIsUnderStatusBar else { return nil }
-        if widePage != nil { return CoverTint(shownPalette).colorScheme }
-        guard loadedArtworkRequest == artworkRequest, let palette else { return nil }
-        return palette.isDark ? .dark : .light
+        guard !showsSideColumn, !isPhoneLandscape else { return nil }
+        if widePage != nil { return coverIsUnderStatusBar ? CoverTint(shownPalette).colorScheme : nil }
+        // The cover fades into the page's own color.
+        guard case .picture(let eighth) = headerUnderBar, loadedArtworkRequest == artworkRequest, let palette else {
+            return nil
+        }
+        return palette.isDark(inEighth: eighth) ? .dark : .light
     }
 
     /// Opened with nothing saved, the mix has no count to give until its songs come.
     private var headerSubtitle: String {
         mix.tracks.isEmpty && (isOffline || songsAnswer != .come)
             ? mix.reason
-            : [mix.reason, HomeFormatting.mixMetadata(mix, locale: locale)]
+            // The songs and their length first, as on a playlist's page: one line can't hold a long reason too.
+            : [HomeFormatting.mixMetadata(mix, locale: locale), mix.reason]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -280,6 +287,18 @@ private struct MixContent: View {
                             && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
                     } action: { _, isUnderStatusBar in
                         coverIsUnderStatusBar = isUnderStatusBar
+                    }
+                    .onScrollGeometryChange(for: HeaderUnderBar.self) {
+                        [isPhonePage = widePage == nil && !isPhoneLandscape] scrollGeometry in
+                        guard isPhonePage else { return .picture(eighth: 1) }
+                        return HeaderUnderBar(
+                            scrolled: scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top,
+                            topInset: geometry.safeAreaInsets.top,
+                            height: PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width),
+                            pictureEnds: PlaylistCoverHeader.pictureEnds)
+                    } action: { _, part in
+                        // Eased: the buttons turned black in one frame.
+                        withAnimation(reduceMotion ? nil : SongbirdMotion.quick) { headerUnderBar = part }
                     }
                     .onScrollGeometryChange(for: CGFloat.self) { geometry in
                         max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
@@ -329,7 +348,7 @@ private struct MixContent: View {
                 if mix.tracks.isEmpty, isOffline || songsAnswer == .waiting {
                     SavedPagePlaceholder(count: 8)
                         .padding(.horizontal, pageMargin)
-                        .padding(.top, 6)
+                        .padding(.top, showsSideColumn ? 4 : 6)
                         .frame(maxWidth: readingContentWidth)
                 } else if mix.tracks.isEmpty, songsAnswer == .failed {
                     InlineLoadError(
@@ -370,7 +389,8 @@ private struct MixContent: View {
                     }
                 }
                 .padding(.horizontal, pageMargin)
-                .padding(.top, 6)
+                // Beside the header the first song's cover starts level with the mix's, as on a playlist's page.
+                .padding(.top, showsSideColumn ? 4 : 6)
                 .frame(maxWidth: readingContentWidth)
             }
             .padding(.bottom, 20)
@@ -404,7 +424,7 @@ private struct MixContent: View {
         guard !Task.isCancelled, artworkRequest == request else { return }
         loadedCoverURLs = covers
         loadedArtworkRequest = request
-        let loaded = await MixArtworkCache.palette(for: covers)
+        let loaded = await PlaylistMosaic.palette(for: covers)
         guard !Task.isCancelled, artworkRequest == request else { return }
         palette = loaded
     }

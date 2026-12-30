@@ -157,6 +157,7 @@ extension JellyfinLibrary {
         query.startIndex = start
         query.limit = count
         let page = try await musicLibraryItems(query)
+        if sort == .title { await noteTitlePage(page, startIndex: startIndex) }
         let songs = try (page.items ?? []).map { try collectionTrack(from: $0) }
         return (songs, page.totalRecordCount.map(Int.init) ?? songs.count)
     }
@@ -348,7 +349,7 @@ extension JellyfinLibrary {
         return try await collectionItems(query: query)
     }
 
-    /// The song list in one order, without its page. The letter index counts against the title list.
+    /// The song list in one order, without its page. The letter index looks for its places in the title list.
     func songsQuery(sort: SongSort) -> Operations.GetItems.Input.Query {
         var query = collectionQuery(type: .audio)
         query.fields = [.mediaSources]
@@ -356,9 +357,13 @@ extension JellyfinLibrary {
         query.sortOrder = [.ascending]
         switch sort {
         case .title:
-            query.sortBy = [.sortName]
+            // Not by sort name alone: a song's begins with its disc and track number. After the title, the album and the
+            // sort name keep songs of the same title in one order, so that no page repeats one or leaves it out.
+            query.sortBy = [.name, .album, .sortName]
         case .artist:
-            query.sortBy = [.artist, .album, .parentIndexNumber, .indexNumber]
+            // The album's artist: by a song's own the server takes whichever of them comes first in the alphabet, so
+            // a guest's name would decide where a song stands.
+            query.sortBy = [.albumArtist, .album, .parentIndexNumber, .indexNumber]
         case .album:
             query.sortBy = [.album, .parentIndexNumber, .indexNumber]
         case .recentlyAdded:
@@ -440,7 +445,7 @@ extension JellyfinLibrary {
             artist: item.albumArtist ?? item.albumArtists?.first?.name ?? item.artists?.first ?? "",
             year: item.productionYear.map(Int.init),
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-            dateAdded: item.dateCreated
+            dateAdded: item.dateCreated?.known
         )
     }
 
@@ -482,8 +487,9 @@ extension JellyfinLibrary {
                 Double($0) / 10_000_000
             } ?? 0,
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-            dateCreated: item.dateCreated,
-            source: PlaylistSource(allstarrKind: item.allstarrPlaylistKind)
+            dateCreated: item.dateCreated?.known,
+            source: PlaylistSource(allstarrKind: item.allstarrPlaylistKind),
+            isKeptByAllstarr: item.allstarrPlaylistKind != nil
         )
     }
 

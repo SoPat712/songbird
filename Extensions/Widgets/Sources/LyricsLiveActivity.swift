@@ -5,18 +5,17 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-/// The playing song's lyric on the Lock Screen and in the Dynamic Island. The app sends a new
+/// The playing song's lyric on the Lock Screen, in the Dynamic Island, on the car's Dashboard and in the Apple Watch's
+/// Smart Stack. The app sends a new
 /// state as each line starts (`LyricsActivityBridge`); this only draws it, with the views the app's test screen uses
 /// (`LyricsActivityViews`).
 struct LyricsLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LyricsActivityAttributes.self) { context in
-            LyricsActivityLockScreenView(
-                display: context.display, cover: LyricsActivityArtwork.image(context.state.coverFile)
-            )
-            .activityBackgroundTint(Color.black.opacity(0.45))
-            .activitySystemActionForegroundColor(.white)
-            .widgetURL(WidgetSharedData.nowPlayingURL)
+            LyricsActivityContent(display: context.display, cover: LyricsActivityArtwork.image(context.state.coverFile))
+                .activityBackgroundTint(Color.black.opacity(0.45))
+                .activitySystemActionForegroundColor(.white)
+                .widgetURL(WidgetSharedData.nowPlayingURL)
         } dynamicIsland: { context in
             let display = context.display
             // Read once for every part of the island.
@@ -48,14 +47,30 @@ struct LyricsLiveActivity: Widget {
             .widgetURL(WidgetSharedData.nowPlayingURL)
             .keylineTint(.white.opacity(0.5))
         }
+        // Without a size of its own the car shows the closed island's two parts: a cover and a symbol, no words.
+        .supplementalActivityFamilies([.small])
+    }
+}
+
+private struct LyricsActivityContent: View {
+    let display: LyricsActivityDisplay
+    let cover: CGImage?
+    @Environment(\.activityFamily) private var family
+
+    var body: some View {
+        switch family {
+        case .small: LyricsActivitySmallView(display: display, cover: cover)
+        default: LyricsActivityLockScreenView(display: display, cover: cover)
+        }
     }
 }
 
 extension ActivityViewContext<LyricsActivityAttributes> {
     fileprivate var display: LyricsActivityDisplay {
         LyricsActivityDisplay(
-            title: state.title, artist: state.artist, line: state.line, next: state.next, isBreak: state.isBreak,
-            isPlaying: state.isPlaying, isStale: isStale
+            title: state.title, artist: state.artist, line: state.line, next: state.next,
+            translation: state.translation,
+            isBreak: state.isBreak, isPlaying: state.isPlaying, isStale: isStale
         )
     }
 }

@@ -17,7 +17,7 @@ description: "Songbird is a native iPhone and iPad player for the music on your 
     <div class="pitch">
       <h1><span>{{ home.hero.headline | smartify }}</span></h1>
       <p class="lede">{{ home.hero.opening | smartify }}</p>
-      <p class="actions"><a class="button white" href="{{ site.data.links.app_store }}">{{ home.hero.button | smartify }}</a><a class="button clear" href="{{ '/guides/connect/' | relative_url }}">{{ home.hero.second_button | smartify }}</a></p>
+      <p class="actions">{% if site.data.links.app_store %}<a class="button white" href="{{ site.data.links.app_store }}">{{ home.hero.button | smartify }}</a>{% else %}<span class="button white soon">{{ home.hero.soon | smartify }}</span>{% endif %}<a class="button clear" href="{{ '/guides/connect/' | relative_url }}">{{ home.hero.second_button | smartify }}</a></p>
       <p class="state">{{ home.hero.state | smartify }}</p>
     </div>
     {% include player.html %}
@@ -120,10 +120,12 @@ description: "Songbird is a native iPhone and iPad player for the music on your 
 <section class="wide get" id="get-it" aria-labelledby="get-it-title">
   <div>
     <h2 id="get-it-title">{{ home.get.heading | smartify }}</h2>
-    {% include text.html t=home.get.text %}
+    {% if site.data.links.app_store %}{% include text.html t=home.get.text %}{% else %}{% include text.html t=home.get.soon %}{% endif %}
     {% include text.html t=home.get.more %}
   </div>
+  {%- if site.data.links.app_store %}
   <p><a class="button accent" href="{{ site.data.links.app_store }}">{{ home.get.button | smartify }}</a></p>
+  {%- endif %}
 </section>
 
 <section class="wide last" aria-labelledby="guides">

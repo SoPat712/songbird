@@ -18,6 +18,7 @@ struct HomeAlbumTile: View {
         .buttonStyle(.plain)
         .albumContextMenu(album)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel([title, artist].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 }
@@ -51,6 +52,7 @@ struct HomeJumpBackInTile: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(title), \(subtitle)")
     }
 
@@ -188,20 +190,20 @@ struct HomeRecentSongRow: View {
                     // 20-point gutter put the star against the screen's edge.
                     .modifier(LovedSongMark(song: recent.song, gutterWidth: pageMargin))
                 SongRowMoreButton(song: recent.song)
-                    .accessibilityLabel("More actions for \(MediaTitleFormatting.song(recent.song.track.title))")
             } else {
                 playButton
                     .modifier(LovedSongMark(song: recent.song, gutterWidth: pageMargin))
-                moreActionsLabel.accessibilityHidden(true)
+                SongRowMoreLabel().reachesIntoMargin().accessibilityHidden(true)
             }
         }
-        .songRowEnd(3)
+        .songRowEnd()
         .songSwipes(recent.song, isEnabled: showsSongContextMenus, gutter: pageMargin)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))
                 .frame(height: 0.5)
                 .padding(.leading, 56)
+                .songRowEnd()
                 .allowsHitTesting(false)
         }
     }
@@ -218,21 +220,12 @@ struct HomeRecentSongRow: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             "\(MediaTitleFormatting.song(recent.song.track.title)), \(recent.song.isExplicit == true ? String(localized: "Explicit, ", comment: "Explicit-content prefix before the artist in an accessibility description.") : "")\(SongRowFormatting.subtitle(MediaTitleFormatting.artist(recent.song.track.artist), duration: recent.song.track.duration)), \(timeOfDay ?? relativeTime(compact: false))"
         )
         .saysWhilePlaying(recent.song.track)
         .accessibilityHint("Play song. Touch and hold for song actions.")
-    }
-
-    private var moreActionsLabel: some View {
-        Image(systemName: "ellipsis")
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .frame(width: 18, height: 18)
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
-            .accessibilityHidden(true)
     }
 
     private func relativeTime(compact: Bool) -> String {

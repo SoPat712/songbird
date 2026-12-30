@@ -716,6 +716,17 @@ actor DownloadEngine {
         return .file(url: url, headers: [:], container: url.pathExtension.isEmpty ? nil : url.pathExtension)
     }
 
+    /// A downloaded song's file with what it was downloaded from.
+    func keptCopy(accountId: UUID, itemId: String) async -> KeptCopy? {
+        await start()
+        guard let record = records[Key(accountId: accountId, itemId: itemId)], record.state == "downloaded",
+            let url = localURL(record)
+        else { return nil }
+        return KeptCopy(
+            file: url, isOriginal: record.quality == DownloadQuality.original.rawValue,
+            details: try? JSONDecoder().decode(PlayableTrack.self, from: record.metadata))
+    }
+
     /// Throws away a downloaded file that came back empty, short or unplayable, and downloads the
     /// song again; until then it streams.
     func discardBrokenFile(accountId: UUID, itemId: String) async {
@@ -739,10 +750,23 @@ actor DownloadEngine {
 
     /// The song has another recording on the server now. A downloaded file is replaced; one still on its way starts
     /// over, since what has arrived, and the link it came from, are the old recording's.
-    func replaceRecording(accountId: UUID, itemId: String) async {
+    func replaceRecording(accountId: UUID, itemId: String, with track: PlayableTrack? = nil) async {
         await start()
         let key = Key(accountId: accountId, itemId: itemId)
         guard var record = records[key] else { return }
+        // The next copy is of the file `track` speaks of. With the old file's details it was taken for another one's
+        // at every play, and fetched again each time.
+        if let track, var kept = tracks[key] ?? (try? JSONDecoder().decode(PlayableTrack.self, from: record.metadata)) {
+            kept.duration = track.duration ?? kept.duration
+            kept.bitrate = track.bitrate ?? kept.bitrate
+            // An MP3 replaced by a file iOS can't open has to be asked for converted.
+            kept.container = track.container ?? kept.container
+            if let metadata = try? JSONEncoder().encode(kept) {
+                record.metadata = metadata
+                records[key] = record
+                tracks[key] = kept
+            }
+        }
         guard record.state != "downloaded" else {
             await discardBrokenFile(accountId: accountId, itemId: itemId)
             return
@@ -1382,7 +1406,8 @@ actor DownloadEngine {
                     }
                 return DownloadItem(
                     track: track, state: state, quality: DownloadQuality(rawValue: record.quality) ?? .original,
-                    addedAt: record.addedAt)
+                    addedAt: record.addedAt,
+                    container: record.path.map { URL(filePath: $0).pathExtension }.flatMap { $0.isEmpty ? nil : $0 })
             }
             if presentedAccountId != accountId || updatedItems != presentedItems {
                 let previous = Dictionary(uniqueKeysWithValues: presentedItems.map { ($0.id, $0) })
@@ -1532,7 +1557,7 @@ actor DownloadEngine {
     static func request(link url: URL, connection: MusicAccountConnection, allowsCellular: Bool) throws -> URLRequest {
         try connection.securityPolicy.validate(url)
         var request = URLRequest(url: url)
-        for (name, value) in connection.jellyfin?.customHeaderFields(for: url) ?? [:] {
+        for (name, value) in connection.customHeaderFields(for: url) {
             request.setValue(value, forHTTPHeaderField: name)
         }
         request.allowsCellularAccess = allowsCellular

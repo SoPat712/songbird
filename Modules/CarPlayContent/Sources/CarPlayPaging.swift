@@ -19,6 +19,15 @@ public struct CarPlayPageLayout: Equatable, Sendable {
 
 /// Fits lists to `CPListTemplate.maximumItemCount` and `maximumSectionCount`, which the car trims silently.
 public enum CarPlayPaging {
+    /// Rows of a list that stay while a car limits lists for the drive.
+    static let whileLimited = 12
+
+    /// How many rows a list may have now. `CPListTemplate.maximumItemCount` stays the same while a car limits lists for
+    /// the drive: the car showed the first twelve, and the More… row behind them was cut off with the rest.
+    public static func itemLimit(maximumItemCount: Int, listsAreLimited: Bool) -> Int {
+        listsAreLimited ? min(whileLimited, maximumItemCount) : maximumItemCount
+    }
+
     /// Rows a list shows from `loaded` items of `total` (nil when unknown), leaving room for its More… row.
     public static func layout(loaded: Int, total: Int?, maximumItemCount: Int) -> CarPlayPageLayout {
         let capacity = max(2, maximumItemCount)

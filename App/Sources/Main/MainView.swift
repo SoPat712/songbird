@@ -35,6 +35,7 @@ struct MainView: View {
     @State private var subsonicLyricsLoader = SubsonicLyricsLoader()
     @State private var playbackCoordinator = LibraryPlaybackCoordinator()
     @State private var pagesUnderPlayer = PagesUnderPlayer()
+    @State private var pageRoom = PageRoom()
     @State private var sidebarEdge = SidebarEdge()
     @State private var asksForNewPlaylist = false
     @State private var isCreatingPlaylist = false
@@ -89,18 +90,10 @@ struct MainView: View {
                 )
             )
             .onAppear {
-                WatchBridge.current?.share(lyrics: lyricsLoader, subsonicLyrics: subsonicLyricsLoader, facts: itemFacts)
-                // The Lock Screen's lyric reads the same lyrics, for the playing song only.
-                LyricsActivityBridge.current?.share(
-                    lyrics: { [accounts, player, lyricsLoader, subsonicLyricsLoader] in
-                        let id = player.currentTrack?.id
-                        if accounts.currentServerKind == .subsonic {
-                            return subsonicLyricsLoader.follows(id) ? subsonicLyricsLoader.lyrics : nil
-                        }
-                        return lyricsLoader.follows(id) ? lyricsLoader.lyrics : nil
-                    },
-                    showsLyrics: { [accounts] in accounts.musicFeatures.showsLyrics }
-                )
+                // The Watch, the Lock Screen and the car read the same lyrics, for the playing song only.
+                PlayingLyrics.current?.share(
+                    lyrics: lyricsLoader, subsonicLyrics: subsonicLyricsLoader, facts: itemFacts)
+                WatchBridge.current?.share(facts: itemFacts)
             }
             .task {
                 do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
@@ -195,7 +188,7 @@ struct MainView: View {
                 guard !showsNowPlaying, let failure = player.playbackFailure, !failure.skipped else { return }
                 playbackError = failure.message
             }
-            .tabBarMinimizeBehavior(player.currentTrack == nil ? .never : .onScrollDown)
+            .tabBarMinimizeBehavior(player.hasCurrentTrack ? .onScrollDown : .never)
             .sheet(isPresented: $showsYou) {
                 // Outside `.environment(itemFacts)` above, so it's passed in; Library requests reads it.
                 YouSheet()
@@ -226,7 +219,7 @@ struct MainView: View {
             ) {
                 Button("OK", role: .cancel) { playbackError = nil }
             } message: {
-                Text(playbackError ?? "")
+                Text(radioFailure?.message ?? playbackError ?? "")
             }
             .modifier(DownloadFailureAlert())
             .modifier(AccountIssuePrompt(isBlocked: showsYou || showsNowPlaying || playbackError != nil))
@@ -279,6 +272,8 @@ struct MainView: View {
             }
             DebugHitchProbe.mark("opening Now Playing")
             showsNowPlaying = true
+            // `-SongbirdDebugTurns`: Now Playing's turns are timed with nothing else going on.
+            guard !ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTurns") else { return }
             // The stress variant: Now Playing's own part (about 52 s), then the app around it.
             if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStress") {
                 await pause(54)
@@ -461,6 +456,10 @@ struct MainView: View {
                         libraryRouter.show(LibraryChipPage(selection: section))
                     }
                 },
+                showList: { page in
+                    libraryRouter.path = []
+                    selectedDestination = .list(page)
+                },
                 showYou: { showsYou = true },
                 showDetails: { debugSongDetails = $0 },
                 showNowPlaying: {
@@ -488,7 +487,23 @@ struct MainView: View {
     private var tabsWithPlayer: some View {
         // On the tabs alone: the pages opened from the player lie over it and follow the phone.
         let tabs = self.tabs.environment(pagesUnderPlayer)
-            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { cornerPlayer }
+            .environment(
+                \.playerBarRoom,
+                usesTabletLayout && player.hasCurrentTrack ? PlayerBarPieces.height + PlayerBarPieces.margin : 0
+            )
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if usesTabletLayout, player.hasCurrentTrack {
+                    Color.clear.frame(height: PlayerBarPieces.height + PlayerBarPlace.bottom).allowsHitTesting(false)
+                }
+            }
+            // Not in the inset itself, which rises with the keyboard: a small floating one pushed the bar up into the
+            // middle of the page.
+            .overlay(alignment: .bottom) {
+                cornerPlayer
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea([.container, .keyboard], edges: .bottom)
+            }
+            .environment(pageRoom)
             .modifier(
                 NewPlaylistPrompt(isPresented: $asksForNewPlaylist, isCreating: $isCreatingPlaylist) { playlist in
                     selectedDestination = usesTabletLayout ? .section(.playlists) : .tab(.library)
@@ -497,7 +512,7 @@ struct MainView: View {
                     PlaylistListChanges.shared.changed()
                 }
             )
-        let showsAccessory = player.currentTrack != nil && !usesTabletLayout
+        let showsAccessory = player.hasCurrentTrack && !usesTabletLayout
         if #available(iOS 26.1, *) {
             tabs
                 .tabViewBottomAccessory(isEnabled: showsAccessory) {
@@ -514,13 +529,23 @@ struct MainView: View {
         }
     }
 
-    /// A wide window has no tab bar at its foot to sit on. The system's own bar would take the whole width there; this
-    /// one keeps to the corner, and the page shows beside it.
+    /// A wide window has no tab bar at its foot to sit on, so the player is a bar of its own in the middle of the page.
+    /// Its song menu opens pages on the tab behind it, as the song's rows there do.
     @ViewBuilder private var cornerPlayer: some View {
-        if usesTabletLayout, player.currentTrack != nil {
+        if usesTabletLayout, player.hasCurrentTrack {
             miniPlayer
-                .modifier(MiniPlayerCorner())
+                .modifier(PlayerBarPlace())
+                .environment(routerBehindPlayer)
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+        }
+    }
+
+    private var routerBehindPlayer: BrowseRouter {
+        switch selectedDestination.browseTab {
+        case .home: homeRouter
+        case .library: libraryRouter
+        case .forYou: forYouRouter
+        case .search: searchRouter
         }
     }
 
@@ -533,13 +558,19 @@ struct MainView: View {
             }
             .background { NowPlayingRehearsal { nowPlaying.environment(itemFacts) } }
         }
+        .environment(pagesUnderPlayer)
     }
 
     private var playbackErrorTitle: String {
-        if let playbackError, playbackError.hasPrefix("Couldn't start "), playbackError.hasSuffix(" Radio.") {
-            return String(localized: "Couldn't start Radio")
-        }
-        return String(localized: "Couldn't play")
+        radioFailure == nil ? String(localized: "Couldn't play") : String(localized: "Couldn't start Radio")
+    }
+
+    /// What the alert is about when it is a radio that couldn't start: its error only says the title again, and this
+    /// says why.
+    private var radioFailure: PlayerController.PlaybackFailure? {
+        guard let playbackError, playbackError.hasPrefix("Couldn't start "), playbackError.hasSuffix(" Radio.")
+        else { return nil }
+        return player.radioFailure
     }
 
     /// The player as the cover presents it. Out of the body's chain, which is as long as the compiler will type-check.
@@ -547,6 +578,7 @@ struct MainView: View {
         let cover =
             nowPlaying
             .environment(itemFacts)
+            .environment(pagesUnderPlayer)
             .background {
                 // On an iPad too: turning it laid out Home and its sidebar under the player, which took most of the
                 // quarter of a second the picture stood still. A window resized by hand has its pages follow as the
@@ -568,6 +600,8 @@ struct MainView: View {
         // SwiftUI redrew in full (three of the twelve passes per skip, `-SongbirdDebugPlayerChanges`).
         NowPlayingView(initialMode: nowPlayingMode) {
             selectedDestination = .tab(.search)
+        } onBrowse: {
+            openBehindPlayer($0)
         }
         .equatable()
         // The page for the largest text sizes is a phone's: on an iPad its controls covered Up next. An iPad's own
@@ -578,6 +612,16 @@ struct MainView: View {
         // account never heard of its lyrics: three dots for as long as the song played (seen on Navidrome's demo
         // server), while the mini player, which reads the loader directly, had them.
         .environment(subsonicLyricsLoader)
+    }
+
+    /// Opens an artist, an album or a playlist named in the player on the tab behind it, and closes the player over it.
+    /// In a sheet over the player such a page had no tabs, no way back to what was open before, and was gone with it.
+    private func openBehindPlayer(_ page: AnyHashable) {
+        // In place before the player begins to leave, so it uncovers the page and not the one before it.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { routerBehindPlayer.showUnlessOnTop(page) }
+        showsNowPlaying = false
     }
 
     private var tabs: some View {
@@ -677,7 +721,7 @@ struct MainView: View {
         .onChange(of: accounts.currentAccountId) {
             forYouRouter.path = []
         }
-        .tabViewSidebarHeader { SidebarEdgeMark(edge: sidebarEdge) }
+        .tabViewSidebarHeader { SidebarEdgeMark(edge: sidebarEdge, room: pageRoom) }
         .tabViewSidebarBottomBar {
             VStack(spacing: 0) {
                 SidebarDownloadsRow {
@@ -712,7 +756,7 @@ struct MainView: View {
                     showsNowPlaying = true
                 }
                 .keyboardShortcut("l", modifiers: .command)
-                .disabled(player.currentTrack == nil)
+                .disabled(!player.hasCurrentTrack)
             }
             .hidden()
             .accessibilityHidden(true)
@@ -1087,14 +1131,16 @@ private struct EditableSidebar: ViewModifier {
     func body(content: Content) -> some View { content.tabViewCustomization($customization) }
 }
 
-/// Stands above the sidebar's rows without being seen, to learn where they start.
+/// Stands above the sidebar's rows without being seen, to learn where they start and how wide the sidebar is.
 private struct SidebarEdgeMark: View {
     let edge: SidebarEdge
+    let room: PageRoom
 
     var body: some View {
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: 0)
+            .background { SidebarSpanProbe { room.note(sidebarSpan: $0) } }
             .accessibilityHidden(true)
             .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .global).minX

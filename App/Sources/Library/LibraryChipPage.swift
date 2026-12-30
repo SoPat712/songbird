@@ -60,8 +60,11 @@ struct LibraryChipPageView: View {
     @State private var hasNoAlbums = false
 
     private var selection: LibrarySection { page.selection }
+    private var sortChoices: [AlbumSort] { AlbumSort.choices(on: accounts.currentMusicCapabilities) }
     private var albumSort: AlbumSort {
-        page.visitAlbumSort ?? AlbumSort(rawValue: albumSortValue) ?? .recentlyAdded
+        let sort = page.visitAlbumSort ?? AlbumSort(rawValue: albumSortValue) ?? .recentlyAdded
+        // Most played may have been chosen on another account, whose server has it.
+        return sortChoices.contains(sort) ? sort : .recentlyAdded
     }
 
     var body: some View {
@@ -76,7 +79,8 @@ struct LibraryChipPageView: View {
                                 set: {
                                     page.visitAlbumSort = nil
                                     albumSortValue = $0.rawValue
-                                }))
+                                }),
+                            choices: sortChoices)
                         Button(action: shuffleAlbums) {
                             Image(systemName: "shuffle")
                                 .accessibilityHidden(true)
@@ -221,7 +225,8 @@ struct LibrarySortMenu<Choices: View>: View {
     }
 }
 
-/// A Library page's top: the big title with its count beside it, then the list. The row of chips that
+/// A Library page's top: the big title with its count beside it, then the list. On a tablet's own tabs the title is in
+/// the bar and this only the space under it (`libraryTitleInBar`). The row of chips that
 /// repeated the Library tab's own list under every title is gone: the tab's list is where a page is chosen.
 struct LibraryPageHeader: View {
     /// The page's top, for the A–Z slider's first letter.
@@ -238,23 +243,32 @@ struct LibraryPageHeader: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.titleStandsInBar) private var titleStandsInBar
+
+    /// The least the A–Z slider keeps from the page's top: this header, or the space left where the title is in the bar.
+    static func height(titleStandsInBar: Bool) -> CGFloat { titleStandsInBar ? 8 : 52 }
 
     var body: some View {
+        if titleStandsInBar {
+            // As far under the bar as Home's first section.
+            Color.clear
+                .frame(height: Self.height(titleStandsInBar: true))
+                .accessibilityHidden(true)
+                .id(Self.topID)
+        } else {
+            titleRow.id(Self.topID)
+        }
+    }
+
+    private var titleRow: some View {
         let layout =
             dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             layout {
                 BrowseContentTitle(title: title)
-                Text(count.map { $0.formatted() } ?? " ")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.numericText(value: Double(count ?? 0)))
-                    .animation(reduceMotion ? nil : SongbirdMotion.list, value: count)
-                    .accessibilityLabel(spokenCount ?? count.map { $0.formatted() } ?? "")
-                    .accessibilityHidden(count == nil)
+                LibraryPageCount(count: count, spokenCount: spokenCount)
             }
             .padding(.leading, pageMargin)
             .padding(
@@ -264,6 +278,41 @@ struct LibraryPageHeader: View {
             )
             Spacer().frame(height: 12)
         }
-        .id(Self.topID)
+    }
+}
+
+extension View {
+    /// What stands alone under a Library page's header, such as the message of an empty list, as tall as the rest of
+    /// a page of this height: the message comes to its middle.
+    func fillsLibraryPage(height: CGFloat, alignment: Alignment = .center) -> some View {
+        modifier(FillsLibraryPage(pageHeight: height, alignment: alignment))
+    }
+}
+
+private struct FillsLibraryPage: ViewModifier {
+    let pageHeight: CGFloat
+    let alignment: Alignment
+    @Environment(\.titleStandsInBar) private var titleStandsInBar
+
+    func body(content: Content) -> some View {
+        let header = LibraryPageHeader.height(titleStandsInBar: titleStandsInBar)
+        content.frame(maxWidth: .infinity, minHeight: max(0, pageHeight - header - 8), alignment: alignment)
+    }
+}
+
+/// The number beside a Library page's title.
+struct LibraryPageCount: View {
+    let count: Int?
+    let spokenCount: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Text(count.map { $0.formatted() } ?? " ")
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .contentTransition(.numericText(value: Double(count ?? 0)))
+            .animation(reduceMotion ? nil : SongbirdMotion.list, value: count)
+            .accessibilityLabel(spokenCount ?? count.map { $0.formatted() } ?? "")
+            .accessibilityHidden(count == nil)
     }
 }

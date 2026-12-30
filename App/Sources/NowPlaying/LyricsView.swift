@@ -25,6 +25,8 @@ final class LyricsViewportSnapshot {
     var playbackID: UUID?
     var following = LyricsFollowingState()
     var scrollOffset: CGFloat?
+    /// When the lyrics were last on screen.
+    var leftSightAt: TimeInterval?
     /// The playback whose lyrics last came on screen. Another song's lyrics make their entrance even when they
     /// were ready at once; the same song's, coming back from another pane or arriving in a better version, don't
     /// enter twice. It outlives `reset`, which is about where the listener had scrolled to.
@@ -34,6 +36,7 @@ final class LyricsViewportSnapshot {
         self.playbackID = playbackID
         following = LyricsFollowingState()
         scrollOffset = nil
+        leftSightAt = nil
     }
 }
 
@@ -72,7 +75,7 @@ struct LyricsPaneButtons: Equatable {
     /// The song or stage the actions belong to: they are handed over again when it changes.
     var owner: UUID
     var showsFollowButton: Bool
-    var currentLineSymbol: String
+    var currentLineIsAbove: Bool
     var showsTranslationButton: Bool
     var isOn: Bool
     var phase: LyricsTranslationPhase
@@ -133,6 +136,9 @@ struct LyricsPaneStyle: Equatable, Sendable {
     var centerShift: CGFloat = 0
     /// The pane can show the lyrics at less than half their own layout's size.
     var mayBeSmall = false
+    /// The pane on screen, and how large the lyrics' own layout is drawn in it.
+    var size = CGSize.zero
+    var scale: CGFloat = 1
 }
 
 #if DEBUG
@@ -815,8 +821,7 @@ struct LyricsView: View {
                         let showsTranslationButton =
                             (translationsAreAvailable || translationPhase == .translating)
                             && !loadingIsActive && reveal.isShown
-                        let symbol =
-                            showsFollowButton ? currentLineSymbol(bounds: bounds, in: viewport) : "arrow.down.to.line"
+                        let isAbove = showsFollowButton && currentLineIsAbove(bounds: bounds, in: viewport)
                         let follow: @MainActor () -> Void = {
                             resumeTask?.cancel()
                             resumeFollowing(using: proxy, explicitly: true)
@@ -827,7 +832,7 @@ struct LyricsView: View {
                                     slot: paneButtons,
                                     buttons: LyricsPaneButtons(
                                         owner: buttonsOwner, showsFollowButton: showsFollowButton,
-                                        currentLineSymbol: symbol, showsTranslationButton: showsTranslationButton,
+                                        currentLineIsAbove: isAbove, showsTranslationButton: showsTranslationButton,
                                         isOn: showsTranslations, phase: translationPhase,
                                         toggleFeedback: translationToggleFeedback,
                                         failureFeedback: translationFailureFeedback),
@@ -837,7 +842,7 @@ struct LyricsView: View {
                                     Spacer(minLength: 0)
                                     HStack(alignment: .bottom) {
                                         LyricsFollowTranslationPill(
-                                            showsFollowButton: showsFollowButton, currentLineSymbol: symbol,
+                                            showsFollowButton: showsFollowButton, currentLineIsAbove: isAbove,
                                             showsTranslationButton: showsTranslationButton,
                                             isOn: showsTranslations, phase: translationPhase,
                                             toggleFeedback: translationToggleFeedback,
@@ -1080,25 +1085,20 @@ struct LyricsView: View {
             ], startPoint: .top, endPoint: .bottom)
     }
 
-    private func currentLineSymbol(bounds: LyricsViewportBounds, in viewport: GeometryProxy) -> String {
-        guard let presentation, let id = presentation.followID(at: selectionPosition) else {
-            return "arrow.down.to.line"
-        }
+    private func currentLineIsAbove(bounds: LyricsViewportBounds, in viewport: GeometryProxy) -> Bool {
+        guard let presentation, let id = presentation.followID(at: selectionPosition) else { return false }
         let frames = bounds.entries.mapValues { viewport[$0] }
         let currentLine = presentation.currentLineIndex(at: selectionPosition).flatMap { bounds.rows[$0] }
         let visibleHeight = max(0, viewport.size.height - controlsOverlayHeight)
         if let frame = currentLine.map({ viewport[$0] }) ?? frames[id] {
-            if frame.minY < 0 { return "arrow.up.to.line" }
-            if frame.maxY > visibleHeight { return "arrow.down.to.line" }
-            return frame.midY < visibleHeight * 0.5 ? "arrow.up.to.line" : "arrow.down.to.line"
+            if frame.minY < 0 { return true }
+            return frame.maxY <= visibleHeight && frame.midY < visibleHeight * 0.5
         }
         // Lazy rows outside the viewport may have no bounds; their order still locates the current line.
         guard let current = presentation.entries.firstIndex(where: { $0.id == id }),
             let firstVisible = presentation.entries.firstIndex(where: { (frames[$0.id]?.maxY ?? -.infinity) > 0 })
-        else {
-            return "arrow.up.to.line"
-        }
-        return current < firstVisible ? "arrow.up.to.line" : "arrow.down.to.line"
+        else { return true }
+        return current < firstVisible
     }
 
     private func lyricGroup(
@@ -1146,7 +1146,9 @@ struct LyricsView: View {
     ) -> some View {
         let isCurrent = row.index == currentIndex
         // Background vocals sweep word by word while they are sung, like the lead line.
-        let isSinging = isCurrent || backgroundIsLit(row, currentIndex: currentIndex)
+        let isSinging =
+            isCurrent || isSungAlong(row, currentIndex: currentIndex)
+            || backgroundIsLit(row, currentIndex: currentIndex)
         let opacity = opacity(for: row, currentIndex: currentIndex)
         let translation = presentation?.translations[row.index]
         let seek: @MainActor (TimeInterval) -> Void = { time in
@@ -1420,12 +1422,19 @@ struct LyricsView: View {
     private func opacity(for row: LyricsRow, currentIndex: Int?) -> Double {
         let isBackground = row.line.part == .background
         if lyrics.timing == .plain { return isBackground ? contrast.lineOpacity(0.5) : 0.85 }
-        let isActive = row.index == currentIndex || backgroundIsLit(row, currentIndex: currentIndex)
+        let isActive =
+            row.index == currentIndex || isSungAlong(row, currentIndex: currentIndex)
+            || backgroundIsLit(row, currentIndex: currentIndex)
         if LyricsStyle.current == .soft {
             return contrast.lineOpacity(isActive ? LyricsStyle.softActiveOpacity : LyricsStyle.softInactiveOpacity)
         }
         return contrast.lineOpacity(
             isActive ? (isBackground ? 0.8 : 1) : (isBackground ? 0.3 : LyricsStyle.inactiveOpacity))
+    }
+
+    private func isSungAlong(_ row: LyricsRow, currentIndex: Int?) -> Bool {
+        currentIndex != nil
+            && presentation?.timeline.isSungAlong(lineIndex: row.index, at: selectionPosition) == true
     }
 
     /// A background vocal lights while it is sung and then stays lit, like its lead line, until another group
@@ -1573,7 +1582,7 @@ enum LyricsTranslationPhase: Equatable {
 
 struct LyricsFollowTranslationPill: View {
     let showsFollowButton: Bool
-    let currentLineSymbol: String
+    let currentLineIsAbove: Bool
     let showsTranslationButton: Bool
     let isOn: Bool
     let phase: LyricsTranslationPhase
@@ -1595,9 +1604,14 @@ struct LyricsFollowTranslationPill: View {
             VStack(spacing: 0) {
                 if showsFollowButton {
                     Button(action: onFollow) {
-                        Image(systemName: currentLineSymbol)
+                        // One arrow draws itself out and the other in. Faster than usual: lyrics thrown past the line
+                        // being sung can ask for the next change before this one is through.
+                        Image(systemName: currentLineIsAbove ? "arrow.up.to.line" : "arrow.down.to.line")
                             .font(.body.weight(.semibold))
-                            .contentTransition(.symbolEffect(.replace))
+                            .contentTransition(
+                                reduceMotion ? .identity : .symbolEffect(.replace, options: .speed(1.5))
+                            )
+                            .animation(reduceMotion ? nil : .default, value: currentLineIsAbove)
                             .frame(width: 44, height: 44)
                             .contentShape(.rect)
                             .accessibilityHidden(true)
@@ -1715,7 +1729,7 @@ private struct LyricsTranslationButton: View {
     @Previewable @State var isOn = false
     @Previewable @State var toggleFeedback = 0
     LyricsFollowTranslationPill(
-        showsFollowButton: isBrowsing, currentLineSymbol: "arrow.down.to.line",
+        showsFollowButton: isBrowsing, currentLineIsAbove: false,
         showsTranslationButton: true, isOn: isOn, phase: .done,
         toggleFeedback: toggleFeedback, failureFeedback: 0, foreground: LyricsPreview.palette.primaryText,
         onFollow: { isBrowsing = false },
@@ -1903,6 +1917,7 @@ struct LyricsInterludeRow: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.lyricsFrameDriver) private var frameDriver
     @ScaledMetric(relativeTo: .largeTitle) private var dotSize: CGFloat = 9
     @ScaledMetric(relativeTo: .largeTitle) private var lineHeight: CGFloat = 39
     @State var isVisible = false
@@ -1933,7 +1948,8 @@ struct LyricsInterludeRow: View {
 
     private var dots: some View {
         LyricsClockTimeline(
-            source: clockSource, paused: !isVisible || !stageIsVisible, pausesWhenStopped: handoffIsComplete,
+            source: clockSource, paused: !isVisible || !stageIsVisible || frameDriver?.isResting == true,
+            pausesWhenStopped: handoffIsComplete,
             // Every break of the song has its row, and each ran at the display's full rate for the whole song.
             movingRange: handoffIsComplete ? (interlude.start - 1)...(max(interlude.start, interlude.end) + 0.1) : nil
         ) { frame, date in
@@ -2445,13 +2461,17 @@ private struct LyricsLineText: View {
 
     @ViewBuilder
     private func sweepContent(at date: Date, layout: Text.Layout, origin: CGPoint) -> some View {
-        let frame = clockSource.frame
-        let playbackClock = frame.clock
-        let follows = followsWordClock(playbackClock)
-        let framePosition = renderedPosition(playbackClock.position(at: LyricsFrameTime.hostTime), follows: follows)
+        // Under the Core Animation sweep a line stands still whatever the time is. Asking for the time all the same
+        // built every line of the song again each time the player renewed its clock, twice a second.
+        let frame = sweepsInLayers ? nil : clockSource.frame
+        let playbackClock = frame?.clock
+        let follows = playbackClock.map(followsWordClock) ?? false
+        let framePosition = renderedPosition(
+            playbackClock?.position(at: LyricsFrameTime.hostTime) ?? 0, follows: follows)
         return LyricsSweepLayer(
             renderer: loadingRenderer(
-                position: framePosition, followsWordClock: follows, previewsPosition: frame.scrub.isPreviewing
+                position: framePosition, followsWordClock: follows,
+                previewsPosition: frame?.scrub.isPreviewing ?? false
             ), layout: layout, origin: origin
         )
         // Under the Core Animation sweep this row stands still, so its activation needs no per-frame redraw.
@@ -2654,7 +2674,9 @@ private struct LyricsLineText: View {
     private func updateMotion() {
         let frame = clockSource.frame
         let playbackClock = frame.clock
-        guard followsWordClock(playbackClock), isTimed, animatesWords, isVisible, !reduceMotion else { return }
+        // Core Animation draws the sweep from its own times; nothing reads the springs beside it.
+        guard !sweepsInLayers, followsWordClock(playbackClock), isTimed, animatesWords, isVisible, !reduceMotion
+        else { return }
         let hostTime = PlaybackTimingAnchor.currentHostTime
         let position = playbackClock.position(at: LyricsFrameTime.hostTime)
         let targets = timings.map { $0.target(at: position) }
@@ -3333,6 +3355,8 @@ struct LyricsLineSelection: Equatable {
     let upcomingIndex: Int?
     let interludeID: Int?
     let activeBackgrounds: [Int]
+    /// The other voice's line in a duet.
+    var sungAlong: [Int] = []
     let timelineID: UUID
     var scrub = NowPlayingScrubState.Selection()
 }
@@ -3492,6 +3516,7 @@ struct LyricsPresentation {
             activeBackgrounds: groups.flatMap(\.backgrounds).compactMap { row in
                 timeline.isLineActive(lineIndex: row.index, at: position) ? row.index : nil
             },
+            sungAlong: timeline.linesSungAlong(at: position),
             timelineID: timelineID, scrub: scrub
         )
     }
@@ -3645,9 +3670,17 @@ enum LyricsDebug {
 @MainActor
 @Observable
 final class LyricsFrameDriver {
-    private(set) var frame: UInt64 = 0
+    /// One time per frame. `Date()` read while drawing made every redraw look like a new frame.
+    private(set) var date = Date()
+    /// The lyrics are out of sight: the cover or Up next is up, or the app is in the background. The rows' content
+    /// stays as it was then, since replacing it on each switch redrew all their text.
+    private(set) var isResting = false
 
-    func advance() { frame &+= 1 }
+    func advance() { date = Date() }
+
+    func rest(_ rests: Bool) {
+        if isResting != rests { isResting = rests }
+    }
 }
 
 private struct LyricsFrameDriverKey: EnvironmentKey {
@@ -3679,8 +3712,7 @@ private struct LyricsSweepTimeline<Content: View>: View {
 
     var body: some View {
         if let driver, !paused {
-            let _ = driver.frame
-            content(Date())
+            content(driver.date)
         } else {
             TimelineView(.animation(paused: paused)) { frame in content(frame.date) }
         }

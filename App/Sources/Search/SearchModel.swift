@@ -47,6 +47,64 @@ final class SearchModel {
     /// screen (no flashing placeholders while typing) and is replaced by the first new one.
     private var resultsRequest: UUID?
     @ObservationIgnored private var snapshotCoalescer: RankedSearchCoalescer?
+    /// What the chosen place alone has for the search on screen, on a server that can search one.
+    private(set) var placeAnswer: SearchPlaceAnswer?
+    private(set) var isSearchingPlace = false
+    @ObservationIgnored private var placeRequest = UUID()
+    /// The request that `placeAnswer` came with.
+    @ObservationIgnored private var placeAnswerRequest: UUID?
+
+    /// Searches one of the places the results come from. Until its first hits are here, and also when it has none or
+    /// can't be asked, the page lists what the search of everything found there. Coming back to the page asks the same
+    /// again: the list stays as it was left, and nothing is asked when it was whole.
+    func search(
+        in place: SearchPlace?, query: String, source: LibrarySourceID, connection: MusicAccountConnection?,
+        capabilities: AllstarrCapabilities?
+    ) async {
+        guard !Task.isCancelled else { return }
+        let request = UUID()
+        placeRequest = request
+        isSearchingPlace = false
+        if let answer = placeAnswer, place.map({ answer.isAbout($0, query: query, source: source) }) != true {
+            placeAnswer = nil
+        }
+        guard let place, !place.sourceIDs.isEmpty, let connection, connection.isAllstarr,
+            let jellyfin = connection.jellyfin, !OfflinePages.isOffline(accountID: source.accountID)
+        else {
+            placeAnswer = nil
+            return
+        }
+        if placeAnswer?.covers(place) == true { return }
+        let search = AllstarrSearchStream(connection: jellyfin)
+        guard search.searchesSources(for: query, capabilities: capabilities) else { return }
+        isSearchingPlace = true
+        defer { if placeRequest == request { isSearchingPlace = false } }
+        // More than the search of everything takes: here nothing else shares the list.
+        try? await search.search(query, sources: place.sourceIDs.sorted(), limit: 100, capabilities: capabilities) {
+            [weak self] snapshot in
+            await self?.receive(
+                snapshot, of: place, query: query, source: source, request: request,
+                ranksTop: capabilities?.supports(.rankedSearch) == true)
+        }
+    }
+
+    private func receive(
+        _ snapshot: RankedSearchSnapshot, of place: SearchPlace, query: String, source: LibrarySourceID, request: UUID,
+        ranksTop: Bool
+    ) {
+        guard placeRequest == request, !Task.isCancelled else { return }
+        var ranked = RankedSearchResults()
+        ranked.receive(snapshot, ranksTop: ranksTop)
+        let answer = SearchPlaceAnswer(
+            place: place, query: query, source: source, results: ranked.results, sections: snapshot.sections,
+            isWhole: snapshot.done && snapshot.late.isEmpty)
+        let count = answer.count
+        guard count > 0 else { return }
+        // The list left on the page stays until this one has as much: its first hits alone would shorten it.
+        if placeAnswerRequest != request, !answer.isWhole, let left = placeAnswer, count < left.count { return }
+        placeAnswer = answer
+        placeAnswerRequest = request
+    }
 
     func search(
         query: String, source: LibrarySourceID, connection: MusicAccountConnection?,
@@ -207,6 +265,7 @@ final class SearchModel {
                 let search = AllstarrSearchStream(connection: jellyfin)
                 streamedResults = SearchStreamResults(requestID: request)
                 snapshotCoalescer = RankedSearchCoalescer(
+                    ranksTop: capabilities?.supports(.rankedSearch) == true,
                     keepsTop: { searchIsLink(query) || searchIsSureMatch($0, for: query) }
                 ) { [weak self] state in
                     guard let self, self.generation == request else { return }
@@ -414,6 +473,9 @@ final class SearchModel {
         case .snapshot(let snapshot):
             if snapshotCoalescer?.receive(snapshot) == true, snapshot.done {
                 isSearchingServices = false
+                // Services and numbers only, never the words searched for.
+                let songs = snapshot.matches.map { "\($0.key)=\($0.value.songs ?? 0)" }.sorted()
+                searchLog.notice("answered late=\(snapshot.late) songs: \(songs.joined(separator: " "))")
             }
         case .finished:
             await snapshotCoalescer?.finish()

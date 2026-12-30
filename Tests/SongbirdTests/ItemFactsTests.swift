@@ -569,6 +569,26 @@ struct ItemFactsStoreTests {
         #expect(last.ids == ["two"])
     }
 
+    @Test func songsAskedForWhileOthersAreOnTheirWayGoOutAtOnce() async throws {
+        let gate = ItemFactsStoreResponseGate()
+        defer { Task { await gate.open() } }
+        let transport = ItemFactsStoreTransport { request in
+            await gate.wait()
+            return try itemFactsStoreResponse(request.ids)
+        }
+        let service = itemFactsStoreService(transport)
+        let first = Task { await service.details(for: ["first"]) }
+        await transport.waitForRequests(count: 1)
+
+        let second = Task { await service.details(for: ["second"]) }
+        try await transport.facts.waitForRequests(2)
+        await gate.open()
+
+        #expect(await first.value["first"] != nil)
+        #expect(await second.value["second"] != nil)
+        #expect(await transport.requests.map(\.ids) == [["first"], ["second"]])
+    }
+
     @Test func overlappingBatchesAndResyncShareFourRequestSlots() async throws {
         let gate = ItemFactsStoreResponseGate()
         defer { Task { await gate.open() } }

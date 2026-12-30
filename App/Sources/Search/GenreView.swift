@@ -6,16 +6,13 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// One of the library's genres, as Search's Genres chips open it.
+/// One of the library's genres, as its tile opens it.
 struct MusicGenre: Hashable, Sendable {
     /// The genre as the server spells it, which is what its songs are asked for by.
     let name: String
 
-    /// The name to show. Tags written all in lowercase ("afrobeat", "hip hop") get their capitals; a name with
-    /// any capital of its own ("R&B", "K-Pop") is left as written.
-    var title: String {
-        name == name.lowercased() ? name.localizedCapitalized : name
-    }
+    /// The name to show, with capitals.
+    var title: String { LibraryGenre.title(of: name) }
 }
 
 /// Songs in a genre, with playback across them.
@@ -109,7 +106,7 @@ private struct GenreContent: View {
                     .padding(.horizontal, pageMargin)
                     trailingState
                 } placeholder: {
-                    ShimmerSkeleton(showsTitle: false)
+                    ShimmerSkeleton(showsTitle: false, wideCount: 12)
                         .padding(.horizontal, pageMargin)
                         .accessibilityLabel("Loading songs")
                 }
@@ -202,7 +199,7 @@ private struct GenrePreview: View {
                 id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons", duration: 224)),
         LibraryTrack(
             track: PlayableTrack(
-                id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200),
+                id: "fieldwork", title: "Fieldwork", artist: "Paper Harbor", album: "Fields", duration: 200),
             isFavorite: true),
         LibraryTrack(
             track: PlayableTrack(

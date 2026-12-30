@@ -9,18 +9,6 @@ enum InsecureConnectionStyle {
                 ? UIColor(red: 1, green: 0.41, blue: 0.38, alpha: 1)
                 : UIColor(red: 0xD7 / 255, green: 0, blue: 0x15 / 255, alpha: 1)
         })
-    static let background = Color(
-        uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor.systemRed.withAlphaComponent(0.12)
-                : UIColor(red: 1, green: 0xF1 / 255, blue: 0xF0 / 255, alpha: 1)
-        })
-    static let border = Color(
-        uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor.systemRed.withAlphaComponent(0.3)
-                : UIColor(red: 1, green: 0xD0 / 255, blue: 0xCB / 255, alpha: 1)
-        })
     static let badgeBackground = Color(
         uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark
@@ -67,14 +55,11 @@ struct InsecureAddressWarning: View {
                 "This address uses HTTP, so your password and everything you play would travel unencrypted. Outside your home network, Songbird connects only with HTTPS."
             )
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.onboardingSoft)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(InsecureConnectionStyle.background, in: .rect(cornerRadius: SongbirdRadius.card))
-        .overlay {
-            RoundedRectangle(cornerRadius: SongbirdRadius.card).strokeBorder(InsecureConnectionStyle.border)
-        }
+        .modifier(OnboardingPane(warns: true))
         .accessibilityElement(children: .combine)
     }
 }
@@ -110,16 +95,13 @@ struct InsecureSignInBanner: View {
                     }
                 }
                 .font(.system(size: detailSize))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.onboardingSoft)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(InsecureConnectionStyle.background, in: .rect(cornerRadius: SongbirdRadius.control))
-        .overlay {
-            RoundedRectangle(cornerRadius: SongbirdRadius.control).strokeBorder(InsecureConnectionStyle.border)
-        }
+        .modifier(OnboardingPane(warns: true))
         .accessibilityElement(children: .combine)
     }
 }

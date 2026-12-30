@@ -152,6 +152,7 @@ struct MusicLibraryMergeOrder: Sendable {
     }
 
     private let keys: [Key]
+    private var titles = SongTitleOrder.folded
 
     init(sortBy: [Components.Schemas.ItemSortBy], sortOrder: [Components.Schemas.SortOrder]) {
         let first = sortOrder.first ?? .ascending
@@ -160,12 +161,20 @@ struct MusicLibraryMergeOrder: Sendable {
         }
     }
 
+    /// The same order, comparing names the way these runs, which came sorted, have them.
+    func matching(_ runs: [[Components.Schemas.BaseItemDto]]) -> Self {
+        guard keys.first?.sort == .name else { return self }
+        var order = self
+        order.titles = SongTitleOrder.of(runs.map { $0.map { $0.name ?? "" } })
+        return order
+    }
+
     /// Whether the merge needs each item's sort name, which the server sends only when asked.
     var usesSortNames: Bool { keys.contains { $0.sort == .sortName } }
 
     func precedes(_ lhs: Components.Schemas.BaseItemDto, _ rhs: Components.Schemas.BaseItemDto) -> Bool {
         for key in keys {
-            let order = Self.compare(lhs, rhs, by: key.sort)
+            let order = compare(lhs, rhs, by: key.sort)
             if order != .orderedSame {
                 return order == (key.isDescending ? .orderedDescending : .orderedAscending)
             }
@@ -173,38 +182,36 @@ struct MusicLibraryMergeOrder: Sendable {
         return false
     }
 
-    private static func compare(
+    private func compare(
         _ lhs: Components.Schemas.BaseItemDto, _ rhs: Components.Schemas.BaseItemDto,
         by sort: Components.Schemas.ItemSortBy
     ) -> ComparisonResult {
-        switch sort {
-        case .sortName: bytes(lhs.sortName ?? lhs.name.map(folded), rhs.sortName ?? rhs.name.map(folded))
-        case .name: bytes(lhs.name.map(folded), rhs.name.map(folded))
-        case .album: bytes(lhs.album.map(folded), rhs.album.map(folded))
-        case .albumArtist: bytes(albumArtist(lhs).map(folded), albumArtist(rhs).map(folded))
+        let folded = SongTitleOrder.withoutCase
+        return switch sort {
+        case .sortName:
+            Self.bytes(lhs.sortName ?? lhs.name.map(folded), rhs.sortName ?? rhs.name.map(folded))
+        case .name: Self.bytes(lhs.name.map(titles.key), rhs.name.map(titles.key))
+        case .album: Self.bytes(lhs.album.map(folded), rhs.album.map(folded))
+        case .albumArtist: Self.bytes(Self.albumArtist(lhs).map(folded), Self.albumArtist(rhs).map(folded))
         case .artist:
-            bytes(
-                (lhs.artists?.first ?? albumArtist(lhs)).map(folded),
-                (rhs.artists?.first ?? albumArtist(rhs)).map(folded))
-        case .dateCreated: value(lhs.dateCreated, rhs.dateCreated)
-        case .premiereDate: value(lhs.premiereDate, rhs.premiereDate)
-        case .productionYear: value(lhs.productionYear, rhs.productionYear)
-        case .parentIndexNumber: value(lhs.parentIndexNumber, rhs.parentIndexNumber)
-        case .indexNumber: value(lhs.indexNumber, rhs.indexNumber)
-        case .playCount: value(lhs.userData?.value1.playCount, rhs.userData?.value1.playCount)
-        case .datePlayed: value(lhs.userData?.value1.lastPlayedDate, rhs.userData?.value1.lastPlayedDate)
-        case .communityRating: value(lhs.communityRating, rhs.communityRating)
-        case .runtime: value(lhs.runTimeTicks, rhs.runTimeTicks)
+            Self.bytes(
+                (lhs.artists?.first ?? Self.albumArtist(lhs)).map(folded),
+                (rhs.artists?.first ?? Self.albumArtist(rhs)).map(folded))
+        case .dateCreated: Self.value(lhs.dateCreated, rhs.dateCreated)
+        case .premiereDate: Self.value(lhs.premiereDate, rhs.premiereDate)
+        case .productionYear: Self.value(lhs.productionYear, rhs.productionYear)
+        case .parentIndexNumber: Self.value(lhs.parentIndexNumber, rhs.parentIndexNumber)
+        case .indexNumber: Self.value(lhs.indexNumber, rhs.indexNumber)
+        case .playCount: Self.value(lhs.userData?.value1.playCount, rhs.userData?.value1.playCount)
+        case .datePlayed: Self.value(lhs.userData?.value1.lastPlayedDate, rhs.userData?.value1.lastPlayedDate)
+        case .communityRating: Self.value(lhs.communityRating, rhs.communityRating)
+        case .runtime: Self.value(lhs.runTimeTicks, rhs.runTimeTicks)
         default: .orderedSame
         }
     }
 
     private static func albumArtist(_ item: Components.Schemas.BaseItemDto) -> String? {
         item.albumArtist ?? item.albumArtists?.first?.name
-    }
-
-    private static func folded(_ value: String) -> String {
-        value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 
     private static func bytes(_ lhs: String?, _ rhs: String?) -> ComparisonResult {
@@ -355,7 +362,8 @@ private struct MergedListReader<Query: MusicLibraryListQuery>: Sendable {
             let items = have + (fetched?.items ?? [])
             return MergedRun(items: items, reachesEnd: offsets[index] + items.count >= total)
         }
-        let merged = MusicLibraryMerge.forward(runs, limit: limit, precedes: order.precedes)
+        let merged = MusicLibraryMerge.forward(
+            runs, limit: limit, precedes: order.matching(runs.map(\.items)).precedes)
         return MergedPage(
             items: merged.items,
             offsets: libraries.indices.map { offsets[$0] + merged.taken[$0] },
@@ -377,7 +385,8 @@ private struct MergedListReader<Query: MusicLibraryListQuery>: Sendable {
             totals.append(read[index]?.total ?? known?[index] ?? offsets[index])
             return MergedRun(items: read[index]?.items ?? [], reachesEnd: offsets[index] <= limit)
         }
-        let merged = MusicLibraryMerge.backward(runs, limit: limit, precedes: order.precedes)
+        let merged = MusicLibraryMerge.backward(
+            runs, limit: limit, precedes: order.matching(runs.map(\.items)).precedes)
         return MergedPage(
             items: merged.items, offsets: libraries.indices.map { offsets[$0] - merged.taken[$0] }, totals: totals
         )
@@ -422,7 +431,8 @@ extension JellyfinLibrary {
         guard let limit = query.limit.map(Int.init) else {
             let read = try await reader.readEach { _ in (0, nil) }
             let runs = read.map { MergedRun(items: $0?.items ?? [], reachesEnd: true) }
-            let merged = MusicLibraryMerge.forward(runs, limit: .max, precedes: order.precedes)
+            let merged = MusicLibraryMerge.forward(
+                runs, limit: .max, precedes: order.matching(runs.map(\.items)).precedes)
             return result(
                 Array(merged.items.dropFirst(Int(query.startIndex ?? 0))),
                 total: read.reduce(0) { $0 + ($1?.total ?? 0) })

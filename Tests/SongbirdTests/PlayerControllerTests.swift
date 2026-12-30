@@ -173,6 +173,21 @@ struct PlayerControllerTests {
         #expect(Set(events.map(\.sessionId)).count == 1)
     }
 
+    @Test func secondsLeftAreTheWholeOnesTheTimeLeftShows() async throws {
+        let song = track("song", seconds: 10)
+        let harness = PlayerTestHarness(specifications: specifications([song]), database: try .makeInMemory())
+        defer { harness.audio.stop() }
+        #expect(harness.controller.secondsLeft == nil)
+        harness.controller.play([song])
+        try await harness.audio.prepareForRendering()
+        #expect(harness.controller.secondsLeft == 10)
+
+        harness.controller.seek(to: 2.75)
+        let duration = try #require(harness.controller.duration)
+        #expect(harness.controller.secondsLeft == Int((duration - 2.75).rounded(.down)))
+        #expect(harness.controller.secondsLeft == 7)
+    }
+
     @Test func seekingAfterCompletionResumesTheRetainedOccurrenceAtTheSelectedPosition() async throws {
         let tracks = [track("first", seconds: 1), track("last", seconds: 1)]
         let harness = PlayerTestHarness(specifications: specifications(tracks), database: try .makeInMemory())
@@ -227,6 +242,34 @@ struct PlayerControllerTests {
         let count = await harness.reporter.events.count
         try await Task.sleep(for: .milliseconds(50))
         #expect(await harness.reporter.events.count == count)
+    }
+
+    @Test func theServerHearsTheSongsPlaceEveryTimeUnlessPowerIsSavedOffTheScreen() {
+        #expect(PlayerController.reportIsDue(afterTurns: 1, inBackground: false, savesPower: false))
+        #expect(PlayerController.reportIsDue(afterTurns: 1, inBackground: true, savesPower: false))
+        #expect(PlayerController.reportIsDue(afterTurns: 1, inBackground: false, savesPower: true))
+        #expect(!PlayerController.reportIsDue(afterTurns: 5, inBackground: true, savesPower: true))
+        #expect(PlayerController.reportIsDue(afterTurns: 6, inBackground: true, savesPower: true))
+    }
+
+    @Test func inLowPowerModeOffTheScreenTheServerHearsTheSongsPlaceEverySixthTime() async throws {
+        let song = track("song")
+        let harness = PlayerTestHarness(
+            specifications: specifications([song]), database: try .makeInMemory(), progressInterval: .milliseconds(20)
+        )
+        defer { harness.audio.stop() }
+        harness.controller.play([song])
+        try await harness.audio.prepareForRendering()
+        try await playerEventually { await harness.reporter.events.contains { $0.kind == .progress } }
+        harness.controller.savesPower = { true }
+        harness.controller.setInBackground(true)
+        await harness.controller.flushReporting()
+        let clock = ContinuousClock()
+        let began = clock.now
+        let before = await harness.reporter.events.count
+        try await playerEventually { await harness.reporter.events.count >= before + 3 }
+        // The first may have been due already; between it and the third lie twelve turns.
+        #expect(began.duration(to: clock.now) >= .milliseconds(200))
     }
 
     @Test func playbackAndQualitySettingsRoundTripAndApplyImmediately() async throws {

@@ -85,8 +85,8 @@ public enum SiriMediaMatching {
         return .none
     }
 
-    /// Orders search results for a request: the asked-for kind, then exact names, then results by the named
-    /// artist or on the named album, then the library before allstarr's sources. Results that don't match the
+    /// Orders search results for a request: the asked-for kind, then exact names, then titles with
+    /// their artist's name beside them, then results by the named artist or on the named album, then the library before allstarr's sources. Results that don't match the
     /// name are dropped, and allstarr's are dropped entirely without allstarr.
     public static func rank(_ hits: [SearchHit], for query: SiriMediaQuery, allowsAllstarr: Bool) -> [SearchHit] {
         guard let target = query.target, target.kind != .genre else { return [] }
@@ -95,11 +95,12 @@ public enum SiriMediaMatching {
             let isAllstarr = isAllstarrSource(facts.id)
             guard allowsAllstarr || !isAllstarr else { return nil }
             let closeness = closeness(of: facts.title, to: target.term)
-            guard closeness != .none else { return nil }
+            let namesArtist = namesArtist(of: facts, query: query, target: target)
+            guard closeness != .none || namesArtist else { return nil }
             let kindMismatch = target.kind == .unspecified || target.kind == facts.kind ? 0 : 1
             let key = [
                 kindMismatch,
-                closeness <= .core ? 0 : 1,
+                closeness <= .core ? 0 : namesArtist ? 1 : 2,
                 contextMismatch(facts, query: query, target: target),
                 isAllstarr ? 1 : 0,
                 closeness.rawValue,
@@ -109,6 +110,33 @@ public enum SiriMediaMatching {
             return (key, hit)
         }
         return ranked.sorted { $0.key.lexicographicallyPrecedes($1.key) }.map(\.hit)
+    }
+
+    /// Whether a result is what was asked for beyond doubt: the kind, the name, and the artist and album where they were
+    /// named. Anything less is only the nearest there is.
+    public static func isSure(_ hit: SearchHit, for query: SiriMediaQuery) -> Bool {
+        guard let target = query.target else { return false }
+        let facts = Candidate(hit)
+        return (target.kind == .unspecified || target.kind == facts.kind)
+            && (closeness(of: facts.title, to: target.term) <= .core
+                || namesArtist(of: facts, query: query, target: target))
+            && contextMismatch(facts, query: query, target: target) == 0
+    }
+
+    /// What to ask a server for: the words as they were heard, then without "and". Siri writes "and" where a name has "&",
+    /// and a server that looks for every word finds none of those names.
+    public static func searchTerms(for spoken: String) -> [String] {
+        let words = spoken.split(whereSeparator: \.isWhitespace)
+        let named = words.filter { $0.lowercased() != "and" }
+        guard named.count < words.count, !named.isEmpty else { return [spoken] }
+        return [spoken, named.joined(separator: " ")]
+    }
+
+    /// The words without their last one, two and three: the title, where the artist's name follows it without a "by". A
+    /// server that looks for all the words in a title finds nothing by them.
+    public static func titleTerms(for spoken: String) -> [String] {
+        let words = spoken.split(whereSeparator: \.isWhitespace)
+        return (1...3).filter { $0 < words.count }.map { words.dropLast($0).joined(separator: " ") }
     }
 
     /// The genre that best matches a spoken one, preferring the server's order among equals.
@@ -122,6 +150,30 @@ public enum SiriMediaMatching {
 
     private static func compact(_ normalized: String) -> String {
         normalized.replacingOccurrences(of: " ", with: "")
+    }
+
+    /// Whether the words are a title and who it is by, in either order and without a "by": "Mary Did You Know
+    /// Pentatonix". By its title alone every version of the song fits, and the library's came first whoever sang it.
+    private static func namesArtist(of facts: Candidate, query: SiriMediaQuery, target: SiriMediaQuery.Target) -> Bool {
+        guard query.artist == nil, facts.kind == .song || facts.kind == .album, let artist = facts.artist else {
+            return false
+        }
+        let heard = normalized(target.term).split(separator: " ")
+        let names = Set(normalized(artist).split(separator: " "))
+        return [normalized(facts.title), normalized(core(facts.title))].contains { title in
+            let words = title.split(separator: " ")
+            guard !words.isEmpty, heard.count > words.count else { return false }
+            let rest: ArraySlice<Substring>
+            if heard.starts(with: words) {
+                rest = heard.dropFirst(words.count)
+            } else if heard.suffix(words.count).elementsEqual(words) {
+                rest = heard.dropLast(words.count)
+            } else {
+                return false
+            }
+            let named = rest.filter { $0 != "by" && $0 != "the" }
+            return !named.isEmpty && named.allSatisfy(names.contains)
+        }
     }
 
     /// 0 when the result is by the named artist and on the named album, as far as either was named.

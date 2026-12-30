@@ -136,7 +136,7 @@ extension SubsonicLibrary {
             }
             return Self.unique(values).compactMap { album -> JumpBackInItem? in
                 // A library addition date is not a playback date, and must not masquerade as one.
-                guard let played = album.played else { return nil }
+                guard let played = album.played?.known else { return nil }
                 return .album(albumSummary(album), playedAt: played)
             }.sorted { $0.playedAt > $1.playedAt }.prefix(12).map { $0 }
         } catch  where Self.isUnavailable(error) {
@@ -152,7 +152,7 @@ extension SubsonicLibrary {
         async let frequent = try? albums(listed: .frequent)
         let added = try await newest
         // Servers fill this list with albums nobody has played.
-        let played = (await frequent ?? []).filter { ($0.playCount ?? 0) > 0 }
+        let played = (await frequent ?? []).filter(Self.wasPlayed)
         return HomeAlbums(recentlyAdded: added.map(albumSummary), mostPlayed: played.map(albumSummary))
     }
 
@@ -272,22 +272,14 @@ extension SubsonicLibrary {
 
     /// How well a result's own name matches, then its kind: the order the other servers' results come in.
     fileprivate static func searchRank(_ hit: SearchHit, query: String) -> (match: Int, kind: Int) {
-        switch hit {
-        case .artist(let artist): (searchMatch(artist.name, query: query), 0)
-        case .album(let album): (searchMatch(album.title, query: query), 1)
-        case .song(let song): (searchMatch(song.track.title, query: query), 2)
-        case .playlist(let playlist): (searchMatch(playlist.name, query: query), 3)
-        }
-    }
-
-    /// 0 for the name itself, 1 when it begins with the query, 2 when it holds it, 3 when something else matched, such
-    /// as a song's artist.
-    private static func searchMatch(_ name: String, query: String) -> Int {
-        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        let name = JellyfinLibrary.searchableTerm(name)
-        guard let range = name.range(of: query, options: options) else { return 3 }
-        guard range.lowerBound == name.startIndex else { return 2 }
-        return range.upperBound == name.endIndex ? 0 : 1
+        let kind =
+            switch hit {
+            case .artist: 0
+            case .album: 1
+            case .song: 2
+            case .playlist: 3
+            }
+        return (SearchNameMatch.tier(of: hit, term: query), kind)
     }
 
     fileprivate static func structuredLyrics(_ value: StructuredLyrics) -> LyricsKit.Lyrics {

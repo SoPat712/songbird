@@ -18,6 +18,9 @@ struct LyricsStage: View {
         #endif
     }
 
+    /// How long the lyrics are left alone before they follow the song again.
+    private static let returnDelay: TimeInterval = 3
+
     let lyrics: Lyrics
     var position: TimeInterval?
     let onSeek: (TimeInterval) -> Void
@@ -68,6 +71,7 @@ struct LyricsStage: View {
     @State private var isVisible = false
     @State private var switchControlIsRunning = UIAccessibility.isSwitchControlRunning
     @State private var resumeTask: Task<Void, Never>?
+    @State private var leftSightAt: TimeInterval?
     @State private var skimTask: Task<Void, Never>?
     @State private var skim: LyricsSkim?
     @State private var motionIsRunning = false
@@ -219,6 +223,7 @@ struct LyricsStage: View {
             .onChange(of: followingIsPaused) { _, paused in
                 scene?.isOutOfSight = paused
                 if paused {
+                    leftSightAt = now
                     scene?.selectionIsStale = true
                     scene?.model.stop(at: now)
                     scene?.settleTask?.cancel()
@@ -229,6 +234,7 @@ struct LyricsStage: View {
                     }
                     #endif
                     if let scene { mountFirstSymbols(of: scene) }
+                    returnAfterAbsence()
                     settleAfterReturn()
                     wake()
                 }
@@ -374,19 +380,19 @@ struct LyricsStage: View {
                 .padding(.top, 8)
             Spacer(minLength: 0)
             HStack(alignment: .bottom) {
-                LyricsStageFollowIndicator(following: following) { symbol in
+                LyricsStageFollowIndicator(following: following) { isAbove in
                     if let paneButtons {
                         LyricsPaneButtonsPublisher(
                             slot: paneButtons,
                             buttons: LyricsPaneButtons(
-                                owner: scene.id, showsFollowButton: following.isBrowsing, currentLineSymbol: symbol,
+                                owner: scene.id, showsFollowButton: following.isBrowsing, currentLineIsAbove: isAbove,
                                 showsTranslationButton: showsTranslation, isOn: showsTranslations,
                                 phase: translationPhase, toggleFeedback: translationToggleFeedback,
                                 failureFeedback: translationFailureFeedback),
                             onFollow: { resumeFollowing(explicitly: true) }, onToggle: toggleTranslations)
                     } else {
                         LyricsFollowTranslationPill(
-                            showsFollowButton: following.isBrowsing, currentLineSymbol: symbol,
+                            showsFollowButton: following.isBrowsing, currentLineIsAbove: isAbove,
                             showsTranslationButton: showsTranslation, isOn: showsTranslations,
                             phase: translationPhase, toggleFeedback: translationToggleFeedback,
                             failureFeedback: translationFailureFeedback,
@@ -449,6 +455,7 @@ struct LyricsStage: View {
         let scene = LyricsStageScene(lyrics: lyrics, groupSpacing: groupSpacing, backgroundSpacing: 6 * lyricScale)
         scene.translationViewport = translationViewport
         scene.viewportSnapshot = viewportSnapshot
+        scene.following = following
         scene.playbackID = player?.playbackID
         scene.selectionIsStale = self.scene?.selectionIsStale ?? followingIsPaused
         scene.isOutOfSight = followingIsPaused
@@ -461,8 +468,8 @@ struct LyricsStage: View {
         updateViewport(viewportSize)
         updateAppearance(immediate: true)
         follow(motion: .immediate)
-        if following.isBrowsing, let offset = viewportSnapshot?.scrollOffset {
-            scene.model.restoreScrollOffset(offset, at: now)
+        if following.isBrowsing {
+            scene.model.restoreScrollOffset(viewportSnapshot?.scrollOffset ?? scene.model.scrollOffset, at: now)
         }
         needsResumeAfterScroll = following.isBrowsing
         scene.updateAccessibility(current: scene.presentation.currentLineIndex(at: scene.selectionPosition))
@@ -699,6 +706,7 @@ struct LyricsStage: View {
         scene.updateAccessibility(current: selection.currentIndex)
         wake()
         announce(selection.currentIndex)
+        returnIfNear()
     }
 
     /// Out of sight, the rows stopped where they were, perhaps halfway to their places. Back within the same line
@@ -768,6 +776,8 @@ struct LyricsStage: View {
         resumeTask?.cancel()
         userIsScrolling = true
         needsResumeAfterScroll = true
+        // The arrow comes in pointing back already.
+        if !following.isBrowsing { following.pointArrow(up: direction == .forward) }
         beginBrowsing()
         scene?.model.beginPan(at: now)
         wake()
@@ -874,7 +884,7 @@ struct LyricsStage: View {
     private func wake() {
         // Out of sight nothing moves, and coming back wakes it again.
         guard !followingIsPaused, let scene else { return }
-        if following.isBrowsing { following.updateCurrentLineSymbol(scene.currentLineSymbol) }
+        scene.pointArrow()
         if !motionIsRunning { motionIsRunning = true }
         guard scene.settleTask == nil || scene.settleTask?.isCancelled == true else { return }
         scene.settleTask = Task { @MainActor in
@@ -885,23 +895,44 @@ struct LyricsStage: View {
                 do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
                 if needsResumeAfterScroll, !userIsScrolling, !scene.model.isDecelerating {
                     needsResumeAfterScroll = false
-                    if following.isBrowsing { scheduleResume(since: scene.model.scrollingIdleSince ?? now) }
+                    if following.isBrowsing { scheduleReturn() }
                 }
+                scene.pointArrow()
             } while clockSource.clock.anchor.rate != 0 || scene.model.isMoving || userIsScrolling
-            if following.isBrowsing { following.updateCurrentLineSymbol(scene.currentLineSymbol) }
             if motionIsRunning { motionIsRunning = false }
         }
     }
 
-    private func scheduleResume(since idleSince: TimeInterval) {
+    private func scheduleReturn() {
         resumeTask?.cancel()
-        guard !accessibilityInteractionIsActive else { return }
-        let delay = max(0, 4 - (now - idleSince))
+        guard !accessibilityInteractionIsActive, let idleSince = scene?.model.scrollingIdleSince else { return }
+        let delay = max(0, Self.returnDelay - (now - idleSince))
         resumeTask = Task { @MainActor in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-            guard isVisible, !userIsScrolling, scene?.model.isDecelerating != true else { return }
-            resumeFollowing(explicitly: false)
+            returnIfNear()
         }
+    }
+
+    /// Lyrics left alone beside the line being sung follow it again by themselves, and so do lyrics whose line comes
+    /// into sight later. Further off somebody is reading: the lyrics stay, and the arrow leads back.
+    private func returnIfNear() {
+        guard following.isBrowsing, isVisible, !followingIsPaused, !userIsScrolling, let scene,
+            !scene.model.isDecelerating, scene.currentLineIsNear,
+            let idleSince = scene.model.scrollingIdleSince, now - idleSince > Self.returnDelay - 0.05
+        else { return }
+        resumeFollowing(explicitly: false)
+    }
+
+    /// Out of sight for a while, they are back at the line being sung. A look at the notifications keeps the place.
+    private func returnAfterAbsence() {
+        guard following.isBrowsing, let leftSightAt, now - leftSightAt > Self.returnDelay,
+            following.resumeAutomatically(accessibilityInteractionIsActive: accessibilityInteractionIsActive)
+        else { return }
+        resumeTask?.cancel()
+        needsResumeAfterScroll = false
+        viewportSnapshot?.following = following.snapshot
+        scene?.selectionIsStale = true
+        onBrowsingChange(false)
     }
 
     private func focus(_ index: Int) {
@@ -949,6 +980,8 @@ struct LyricsStage: View {
         if let viewportSnapshot {
             if viewportSnapshot.playbackID == presentedPlaybackID {
                 following.restore(viewportSnapshot.following)
+                leftSightAt = viewportSnapshot.leftSightAt
+                returnAfterAbsence()
             } else {
                 viewportSnapshot.reset(for: presentedPlaybackID)
             }
@@ -971,7 +1004,10 @@ struct LyricsStage: View {
     }
 
     private func disappear() {
-        if viewportSnapshot?.playbackID == presentedPlaybackID { viewportSnapshot?.following = following.snapshot }
+        if viewportSnapshot?.playbackID == presentedPlaybackID {
+            viewportSnapshot?.following = following.snapshot
+            viewportSnapshot?.leftSightAt = now
+        }
         isVisible = false
         scene?.model.stop(at: now)
         resetTranslationTransition()
@@ -1324,6 +1360,7 @@ final class LyricsStageScene {
     var viewportSnapshot: LyricsViewportSnapshot?
     var playbackID: UUID?
     weak var interactionView: LyricsStageInteractionView?
+    weak var following: LyricsStageFollowingState?
     private(set) var viewport = CGSize.zero
     private(set) var controlsHeight: CGFloat = 0
     private(set) var startsAtTop = false
@@ -1379,13 +1416,20 @@ final class LyricsStageScene {
         return max(0, entries.count - 1)
     }
 
-    var currentLineSymbol: String {
-        guard let currentRow else { return "arrow.down.to.line" }
-        let frame = model.frame(at: currentRow)
-        let height = max(0, viewport.height - controlsHeight)
-        if frame.minY < 0 { return "arrow.up.to.line" }
-        if frame.maxY > height { return "arrow.down.to.line" }
-        return frame.midY < height * 0.5 ? "arrow.up.to.line" : "arrow.down.to.line"
+    private var followedRange: Range<Int>? { currentScrollID.flatMap { ranges[$0] } }
+
+    /// Turns the arrow in the very frame in which the line being sung passes its place, under a finger or in a glide.
+    /// Asked only at a new line, it went on pointing the wrong way for as long as the lyrics coasted.
+    func pointArrow() {
+        guard let following, following.isBrowsing, let rows = followedRange else { return }
+        let distance = model.distancePastRest(firstRow: rows.lowerBound, lastRow: rows.upperBound - 1)
+        // Right at its place there is no way to point.
+        if abs(distance) >= 1 { following.pointArrow(up: distance > 0) }
+    }
+
+    var currentLineIsNear: Bool {
+        guard let rows = followedRange else { return false }
+        return model.isNear(firstRow: rows.lowerBound, lastRow: rows.upperBound - 1)
     }
 
     func row(at position: TimeInterval) -> Int? {
@@ -1593,11 +1637,11 @@ final class LyricsStageScene {
 
 private struct LyricsStageFollowIndicator<Content: View>: View {
     let following: LyricsStageFollowingState
-    @ViewBuilder let content: @MainActor (String) -> Content
+    @ViewBuilder let content: @MainActor (Bool) -> Content
 
     var body: some View {
         let _ = DebugBodyCount.tick("LyricsStageFollowIndicator")
-        content(following.currentLineSymbol)
+        content(following.currentLineIsAbove)
     }
 }
 

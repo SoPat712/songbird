@@ -1,4 +1,5 @@
 import DesignSystem
+import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
@@ -18,6 +19,8 @@ struct SongDetailsSheet: View {
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.dismiss) private var dismiss
     @State private var detail: SongDetail?
+    @State private var isOfflineDetail = false
+    @State private var phoneCopy: PhoneCopy?
     @State private var isLoading = true
     @State private var hasError = false
     @State private var requestID = UUID()
@@ -30,6 +33,15 @@ struct SongDetailsSheet: View {
         let artist = ArtistSummary(id: artistID, name: currentSong.track.artist)
         return {
             router.show(artist)
+            dismiss()
+        }
+    }
+
+    /// Opens one of a song's several artists.
+    private var showOneArtistAction: (@MainActor (TrackArtist) -> Void)? {
+        guard let router else { return nil }
+        return { artist in
+            router.show(ArtistSummary(id: artist.id, name: artist.name))
             dismiss()
         }
     }
@@ -63,6 +75,7 @@ struct SongDetailsSheet: View {
             isLoading: isLoading,
             hasError: hasError,
             showArtist: showArtistAction,
+            showOneArtist: showOneArtistAction,
             showAlbum: showAlbumAction,
             close: { dismiss() },
             retry: { await load(connection: connection) },
@@ -70,11 +83,23 @@ struct SongDetailsSheet: View {
             playback: factsStore?.playback(for: song.id),
             match: factsStore?.match(for: song.id),
             lyricsSources: factsStore?.lyricsSources(for: song.id),
-            supportsLyrics: accounts.musicFeatures.showsLyrics
+            supportsLyrics: accounts.musicFeatures.showsLyrics,
+            isOffline: isOfflineDetail,
+            phoneCopy: phoneCopy
         )
         .additionNoticeInSheet()
         .sheetShape(phone: [.large], cornerRadius: 36, pad: .form)
-        .modifier(SongDetailsTheme(style: style))
+        .modifier(SongDetailsTheme(style: style, artworkURL: song.track.artworkURL))
+        .task(
+            id: PhoneCopyRequest(
+                songID: song.id, accountID: accounts.currentAccountId, isKept: CachedSongsIndex.shared.contains(song.id)
+            )
+        ) {
+            // A streamed song's file is kept while the page is open, once all of it has arrived.
+            guard let accountID = accounts.currentAccountId else { return phoneCopy = nil }
+            let copy = await PhoneCopy.of(song.id, accountId: accountID)
+            if !Task.isCancelled { phoneCopy = copy }
+        }
         .task(id: request) {
             await load(connection: connection)
             #if DEBUG
@@ -96,18 +121,29 @@ struct SongDetailsSheet: View {
         let request = UUID()
         requestID = request
         detail = nil
+        isOfflineDetail = false
         isLoading = true
         hasError = false
         defer {
             if requestID == request { isLoading = false }
         }
         if OfflinePages.isOffline(accounts: accounts) {
-            // What the song itself says, rather than an error over a song that is on the phone and plays.
+            // What the song itself says, rather than an error over a song that is on the phone and plays. Its file is
+            // the one on the phone, which can be a smaller copy of the server's.
+            let downloads = DownloadManager.shared
+            let kept =
+                downloads.accountId == accounts.currentAccountId
+                ? downloads.downloadedItems.first { $0.id == song.id } : nil
+            let size = kept.map(\.bytes).flatMap { $0 > 0 ? $0 : nil }
+            let seconds = song.track.duration ?? 0
+            isOfflineDetail = true
             detail = SongDetail(
                 song: song, albumTitle: song.track.album, year: nil,
-                quality: AudioQuality(codec: song.track.container, isLossless: false), lastPlayed: nil, credits: [],
-                genres: [], tags: [], trackNumber: song.track.trackNumber, discNumber: song.track.discNumber,
-                duration: song.track.duration, dateAdded: song.dateAdded
+                quality: AudioQuality(codec: kept?.container ?? song.track.container, isLossless: false),
+                lastPlayed: nil, credits: [], genres: [], tags: [], trackNumber: song.track.trackNumber,
+                discNumber: song.track.discNumber, duration: song.track.duration,
+                bitrate: size.flatMap { seconds > 0 ? Int(Double($0) * 8 / seconds) : nil }, fileSize: size,
+                dateAdded: song.dateAdded
             )
             return
         }
@@ -127,6 +163,12 @@ struct SongDetailsSheet: View {
     }
 }
 
+private struct PhoneCopyRequest: Hashable {
+    let songID: String
+    let accountID: UUID?
+    let isKept: Bool
+}
+
 private struct SongDetailsRequest: Hashable {
     let songID: String
     let source: LibrarySourceID
@@ -140,6 +182,7 @@ struct SongDetailsContent: View {
     let isLoading: Bool
     let hasError: Bool
     let showArtist: (@MainActor () -> Void)?
+    var showOneArtist: (@MainActor (TrackArtist) -> Void)?
     let showAlbum: (@MainActor () -> Void)?
     let close: @MainActor () -> Void
     let retry: @MainActor @Sendable () async -> Void
@@ -148,6 +191,10 @@ struct SongDetailsContent: View {
     var match: AllstarrMatch? = nil
     var lyricsSources: AllstarrLyricsSources? = nil
     var supportsLyrics = true
+    /// Drawn from the phone alone: the format is the kept file's, and plays nobody told are left out.
+    var isOffline = false
+    /// The song's file on this iPhone, which speaks where the server has no file to describe.
+    var phoneCopy: PhoneCopy? = nil
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -164,10 +211,25 @@ struct SongDetailsContent: View {
         factsStore?.source(for: facts, playback: playback).provider
             ?? SongFormatting.provider(facts: facts, playback: playback)
     }
-    private var audio: AllstarrAudioFacts? { playback?.delivered ?? facts?.audio }
+    /// Whether something plays from the place this page names. The server doesn't always know which service delivers a
+    /// song; the page then says where the song was found, and claims no more.
+    private var isPlayingFromProvider: Bool {
+        guard let playback else { return false }
+        return facts?.isExternal != true || playback.provider != nil || playsKeptCopy
+    }
+    private var audio: AllstarrAudioFacts? {
+        let copy = phoneCopy?.sound.map(AllstarrAudioFacts.init(sound:))
+        if isOffline, let codec = detail?.quality.codec {
+            return copy ?? AllstarrAudioFacts(codec: codec, bitDepth: nil, sampleRate: nil, bitrate: nil)
+        }
+        // What is heard: the stream the server sends, or the copy that plays from here. The server's word for the song
+        // names what its service offers, and can say FLAC while an MP3 of it plays.
+        return playback?.delivered ?? copy ?? facts?.audio
+    }
     private var hasSource: Bool {
         guard let facts else { return false }
-        return !facts.isExternal || provider != nil || playback != nil
+        // A streamed song without a known service has no place to name. It said "Your library" for one that isn't there.
+        return !facts.isExternal || provider != nil || playsKeptCopy
     }
     private var hasQuality: Bool {
         SongFormatting.format(song: song, quality: detail?.quality, audio: audio) != nil
@@ -215,10 +277,12 @@ struct SongDetailsContent: View {
                     damageTile(damage)
                 }
                 if isLoading || detail != nil {
-                    SongDetailsReveal(isLoading: isLoading, order: 2) {
-                        if let detail { statistics(detail) }
-                    } placeholder: {
-                        statistics(placeholderDetail)
+                    if isLoading || detail.map(hasStatistics) == true {
+                        SongDetailsReveal(isLoading: isLoading, order: 2) {
+                            if let detail { statistics(detail) }
+                        } placeholder: {
+                            statistics(placeholderDetail)
+                        }
                     }
                     if isLoading || detail.map({ !aboutRows($0).isEmpty }) == true {
                         SongDetailsReveal(isLoading: isLoading, order: 3) {
@@ -258,6 +322,7 @@ struct SongDetailsContent: View {
             .animation(sizeAnimation, value: song)
             .animation(sizeAnimation, value: facts)
             .animation(sizeAnimation, value: playback)
+            .animation(sizeAnimation, value: phoneCopy)
             .animation(sizeAnimation, value: match)
             .animation(sizeAnimation, value: lyricsSources)
         }
@@ -325,7 +390,7 @@ struct SongDetailsContent: View {
                 metadataLink(
                     MediaTitleFormatting.artist(song.track.artist),
                     label: String(localized: "Go to artist, \(MediaTitleFormatting.artist(song.track.artist))"),
-                    action: showArtist
+                    action: showArtist, choices: artistChoices, reachesUp: true
                 )
                 .font(.subheadline)
                 .foregroundStyle(.primary.opacity(0.85))
@@ -356,8 +421,7 @@ struct SongDetailsContent: View {
                 : AnyLayout(HStackLayout(spacing: 4))
             layout {
                 metadataLink(
-                    album, label: String(localized: "Go to album, \(album)"), action: showAlbum,
-                    verticalHitPadding: 13.5)
+                    album, label: String(localized: "Go to album, \(album)"), action: showAlbum, reachesUp: false)
                 if let year {
                     Text(dynamicTypeSize.isAccessibilitySize ? year : "· \(year)")
                         .redacted(reason: isPlaceholder ? .placeholder : [])
@@ -387,7 +451,8 @@ struct SongDetailsContent: View {
             .accessibilityHidden(true)
         } else if let genres = detail?.genres, !genres.isEmpty {
             SongTagLayout {
-                ForEach(Array(genres.enumerated()), id: \.offset) { _, genre in
+                ForEach(Array(genres.compactMap(MediaTitleFormatting.shownGenre).enumerated()), id: \.offset) {
+                    _, genre in
                     genreChip(genre)
                 }
             }
@@ -404,23 +469,48 @@ struct SongDetailsContent: View {
             .background(.primary.opacity(0.14), in: .capsule)
     }
 
+    private struct ArtistChoice {
+        let name: String
+        let open: @MainActor () -> Void
+    }
+
+    /// Each artist of a song by several.
+    private var artistChoices: [ArtistChoice] {
+        guard let showOneArtist else { return [] }
+        return (song.track.artists ?? []).map { artist in
+            ArtistChoice(name: MediaTitleFormatting.artist(artist.name)) { showOneArtist(artist) }
+        }
+    }
+
+    /// A finger gets 44 points or more without opening a gap between the lines. The artist's and the album's line stand
+    /// close together, so each reaches away from the other: reaching both ways, the album's lay over the lower half of
+    /// the artist's name, and a tap there opened the album.
     @ViewBuilder
     private func metadataLink(
-        _ text: String, label: String, action: (@MainActor () -> Void)?, verticalHitPadding: CGFloat = 12
+        _ text: String, label: String, action: (@MainActor () -> Void)?, choices: [ArtistChoice] = [], reachesUp: Bool
     ) -> some View {
-        if let action {
-            Button(action: action) {
-                (Text(text) + Text(" ›"))
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, verticalHitPadding)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                    .contentShape(.rect)
+        if action != nil || !choices.isEmpty {
+            let reach = EdgeInsets(top: reachesUp ? 27 : 1, leading: 0, bottom: reachesUp ? 1 : 27, trailing: 0)
+            let line = (Text(text) + Text(" ›"))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minWidth: 44, alignment: .leading)
+                .padding(reach)
+                .contentShape(.rect)
+            Group {
+                if choices.isEmpty {
+                    Button(action: action ?? {}) { line }
+                } else {
+                    Menu {
+                        ForEach(choices, id: \.name) { choice in Button(choice.name, action: choice.open) }
+                    } label: {
+                        line
+                    }
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(label)
-            // The hit area extends around the text without opening gaps in the metadata stack.
-            .padding(.vertical, -verticalHitPadding)
+            .padding(EdgeInsets(top: -reach.top, leading: 0, bottom: -reach.bottom, trailing: 0))
         } else {
             Text(text)
         }
@@ -459,14 +549,13 @@ struct SongDetailsContent: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 // Opened on any other song, nothing plays from there.
-                Text(playback == nil ? String(localized: "Source") : String(localized: "Playing from"))
+                Text(isPlayingFromProvider ? String(localized: "Playing from") : String(localized: "Source"))
                     .font(.caption)
                     .foregroundStyle(Color.primary.dimmed(0.65))
                 Text(
                     playsKeptCopy
                         ? "allstarr"
-                        : facts?.isExternal == true
-                            ? provider?.name ?? String(localized: "Your library") : String(localized: "Your library")
+                        : facts?.isExternal == true ? provider?.name ?? "" : String(localized: "Your library")
                 )
                 .font(.system(size: sourceSize, weight: .bold))
                 if let caption = playsKeptCopy
@@ -573,14 +662,25 @@ struct SongDetailsContent: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Nil where nobody has said. A song read from the phone alone carries a zero for plays it never heard of.
+    private var shownPlayCount: Int? {
+        let count = song.shownPlayCount(factsStore)
+        return isOffline && count == 0 ? nil : count
+    }
+
+    private func lastPlayed(_ detail: SongDetail) -> Date? {
+        guard let factsStore else { return detail.lastPlayed }
+        return factsStore.lastPlayedAt(for: song.id, fallback: detail.lastPlayed)
+    }
+
+    /// Three dashes say nothing.
+    private func hasStatistics(_ detail: SongDetail) -> Bool {
+        !isOffline || shownPlayCount != nil || lastPlayed(detail) != nil || detail.dateAdded != nil
+    }
+
     private func statistics(_ detail: SongDetail) -> some View {
-        let playCount = song.shownPlayCount(factsStore)
-        let lastPlayed =
-            if let factsStore {
-                factsStore.lastPlayedAt(for: song.id, fallback: detail.lastPlayed)
-            } else {
-                detail.lastPlayed
-            }
+        let playCount = shownPlayCount
+        let lastPlayed = lastPlayed(detail)
         let layout =
             dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8))
@@ -655,6 +755,15 @@ struct SongDetailsContent: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The server's own file where it names one: a smaller copy's size beside its bitrate would describe neither.
+    private func withPhoneCopy(_ detail: SongDetail) -> SongDetail {
+        guard let phoneCopy, detail.fileSize == nil, detail.bitrate == nil else { return detail }
+        var filled = detail
+        filled.fileSize = phoneCopy.bytes
+        filled.bitrate = phoneCopy.bitrate(duration: detail.duration ?? song.track.duration)
+        return filled
+    }
+
     private func aboutRows(_ detail: SongDetail) -> [SongDetailsRow] {
         var rows: [SongDetailsRow] = []
         func append(_ label: String, _ value: String?, accessibilityValue: String? = nil) {
@@ -672,7 +781,10 @@ struct SongDetailsContent: View {
         append(
             hasTrackNumber ? String(localized: "Track") : String(localized: "Length"),
             SongDetailsFormatting.track(detail, fallback: song.track))
-        append(String(localized: "File"), SongDetailsFormatting.file(detail))
+        append(
+            String(localized: "File"),
+            SongDetailsFormatting.file(
+                withPhoneCopy(detail), badge: SongFormatting.format(song: song, quality: detail.quality, audio: audio)))
         append(String(localized: "Loudness"), detail.loudness.flatMap(SongDetailsFormatting.loudness))
         append(String(localized: "ISRC"), SongDetailsFormatting.nonempty(facts?.isrc) ?? detail.isrc)
         return rows
@@ -721,7 +833,6 @@ struct SongDetailsContent: View {
                             Rectangle()
                                 .fill(.primary.opacity(0.1))
                                 .frame(height: 0.5)
-                                .accessibilityHidden(true)
                         }
                     }
                 }
@@ -791,7 +902,6 @@ struct SongDetailsContent: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(.rect)
             }
-            .tint(SongbirdColor.accent)
             .accessibilityLabel("Try loading song details again")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -800,30 +910,19 @@ struct SongDetailsContent: View {
     }
 }
 
-/// Now Playing keeps its dark glass; elsewhere the sheet uses the system's own background and color scheme, so it
-/// no longer forces dark mode onto the page behind it.
+/// Over the player the sheet takes the song's colors, as every other sheet there does; elsewhere it uses the system's own
+/// background and color scheme.
 private struct SongDetailsTheme: ViewModifier {
     let style: SongDetailsStyle
+    let artworkURL: URL?
 
     func body(content: Content) -> some View {
         switch style {
         case .nowPlaying:
-            content
-                .presentationBackground { SongDetailsBackground() }
-                .preferredColorScheme(.dark)
+            content.modifier(SongTintedTheme(artworkURL: artworkURL))
         case .app:
             content
         }
-    }
-}
-
-struct SongDetailsBackground: View {
-    var palette: ArtworkPalette? = nil
-
-    var body: some View {
-        Color.clear
-            .glassEffect(.regular, in: .rect(cornerRadius: SongbirdRadius.sheet))
-            .background(.black.opacity(0.22), in: .rect(cornerRadius: SongbirdRadius.sheet))
     }
 }
 
@@ -957,8 +1056,11 @@ private enum SongDetailsFormatting {
             localized: "Can't be played from \(time(first.lowerBound)) to \(time(first.upperBound.rounded(.up)))")
     }
 
-    static func file(_ detail: SongDetail) -> String? {
+    /// The server's own file. The badge above says what was sent of it, which can be a smaller copy: then the file
+    /// begins with its format, or "AAC" stood over the bitrate and size of a lossless file.
+    static func file(_ detail: SongDetail, badge: String? = nil) -> String? {
         var parts: [String] = []
+        if let badge, let codec = nonempty(detail.quality.codec)?.uppercased(), codec != badge { parts.append(codec) }
         if let bitrate = detail.bitrate, bitrate > 0 {
             parts.append(
                 String(localized: "\((Double(bitrate) / 1_000).formatted(.number.precision(.fractionLength(0)))) kbps"))
@@ -1006,14 +1108,15 @@ private enum SongDetailsFormatting {
             let name = AllstarrPresentation.lyricsProviderName(source)
             let providerID = source.split(separator: ":", maxSplits: 1).first.map(String.init) ?? source
             switch providerID.lowercased() {
-            case "lrclib", "lrc.red", "lrcred", "server", "backend", "library", "genius": parts.append(name)
+            case "lrclib", "lrcmux", "lrc.red", "lrcred", "server", "backend", "library", "genius": parts.append(name)
             case "local", "embedded": parts.append(String(localized: "Your server"))
             default:
-                parts.append(
+                let words =
                     name
-                        .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
-                        .replacingOccurrences(of: "[_-]+", with: " ", options: .regularExpression)
-                        .capitalized)
+                    .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
+                    .replacingOccurrences(of: "[_-]+", with: " ", options: .regularExpression)
+                // A name with capitals of its own is the server's spelling; a bare id gets them here.
+                parts.append(words == words.lowercased() ? words.capitalized : words)
             }
         }
         return nonempty(parts.joined(separator: " · ")) ?? String(localized: "Available")
@@ -1098,8 +1201,7 @@ private struct SongDetailsMetadataPreview: View {
             song: song, detail: isLoading ? nil : detail, isLoading: isLoading, hasError: false,
             showArtist: {}, showAlbum: {}, close: {}, retry: {}, facts: facts, match: match
         )
-        .background { SongDetailsBackground() }
-        .preferredColorScheme(.dark)
+        .modifier(SongDetailsTheme(style: .nowPlaying, artworkURL: nil))
     }
 }
 

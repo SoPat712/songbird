@@ -277,16 +277,22 @@ extension AllstarrService {
     }
 }
 
-private let autoplayPageLogger = Logger(subsystem: "me.joshpatra.songbird", category: "autoplay")
+private let autoplayPageLogger = AppLog("autoplay")
 
 // Autoplay generations have their own resource and never share the reusable facts/lyrics batch.
 extension JellyfinLibrary {
     /// `seeds` and `exclude` go with every page of one cursor, as the server's order depends on them; the server allows
     /// 3 seeds and 200 exclusions.
+    ///
+    /// For a song nobody has used yet the server answers before its services have: an empty page with a cursor means
+    /// "ask again", and the cursor stays the same until there are songs. So an empty page is asked once more after
+    /// `pause`, for `patience` in all; the server gives a radio 8 s.
     func freshAllstarrAutoplay(
-        to itemId: String, limit: Int, seeds: [String] = [], exclude: [String] = [], session: URLSession = .api
+        to itemId: String, limit: Int, seeds: [String] = [], exclude: [String] = [], session: URLSession = .api,
+        pause: Duration = .seconds(1), patience: Duration = .seconds(12)
     ) async throws -> [PlayableTrack] {
         guard limit > 0 else { return [] }
+        let started = ContinuousClock.now
         var tracks: [PlayableTrack] = []
         var seen: Set<String> = [itemId]
         var cursor: String?
@@ -297,8 +303,9 @@ extension JellyfinLibrary {
         decoder.dateDecodingStrategy = .custom { decoder in
             try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
         }
-        // A partial page may be empty with a continuation. Bound work and reject looping cursors.
-        for _ in 0..<4 {
+        // Bound the pages with songs and reject cursors that loop among them.
+        var pages = 0
+        while pages < 4 {
             var query = [URLQueryItem(name: "limit", value: String(min(50, limit - tracks.count)))]
             if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
             query += seeds.filter { !$0.isEmpty && $0 != itemId }.prefix(3).map {
@@ -320,9 +327,17 @@ extension JellyfinLibrary {
             let page = try decoder.decode(BatchAutoplay.self, from: data)
             if let failure = page.failures.first {
                 autoplayPageLogger.notice(
-                    "autoplay page left out \(page.failures.count) of \(page.failures.count + page.tracks.count) songs: \(failure, privacy: .public)"
+                    "autoplay page left out \(page.failures.count) of \(page.failures.count + page.tracks.count) songs: \(failure)"
                 )
             }
+            if page.tracks.isEmpty, page.failures.isEmpty {
+                // Songs found so far don't wait for more.
+                guard tracks.isEmpty, let next = page.next, started.duration(to: .now) + pause < patience else { break }
+                cursor = next
+                try await Task.sleep(for: pause)
+                continue
+            }
+            pages += 1
             tracks += page.tracks.compactMap { track in
                 guard !track.aliases.contains(itemId), seen.insert(track.id).inserted else { return nil }
                 return track.playable(connection: connection)
@@ -440,6 +455,7 @@ struct BatchTrack: Decodable {
     let aliases: [String]
     let libraryItemId: String?
     let canonicalRecordingId: String?
+    let onlyAtProvider: AllstarrFlag?
     let isExternal: Bool
     let provider: Provider?
     let externalIds: [String: String]
@@ -462,7 +478,7 @@ struct BatchTrack: Decodable {
     let lyrics: Availability
 
     func facts(id: String, connection: JellyfinConnection) -> ItemFacts {
-        ItemFacts(
+        var facts = ItemFacts(
             id: id, isExternal: isExternal, canonicalRecordingId: canonicalRecordingId, isrc: externalIds["isrc"],
             provider: provider.map {
                 AllstarrProvider(
@@ -485,16 +501,23 @@ struct BatchTrack: Decodable {
                 source: lyrics.source),
             playCount: playCount, lastPlayedAt: lastPlayedAt
         )
+        facts.isOnlyAtProvider = onlyAtProvider?.isSet == true
+        return facts
     }
 
     func playable(connection: JellyfinConnection) -> PlayableTrack {
         PlayableTrack(
             id: libraryItemId ?? aliases.first(where: { $0.hasPrefix("ext-") }) ?? aliases.first ?? id,
             title: title, artist: artists.map(\.name).joined(separator: ", "),
-            artistId: artists.first?.pageID,
+            artistId: artists.first?.pageID, artists: artists.credits,
             album: album?.name, albumId: album?.pageID, discNumber: disc, trackNumber: track,
             duration: durationMs.map { Double($0) / 1_000 }, artworkURL: connection.allstarrResourceURL(artwork?.url),
             trackGain: trackGainDb, albumGain: albumGainDb, container: format?.container, bitrate: format?.bitrate
         )
     }
+}
+
+extension [BatchTrack.Ref] {
+    /// The artists of a song by several, by the ids their pages open by.
+    var credits: [TrackArtist]? { TrackArtist.several(map { ($0.pageID, $0.name) }) }
 }

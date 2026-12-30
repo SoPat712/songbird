@@ -35,7 +35,9 @@ public actor AllstarrService {
     private var inFlight: Set<String> = []
     private var waiters: [UUID: DetailsWaiter] = [:]
     private var flushScheduled = false
-    private var flushing = false
+    /// The server is asked for at most this many batches of songs at a time.
+    private static let mostBatches = 4
+    private var runningBatches = 0
     private var generation: [String: UInt64] = [:]
     private let detailsCoalescing: Duration
     /// The session for allstarr's own track reads, which don't go through the generated client's transport.
@@ -202,37 +204,28 @@ public actor AllstarrService {
     }
 
     private func scheduleDetails() {
-        guard !pending.isEmpty, !flushScheduled, !flushing else { return }
+        guard !pending.isEmpty, !flushScheduled, runningBatches < Self.mostBatches else { return }
         flushScheduled = true
         let delay = detailsCoalescing
         Task {
             if delay > .zero { try? await Task.sleep(for: delay) }
-            await flushDetails()
+            flushDetails()
         }
     }
 
-    private func flushDetails() async {
+    /// Sends what waits while fewer than `mostBatches` are on their way. Songs asked for meanwhile take a free place
+    /// at once: they used to wait for a running request to end, which on a slow server is many seconds.
+    private func flushDetails() {
         flushScheduled = false
-        guard !flushing else { return }
-        flushing = true
-        await withTaskGroup(of: (DetailsBatch, [String: ItemFacts]?).self) { group in
-            for _ in 0..<4 {
-                guard let batch = nextDetailsBatch() else { break }
-                group.addTask {
-                    (batch, await self.fetchDetails(batch.ids))
-                }
-            }
-            while let (batch, values) = await group.next() {
+        while runningBatches < Self.mostBatches, let batch = nextDetailsBatch() {
+            runningBatches += 1
+            Task {
+                let values = await fetchDetails(batch.ids)
+                runningBatches -= 1
                 finishDetails(batch.ids, values: values, versions: batch.versions)
-                if let next = nextDetailsBatch() {
-                    group.addTask {
-                        (next, await self.fetchDetails(next.ids))
-                    }
-                }
+                flushDetails()
             }
         }
-        flushing = false
-        scheduleDetails()
     }
 
     private func nextDetailsBatch() -> DetailsBatch? {
@@ -258,7 +251,8 @@ public actor AllstarrService {
             }
             generation[id] = nil
             if let values {
-                cache[id] = CachedDetails(value: values[id], expiresAt: .now.advanced(by: .seconds(600)))
+                let lifetime = values[id]?.isUnmatched == true ? ItemFacts.unmatchedLifetime : .seconds(600)
+                cache[id] = CachedDetails(value: values[id], expiresAt: .now.advanced(by: lifetime))
                 if let evicted = recency.touch(id) { cache[evicted] = nil }
             }
             for key in Array(waiters.keys) {
@@ -514,6 +508,9 @@ public actor AllstarrService {
         }
     }
 
+    /// Whether the server can say which of its own playlists hold a song.
+    public nonisolated var answersAppearances: Bool { supports(.appearances) }
+
     /// The same for one song. A song allstarr doesn't know (404) appears nowhere: an empty list, not an error.
     public func appearances(of itemId: String) async throws -> [AllstarrAppearance] {
         guard supports(.appearances) else { return [] }
@@ -605,7 +602,7 @@ public actor AllstarrService {
         guard response.statusCode == 200 else {
             throw AllstarrServiceError.response(status: response.statusCode, data: data)
         }
-        return try AllstarrLyricsSearch.hits(from: data, connection: connection)
+        return try AllstarrLyricsSearch.hits(from: data, query: q, connection: connection)
     }
 
     /// Reads go through the shared flights, so an identical read already on its way is asked for only once.

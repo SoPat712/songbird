@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Synchronization
 
 /// A catalog or serving source. Icons are shown for service streams and kept copies.
@@ -9,33 +10,68 @@ public struct AllstarrProvider: Hashable, Sendable {
     /// A one-color mark of the same brand (a black alpha mask), drawn tinted; nil on older servers.
     public var glyphURL: URL?
 
-    /// Creates source metadata with authenticated icon resource URLs.
-    public init(id: String, name: String, iconURL: URL?, glyphURL: URL? = nil) {
+    /// Creates source metadata with authenticated icon resource URLs. `isNamedByServer` is false for a provider the app
+    /// puts together for a page from what it knows: its name can be the id written as words.
+    public init(id: String, name: String, iconURL: URL?, glyphURL: URL? = nil, isNamedByServer: Bool = true) {
         self.id = id
         self.name = name
         self.iconURL = iconURL
         self.glyphURL = glyphURL
-        ServiceNames.shared.remember(name, for: id)
+        if isNamedByServer { ServiceNames.shared.remember(name, for: id) }
     }
 }
 
 /// The names the server has given its services, by id, for the few answers that carry only an id. The app has no list
 /// of services of its own: which ones exist, and what they are called, is the server's to say.
-public final class ServiceNames: Sendable {
+///
+/// Observable, since a page can be up before any answer has named its service: it wrote the id as words ("Orbit Relay")
+/// and went on saying so beside a list that already had the service's name.
+public final class ServiceNames: Observable, Sendable {
     public static let shared = ServiceNames()
     private let names = Mutex<[String: String]>([:])
+    private let keeper = Mutex<(@Sendable ([String: String]) -> Void)?>(nil)
+    private let registrar = ObservationRegistrar()
+    /// Stands for all the names: they arrive together, and seldom.
+    private var known: Int { names.withLock(\.count) }
 
     public init() {}
+
+    /// Takes back the names an earlier run of the app was told, and hands over all of them whenever the server says a new
+    /// one. Without them each start wrote the first services it showed by their ids.
+    public func restore(_ kept: [String: String], keep: @escaping @Sendable ([String: String]) -> Void) {
+        // What this run has been told already is newer.
+        names.withLock { $0.merge(kept) { told, _ in told } }
+        keeper.withLock { $0 = keep }
+    }
 
     /// Keeps the latest name sent for an id. An id repeated as its own name says nothing.
     public func remember(_ name: String, for id: String) {
         guard !id.isEmpty, !name.isEmpty, name != id else { return }
-        names.withLock { if $0[id] != name { $0[id] = name } }
+        let changed = names.withLock { names -> [String: String]? in
+            guard names[id] != name else { return nil }
+            names[id] = name
+            return names
+        }
+        guard let changed else { return }
+        keeper.withLock { $0 }?(changed)
+        // Answers are read off the main actor; the pages that show a name are on it.
+        Task { @MainActor in registrar.withMutation(of: self, keyPath: \.known) {} }
+    }
+
+    /// Keeps a service's name for the spelling its album and artist ids carry too, which isn't always its id:
+    /// `ext-apple-download-album-…` is Apple Music's, which goes by another id, and a page that knew only the album's
+    /// id said "Apple Download". A song teaches none: its first id can be another service's.
+    public func remember(_ name: String?, forItem itemID: String) {
+        guard let name, itemID.hasPrefix("ext-"),
+            let kind = itemID.range(of: "-(album|artist)-", options: .regularExpression)
+        else { return }
+        remember(name, for: String(itemID[..<kind.lowerBound].dropFirst("ext-".count)))
     }
 
     /// The name the server sent for this id, if any answer has carried one.
     public func name(for id: String) -> String? {
-        names.withLock { $0[id] }
+        registrar.access(self, keyPath: \.known)
+        return names.withLock { $0[id] }
     }
 }
 
@@ -72,6 +108,8 @@ public struct ItemFacts: Identifiable, Hashable, Sendable {
     public var id: String
     public var isExternal: Bool
     public var canonicalRecordingId: String?
+    /// The recording is linked to `provider` alone, so nothing else can deliver the song.
+    public var isOnlyAtProvider = false
     public var isrc: String?
     public var provider: AllstarrProvider?
     public var audio: AllstarrAudioFacts?
@@ -566,6 +604,9 @@ public struct LyricSearchHit: Identifiable, Hashable, Sendable {
     public var synced: Bool?
     /// UTF-16 ranges within `text`, suitable for attributed-string highlighting.
     public var highlights: [NSRange]
+    /// The same within `before` and `after`, for a phrase that begins or ends on the neighbouring line.
+    public var highlightsBefore: [NSRange] = []
+    public var highlightsAfter: [NSRange] = []
     public var score: Double
     public var source: Source
 
@@ -684,6 +725,11 @@ public struct AllstarrAdditionUpdate: Hashable, Sendable {
     /// The server's sentence for the listener: what is being done, or what was found.
     public var reason: String?
     public var steps: AllstarrAdditionSteps
+
+    /// Still being added, or in place and not shown by the media server yet: more is to come.
+    public var isOnItsWay: Bool {
+        state == .adding || state == .added && libraryItemId == nil && steps.step == .scanning
+    }
 
     public init(
         id: String, itemId: String, state: AllstarrLibraryState.State, libraryItemId: String? = nil,

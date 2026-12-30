@@ -14,9 +14,9 @@ struct LibraryBrowsePerformanceTests {
             return 0
         })
 
-        let offset = try await requests.nonletterSongOffset(total: 60_000)
+        let rest = try await requests.nonletterSongCounts()
 
-        #expect(offset == nil)
+        #expect(rest == (0, 0))
         let counts = await log.counts
         #expect(counts.count == 2)
         #expect(counts[0].before == "A")
@@ -34,9 +34,9 @@ struct LibraryBrowsePerformanceTests {
             return beforeA || after != nil ? 12 : 0
         })
 
-        let offset = try await requests.nonletterSongOffset(total: 60_000)
+        let rest = try await requests.nonletterSongCounts()
 
-        #expect(offset == (beforeA ? 0 : 59_988))
+        #expect(rest == (beforeA ? (12, 0) : (0, 12)))
         #expect(await log.counts.count == (beforeA ? 1 : 2))
     }
 
@@ -50,7 +50,7 @@ struct LibraryBrowsePerformanceTests {
         })
 
         await #expect(throws: SongOffsetError.unavailable) {
-            _ = try await requests.nonletterSongOffset(total: 60_000)
+            _ = try await requests.nonletterSongCounts()
         }
 
         #expect(await log.counts.count == 1)

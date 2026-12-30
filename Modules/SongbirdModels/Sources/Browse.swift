@@ -55,11 +55,14 @@ public struct PlaylistSummary: Identifiable, Hashable, Sendable {
     public var dateCreated: Date?
     /// Where allstarr says a synced playlist comes from; nil for the listener's own and on plain Jellyfin.
     public var source: PlaylistSource?
+    /// Whether allstarr keeps the playlist, such as one it brings in from a service and holds in step with it. False for
+    /// one that is only on the media server.
+    public var isKeptByAllstarr: Bool
 
     public init(
         id: String, name: String, songCount: Int, duration: TimeInterval, artworkURL: URL? = nil,
         dateCreated: Date? = nil,
-        source: PlaylistSource? = nil
+        source: PlaylistSource? = nil, isKeptByAllstarr: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -68,6 +71,7 @@ public struct PlaylistSummary: Identifiable, Hashable, Sendable {
         self.artworkURL = artworkURL
         self.dateCreated = dateCreated
         self.source = source
+        self.isKeptByAllstarr = isKeptByAllstarr
     }
 }
 
@@ -227,13 +231,18 @@ public enum SearchHit: Identifiable, Hashable, Sendable {
 public struct SearchResults: Hashable, Sendable {
     /// The single best match ("TOP RESULT"), also present in `merged`.
     public var top: SearchHit?
+    /// Whether the server settled on that match with everything it knows, so nothing here may second-guess it.
+    public var topIsRanked: Bool
     /// Every hit in one relevance order, for the "All" chip.
     public var merged: [SearchHit]
     /// Where each hit comes from, keyed by `SearchHit.id`; empty on plain Jellyfin.
     public var sources: [String: SearchResultSource]
 
-    public init(top: SearchHit?, merged: [SearchHit], sources: [String: SearchResultSource] = [:]) {
+    public init(
+        top: SearchHit?, merged: [SearchHit], sources: [String: SearchResultSource] = [:], topIsRanked: Bool = false
+    ) {
         self.top = top
+        self.topIsRanked = topIsRanked
         self.merged = merged
         self.sources = sources
     }

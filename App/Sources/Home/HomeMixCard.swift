@@ -72,6 +72,7 @@ struct HomeMixCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel(
                 [mix.title, HomeFormatting.mixMetadata(mix, locale: locale), reason]
                     .compactMap { $0 }.joined(separator: ", ")
@@ -142,6 +143,7 @@ struct HomeStoredMixCard: View {
         .hoverEffect(.lift, isEnabled: isGridTile)
         .disabled(!mix.isReady || isLoading)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [mix.summary.name, mix.isReady ? metadata : subtitle, reason]
                 .compactMap { $0 }.joined(separator: ", ")
@@ -237,7 +239,8 @@ private struct HomeMixCardPanel<Content: View>: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 10)
-        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 12 : 0)
+        // Shows only once the words outgrow the panel's usual height: a name on two lines in large text touched its edges.
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 12 : 9)
         .frame(maxWidth: .infinity, minHeight: 76)
         // Dark in light mode too: the words are white, and on light glass over a pale cover they were unreadable.
         .glassEffect(.regular.tint(tint), in: .rect(cornerRadius: SongbirdRadius.card))

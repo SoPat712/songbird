@@ -24,6 +24,8 @@ struct QueueNextCard: View {
     let color: Color
     /// With Repeat One the playing song starts again by itself, and this one comes only with Skip.
     var waitsForSkip = false
+    /// The page it is on, for the field that grows out of it.
+    var page = AmbientPlace.Page.upNext
     let onJump: @MainActor () -> Void
     var moveActions = QueueRowMoveActions()
     var showsSongMenu = false
@@ -31,7 +33,6 @@ struct QueueNextCard: View {
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10.5
-    @State private var remaining: Int?
     /// The colors the card shows (`NextSongBackdrop`); none without a cover and until its colors are ready.
     @State private var coverColors: ArtworkPalette?
     /// Where the card last was on screen.
@@ -54,21 +55,12 @@ struct QueueNextCard: View {
         .modifier(moveActions)
         .padding(.top, 6)
         .padding(.bottom, 8)
-        .task {
-            // Timing is sampled here, outside observation, so playback never redraws the card per audio update.
-            repeat {
-                let duration = player?.duration ?? sampleRemaining
-                let anchor = player?.timingAnchor
-                let position =
-                    anchor.map { max(0, $0.position(at: PlaybackTimingAnchor.currentHostTime) - $0.outputLatency) } ?? 0
-                let seconds = duration.flatMap {
-                    $0.isFinite && $0 > 0 ? Int(min(Double(Int.max / 2), ceil(max(0, $0 - position)))) : nil
-                }
-                if remaining != seconds { remaining = seconds }
-                guard player != nil else { return }
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            } while !Task.isCancelled
-        }
+    }
+
+    /// The player's own count, which the bar with the times shows as well. A clock of the card's own stood a second
+    /// apart from it.
+    private var remaining: Int? {
+        player.map(\.secondsLeft) ?? sampleRemaining.map { Int($0) }
     }
 
     /// The cover the player will show for the song, which is the one its field is made from. The queue's own
@@ -87,6 +79,11 @@ struct QueueNextCard: View {
         _ = await AmbientWindow.prepare(artworkURL: cover)
     }
 
+    private struct PlayingCover: Equatable {
+        let song: UUID
+        let cover: URL?
+    }
+
     private var followingCover: URL? {
         following.flatMap { track in player.map { $0.coverWhenPlaying(track) } ?? track.artworkURL }
     }
@@ -98,7 +95,9 @@ struct QueueNextCard: View {
         return Button(action: onJump) {
             HStack(spacing: 12) {
                 ArtworkImage(
-                    url: entry.track.artworkURL, item: entry.track.coverItem, cornerRadius: SongbirdRadius.coverRow
+                    url: entry.track.artworkURL, item: entry.track.coverItem,
+                    // As its row showed it a moment ago, smaller: the card stood without a cover until its own loaded.
+                    openedFrom: entry.track.artworkURL, cornerRadius: SongbirdRadius.coverRow
                 )
                 .frame(width: 64, height: 64)
                 .shadow(color: .black.opacity(0.35), radius: 7, y: 6)
@@ -144,7 +143,8 @@ struct QueueNextCard: View {
                         RoundedRectangle(cornerRadius: SongbirdRadius.card).fill(.white.opacity(0.12))
                             .transition(.opacity)
                     }
-                    NextSongBackdrop(cover: playingCover, cornerRadius: SongbirdRadius.card, colors: $coverColors)
+                    NextSongBackdrop(
+                        song: entry.id, cover: playingCover, cornerRadius: SongbirdRadius.card, colors: $coverColors)
                     RoundedRectangle(cornerRadius: SongbirdRadius.card)
                         .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
                 }
@@ -155,16 +155,16 @@ struct QueueNextCard: View {
                 $0.frame(in: .global)
             } action: { frame in
                 cardFrame = frame
-                AmbientPlace.shared.card = AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: frame)
+                sayPlace(frame)
             }
-            .onChange(of: entry.id) {
-                // The same card now stands for another song, where it was.
+            .onChange(of: PlayingCover(song: entry.id, cover: playingCover)) {
+                // The same card now stands for another song, where it was, or its cover has a newer address.
                 guard let cardFrame else { return }
-                AmbientPlace.shared.card = AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: cardFrame)
+                sayPlace(cardFrame)
             }
             .onDisappear {
                 // Only its own word: the card for the song after may already have said where it is.
-                if AmbientPlace.shared.card?.id == entry.id { AmbientPlace.shared.card = nil }
+                AmbientPlace.shared.removeCard(of: entry.id, on: page)
             }
             .task(id: followingCover) { await prepareFollowing(followingCover) }
         }
@@ -175,11 +175,15 @@ struct QueueNextCard: View {
         .foregroundStyle(color)
     }
 
+    private func sayPlace(_ frame: CGRect) {
+        AmbientPlace.shared.setCard(
+            AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: frame), on: page)
+    }
+
     private var countdownLabel: String {
         if waitsForSkip { return String(localized: "WHEN YOU SKIP") }
         guard let remaining else { return String(localized: "NEXT") }
-        let time = Duration.seconds(remaining).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1)))
-        return String(localized: "NEXT · IN \(time)")
+        return String(localized: "NEXT · IN \(NowPlayingTime.string(TimeInterval(remaining)))")
     }
 
     private var accessibilityLabel: String {

@@ -93,6 +93,7 @@ struct WrongSongSheet: View {
                     try await service.clearMatch(itemId: track.id, revision: review.revision)
                 }
             guard result != nil else { throw AllstarrServiceError.unavailable }
+            factsStore?.forgetOrigin(of: track.id)
             player.recordingChanged(forTrackID: track.id)
             Task { await factsStore?.refresh([track.id]) }
         }
@@ -178,7 +179,7 @@ private struct WrongSongContent: View {
                 )
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(.hidden, for: .navigationBar)
-                .scrollEdgeEffectStyle(.soft, for: .top)
+                .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(role: .close, action: cancel)
@@ -190,77 +191,83 @@ private struct WrongSongContent: View {
     }
 
     private var content: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if isLoading || hasLoadError || review != nil {
-                        Text(
-                            "Pick the version that should play for “\(MediaTitleFormatting.song(track.title))”. This only changes it for you."
-                        )
-                        .font(.subheadline)
-                        .foregroundStyle(palette.primaryText.dimmed(0.65))
-                        .padding(.horizontal, 20)
-                        .padding(.top, 6)
-                    }
-                    if isLoading {
-                        LoadingDots(color: palette.primaryText)
-                            .frame(maxWidth: .infinity, minHeight: 120)
-                            .accessibilityLabel("Loading song versions")
-                    } else if hasLoadError {
-                        ContentUnavailableView {
-                            Label("Couldn't load versions", systemImage: "music.note")
-                        } actions: {
-                            Button("Try Again", action: retry)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .accessibilityLabel("Try loading song versions again")
-                        }
-                    } else if review == nil {
-                        Text("This song is from your library, so there's nothing to change.")
-                            .font(.subheadline)
-                            .foregroundStyle(palette.primaryText.dimmed(0.65))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 14)
-                    } else {
-                        sectionTitle(String(localized: "CURRENT VERSION"))
-                            .padding(.top, 14)
-                        candidateRow(review?.current, selected: false, isCurrent: true)
-                            .padding(10)
-                            .allstarrGlassCard(cornerRadius: SongbirdRadius.card)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 6)
-                        sectionTitle(String(localized: "OTHER VERSIONS"))
-                            .padding(.top, 16)
-                        VStack(spacing: 0) {
-                            ForEach(candidates) { candidate in
-                                Button {
-                                    select(candidate.id)
-                                } label: {
-                                    candidateRow(candidate, selected: candidate.id == selectedID)
-                                        .padding(.vertical, 9)
-                                        .allstarrGlassCard(cornerRadius: SongbirdRadius.card)
-                                        .contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(isSaving)
-                                .accessibilityLabel(candidateLabel(candidate))
-                                .accessibilityAddTraits(candidate.id == selectedID ? .isSelected : [])
-                            }
-                            if candidates.isEmpty {
-                                Text("No other versions found")
-                                    .font(.subheadline)
-                                    .foregroundStyle(palette.primaryText.dimmed(0.65))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 16)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 4)
-                    }
-                    if isPhoneLandscape { actions }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if isLoading || hasLoadError || review != nil {
+                    Text(
+                        "Pick the version that should play for “\(MediaTitleFormatting.song(track.title))”. This only changes it for you."
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(palette.primaryText.dimmed(0.65))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 6)
                 }
+                if isLoading {
+                    LoadingDots(color: palette.primaryText)
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                        .accessibilityLabel("Loading song versions")
+                } else if hasLoadError {
+                    ContentUnavailableView {
+                        Label("Couldn't load versions", systemImage: "music.note")
+                    } actions: {
+                        Button("Try Again", action: retry)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityLabel("Try loading song versions again")
+                    }
+                } else if review == nil {
+                    // The server also has no match for a song it has only listed in a search.
+                    Text(
+                        track.id.hasPrefix("ext-")
+                            ? "Your server has no other versions of this song yet."
+                            : "This song is from your library, so there's nothing to change."
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(palette.primaryText.dimmed(0.65))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 14)
+                } else {
+                    sectionTitle(String(localized: "CURRENT VERSION"))
+                        .padding(.top, 14)
+                    candidateRow(review?.current, selected: false, isCurrent: true)
+                        .padding(10)
+                        .allstarrGlassCard(cornerRadius: SongbirdRadius.card)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                    sectionTitle(String(localized: "OTHER VERSIONS"))
+                        .padding(.top, 16)
+                    VStack(spacing: 8) {
+                        ForEach(candidates) { candidate in
+                            Button {
+                                select(candidate.id)
+                            } label: {
+                                candidateRow(candidate, selected: candidate.id == selectedID)
+                                    .padding(10)
+                                    .allstarrGlassCard(cornerRadius: SongbirdRadius.card)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isSaving)
+                            .accessibilityLabel(candidateLabel(candidate))
+                            .accessibilityAddTraits(candidate.id == selectedID ? .isSelected : [])
+                        }
+                        if candidates.isEmpty {
+                            Text("No other versions found")
+                                .font(.subheadline)
+                                .foregroundStyle(palette.primaryText.dimmed(0.65))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 16)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                }
+                if isPhoneLandscape { actions }
             }
+        }
+        // A bar, so the versions fade out under it instead of being cut off at the buttons.
+        .safeAreaBar(edge: .bottom) {
             if !isPhoneLandscape { actions }
         }
         .phoneLandscapeReadingWidth()
@@ -359,9 +366,7 @@ private struct WrongSongContent: View {
                         Text(
                             [
                                 candidate.provider.name,
-                                SongFormatting.confidence(candidate.confidence).map {
-                                    String(localized: "\($0) match")
-                                },
+                                matchQuality(candidate),
                             ]
                             .compactMap { $0 }.joined(separator: " · ")
                         )
@@ -395,9 +400,15 @@ private struct WrongSongContent: View {
         [
             MediaTitleFormatting.song(candidate.title ?? track.title), candidateMetadata(candidate),
             candidate.provider.name,
-            SongFormatting.confidence(candidate.confidence).map { String(localized: "\($0) match") },
+            matchQuality(candidate),
         ]
         .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// How sure the server is, or that this is a different recording of the song, such as a remaster.
+    private func matchQuality(_ candidate: AllstarrMatchCandidate) -> String? {
+        if candidate.reasons.contains("isrc_conflict") { return String(localized: "Another recording") }
+        return SongFormatting.confidence(candidate.confidence).map { String(localized: "\($0) match") }
     }
 }
 

@@ -7,6 +7,41 @@ import SwiftUI
 import UIKit
 import WebKit
 
+extension EnvironmentValues {
+    /// Where a search result was found and the services it is also on. Nil outside search.
+    @Entry var searchedOrigin: SearchResultOrigin? = nil
+}
+
+/// The other services a combined song is on: small marks before the row's own one, so that the row marks still run
+/// down the list in one straight line.
+struct SongAlsoOnMarks: View {
+    let itemId: String
+    let origin: SearchResultOrigin
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    /// More marks than this would take the title's room; a number stands for the rest.
+    static let limit = 3
+    /// What the marks and the number take at most. A wide row keeps this much for them, so its columns stay in line.
+    static let columnWidth: CGFloat = 80
+
+    var body: some View {
+        let services = origin.logos(
+            isStreamed: factsStore?.facts(for: itemId)?.isExternal ?? SongRowAccessories.isServiceID(itemId))
+        if !services.isEmpty {
+            HStack(spacing: 3) {
+                ForEach(services.prefix(Self.limit), id: \.id) { SongProviderIcon(provider: $0, size: 16) }
+                if services.count > Self.limit {
+                    Text(verbatim: "+\(services.count - Self.limit)")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .fixedSize()
+            .accessibilityHidden(true)
+        }
+    }
+}
+
 /// What a song row says about where the song is from: one quiet mark
 /// for a song that is streamed, with the kept-copy mark before it, and for one of the listener's own the mark of
 /// the server the library lives on, the same one Now Playing and Song details show for it.
@@ -22,16 +57,22 @@ struct SongRowAccessories: View {
     var showsProvider = true
     /// The list can hold streamed songs too, so the listener's own carry the library server's mark.
     var marksOwnSongs = false
+    /// The service whose own album the page shows. Its streamed songs all carry that service's mark: the ones the server
+    /// had matched, for having been played, carried allstarr's among them, and one album seemed to have two sources.
+    var albumService: AllstarrProvider? = nil
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.redactionReasons) private var redactionReasons
     @Environment(\.wideSongRow) private var wideSongRow
+    @Environment(\.searchedOrigin) private var searchedOrigin
+    @Environment(\.pageService) private var pageService
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showsDetails = false
 
     private var facts: ItemFacts? { factsStore?.facts(for: itemId) }
 
     /// A service's own id says so before the facts arrive; a recording's id (`ext-allstarr-…`, as in a playlist) can
     /// be either, so it waits for them.
-    private static func isServiceID(_ id: String) -> Bool {
+    static func isServiceID(_ id: String) -> Bool {
         id.hasPrefix("ext-") && !id.hasPrefix("ext-allstarr-")
     }
 
@@ -47,6 +88,9 @@ struct SongRowAccessories: View {
         let isKeeping = facts?.isExternal == true && facts?.keep.state == .inProgress
         // A wide row has a column for one mark. Beside it the progress would push the length out of line.
         let showsProgressAlone = isKeeping && wideSongRow != nil
+        let isKept = isStreamed && facts?.keep.state == .kept
+        // Search found it on several services: it is allstarr's, also before the server has matched it.
+        let isJoined = searchedOrigin?.logos(isStreamed: true).isEmpty == false
         HStack(spacing: 6) {
             // The copy's progress comes first, so the source marks run down the list in one straight line.
             if let facts, isKeeping {
@@ -54,23 +98,34 @@ struct SongRowAccessories: View {
                     .frame(width: showsProgressAlone ? 26 : nil)
                     .modifier(SongAccessoryAppearance())
             }
+            // A wide row has a column of its own for them, and the largest text needs the room for the words.
+            if let searchedOrigin, wideSongRow == nil, !dynamicTypeSize.isAccessibilitySize {
+                SongAlsoOnMarks(itemId: itemId, origin: searchedOrigin)
+            }
             if showsProgressAlone {
                 EmptyView()
-            } else if showsProvider, isStreamed, factsStore?.isEnabled == true, facts?.keep.state == .kept {
-                // allstarr holds its own copy and plays that, so allstarr is the song's source.
-                opensDetails(
-                    SongProviderIcon(
-                        provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"), size: 26),
-                    label: "Song details, saved on your server")
             } else if showsProvider, isStreamed, factsStore?.isEnabled == true {
-                if let service = facts?.unmatchedService {
+                if isKept, wideSongRow == nil, let facts {
+                    SongKeepGlyph(keep: facts.keep)
+                        .modifier(SongAccessoryAppearance())
+                        .accessibilityHidden(true)
+                }
+                if let service = albumService ?? pageService
+                    ?? (isKept || isJoined ? nil : factsStore?.unmatchedService(for: itemId))
+                {
                     opensDetails(
                         SongProviderIcon(provider: service, size: 26),
-                        label: "Song details, streamed, found on \(service.name)")
+                        label: isKept
+                            ? "Song details, saved on your server" : "Song details, streamed, found on \(service.name)")
                 } else {
-                    opensDetails(SongStreamedMark(size: 26), label: "Song details, streamed")
-                        // Which of the two marks it is only the facts know: until then the place stays empty.
-                        .opacity(facts == nil ? 0 : 1)
+                    // allstarr brings the services' copies of a song together, or plays its own copy: it is the source.
+                    opensDetails(
+                        SongProviderIcon(
+                            provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"), size: 26),
+                        label: isKept ? "Song details, saved on your server" : "Song details, streamed"
+                    )
+                    // Which of the two marks it is only the facts know: until then the place stays empty.
+                    .opacity(facts == nil ? 0 : 1)
                 }
             } else if showsProvider, let ownMark {
                 opensDetails(SongProviderIcon(provider: ownMark, size: 26), label: "Song details, in your library")
@@ -86,10 +141,17 @@ struct SongRowAccessories: View {
             // A loading screen's stand-in rows ("loading-0" and so on) name no song: asked anyway, each came back
             // unknown and was asked again every ten seconds while the stand-ins showed.
             guard !redactionReasons.contains(.placeholder) else { return }
-            factsStore?.request([itemId])
+            // Noted, so that the song carries the same mark in Up Next and on every other page.
+            if searchedOrigin?.logos(isStreamed: true).isEmpty == false {
+                factsStore?.join([itemId])
+            } else {
+                factsStore?.request([itemId])
+            }
         }
-        .sheet(isPresented: $showsDetails) {
-            if let song { SongDetailsSheet(song: song) }
+        .rarely(showsDetails) {
+            $0.sheet(isPresented: $showsDetails) {
+                if let song { SongDetailsSheet(song: song) }
+            }
         }
         .onChange(of: factsStore?.generation) { showsDetails = false }
         .onChange(of: itemId) { showsDetails = false }
@@ -110,38 +172,6 @@ struct SongRowAccessories: View {
     }
 }
 
-extension ItemFacts {
-    /// The service a streamed song was found on, while the server hasn't matched it to a recording. A matched song can
-    /// play from any service it is linked to, so a row that named one was wrong as often as not.
-    var unmatchedService: AllstarrProvider? { isExternal && canonicalRecordingId == nil ? provider : nil }
-}
-
-/// The mark of a streamed song the server has matched to a recording: radio waves in the quiet glass square the
-/// service icons sit in elsewhere, naming no service.
-struct SongStreamedMark: View {
-    var size: CGFloat = 24
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.225, style: .continuous) }
-
-    var body: some View {
-        let ink = colorScheme == .dark ? Color.white : Color(.label)
-        Image(systemName: "dot.radiowaves.left.and.right")
-            .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(ink.opacity(0.9))
-            .frame(width: size, height: size)
-            .background(reduceTransparency ? Color(.secondarySystemBackground) : ink.opacity(0.1), in: shape)
-            .overlay {
-                shape.strokeBorder(
-                    reduceTransparency ? ink : (colorScheme == .dark ? .white.opacity(0.22) : .black.opacity(0.1)),
-                    lineWidth: 0.5
-                )
-            }
-            .accessibilityHidden(true)
-    }
-}
-
 struct SongRowFactsAccessibility: ViewModifier {
     let song: LibraryTrack
     var showsDetailsAction = false
@@ -155,7 +185,7 @@ struct SongRowFactsAccessibility: ViewModifier {
         var parts: [String] = []
         if facts?.isExternal == true {
             parts.append(
-                facts?.unmatchedService.map { String(localized: "Streamed, found on \($0.name)") }
+                factsStore?.unmatchedService(for: song.id).map { String(localized: "Streamed, found on \($0.name)") }
                     ?? String(localized: "Streamed"))
             if facts?.keep.state == .kept { parts.append(String(localized: "Copy kept on your server")) }
             if facts?.keep.state == .inProgress { parts.append(String(localized: "Keeping a copy on your server")) }
@@ -176,7 +206,9 @@ struct SongRowFactsAccessibility: ViewModifier {
                     Button("Song Details") { showsDetails = true }
                 }
             }
-            .sheet(isPresented: $showsDetails) { SongDetailsSheet(song: song) }
+            .rarely(showsDetails) {
+                $0.sheet(isPresented: $showsDetails) { SongDetailsSheet(song: song) }
+            }
             .onChange(of: factsStore?.generation) { showsDetails = false }
             .onChange(of: song.id) { showsDetails = false }
     }
@@ -240,21 +272,6 @@ struct SongKeepGlyph: View {
     }
 }
 
-/// The copy ring before its percentage is known: an arc going round once a second, still with Reduce Motion.
-private struct SongSaveWaitingArc: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        FrameTimeline(paused: reduceMotion) { date in
-            let turn = reduceMotion ? 0 : date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-            Circle()
-                .trim(from: 0, to: 0.28)
-                .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .rotationEffect(.degrees(turn * 360 - 90))
-        }
-    }
-}
-
 /// The favorite star's copy-progress ring and small retained-copy badge.
 struct SongSaveGlyph: View {
     let isSaved: Bool
@@ -280,7 +297,7 @@ struct SongSaveGlyph: View {
                     } else {
                         // No percentage yet: an arc goes round where the ring will fill. Loading dots stood here
                         // and landed on top of the star.
-                        SongSaveWaitingArc()
+                        WaitingArc(hasTrack: false)
                             .padding(2)
                     }
                 }
@@ -334,10 +351,13 @@ struct SongProviderIcon: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loadedIcon: LoadedIcon?
+    /// The request that ended without any mark.
+    @State private var unavailable: IconRequest?
 
     enum Style {
         case neutral
-        case nowPlaying(tint: Color)
+        /// On a cover's own color, in the color its text has there.
+        case nowPlaying(tint: Color, ink: Color)
     }
 
     private var markSize: CGFloat { size * 0.58 }
@@ -349,18 +369,21 @@ struct SongProviderIcon: View {
         if case .nowPlaying = style { return true }
         return false
     }
-    private var markColor: Color { isNowPlaying || colorScheme == .dark ? .white : Color(.label) }
+    private var markColor: Color {
+        if case .nowPlaying(_, let ink) = style { return ink }
+        return colorScheme == .dark ? .white : Color(.label)
+    }
     private var fillColor: Color {
-        if reduceTransparency { return isNowPlaying ? Color(white: 0.12) : Color(.secondarySystemBackground) }
         switch style {
         case .neutral:
+            if reduceTransparency { return Color(.secondarySystemBackground) }
             return (colorScheme == .dark ? Color.white : Color(.label)).opacity(0.1)
-        case .nowPlaying(let tint):
-            return tint.mix(with: .white, by: 0.4).opacity(0.4)
+        case .nowPlaying(let tint, _):
+            return reduceTransparency ? tint : tint.mix(with: .white, by: 0.4).opacity(0.4)
         }
     }
     private var borderColor: Color {
-        if reduceTransparency { return isNowPlaying ? .white : Color(.label) }
+        if reduceTransparency { return isNowPlaying ? markColor : Color(.label) }
         return isNowPlaying ? .white.opacity(0.45) : (colorScheme == .dark ? .white.opacity(0.22) : .black.opacity(0.1))
     }
     private var highlightColor: Color {
@@ -374,6 +397,9 @@ struct SongProviderIcon: View {
             iconKey: provider.flatMap { factsStore?.providerIconCacheKey($0, glyph: false, pixelSize: pixelSize) }
         )
         let icon = resolvedIcon(for: request)
+        // A service the server names no mark for has nothing to wait for.
+        let hasMark = provider.map { $0.glyphURL != nil || $0.iconURL != nil } ?? false
+        let initial = unavailable == request || !hasMark ? provider?.name.first.map { String($0).uppercased() } : nil
         // A service's colored mark is already an app icon, so it is the badge itself; a frame around it read as a
         // box inside a box. Monochrome glyphs keep the glass bubble.
         let isColoredIcon = icon.map { !$0.isGlyph } ?? false
@@ -434,16 +460,24 @@ struct SongProviderIcon: View {
                 )
                 .id(icon.id)
                 .transition(.opacity)
+            } else if let initial {
+                Text(initial)
+                    .font(.system(size: markSize, weight: .semibold, design: .rounded))
+                    .foregroundStyle(markColor)
             }
         }
         .frame(width: size, height: size)
         // The badge keeps its place but stays invisible until its mark is ready, then fades in: an empty frame
-        // read as a missing icon.
-        .opacity(icon == nil ? 0 : 1)
+        // read as a missing icon. A mark that can't be had leaves the service's initial, not a gap in the row.
+        .opacity(icon == nil && initial == nil ? 0 : 1)
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: icon?.id)
         .accessibilityHidden(true)
         .task(id: request) {
-            guard let provider, let factsStore else { return }
+            guard let provider else { return }
+            guard let factsStore else {
+                unavailable = request
+                return
+            }
             if provider.glyphURL != nil, let key = request.glyphKey,
                 let image = await SongProviderIconCache.shared.image(
                     for: key, glyph: true, pixelSize: request.pixelSize,
@@ -456,7 +490,13 @@ struct SongProviderIcon: View {
                 return
             }
             guard !Task.isCancelled, request.generation == factsStore.generation else { return }
-            guard let key = request.iconKey else { return }
+            guard let key = request.iconKey else {
+                // Its only mark is the one-color one, which couldn't be had.
+                if provider.iconURL == nil { unavailable = request }
+                return
+            }
+            // A letter beats a gap only once the mark is known to be missing, not while it is on its way.
+            defer { if loadedIcon?.request != request, !Task.isCancelled { unavailable = request } }
             let image = await SongProviderIconCache.shared.image(
                 for: key, pixelSize: request.pixelSize,
                 load: {

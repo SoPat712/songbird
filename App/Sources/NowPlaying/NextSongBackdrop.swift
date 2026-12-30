@@ -7,9 +7,14 @@ import SwiftUI
 /// field grows out of the card. Up Next's card and the one over the lyrics share it. Clear without a cover and until
 /// its colors are ready.
 struct NextSongBackdrop: View {
+    /// The song's place in the queue.
+    let song: UUID
     /// The cover the player will show for the song.
     let cover: URL?
     let cornerRadius: CGFloat
+    /// Where the card rests on screen, in global points, for one that slides in: it is a window onto the field there from
+    /// the start. Without it, where the card is.
+    var restingFrame: CGRect?
     /// The colors on the card, for its words: they change together with the window.
     @Binding var colors: ArtworkPalette?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -30,7 +35,9 @@ struct NextSongBackdrop: View {
             // Each keeps its own view while it is on the card: one made anew draws nothing for a frame.
             ForEach(windows, id: \.cover) { window in
                 GeometryReader { proxy in
-                    AmbientWindow(artworkURL: window.cover, palette: window.colors, frame: proxy.frame(in: .global))
+                    AmbientWindow(
+                        artworkURL: window.cover, palette: window.colors,
+                        frame: restingFrame ?? proxy.frame(in: .global))
                 }
                 .clipShape(.rect(cornerRadius: cornerRadius))
                 .transition(.opacity)
@@ -80,7 +87,10 @@ struct NextSongBackdrop: View {
             }
         }
         let window = Window(cover: cover, colors: colors)
-        let fade = reduceMotion ? 0.2 : (windows.isEmpty && !pageIsWaiting ? 0.6 : Self.turn)
+        // A song the listener went back from is on the page still and shrinks into this card: the card turns to it at
+        // once, or it would stand in the middle of that field with another song's colors.
+        let returns = AmbientPlace.shared.isReturning(song)
+        let fade = reduceMotion ? 0.2 : returns ? 0.3 : (windows.isEmpty && !pageIsWaiting ? 0.6 : Self.turn)
         withAnimation(.easeInOut(duration: fade)) {
             // Skips faster than a fade leave at most the one being covered and the one covering it underneath.
             if windows.count > 2 { windows.removeFirst(windows.count - 2) }

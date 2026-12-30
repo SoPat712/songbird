@@ -52,6 +52,31 @@ struct AllstarrArtistLinksTests {
         #expect(try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(Self.body.utf8)).candidates.isEmpty)
     }
 
+    /// While the server compares, the page waits instead of asking. A server that doesn't say so is done.
+    @Test func aServerStillComparingSaysSo() throws {
+        func checking(_ field: String) throws -> Bool {
+            try JSONDecoder().decode(
+                AllstarrArtistLinks.self, from: Data(#"{"links":[],"notSame":[],"candidates":[]\#(field)}"#.utf8)
+            ).checking
+        }
+        #expect(try checking(#","checking":true"#))
+        #expect(try !checking(#","checking":false"#))
+        #expect(try !checking(#","checking":null"#))
+        #expect(try !checking(""))
+    }
+
+    /// An artist proven by its page on MusicBrainz, or by something newer than this app, is a proven one like any other:
+    /// only a person's answer can be taken back.
+    @Test func aLinkFromMusicBrainzIsProven() throws {
+        let body = #"""
+            {"links":[{"id":"art_1","source":"tidal","by":"musicbrainz"},{"id":"art_2","source":"qobuz","by":"newer"}],"notSame":[]}
+            """#
+        let links = try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(body.utf8))
+
+        #expect(links.links.map(\.basis) == [.musicbrainz, .songs])
+        #expect(links.links.allSatisfy { $0.basis != .fix })
+    }
+
     /// A same-named artist can come with what tells it apart: counts, genres, a few albums and what the two share.
     /// Each part is optional, and a malformed one is left out without losing the artist.
     @Test func candidatesCarryWhatTellsThemApart() throws {
@@ -87,6 +112,17 @@ struct AllstarrArtistLinksTests {
         let late = try #require(
             try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(unread.utf8)).candidates.first)
         #expect(late.facts.sharedAlbums == nil && late.facts.matchedSongs == 0 && late.facts.hasCommonGround)
+
+        // What a candidate shares with a service that is already the library artist's.
+        let throughDeezer = #"""
+            {"candidates":[
+               {"id":"art_1","source":"tidal","name":"2Pac","inCommon":{"albums":[],"songs":0,
+                "linked":{"source":"deezer","sourceName":"Deezer","albumCount":12,"albums":["Me Against the World"]}}},
+               {"id":"art_2","source":"tidal","name":"2Pac","inCommon":{"albums":[],"songs":0,"linked":"many"}}]}
+            """#
+        let linked = try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(throughDeezer.utf8)).candidates
+        #expect(linked.first?.facts.linked == .init(source: "deezer", sourceName: "Deezer", albumCount: 12))
+        #expect(linked.last?.facts.linked == nil && linked.last?.facts.matchedSongs == 0)
 
         let identity = #"""
             {"couldBe":[{"name":"2Pac","libraryId":"lib-artist","albumCount":4,"songCount":7,"inCommon":{"songs":2}}]}
@@ -154,7 +190,7 @@ struct AllstarrArtistLinksTests {
         let service = AllstarrService(
             connection: linksTestConnection(server), capabilities: linksTestCapabilities(true))
 
-        await #expect(throws: AllstarrArtistLinkError.householdFix) {
+        await #expect(throws: AllstarrLinkError.householdFix) {
             try await service.clearArtistLink(
                 libraryArtistID: "lib-1", serviceArtistID: "ext-apple-artist-2", session: server.session)
         }
@@ -171,6 +207,73 @@ struct AllstarrArtistLinksTests {
             connection: linksTestConnection(server), capabilities: linksTestCapabilities(false))
 
         #expect(try await service.artistLinks(libraryArtistID: "lib-1", session: server.session) == nil)
+        #expect(recorder.requests.isEmpty)
+    }
+}
+
+/// The same three answers about albums (`albumLinks`).
+struct AllstarrAlbumLinksTests {
+    private static let body = #"""
+        {"links":[{"id":"alb_a","title":"Paper Moons","artwork":null,"provider":{"id":"orbit","name":"Orbit"},
+                   "aliases":["ext-orbit-album-1"],"year":2024,"songCount":12,"by":"titles"},
+                  {"id":"alb_b","title":"Paper Moons","artwork":null,"provider":{"id":"comet","name":"Comet"},"by":"fix","scope":"you"},
+                  {"id":"alb_c","title":"Paper Moons","artwork":null,"by":"a later word"}],
+         "notSame":[{"id":"alb_d","title":"Paper Moons","artwork":null,"by":"fix","scope":"household"}],
+         "candidates":[{"id":"alb_e","title":"Paper Moons (Deluxe)","artwork":null,"reason":"Has 4 of the 12 songs here.",
+                        "onlyHere":[{"title":"Glasshouse","durationMs":261000},{"durationMs":1}],
+                        "onlyThere":[{"title":"Glasshouse (Remix)"}]},
+                       {"title":"No id"}]}
+        """#
+
+    @Test func theAnswersAndWhatTheyAreAboutDecode() throws {
+        let links = try AllstarrAlbumLinks.decode(
+            Data(Self.body.utf8),
+            connection: JellyfinConnection(
+                baseURL: #require(URL(string: "https://jfm.example.com")), authorization: "test", deviceId: "device",
+                userId: "user", isAllstarr: true))
+
+        #expect(links.links.map(\.basis) == [.titles, .fix, nil])
+        #expect(links.links.first?.pageID == "ext-orbit-album-1")
+        #expect(links.notSame.map(\.id) == ["alb_d"])
+        let candidate = try #require(links.candidates.first)
+        #expect(links.candidates.count == 1 && candidate.reason == "Has 4 of the 12 songs here.")
+        #expect(candidate.onlyHere == [.init(title: "Glasshouse", durationMs: 261_000)])
+        #expect(candidate.onlyThere == [.init(title: "Glasshouse (Remix)")])
+    }
+
+    @Test func anAnswerIsGivenAndTakenBackOnTheAlbumsRoute() async throws {
+        let recorder = LinkRequestRecorder()
+        let server = ServerTestSession { request in
+            recorder.record(request)
+            return (try linksResponse(request, status: 200), Data(Self.body.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        let service = AllstarrService(
+            connection: linksTestConnection(server), capabilities: linksTestCapabilities(true, "albumLinks"))
+
+        try await service.setAlbumLink(
+            libraryAlbumID: "lib-1", serviceAlbumID: "alb_e", same: true, session: server.session)
+        try await service.clearAlbumLink(libraryAlbumID: "lib-1", serviceAlbumID: "alb_e", session: server.session)
+
+        #expect(recorder.requests.map(\.httpMethod) == ["PUT", "DELETE"])
+        for request in recorder.requests {
+            #expect(
+                request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v1/albums/lib-1/links/alb_e") == true)
+        }
+        #expect(recorder.bodies == [#"{"same":true}"#])
+    }
+
+    @Test func aServerWithoutAlbumLinksIsNeverAsked() async throws {
+        let recorder = LinkRequestRecorder()
+        let server = ServerTestSession { request in
+            recorder.record(request)
+            return (try linksResponse(request, status: 200), Data(Self.body.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        let service = AllstarrService(
+            connection: linksTestConnection(server), capabilities: linksTestCapabilities(true))
+
+        #expect(try await service.albumLinks(libraryAlbumID: "lib-1", session: server.session) == nil)
         #expect(recorder.requests.isEmpty)
     }
 }
@@ -212,8 +315,8 @@ private func linksTestConnection(_ server: ServerTestSession) -> JellyfinConnect
     )
 }
 
-private func linksTestCapabilities(_ supportsLinks: Bool) -> AllstarrCapabilities {
-    AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["artistLinks": supportsLinks])
+private func linksTestCapabilities(_ supportsLinks: Bool, _ feature: String = "artistLinks") -> AllstarrCapabilities {
+    AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: [feature: supportsLinks])
 }
 
 private func linksResponse(_ request: URLRequest, status: Int) throws -> HTTPURLResponse {

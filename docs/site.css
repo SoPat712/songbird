@@ -103,7 +103,7 @@ th:last-child, td:last-child { padding-right: 0; }
 .button.white { background: #fff; color: #2a1458; }
 .button.accent { background: #5b3fe0; color: #fff; }
 .button.clear { background: rgb(255 255 255 / .18); color: #fff; }
-.button:hover { filter: brightness(.92); }
+.button:not(.soon):hover { filter: brightness(.92); }
 .button.clear:hover { filter: none; background: rgb(255 255 255 / .28); }
 
 /* A background made from a cover: its blurred, deepened picture in three drifting layers, as behind Now Playing */

@@ -144,11 +144,8 @@ enum ListeningFormatting {
         return Array((start...current).reversed())
     }
 
-    /// A tag or genre with its first letter capitalized, the rest as sent: "indie pop" reads "Indie pop", "R&B" stays.
-    static func tagName(_ name: String) -> String {
-        guard let first = name.first else { return name }
-        return first.uppercased() + String(name.dropFirst())
-    }
+    /// A tag or genre written as Search writes it: "r&b" reads "R&B", and a name with capitals of its own stays.
+    static func tagName(_ name: String) -> String { MediaTitleFormatting.capitalizedGenre(name) }
 
     /// The localized name of one of allstarr's sound traits; names it doesn't know stay as sent.
     static func traitName(_ name: String) -> String {

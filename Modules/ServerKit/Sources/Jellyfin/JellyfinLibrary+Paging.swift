@@ -9,15 +9,13 @@ public enum SongOffsetError: Error, Equatable, Sendable {
 }
 
 extension JellyfinLibrary {
-    /// Counts title-sorted songs before a letter without downloading their records. With several music
-    /// libraries it's the sum of each one's count, and the title list's next page starts each library at its own.
+    /// Counts title-sorted songs before a letter by looking at a few titles of the list (`SongTitlePositions`). With
+    /// several music libraries it's the sum of each one's count, and the title list's next page starts each library at
+    /// its own.
     public func songOffset(before letter: String) async throws -> Int {
         guard letter.count == 1, ("A"..."Z").contains(letter) else { throw LibraryPagingError.invalidLetter }
         let list = songsQuery(sort: .title)
-        var query = list
-        query.nameLessThan = letter
-        query.limit = 0
-        let counts = try await musicLibrarySongCounts(query)
+        let counts = try await songPlaces(of: letter).map(\.place)
         let offset = counts.reduce(0, +)
         if case .several(let ids) = musicLibraryScope(parentId: nil, isPlaylists: false) {
             await MergedListPositions.shared.record(mergedListKey(list, libraries: ids), index: offset, offsets: counts)

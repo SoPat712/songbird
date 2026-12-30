@@ -103,6 +103,7 @@ private struct SongContextMenuModifier: ViewModifier {
     @State private var cachedSongs = CachedSongsIndex.shared
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.songSelection) private var selection
+    @Environment(\.songListIsEdited) private var songListIsEdited
 
     private var facts: ItemFacts? { factsStore?.facts(for: song.id) }
     private var isFavorite: Bool {
@@ -150,6 +151,10 @@ private struct SongContextMenuModifier: ViewModifier {
         return LibraryAdditionPresentation.libraryStatus(state)?.title
     }
 
+    private var isPresenting: Bool {
+        presentation != nil || showsFavoriteError || showsDownloadError || libraryFailure != nil
+    }
+
     func body(content: Content) -> some View {
         menu(content: content)
             .accessibilityCustomContent(
@@ -159,32 +164,37 @@ private struct SongContextMenuModifier: ViewModifier {
             .accessibilityCustomContent(
                 AccessibilityCustomContentKey("Library"), swipesOnly ? nil : libraryStatus.map { Text($0) }
             )
-            .sheet(item: $presentation) { destination in
-                switch destination {
-                case .playlist:
-                    AddToPlaylistSheet(songs: [currentSong])
-                case .details:
-                    SongDetailsSheet(song: currentSong)
-                case .wrongSong:
-                    AllstarrFixSheet(track: currentSong.track, destination: .wrongSong)
-                case .wrongLyrics:
-                    AllstarrFixSheet(track: currentSong.track, destination: .wrongLyrics)
-                case .report:
-                    AllstarrFixSheet(track: currentSong.track, destination: .report)
-                }
-            }
             .sensoryFeedback(.selection, trigger: favoriteFeedback)
-            .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Your change wasn't saved. Try again.")
+            .rarely(isPresenting) {
+                $0
+                    .sheet(item: $presentation) { destination in
+                        switch destination {
+                        case .playlist:
+                            AddToPlaylistSheet(songs: [currentSong])
+                        case .details:
+                            SongDetailsSheet(song: currentSong)
+                        case .playFrom:
+                            AllstarrFixSheet(track: currentSong.track, destination: .playFrom)
+                        case .wrongSong:
+                            AllstarrFixSheet(track: currentSong.track, destination: .wrongSong)
+                        case .wrongLyrics:
+                            AllstarrFixSheet(track: currentSong.track, destination: .wrongLyrics)
+                        case .report:
+                            AllstarrFixSheet(track: currentSong.track, destination: .report)
+                        }
+                    }
+                    .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Your change wasn't saved. Try again.")
+                    }
+                    .alert("Couldn't download song", isPresented: $showsDownloadError) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text(downloadError ?? String(localized: "Try downloading it again."))
+                    }
+                    .libraryFailureAlert($libraryFailure)
             }
-            .alert("Couldn't download song", isPresented: $showsDownloadError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(downloadError ?? String(localized: "Try downloading it again."))
-            }
-            .libraryFailureAlert($libraryFailure)
             .onAppear { isVisible = true }
             .onDisappear { isVisible = false }
             .onChange(of: song.id) {
@@ -216,10 +226,12 @@ private struct SongContextMenuModifier: ViewModifier {
     /// Asks the server for a song's favorite only when the menu opens and the facts store doesn't know
     /// it. Rows don't ask as they scroll by, and offline the menu says so at once instead of timing out.
     private func loadFavorite() {
-        guard loadsFavorite, favoriteLoad == nil, loadedFavorite == nil,
-            factsStore?.isFavorite(for: song.id) == nil, let connection = accounts.currentMusicConnection
+        guard loadsFavorite, favoriteLoad == nil, loadedFavorite == nil, factsStore?.isFavorite(for: song.id) == nil
         else { return }
-        guard downloads.accountId != accounts.currentAccountId || !downloads.isOffline else {
+        // Opened in Offline mode there is no connection at all.
+        guard let connection = accounts.currentMusicConnection,
+            downloads.accountId != accounts.currentAccountId || !downloads.isOffline
+        else {
             favoriteLoadFailed = true
             return
         }
@@ -286,7 +298,7 @@ private struct SongContextMenuModifier: ViewModifier {
                                     menuItems(accessibilityOnly: true)
                                 }
                             }
-                        SongRowMoreLabel().hidden().unlessSkipped("rowMore") { _ in wholeRowMore }
+                        SongRowMoreLabel().hidden().reachesIntoMargin().unlessSkipped("rowMore") { _ in wholeRowMore }
                     }
                 }
             }
@@ -333,8 +345,10 @@ private struct SongContextMenuModifier: ViewModifier {
             SongRowMoreLabel()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("More")
-        .accessibilityHint("Song actions")
+        .reachesIntoMargin()
+        .accessibilityLabel(SongRowMoreButton.name(of: song))
+        // While selecting it waits, and the row would take its name and kind.
+        .accessibilityHidden(selection?.isSelecting == true)
     }
 
     @ViewBuilder
@@ -347,8 +361,12 @@ private struct SongContextMenuModifier: ViewModifier {
                     SongRowMoreLabel()
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("More")
-                .accessibilityHint("Song actions")
+                .reachesIntoMargin()
+                .accessibilityLabel(SongRowMoreButton.name(of: song))
+                // A list being edited would also name its handles after it: "Reorder More".
+                .accessibilityHidden(selection?.isSelecting == true || songListIsEdited)
+                .opacity(songListIsEdited ? 0 : 1)
+                .allowsHitTesting(!songListIsEdited)
                 .padding(.trailing, moreInset)
             }
         } else {
@@ -362,7 +380,7 @@ private struct SongContextMenuModifier: ViewModifier {
             song: currentSong, favoriteTitle: favoriteTitle, favoriteLabel: favoriteTitle,
             canToggleFavorite: favoriteRequest == nil && accounts.currentAccountId != nil && knowsFavorite,
             isUnavailable: isUnavailable, toggleFavorite: toggleFavorite,
-            present: { presentation = $0 }, accessibilityOnly: accessibilityOnly,
+            present: { presentation = $0 }, opened: loadFavorite, accessibilityOnly: accessibilityOnly,
             reportDownloadError: { message in
                 guard isVisible, downloadFeedbackGeneration == feedbackGeneration else { return false }
                 downloadError = message
@@ -470,10 +488,12 @@ extension SongContextMenuModifier {
         case .goToAlbum:
             // Left out on that album's own page, as in the menu.
             guard let router, let albumID = track.albumId,
-                (router.path.last as? AlbumSummary)?.id != albumID
+                router.shownAlbumID != albumID
             else { return nil }
             return SongRowSwipeButton(action) {
-                router.show(AlbumSummary(id: albumID, title: track.album ?? "", artist: track.artist))
+                router.show(
+                    AlbumSummary(
+                        id: albumID, title: track.album ?? "", artist: track.artist, artworkURL: track.artworkURL))
             }
         case .goToArtist:
             guard let router, let artistID = track.artistId else { return nil }
@@ -583,6 +603,8 @@ struct SongMenuItems: View {
     let isUnavailable: Bool
     let toggleFavorite: @MainActor () -> Void
     let present: @MainActor (SongMenuPresentation) -> Void
+    /// The menu is on screen, however it was opened: a row that doesn't know its favorite asks for it now.
+    var opened: @MainActor () -> Void = {}
     var accessibilityOnly = false
     var reportDownloadError: @MainActor (String) -> Bool = { _ in false }
     /// Shows a failed Add to Library or Request for Library; false when it couldn't, so it's announced instead.
@@ -601,13 +623,21 @@ struct SongMenuItems: View {
         if accessibilityOnly {
             accessibilityButtons
         } else {
-            // Favorite first, then Add to Library, then the queue's one action.
+            // Favorite first, then Add to Library, then the queue's two. The group has room for three; a fourth became
+            // a row of its own, above everything else.
+            let hasLibraryButton = libraryMenuItem != nil
             ControlGroup {
-                favoriteButton
+                favoriteButton.onAppear { opened() }
                 libraryButton
-                queueButton
+                playNextButton
+                if !hasLibraryButton { playLastButton }
             }
             Section {
+                // Playing is what a song is for, and which copy of it plays is chosen before it starts.
+                if canFixSong, !OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
+                    PlayFromMenu(track: song.track)
+                }
+                if hasLibraryButton { playLastButton }
                 // Offline a playlist can't be changed; the sheet only failed to load its list.
                 if accounts.musicFeatures.showsPlaylistEditing {
                     playlistButton.disabled(OfflinePages.isOffline(accounts: accounts, downloads: downloads))
@@ -622,9 +652,7 @@ struct SongMenuItems: View {
                 detailsButton
                 shareButton
             }
-            Section {
-                correctionMenu
-            }
+            Section { correctionMenu }
         }
     }
 
@@ -632,7 +660,9 @@ struct SongMenuItems: View {
         Group {
             favoriteButton
             libraryButton
-            queueButton
+            playNextButton
+            playLastButton
+            if canFixSong, !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
             if accounts.musicFeatures.showsPlaylistEditing,
                 !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
             {
@@ -663,13 +693,15 @@ struct SongMenuItems: View {
 
     /// Apple Music's two: Play Next puts the song first in the listener's own queue, Play Last at its end (still
     /// ahead of the rest of the album or playlist).
-    @ViewBuilder
-    private var queueButton: some View {
+    private var playNextButton: some View {
         menuButton(String(localized: "Play Next"), systemImage: "text.line.first.and.arrowtriangle.forward") {
             player.playNext([song.track])
             QueueConfirmation.show(next: true)
         }
         .disabled(isUnavailable)
+    }
+
+    private var playLastButton: some View {
         menuButton(String(localized: "Play Last"), systemImage: "text.line.last.and.arrowtriangle.forward") {
             player.playLast([song.track])
             QueueConfirmation.show(next: false)
@@ -732,9 +764,20 @@ struct SongMenuItems: View {
         )
     }
 
+    /// A song by several artists offers each by name: the one entry opened the first and never said which.
     @ViewBuilder
     private var artistButton: some View {
-        if let artistID = song.track.artistId {
+        if let artists = song.track.artists, artists.count > 1 {
+            if accessibilityOnly {
+                artistButtons(artists)
+            } else {
+                Menu {
+                    artistButtons(artists)
+                } label: {
+                    Label("Go to Artist", systemImage: "person")
+                }
+            }
+        } else if let artistID = song.track.artistId {
             menuButton(String(localized: "Go to Artist"), systemImage: "person") {
                 router.show(ArtistSummary(id: artistID, name: song.track.artist))
             }
@@ -742,14 +785,25 @@ struct SongMenuItems: View {
         }
     }
 
+    private func artistButtons(_ artists: [TrackArtist]) -> some View {
+        ForEach(artists, id: \.id) { artist in
+            let name = MediaTitleFormatting.artist(artist.name)
+            Button(name) { router.show(ArtistSummary(id: artist.id, name: artist.name)) }
+                .accessibilityLabel(accessibilityOnly ? Text("Go to artist, \(name)") : Text(name))
+        }
+    }
+
     /// Hidden on that album's own page, where it would open the same page again.
     @ViewBuilder
     private var albumButton: some View {
         if let albumID = song.track.albumId,
-            (router.path.last as? AlbumSummary)?.id != albumID
+            router.shownAlbumID != albumID
         {
             menuButton(String(localized: "Go to Album"), systemImage: "square.stack") {
-                router.show(AlbumSummary(id: albumID, title: song.track.album ?? "", artist: song.track.artist))
+                router.show(
+                    AlbumSummary(
+                        id: albumID, title: song.track.album ?? "", artist: song.track.artist,
+                        artworkURL: song.track.artworkURL))
             }
             .accessibilityLabel("Go to Album")
         }
@@ -845,6 +899,15 @@ struct SongMenuItems: View {
                 }
             }
         }
+    }
+
+    /// Which of the services that have the song it plays from: for VoiceOver's list of actions, which has no submenus.
+    private var playFromButton: some View {
+        menuButton(AllstarrFixDestination.playFrom.title, systemImage: "arrow.triangle.branch") {
+            present(.playFrom)
+        }
+        .accessibilityLabel(
+            String(localized: "Play From", comment: "Title of the sheet for choosing a song's source."))
     }
 
     private var canFixSong: Bool {
@@ -1030,7 +1093,7 @@ private struct SongMenuFactsRequest: Hashable {
 }
 
 enum SongMenuPresentation: String, Identifiable {
-    case playlist, details, wrongSong, wrongLyrics, report
+    case playlist, details, playFrom, wrongSong, wrongLyrics, report
 
     var id: String { rawValue }
 }

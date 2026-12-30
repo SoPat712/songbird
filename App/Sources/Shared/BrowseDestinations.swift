@@ -35,8 +35,24 @@ extension View {
                     .toolbarBackground(.hidden, for: .navigationBar)
                     .scrollEdgeEffectStyle(.soft, for: .top)
                     .keepsLayoutUnderPlayer()
-                    .measuresWidePage()
+                    .measuresPushedPage()
             }
+    }
+
+    /// `measuresWidePage` for a page opened from another one, whose title stands under its back button.
+    func measuresPushedPage() -> some View {
+        measuresWidePage().environment(\.isPushedPage, true)
+    }
+}
+
+extension EnvironmentValues {
+    /// A page opened from another one: its back button stands at the start of the bar.
+    @Entry fileprivate var isPushedPage = false
+
+    /// A Library page has its title in the bar, where Home has its own (`libraryTitleInBar`): on a tablet's wide
+    /// page that is one of the tabs. The largest text needs a row of its own, as Home's does.
+    var titleStandsInBar: Bool {
+        widePage != nil && !isPushedPage && !dynamicTypeSize.isAccessibilitySize
     }
 }
 
@@ -95,7 +111,7 @@ struct RootTabTitle: ViewModifier {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
                 if hasOwnRow {
-                    RootTabTitleText(title: title, isPhoneLandscape: isPhoneLandscape, scroll: scroll)
+                    RootTabTitleText(title: Text(title), isPhoneLandscape: isPhoneLandscape, scroll: scroll)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, pageMargin)
                         .padding(.bottom, 8)
@@ -109,7 +125,7 @@ struct RootTabTitle: ViewModifier {
             .toolbar {
                 if !hasOwnRow {
                     ToolbarItem(placement: .topBarLeading) {
-                        RootTabTitleText(title: title, isPhoneLandscape: isPhoneLandscape, scroll: scroll)
+                        RootTabTitleText(title: Text(title), isPhoneLandscape: isPhoneLandscape, scroll: scroll)
                             // The bar doesn't grow with the text.
                             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                             .padding(.leading, barInset)
@@ -117,6 +133,77 @@ struct RootTabTitle: ViewModifier {
                     .sharedBackgroundVisibility(.hidden)
                 }
             }
+    }
+}
+
+extension View {
+    /// The page's `LibraryPageHeader` in the bar where `titleStandsInBar`: the bar held nothing but the page's buttons,
+    /// and the title stood in a row of its own under an empty strip. Set on the page's scroll view.
+    func libraryTitleInBar(_ header: LibraryPageHeader) -> some View {
+        modifier(LibraryTitleInBar(header: header))
+    }
+}
+
+private struct LibraryTitleInBar: ViewModifier {
+    /// What the tabs take in the middle of the bar while the sidebar is closed, 455 points, with the gap the bar keeps
+    /// at both ends. A title a few points too wide for it isn't cut: the bar leaves it out and folds the page's buttons
+    /// into a menu.
+    private static let tabsWidth: CGFloat = 520
+
+    let header: LibraryPageHeader
+    @Environment(\.titleStandsInBar) private var isInBar
+    @Environment(\.widePage) private var widePage
+    @Environment(PageRoom.self) private var room: PageRoom?
+    @State private var scroll = RootTabTitleScroll()
+
+    /// What the tabs leave the title where that is little, as on an upright iPad: the longest is set smaller there, and
+    /// the count left out. Nil where both have room.
+    private var titleRoom: CGFloat? {
+        guard let widePage, room?.sidebarWidth == 0 else { return nil }
+        let free = (widePage.width - Self.tabsWidth) / 2 - widePage.margin
+        return free < 260 ? max(100, free) : nil
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { [isInBar] geometry in
+                isInBar ? min(40, max(0, geometry.contentOffset.y + geometry.contentInsets.top)) : 0
+            } action: { _, offset in
+                scroll.offset = offset
+            }
+            .toolbar {
+                if isInBar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        let titleRoom = titleRoom
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            RootTabTitleText(
+                                title: Text(header.title), isPhoneLandscape: false, scroll: scroll, room: titleRoom)
+                            if titleRoom == nil {
+                                LibraryPageCount(count: header.count, spokenCount: header.spokenCount)
+                                    .fixedSize()
+                                    .modifier(FadesWithTitle(scroll: scroll))
+                            }
+                        }
+                        // The bar doesn't grow with the text.
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .padding(.leading, widePage.map { max(0, $0.margin - 10) } ?? 0)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+            }
+    }
+}
+
+/// Leaves the bar with the title as the page scrolls.
+private struct FadesWithTitle: ViewModifier {
+    let scroll: RootTabTitleScroll
+
+    func body(content: Content) -> some View {
+        let scrollOffset = scroll.offset
+        content
+            .opacity(1 - scrollOffset / 40)
+            .offset(y: -8 * scrollOffset / 40)
+            .accessibilityHidden(scrollOffset >= 40)
     }
 }
 
@@ -128,23 +215,25 @@ private final class RootTabTitleScroll {
 }
 
 private struct RootTabTitleText: View {
-    let title: LocalizedStringKey
+    let title: Text
     let isPhoneLandscape: Bool
     let scroll: RootTabTitleScroll
+    /// The width it may take; a longer title is set smaller. Nil where nothing stands beside it.
+    var room: CGFloat?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let scrollOffset = scroll.offset
-        Text(title)
+        title
             .font(isPhoneLandscape ? .title2.bold() : .largeTitle.bold())
             .foregroundStyle(.primary)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(room == nil ? 1 : 0.6)
+            // Not only a largest width: the bar then gave the title next to nothing, and it was cut to its dots.
+            .frame(width: room, alignment: .leading)
             // Only toolbar titles need their intrinsic width; the separate large-text row wraps.
-            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize && room == nil, vertical: true)
             .accessibilityAddTraits(.isHeader)
-            .opacity(1 - scrollOffset / 40)
-            .offset(y: -8 * scrollOffset / 40)
-            .accessibilityHidden(scrollOffset >= 40)
+            .modifier(FadesWithTitle(scroll: scroll))
     }
 }
 
@@ -174,7 +263,11 @@ struct LibraryListPageView: View {
     var body: some View {
         switch page {
         case .genres: GenresView()
-        case .favorites: SavedItemsView(songsOnly: true)
+        case .favorites:
+            SavedItemsView(songsOnly: true)
+                #if DEBUG
+            .debugRouteLoaded("favorites")
+                #endif
         }
     }
 }
@@ -208,7 +301,9 @@ private struct BrowseDestination: View {
         // A source picked in an album's menu takes the page's place on the path: its own identity starts it over,
         // where the same view with another album kept the first one's songs and never loaded the second's.
         case let album as AlbumSummary: AlbumView(summary: album).id(album.id)
+        case let page as AlbumAtService: AlbumView(summary: page.album, opensAtService: true).id(page.album.id)
         case let artist as ArtistSummary: ArtistView(summary: artist)
+        case let place as ArtistAtService: ArtistView(summary: place.artist, place: place)
         case let playlist as PlaylistSummary: PlaylistView(summary: playlist)
         case let mix as Mix: MixView(mix: mix)
         case let decade as Decade: DecadeView(decade: decade)
@@ -219,6 +314,7 @@ private struct BrowseDestination: View {
         case is DebugFavoritesPage: SavedItemsView(songsOnly: true).debugRouteLoaded("favorites")
         #endif
         case let page as ArtistAlbumsPage: ArtistAlbumsView(page: page)
+        case let page as ArtistSongsPage: ArtistSongsView(page: page)
         case let destination as MadeForYouDestination:
             if isCurrent(destination.source.accountID) {
                 MadeForYouView(destination: destination)

@@ -17,10 +17,10 @@ Jellyfin · OpenSubsonic (Navidrome and friends) · [allstarr](https://github.co
 </div>
 
 <p align="center">
-  <img src="docs/images/now-playing-lyrics.png" width="23%" alt="Word-by-word synced lyrics">
-  <img src="docs/images/queue.png" width="23%" alt="Playing Next and Autoplay">
-  <img src="docs/images/for-you.png" width="23%" alt="For You, with allstarr">
-  <img src="docs/images/lyrics.png" width="23%" alt="Synced lyrics on Now Playing">
+  <img src="docs/images/player.png" width="23%" alt="Now Playing with a big cover, the song's name, the line being sung and the playback controls">
+  <img src="docs/images/up-next.png" width="23%" alt="Up Next: the next song on a card, the songs after it, and buttons for Shuffle, Repeat and Autoplay">
+  <img src="docs/images/for-you-mixes.png" width="23%" alt="For You with allstarr: daily mixes, mixes made for you and new releases">
+  <img src="docs/images/search.png" width="23%" alt="Search before anything is typed: colored tiles for decades and for genres such as Folk, Electronic and Jazz">
 </p>
 
 <p align="center"><sub>The albums in the pictures are real: <a href="https://projects.joshpatra.me/songbird/credits/">who made them</a>.</sub></p>
@@ -30,8 +30,7 @@ uses Apple's own frameworks for everything: Liquid Glass, Dynamic Type, VoiceOve
 widgets, Siri, CarPlay and the Watch. It only talks to the server you sign in to. There's no account to make, no
 analytics and no tracking.
 
-> **Get it:** Songbird is free on the [App Store](https://apps.apple.com/app/id0000000000), with no ads and nothing to
-> unlock.
+> **Get it:** Songbird is coming to the App Store, free, with no ads and nothing to unlock.
 
 ## Features
 

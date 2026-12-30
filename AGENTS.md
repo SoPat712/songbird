@@ -60,14 +60,19 @@ Nothing tied to one machine or person lives in the repository. Scripts read thes
   `docs/_data/frame.yml`, the player drawing's songs in `docs/_data/songs.yml`. Guides, support and privacy are their own
   text files with their title and description at the top. Check a new text at 390, 820 and 1440 points wide.
 - App pictures go in `docs/images/screens/` under the name `index.html` gives them, as WebP: `name.webp`, or
-  `name-light.webp` and `name-dark.webp`. A marked place shows until the file is there. Only made-up songs and accounts.
+  `name-light.webp` and `name-dark.webp`. A marked place shows until the file is there. They show only albums listed in
+  `docs/_data/albums.yml`, whose licenses allow it (CC BY or CC0, never NC or ND), and made-up accounts. The credits page
+  is made from that list.
+- `app_store` in `docs/_data/links.yml` is empty until the app is in the store; the store buttons appear with it.
 - No scripts, fonts or trackers from elsewhere. `/support/` and `/privacy/` are linked from the app and keep their
   addresses.
 
 ## Commits and privacy
 
-- Small commits on a branch, each message saying what changed and why. No assistant attribution or co-author
-  trailers.
+- Small commits on a branch. Every subject follows [Conventional Commits](https://www.conventionalcommits.org):
+  `type(scope): summary`, with an optional scope (`player`, `search`, `cast`, …) and one of these types: `feat`, `fix`,
+  `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `revert`. A breaking change gets a `!` before the colon.
+  The body says why the change is needed. No assistant attribution or co-author trailers.
 - Never commit personal information: device IDs or names, home-network addresses, server hostnames, account
   IDs, signing team IDs, credentials, or real listening data. Use made-up values such as `192.168.1.20` and
   `jfm.example.com` in tests and previews.

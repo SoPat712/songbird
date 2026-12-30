@@ -185,7 +185,7 @@ private struct RecentPlaysContent: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 60)
-        .songRowEnd(SongbirdSpacing.page)
+        .songRowEnd()
     }
 
     private static let placeholderDays = [
@@ -208,7 +208,7 @@ struct DebugRecentPlaysScreen: View {
     private static let now = Date(timeIntervalSince1970: 1_793_635_200)
     private static let songs = [
         ("Two Moons Over Ohio", "Juno Reyes & Ada Mirren"), ("Northern Lights", "Halcyon"),
-        ("Paper Moons", "Marlowe Kane"), ("Ember Season", "The Tidelines"), ("Cartographer", "Static Bloom"),
+        ("Paper Moons", "Marlowe Kane"), ("Ember Season", "The Tidelines"), ("Cartographer", "Faint Machinery"),
     ]
 
     var body: some View {

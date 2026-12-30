@@ -10,7 +10,8 @@ extension SubsonicLibrary {
         try validatePage(startIndex: startIndex, limit: limit)
         try await prepare()
         if connection.musicFolderIds.count > 1 || sort == .year || limit > 500 {
-            let values = sortedAlbums(try await allAlbums(), sort: sort)
+            let all = try await allAlbums()
+            let values = sortedAlbums(sort == .mostPlayed ? all.filter(Self.wasPlayed) : all, sort: sort)
             return (try page(values, startIndex: startIndex, limit: limit).map(albumSummary), values.count)
         }
         let type: AlbumListType
@@ -19,11 +20,18 @@ extension SubsonicLibrary {
         case .title: type = .alphabeticalByName
         case .artist: type = .alphabeticalByArtist
         case .year: type = .byYear
+        case .mostPlayed: type = .frequent
         }
         let found = try await client.getAlbumList2Page(
             type: type, size: limit, offset: startIndex, musicFolderId: connection.musicFolderIds.first
         )
         let values = found.items
+        if sort == .mostPlayed {
+            // The list goes on with the albums nobody has played: it ends at the first of those.
+            let played = Array(values.prefix(while: Self.wasPlayed))
+            let isWhole = played.count < values.count || found.received < limit
+            return (played.map(albumSummary), startIndex + played.count + (isWhole ? 0 : 1))
+        }
         let next = startIndex.addingReportingOverflow(values.count)
         guard !next.overflow, next.partialValue < Int.max else { throw SubsonicLibraryError.invalidPage }
         // The page carries no total. Library's counts have usually read every album by now; before that, one more
@@ -75,7 +83,7 @@ extension SubsonicLibrary {
         if sort == .recentlyAdded {
             var latest: [String: Date] = [:]
             for album in try await allAlbums() {
-                guard let id = album.artistId, let created = album.created else { continue }
+                guard let id = album.artistId, let created = album.created?.known else { continue }
                 latest[id] = max(latest[id] ?? .distantPast, created)
             }
             values.sort {
@@ -155,12 +163,12 @@ extension SubsonicLibrary {
         }
         return SongDetail(
             song: mapped, albumTitle: song.album, year: song.year, quality: audioQuality(song),
-            lastPlayed: song.played, credits: credits, genres: Self.genres(song.genres, fallback: song.genre),
+            lastPlayed: song.played?.known, credits: credits, genres: Self.genres(song.genres, fallback: song.genre),
             tags: song.moods ?? [], trackNumber: song.track, discNumber: song.discNumber,
             duration: mapped.track.duration, bitrate: mapped.track.bitrate,
             fileSize: song.size.flatMap { Int64(exactly: $0) },
             channels: song.channelCount, loudness: mapped.track.trackGain.map(SongDetail.Loudness.gain),
-            dateAdded: song.created, isrc: song.isrc?.first
+            dateAdded: song.created?.known, isrc: song.isrc?.first
         )
     }
 
@@ -185,14 +193,25 @@ extension SubsonicLibrary {
     /// Reports that Subsonic has no server-side title offset lookup.
     public func songOffset(before letter: String) async throws -> Int { throw SongOffsetError.unavailable }
 
-    /// Counts songs in title bounds within the selected music folders.
+    /// Counts songs in title bounds within the selected music folders. "[" stands for what comes after the letters, as in
+    /// a server's order; in this one it comes before them itself.
     public func musicLibrarySongCount(before: String?, atOrAfter: String?) async throws -> Int {
         try await prepare()
         return try await allSongs().filter { song in
             let title = song.sortName ?? song.title
-            return (before.map { title.localizedStandardCompare($0) == .orderedAscending } ?? true)
-                && (atOrAfter.map { title.localizedStandardCompare($0) != .orderedAscending } ?? true)
+            return (before.map { Self.isTitle(title, before: $0) } ?? true)
+                && (atOrAfter.map { $0 == "[" ? Self.isAfterLetters(title) : !Self.isTitle(title, before: $0) } ?? true)
         }.count
+    }
+
+    private static func isTitle(_ title: String, before bound: String) -> Bool {
+        title.localizedStandardCompare(bound) == .orderedAscending
+    }
+
+    static func isAfterLetters(_ title: String) -> Bool {
+        guard !isTitle(title, before: "Z"), let first = title.first else { return false }
+        let letter = String(first).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        return !("a"..."z").contains(letter.prefix(1))
     }
 
     /// Returns matching genre names, restricting them to selected folders when necessary.
@@ -475,11 +494,15 @@ extension SubsonicLibrary {
                 let left = $0.year ?? $0.releaseDate?.year ?? 0
                 let right = $1.year ?? $1.releaseDate?.year ?? 0
                 if left != right { return left > right }
+            case .mostPlayed:
+                if ($0.playCount ?? 0) != ($1.playCount ?? 0) { return ($0.playCount ?? 0) > ($1.playCount ?? 0) }
             case .title: break
             }
             return Self.albumTitleOrder($0, $1)
         }
     }
+
+    static func wasPlayed(_ album: AlbumID3) -> Bool { (album.playCount ?? 0) > 0 }
 
     static func genres(_ values: [ItemGenre]?, fallback: String?) -> [String] {
         let names = (values ?? []).map(\.name).compactMap(nonempty)

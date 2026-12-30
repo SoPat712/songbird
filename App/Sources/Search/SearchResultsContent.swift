@@ -41,6 +41,8 @@ struct SearchResultsContent: View {
     let open: @MainActor (SearchHit) -> Void
     let play: @MainActor (SearchHit) -> Void
     let retry: @MainActor () -> Void
+    /// What a tap on the top card beside its Play button does, where that isn't what a tap on a row does.
+    var openTop: (@MainActor (SearchHit) -> Void)?
     var lyricHits: [LyricSearchHit] = []
     var lyricArtworkURLs: [String: URL] = [:]
     /// The All tab's Lyrics section, under the top result.
@@ -54,6 +56,9 @@ struct SearchResultsContent: View {
     var serviceLyrics = ServiceLyricGroup()
     var isSearchingServices = false
     var rankedSnapshot: RankedSearchSnapshot?
+    /// The chosen source's own results, which then stand for those the search of everything found there.
+    var placeAnswer: SearchPlaceAnswer?
+    var isSearchingPlace = false
     /// Nil on plain Jellyfin, where search has no service marks.
     var libraryProvider: AllstarrProvider?
     /// Ways to finish what is being typed, as chips under the filters (not on the Lyrics tab, where a line is typed).
@@ -70,26 +75,43 @@ struct SearchResultsContent: View {
     @State private var isTouchingResults = false
     @State private var isScrollingResults = false
     @State private var resultsAreAtTop = true
+    /// The library artist whose namesakes are being compared.
+    @State private var reviewedArtist: ArtistSummary?
+    @State private var reviewChangedArtists = false
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var filterTakesFocus = false
     /// Kept here, over the tabs, so going from one to another doesn't split the same names again.
     @State private var names = SearchNameIndex()
 
+    private var shownResults: SearchResults? { placeAnswer?.results ?? results }
     private var displayHits: [SearchHit] {
-        searchDisplayHits(results: results, sections: rankedSnapshot?.sections)
+        searchDisplayHits(results: shownResults, sections: placeAnswer?.sections ?? rankedSnapshot?.sections)
     }
 
     private var hits: [SearchHit] { displayHits.filter(filter.includes) }
 
     private var top: SearchHit? {
-        filter == .all ? searchTopResult(query: query, proposed: results?.top, hits: displayHits) : nil
+        guard filter == .all else { return nil }
+        return searchTopResult(
+            query: query, proposed: shownResults?.top, isRanked: shownResults?.topIsRanked == true, hits: displayHits)
+    }
+    /// Only asked for a line's worth of words, which is when the lyrics are searched beside the names.
+    private var titleIsKnown: Bool {
+        filter == .all && supportsLyricsSearch && searchTitleIsKnown(query: query, hits: displayHits)
+    }
+    /// Not while the sheet is open: a search of its own would move the rows behind it.
+    private func searchAfterReview() {
+        guard reviewChangedArtists else { return }
+        reviewChangedArtists = false
+        retry()
     }
     private var resultIDs: [String] { [top?.id].compactMap { $0 } + hits.map(\.id) }
     /// What stands at the top of All as things are now; the rows show it once the list rests at the top.
     private var lead: SearchLead? {
         guard filter == .all else { return nil }
         return searchLead(
-            query: query, top: top, lyrics: supportsLyricsSearch ? allLyrics : [],
+            query: query, top: top, titleIsKnown: titleIsKnown,
+            lyrics: supportsLyricsSearch ? allLyrics : [],
             awaitsLyrics: supportsLyricsSearch && awaitsAllLyrics
         )
     }
@@ -99,30 +121,40 @@ struct SearchResultsContent: View {
     /// when the library answered with nothing, and "Searching your services…" then stood alone at the top until
     /// the services' results pushed it to the bottom.
     private var awaitsFirstResults: Bool {
-        (isLoading || isSearchingServices || (filter == .all && awaitsAllLyrics)) && !hasResults && !hasError
+        ((isLoading || isSearchingServices || (filter == .all && awaitsAllLyrics)) && !hasResults && !hasError)
+            || awaitsPlace
+    }
+    /// The chosen source is being searched, and the search of everything found nothing there.
+    private var awaitsPlace: Bool {
+        guard isSearchingPlace, placeAnswer == nil, let place = narrowing.place else { return false }
+        let sources = results?.sources ?? [:]
+        return !hits.contains { place.holds(isLibrary: $0.searchIsLibrary, source: sources[$0.id]) }
     }
     /// Everything asked for this tab has answered.
     private var isOver: Bool {
-        !isLoading && !isSearchingServices && !(filter == .all && awaitsAllLyrics)
+        !isLoading && !isSearchingServices && !isSearchingPlace && !(filter == .all && awaitsAllLyrics)
     }
     /// The line under the results that says more are being looked for. Only once a search has run for a while, so
     /// typing never shifts or flashes what is already on screen, and only under results: it has
     /// one place, the end of the list.
-    private var showsProgressLine: Bool { isSlow && hasResults && (isSearchingServices || isLoading) }
+    private var showsProgressLine: Bool { isSlow && hasResults && isSearching }
+    private var isSearching: Bool { isLoading || isSearchingServices || isSearchingPlace }
 
     /// The Lyrics tab lists what lines say, by library and lyrics service, and has no use for the filter.
     private var showsFilterRow: Bool { narrowing.isOpen && filter != .lyrics }
     /// Of all the results, whichever tab is open, so a source chosen on one tab is still there on the next.
     private var places: [SearchPlace] {
         SearchPlace.places(
-            of: displayHits, lyrics: allLyrics, sources: results?.sources ?? [:], library: libraryProvider)
+            of: searchDisplayHits(results: results, sections: rankedSnapshot?.sections), lyrics: allLyrics,
+            sources: results?.sources ?? [:], matches: rankedSnapshot?.matches ?? [:], library: libraryProvider)
     }
 
     private func provider(for hit: SearchHit) -> SearchResultOrigin? {
-        guard let source = results?.sources[hit.id] else { return nil }
+        guard let source = shownResults?.sources[hit.id] else { return nil }
         return SearchResultOrigin(
             provider: source.searchProvider(library: libraryProvider),
-            alsoOn: source.alsoOn.map { $0.searchProvider(library: libraryProvider) }, source: source
+            alsoOn: source.alsoOn.map { $0.searchProvider(library: libraryProvider) }, source: source,
+            library: libraryProvider
         )
     }
 
@@ -168,9 +200,12 @@ struct SearchResultsContent: View {
                         if showsProgressLine {
                             HStack(spacing: 8) {
                                 LoadingDots(size: .small, color: .secondary).accessibilityHidden(true)
-                                Text(isSearchingServices ? "Searching your services…" : "Searching…")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(
+                                    isSearchingServices || isSearchingPlace
+                                        ? "Searching your services…" : "Searching…"
+                                )
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                             }
                             .padding(.horizontal, pageMargin)
                             .padding(.vertical, 8)
@@ -220,8 +255,12 @@ struct SearchResultsContent: View {
             .onChange(of: narrowing.words) { scrollPosition.scrollTo(edge: .top) }
             .onChange(of: narrowing.place) { scrollPosition.scrollTo(edge: .top) }
             .environment(\.searchRefresh, retry)
-            .task(id: isLoading || isSearchingServices) {
-                guard isLoading || isSearchingServices else {
+            .environment(\.searchArtistReview) { reviewedArtist = $0 }
+            .sheet(item: $reviewedArtist, onDismiss: searchAfterReview) { artist in
+                ArtistMatchReview(artist: artist) { reviewChangedArtists = true }
+            }
+            .task(id: isSearching) {
+                guard isSearching else {
                     isSlow = false
                     return
                 }
@@ -246,16 +285,18 @@ struct SearchResultsContent: View {
             .padding(.vertical, 8)
         }
         RankedSearchRows(
-            query: query, hits: hits, top: top, filter: filter, playingID: playingID,
+            query: query, hits: hits, top: top, titleIsKnown: titleIsKnown, filter: filter,
+            playingID: playingID,
             isInteracting: isTouchingResults || isScrollingResults, isAtTop: resultsAreAtTop,
             isFinished: rankedSnapshot?.done == true || !isSearchingServices,
             showsEmpty: isOver && !hasError,
-            provider: { provider(for: $0) }, open: open, play: play,
+            provider: { provider(for: $0) }, open: open, openTop: openTop ?? open, play: play,
             seeAll: { filter = $0 },
             lyrics: filter == .all && supportsLyricsSearch ? allLyrics : [], lyricArtworkURLs: allLyricArtworkURLs,
             awaitsLyrics: filter == .all && supportsLyricsSearch && awaitsAllLyrics,
             lyricPlayingID: lyricPlayingID, playLyric: playLyric,
-            narrowing: narrowing, sources: results?.sources ?? [:], names: names, isOver: isOver,
+            narrowing: narrowing, sources: shownResults?.sources ?? [:], names: names, isOver: isOver,
+            listsWholePlace: placeAnswer != nil,
             searchEverywhere: searchEverywhere
         )
         .id("\(query)-\(filter.rawValue)")
@@ -308,6 +349,8 @@ private struct RankedSearchRows: View {
     let query: String
     let hits: [SearchHit]
     let top: SearchHit?
+    /// What was typed is the title of a song many artists sing, so a line of lyrics doesn't take its place.
+    let titleIsKnown: Bool
     let filter: SearchFilter
     let playingID: String?
     let isInteracting: Bool
@@ -316,6 +359,7 @@ private struct RankedSearchRows: View {
     let showsEmpty: Bool
     let provider: @MainActor (SearchHit) -> SearchResultOrigin?
     let open: @MainActor (SearchHit) -> Void
+    let openTop: @MainActor (SearchHit) -> Void
     let play: @MainActor (SearchHit) -> Void
     let seeAll: @MainActor (SearchFilter) -> Void
     /// Songs whose lyrics hold what was typed, for the section under the top result.
@@ -330,6 +374,8 @@ private struct RankedSearchRows: View {
     let names: SearchNameIndex
     /// Nothing more is on its way for this tab, so what the filter leaves is all it can.
     let isOver: Bool
+    /// The list is the chosen source's own, so without words nothing is left out of it.
+    let listsWholePlace: Bool
     let searchEverywhere: @MainActor (String) -> Void
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.widePage) private var widePage
@@ -341,24 +387,30 @@ private struct RankedSearchRows: View {
     /// The Lyrics section as it stands; like the top result it changes only while the list rests at the top.
     @State private var shownLyrics: [LyricSearchHit]
     @State private var shownAwaitsLyrics: Bool
+    /// Whether the Lyrics section stands below the songs, which it changes only then as well.
+    @State private var shownTitleIsKnown: Bool
     @State private var freezesOrder = false
     @State private var returnedToTop = false
 
     init(
-        query: String, hits: [SearchHit], top: SearchHit?, filter: SearchFilter, playingID: String?,
+        query: String, hits: [SearchHit], top: SearchHit?, titleIsKnown: Bool, filter: SearchFilter,
+        playingID: String?,
         isInteracting: Bool, isAtTop: Bool, isFinished: Bool, showsEmpty: Bool,
         provider: @escaping @MainActor (SearchHit) -> SearchResultOrigin?,
-        open: @escaping @MainActor (SearchHit) -> Void, play: @escaping @MainActor (SearchHit) -> Void,
+        open: @escaping @MainActor (SearchHit) -> Void, openTop: @escaping @MainActor (SearchHit) -> Void,
+        play: @escaping @MainActor (SearchHit) -> Void,
         seeAll: @escaping @MainActor (SearchFilter) -> Void,
         lyrics: [LyricSearchHit] = [], lyricArtworkURLs: [String: URL] = [:], awaitsLyrics: Bool = false,
         lyricPlayingID: String? = nil,
         playLyric: @escaping @MainActor (LyricSearchHit, Bool) -> Void = { _, _ in },
         narrowing: SearchNarrowing, sources: [String: SearchResultSource], names: SearchNameIndex, isOver: Bool,
+        listsWholePlace: Bool,
         searchEverywhere: @escaping @MainActor (String) -> Void
     ) {
         self.query = query
         self.hits = hits
         self.top = top
+        self.titleIsKnown = titleIsKnown
         self.filter = filter
         self.playingID = playingID
         self.isInteracting = isInteracting
@@ -367,6 +419,7 @@ private struct RankedSearchRows: View {
         self.showsEmpty = showsEmpty
         self.provider = provider
         self.open = open
+        self.openTop = openTop
         self.play = play
         self.seeAll = seeAll
         self.lyrics = lyrics
@@ -378,11 +431,13 @@ private struct RankedSearchRows: View {
         self.sources = sources
         self.names = names
         self.isOver = isOver
+        self.listsWholePlace = listsWholePlace
         self.searchEverywhere = searchEverywhere
         _shown = State(initialValue: hits)
         _shownTop = State(initialValue: top)
         _shownLyrics = State(initialValue: lyrics)
         _shownAwaitsLyrics = State(initialValue: awaitsLyrics)
+        _shownTitleIsKnown = State(initialValue: titleIsKnown)
         _freezesOrder = State(initialValue: isInteracting || !isAtTop)
     }
 
@@ -400,7 +455,7 @@ private struct RankedSearchRows: View {
         let listing = listing
         let listed = listing?.hits ?? shown
         LazyVStack(spacing: 0) {
-            if let listing, listing.found > 0 {
+            if let listing, listing.found > 0, narrowing.hasWords || !listsWholePlace {
                 Text(
                     "\(listing.shown) of \(listing.found)", comment: "How many of a search's results the filter leaves."
                 )
@@ -419,12 +474,14 @@ private struct RankedSearchRows: View {
                 // Narrowed, the best match for the search alone isn't the answer any more.
                 let lead =
                     listing == nil
-                    ? searchLead(query: query, top: shownTop, lyrics: shownLyrics, awaitsLyrics: shownAwaitsLyrics)
+                    ? searchLead(
+                        query: query, top: shownTop, titleIsKnown: shownTitleIsKnown, lyrics: shownLyrics,
+                        awaitsLyrics: shownAwaitsLyrics)
                     : nil
                 if let top = lead?.result {
                     SearchTopResult(
                         hit: top, provider: provider(top), isLoading: playingID == top.id,
-                        open: { open(top) }, play: { play(top) }, fromLink: searchIsLink(query)
+                        open: { openTop(top) }, play: { play(top) }, fromLink: searchIsLink(query)
                     )
                     .padding(.horizontal, pageMargin)
                     .padding(.top, 6)
@@ -448,22 +505,7 @@ private struct RankedSearchRows: View {
                 // A typed line's song, with the line: the answer when the words aren't in any name.
                 // See all opens the Lyrics tab, which also asks the lyrics services.
                 let listedLyrics = (listing?.lyrics ?? shownLyrics).filter { $0.id != lead?.lyric?.id }
-                if !listedLyrics.isEmpty {
-                    sectionHeader(.lyrics)
-                        .revealSlot(1)
-                        .transition(.opacity)
-                    ForEach(listedLyrics) { hit in
-                        LyricSearchRow(
-                            hit: hit, artworkURL: lyricArtworkURLs[hit.id], hasResolvedLine: true,
-                            play: { playLyric(hit, $0) }
-                        )
-                        .disabled(lyricPlayingID == hit.id)
-                        .padding(.leading, pageMargin)
-                        .padding(.trailing, rowEnd)
-                        .revealSlot(2)
-                        .transition(.opacity)
-                    }
-                }
+                if !shownTitleIsKnown { lyricsSection(listedLyrics) }
                 // Each section takes the placeholder's place a moment after the one above it.
                 let songColumns = widePage?.searchSongColumns(at: dynamicTypeSize) ?? 1
                 let sections = searchAllSections(top: lead?.result, hits: listed, songLimit: 4 * songColumns)
@@ -498,6 +540,9 @@ private struct RankedSearchRows: View {
                         .revealSlot(slot + 1)
                     }
                 }
+                // Under a well-known title the songs are the answer: other songs' lines come last, where they don't
+                // push the songs down when they arrive.
+                if shownTitleIsKnown { lyricsSection(listedLyrics) }
             case .songs:
                 songRows(listed, firstSlot: 0)
             case .albums:
@@ -522,8 +567,7 @@ private struct RankedSearchRows: View {
                 }
                 if widePage == nil {
                     rows
-                        .padding(.leading, pageMargin)
-                        .padding(.trailing, rowEnd)
+                        .padding(.horizontal, pageMargin)
                 } else {
                     OpeningRows { rows }
                         .padding(.horizontal, pageMargin)
@@ -558,6 +602,7 @@ private struct RankedSearchRows: View {
         .onChange(of: top) { applyOrder() }
         .onChange(of: lyrics) { applyOrder() }
         .onChange(of: awaitsLyrics) { applyOrder() }
+        .onChange(of: titleIsKnown) { applyOrder() }
         .onChange(of: isInteracting, initial: true) { _, interacting in
             if interacting { freezesOrder = true }
             releaseAtTopIfNeeded()
@@ -570,15 +615,31 @@ private struct RankedSearchRows: View {
         .onChange(of: isFinished) { releaseAtTopIfNeeded() }
     }
 
-    /// After a row's … button, which reaches toward the edge of a phone.
-    private var rowEnd: CGFloat { widePage?.margin ?? 4 }
-
     /// The Albums tab's covers: two across a phone, and those of the Albums page on a wide one.
     private var albumColumns: Int {
         let isAccessibilitySize = dynamicTypeSize.isAccessibilitySize
         return widePage.map {
             CoverLayout.large.columnCount(width: $0.contentWidth, isAccessibilitySize: isAccessibilitySize)
         } ?? (isAccessibilitySize ? 1 : 2)
+    }
+
+    @ViewBuilder
+    private func lyricsSection(_ hits: [LyricSearchHit]) -> some View {
+        if !hits.isEmpty {
+            sectionHeader(.lyrics)
+                .revealSlot(1)
+                .transition(.opacity)
+            ForEach(hits) { hit in
+                LyricSearchRow(
+                    hit: hit, artworkURL: lyricArtworkURLs[hit.id], hasResolvedLine: true,
+                    play: { playLyric(hit, $0) }
+                )
+                .disabled(lyricPlayingID == hit.id)
+                .padding(.horizontal, pageMargin)
+                .revealSlot(2)
+                .transition(.opacity)
+            }
+        }
     }
 
     /// Song rows; where they take a placeholder's place, the first few do so one after another from `firstSlot`.
@@ -591,8 +652,7 @@ private struct RankedSearchRows: View {
                     .revealSlot(firstSlot + slots[hit.id])
             }
         }
-        .padding(.leading, hasMargins ? pageMargin : 0)
-        .padding(.trailing, hasMargins ? rowEnd : 0)
+        .padding(.horizontal, hasMargins ? pageMargin : 0)
     }
 
     private func sectionHeader(_ scope: SearchFilter) -> some View {
@@ -621,6 +681,7 @@ private struct RankedSearchRows: View {
         )
         if !freezesOrder && !isInteracting && isAtTop {
             shownTop = top
+            shownTitleIsKnown = titleIsKnown
             // The lyric answer comes a moment after the first results; its section, or its song at the top, eases in.
             if shownLyrics != lyrics || shownAwaitsLyrics != awaitsLyrics {
                 withAnimation(reduceMotion ? nil : SongbirdMotion.small) {

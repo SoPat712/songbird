@@ -98,6 +98,35 @@ struct PlayerProgressivePlaybackTests {
         #expect(await fixture.reporter.events.filter { $0.kind == .started }.map(\.trackId) == tracks.map(\.id))
     }
 
+    /// A long playlist still coming in would otherwise fill the section again a moment after it was cleared.
+    @Test func clearingTheRestOfAListStopsItsLaterPages() async throws {
+        let tracks = [track("first"), track("second"), track("third")]
+        let fixture = harness(tracks, database: try .makeInMemory())
+        defer { fixture.audio.stop() }
+        let controller = fixture.controller
+        controller.setAutoplay(false)
+        controller.play(tracks)
+        controller.setContextLoading(true)
+        controller.playNext([track("queued")])
+        let generation = controller.playGeneration
+        controller.clear(.continuePlaying)
+        #expect(controller.queue.continuePlaying.isEmpty)
+        #expect(controller.queue.playingNext.map(\.track.id) == ["queued"])
+        #expect(controller.currentTrack == tracks[0])
+        #expect(controller.isPlaying)
+        #expect(!controller.contextHasMore)
+        // What loads the pages stops when this changes.
+        #expect(controller.playGeneration != generation)
+
+        controller.clear(.playingNext)
+        try await fixture.audio.prepareForRendering()
+        _ = try fixture.audio.render(frames: 44_100)
+        #expect(controller.status == .idle)
+        controller.resume()
+        #expect(controller.currentTrack == tracks[0])
+        #expect(controller.queue.upcomingCount == 0)
+    }
+
     @Test func abandoningLoadingEndsNormallyAndPlayRestartsTheContext() async throws {
         let song = track("song")
         let fixture = harness([song], database: try .makeInMemory())

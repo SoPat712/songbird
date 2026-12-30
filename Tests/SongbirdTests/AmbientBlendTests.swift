@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -55,7 +56,7 @@ struct AmbientBlendTests {
         var blend = AmbientBlend(scene: outgoing)
         blend.transition(to: incoming, at: 10)
         let prepared = Palette(red: 0.1, green: 0.3, blue: 0.9)
-        blend.updateTarget(prepared)
+        blend.update(to: prepared)
         let contributions = blend.contributions(at: 15, progress: 0.5)
         let first = try #require(contributions.first)
         let last = try #require(contributions.last)
@@ -152,63 +153,163 @@ struct AmbientBlendTests {
 
     private let card = CGRect(x: 14, y: 180, width: 374, height: 88)
     private let later = Palette(red: 0.5, green: 0.5, blue: 0.5)
+    private let first = UUID()
+    private let second = UUID()
+    private let third = UUID()
+    private let duration = AmbientBlend<Palette>.duration
 
     @Test func aSceneThatSpreadsGrowsOutOfItsCardOverWhatWasThere() throws {
-        var blend = AmbientBlend(scene: outgoing)
-        #expect(blend.spread(at: 100) == nil)
-        blend.transition(to: incoming, at: 100, spreadingFrom: card)
+        var blend = AmbientBlend(scene: outgoing, song: first)
+        #expect(blend.layers(at: 100) == nil)
+        blend.transition(to: incoming, of: second, at: 100, spreadingFrom: card)
+        #expect(blend.song == second)
 
-        let begun = try #require(blend.spread(at: 100))
-        #expect(begun.origin == card)
-        #expect(begun.fraction == 0)
+        let begun = try #require(blend.layers(at: 100))
         #expect(begun.base.map(\.scene) == [outgoing])
         #expect(begun.base.map(\.weight) == [1])
-        #expect(begun.incoming == incoming)
-        #expect(abs((blend.spread(at: 100 + AmbientBlend<Palette>.duration / 2)?.fraction ?? 0) - 0.5) < 1e-9)
-        #expect(blend.spread(at: 200)?.fraction == 1)
+        #expect(begun.ovals.map(\.scene) == [incoming])
+        #expect(begun.ovals.map(\.origin) == [card])
+        #expect(begun.ovals.map(\.fraction) == [0])
+        #expect(abs((blend.layers(at: 100 + duration / 2)?.ovals.first?.fraction ?? 0) - 0.5) < 1e-9)
+        #expect(blend.layers(at: 200)?.base.map(\.scene) == [incoming])
+        #expect(blend.layers(at: 200)?.ovals.isEmpty == true)
 
         blend.finish()
-        #expect(blend.spread(at: 200) == nil)
+        #expect(blend.layers(at: 200) == nil)
         #expect(blend.contributions(at: 200).map(\.scene) == [incoming])
     }
 
     @Test func aFadeWithNoCardSpreadsNothing() {
-        var blend = AmbientBlend(scene: outgoing)
-        blend.transition(to: incoming, at: 100)
-        #expect(blend.spread(at: 100.5) == nil)
+        var blend = AmbientBlend(scene: outgoing, song: first)
+        blend.transition(to: incoming, of: second, at: 100)
+        #expect(blend.layers(at: 100.5) == nil)
     }
 
     @Test func aSpreadKeepsGrowingWhenItsSceneIsCompleted() throws {
         // A song's colors and its cover's texture arrive a moment apart; each is a new scene.
-        var blend = AmbientBlend(scene: outgoing)
-        blend.transition(to: incoming, at: 100, spreadingFrom: card)
-        blend.transition(to: later, at: 100.3)
-        blend.transition(to: later, at: 100.4, spreadingFrom: card)
+        var blend = AmbientBlend(scene: outgoing, song: first)
+        blend.transition(to: incoming, of: second, at: 100, spreadingFrom: card)
+        blend.transition(to: later, of: second, at: 100.4, spreadingFrom: card)
 
-        let spread = try #require(blend.spread(at: 100.6))
-        #expect(spread.incoming == later)
-        #expect(spread.base.map(\.scene) == [outgoing])
-        #expect(abs(spread.fraction - 0.5) < 1e-9)
+        let layers = try #require(blend.layers(at: 100.6))
+        #expect(layers.ovals.map(\.scene) == [later])
+        #expect(layers.base.map(\.scene) == [outgoing])
+        #expect(abs((layers.ovals.first?.fraction ?? 0) - 0.5) < 1e-9)
+    }
+
+    /// Skips that follow one another within a spread each grow their own: the second used to change the colors of the
+    /// one still growing, so every other song came without it.
+    @Test func eachQuickSkipSpreadsOverTheOneBefore() throws {
+        var blend = AmbientBlend(scene: outgoing, song: first)
+        blend.transition(to: incoming, of: second, at: 100, spreadingFrom: card)
+        blend.transition(to: later, of: third, at: 100.6, spreadingFrom: card)
+        #expect(blend.song == third)
+
+        let layers = try #require(blend.layers(at: 100.9))
+        #expect(layers.base.map(\.scene) == [outgoing])
+        #expect(layers.ovals.map(\.scene) == [incoming, later])
+        #expect(abs(layers.ovals[0].fraction - 0.75) < 1e-9)
+        #expect(abs(layers.ovals[1].fraction - 0.25) < 1e-9)
+        #expect(abs(blend.remaining(at: 100.9) - 0.9) < 1e-9)
+        // The first has covered everything: only it is left under the second.
+        let after = try #require(blend.layers(at: 101.5))
+        #expect(after.base.map(\.scene) == [incoming])
+        #expect(after.ovals.map(\.scene) == [later])
+    }
+
+    @Test func manyQuickSkipsDrawFewFields() throws {
+        var blend = AmbientBlend(scene: outgoing, song: first)
+        for skip in 0..<20 {
+            let time = 100 + Double(skip) * 0.1
+            blend.transition(
+                to: Palette(red: Double(skip) / 20, green: 0, blue: 0), of: UUID(), at: time, spreadingFrom: card)
+            let layers = try #require(blend.layers(at: time))
+            #expect(layers.ovals.count <= AmbientBlend<Palette>.mostOvals)
+            #expect(layers.base.count == 1)
+            #expect(layers.ovals.last?.fraction == 0)
+        }
+    }
+
+    @Test func goingBackReturnsTheFieldToItsCard() throws {
+        var blend = AmbientBlend(scene: outgoing, song: first)
+        blend.transition(to: incoming, of: second, at: 100, spreadingFrom: card)
+        blend.finish()
+        blend.rewind(to: outgoing, of: first, from: second, at: 200, into: card)
+        #expect(blend.song == first)
+
+        let begun = try #require(blend.layers(at: 200))
+        #expect(begun.base.map(\.scene) == [outgoing])
+        #expect(begun.ovals.map(\.scene) == [incoming])
+        #expect(begun.ovals.map(\.fraction) == [1])
+        // At an even pace from the first moment.
+        #expect(abs((blend.layers(at: 200 + duration / 4)?.ovals.first?.grown ?? 0) - 0.75) < 1e-9)
+        #expect(abs((blend.layers(at: 200 + duration / 2)?.ovals.first?.grown ?? 0) - 0.5) < 1e-9)
+        // The earlier song's scene is completed under it, without a new fade.
+        blend.transition(to: later, of: first, at: 200.1)
+        #expect(blend.layers(at: 200.3)?.base.map(\.scene) == [later])
+        #expect(blend.layers(at: 200.3)?.ovals.count == 1)
+        #expect(blend.layers(at: 200 + duration + 0.01)?.ovals.isEmpty == true)
+        blend.finish()
+        #expect(blend.contributions(at: 300).map(\.scene) == [later])
+    }
+
+    @Test func goingBackDuringASpreadTurnsItRoundWhereItIs() throws {
+        var blend = AmbientBlend(scene: outgoing, song: first)
+        blend.transition(to: incoming, of: second, at: 100, spreadingFrom: card)
+        blend.rewind(to: outgoing, of: first, from: second, at: 100.6, into: card)
+        let turned = try #require(blend.layers(at: 100.6)?.ovals.first)
+        #expect(abs(turned.fraction - 0.5) < 1e-9)
+        #expect(abs((blend.layers(at: 100.9)?.ovals.first?.grown ?? 0) - (turned.grown - 0.25)) < 1e-9)
+        #expect(blend.layers(at: 100.9)?.base.map(\.scene) == [outgoing])
+        #expect(abs(blend.remaining(at: 100.9) - duration * (turned.grown - 0.25)) < 1e-9)
+        let left = try #require(blend.layers(at: 100.9)?.ovals.first?.fraction)
+
+        // And skipped again: it grows on from there.
+        blend.transition(to: incoming, of: second, at: 100.9, spreadingFrom: card)
+        let layers = try #require(blend.layers(at: 101.2))
+        #expect(layers.ovals.map(\.scene) == [incoming])
+        #expect(abs((layers.ovals.first?.fraction ?? 0) - (left + 0.25)) < 1e-9)
+        #expect(blend.song == second)
+    }
+
+    @Test func goingBackTwiceReturnsBothFields() throws {
+        var blend = AmbientBlend(scene: later, song: third)
+        blend.rewind(to: incoming, of: second, from: third, at: 100, into: card)
+        blend.rewind(to: outgoing, of: first, from: second, at: 100.3, into: card)
+        let layers = try #require(blend.layers(at: 100.6))
+        #expect(layers.base.map(\.scene) == [outgoing])
+        #expect(layers.ovals.map(\.scene) == [incoming, later])
+        #expect(abs(layers.ovals[0].grown - 0.75) < 1e-9)
+        #expect(abs(layers.ovals[1].grown - 0.5) < 1e-9)
     }
 
     @Test func aFadeBegunThisInstantCanBeToldToSpread() throws {
-        var blend = AmbientBlend(scene: outgoing)
+        var blend = AmbientBlend(scene: outgoing, song: first)
         blend.transition(to: incoming, at: 100)
-        blend.spreadFadeJustBegun(from: card, at: 100.01)
-        #expect(blend.spread(at: 100.01)?.origin == card)
+        blend.spreadFadeJustBegun(of: second, at: 100.01, from: card)
+        #expect(blend.layers(at: 100.01)?.ovals.map(\.origin) == [card])
+        #expect(blend.layers(at: 100.01)?.base.map(\.scene) == [outgoing])
+        #expect(blend.song == second)
 
         // One long under way is left as it is.
-        var old = AmbientBlend(scene: outgoing)
-        old.transition(to: incoming, at: 100)
-        old.spreadFadeJustBegun(from: card, at: 100.6)
-        #expect(old.spread(at: 100.6) == nil)
+        var old = AmbientBlend(scene: outgoing, song: first)
+        old.transition(to: incoming, of: second, at: 100)
+        old.spreadFadeJustBegun(of: second, at: 100.6, from: card)
+        #expect(old.layers(at: 100.6) == nil)
     }
 
     @Test func aSpreadThatHasFinishedGrowingGivesWayToTheNextChange() throws {
-        var blend = AmbientBlend(scene: outgoing)
-        blend.transition(to: incoming, at: 100, spreadingFrom: card)
-        blend.transition(to: later, at: 100 + AmbientBlend<Palette>.duration + 0.1)
-        #expect(blend.spread(at: 102) == nil)
+        var blend = AmbientBlend(scene: outgoing, song: first)
+        blend.transition(to: incoming, of: second, at: 100, spreadingFrom: card)
+        blend.transition(to: later, of: third, at: 100 + duration + 0.1)
+        #expect(blend.layers(at: 102) == nil)
         #expect(blend.contributions(at: 110).map(\.scene) == [incoming, later])
+    }
+
+    @Test func theAudioSetsThePaceOfTheNewestSpread() throws {
+        var blend = AmbientBlend(scene: outgoing, song: first)
+        blend.transition(to: incoming, of: second, at: 100, spreadingFrom: card)
+        #expect(blend.layers(at: 105, progress: 0.4)?.ovals.map(\.fraction) == [0.4])
+        #expect(abs(blend.contributions(at: 105, progress: 0.5).reduce(0) { $0 + $1.weight } - 1) < 1e-12)
     }
 }

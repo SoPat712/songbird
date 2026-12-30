@@ -7,8 +7,9 @@ import SongbirdModels
 import SwiftUI
 import os
 
-/// What the Search tab saves to its recent searches, and taps it turns away, so a missing recent can be traced.
-private let searchLog = Logger(subsystem: "me.joshpatra.songbird", category: "search")
+/// What the Search tab saves to its recent searches, the taps it turns away and which services answered, so a missing
+/// recent or service can be traced.
+let searchLog = AppLog("search")
 
 /// The Search tab's start page and merged library results.
 struct SearchView: View {
@@ -68,7 +69,9 @@ private struct SearchAccountView: View {
                 _narrowing = State(
                     initialValue: SearchNarrowing(
                         isOpen: true, words: words ?? "",
-                        place: source.map { $0 == "library" ? .library() : .service(named: $0) }))
+                        place: source.map {
+                            $0 == "library" ? .library() : .service(named: $0, sourceIDs: [$0.lowercased()])
+                        }))
             }
         }
         #endif
@@ -87,6 +90,22 @@ private struct SearchAccountView: View {
     private var results: SearchResults? {
         model.source == source && searchResultsCanStay(from: model.resultsQuery, for: term) ? model.results : nil
     }
+    /// The chosen place's own results, once they are for the words on screen.
+    private var placeAnswer: SearchPlaceAnswer? {
+        guard let answer = model.placeAnswer, answer.source == source, answer.query == term,
+            answer.place == narrowing.place
+        else { return nil }
+        return answer
+    }
+    /// The chosen place with every id its service has answered by so far.
+    private var searchedPlace: SearchPlace? {
+        guard let place = narrowing.place, !isLyrics else { return nil }
+        guard model.source == source, model.query == term, let snapshot = model.rankedSnapshot else { return place }
+        return place.joining(
+            SearchPlace.places(
+                of: snapshot.items, sources: snapshot.sources, matches: snapshot.matches,
+                library: capabilities?.library?.provider))
+    }
     /// The last suggestions found for what is being typed. A keystroke with none keeps the row as it was, so the
     /// results under it don't jump up and down while typing; the row goes when the field is cleared.
     @State private var shownCompletions: [String] = []
@@ -99,6 +118,12 @@ private struct SearchAccountView: View {
     }
     /// The start page's picks from the library, once they are this account's.
     private var startShelves: SearchStartShelves? { shelves.scopeKey == source ? shelves : nil }
+    private var browseShelves: SearchStartShelves? {
+        guard let startShelves, startShelves.knowsBrowse, !OfflinePages.isOffline(accounts: accounts) else {
+            return nil
+        }
+        return startShelves
+    }
     private var currentSource: LibrarySourceID {
         accounts.currentLibrarySource
     }
@@ -108,8 +133,9 @@ private struct SearchAccountView: View {
             if term.isEmpty {
                 SearchStartContent(
                     recent: recent,
-                    // A genre's songs come from the server.
-                    genres: OfflinePages.isOffline(accounts: accounts) ? [] : startShelves?.genres ?? [],
+                    // A decade's albums and a genre's songs come from the server.
+                    decades: browseShelves?.decades ?? [],
+                    genres: browseShelves?.genres ?? [],
                     albums: startShelves?.albums ?? [],
                     artists: startShelves?.artists ?? [],
                     supportsLyricsSearch: supportsLyricsSearch,
@@ -117,12 +143,12 @@ private struct SearchAccountView: View {
                     openRecent: openRecent,
                     openDecade: { router.show($0) },
                     openGenre: { router.show($0) },
+                    openGenres: { router.show(LibraryListPage.genres) },
                     openLyrics: {
                         filter = .lyrics
                         isSearchPresented = true
                     },
                     showsTitle: query.isEmpty,
-                    showsDecades: !OfflinePages.isOffline(accounts: accounts),
                     supportsLinks: accounts.currentCapabilities?.supports(.searchLinks) == true
                         && !OfflinePages.isOffline(accounts: accounts),
                     pasteLink: { link in
@@ -145,6 +171,7 @@ private struct SearchAccountView: View {
                     open: open,
                     play: { beginPlayback(.init(hit: $0)) },
                     retry: { retryID += 1 },
+                    openTop: openTop,
                     // The last line's matches stay while the next is typed and searched (the list shows them dimmed);
                     // dropping them for the moment between a keystroke and its search blanked the page.
                     lyricHits: model.source == source && model.isLyrics ? model.lyricHits : [],
@@ -165,6 +192,8 @@ private struct SearchAccountView: View {
                     ),
                     isSearchingServices: model.source == source && model.query == term && model.isSearchingServices,
                     rankedSnapshot: model.source == source && model.query == term ? model.rankedSnapshot : nil,
+                    placeAnswer: placeAnswer,
+                    isSearchingPlace: narrowing.place != nil && model.isSearchingPlace,
                     libraryProvider: connection?.isAllstarr == true ? capabilities?.library?.provider : nil,
                     completions: shownCompletions,
                     complete: { completion in
@@ -225,11 +254,18 @@ private struct SearchAccountView: View {
                 try? await Task.sleep(for: .milliseconds(140))
             }
         }
+        .task(id: capabilities) {
+            await SearchAudit.runIfAsked(source: source, connection: connection, capabilities: capabilities)
+            await SiriAudit.runIfAsked(isSignedIn: connection != nil)
+        }
         #endif
-        .task(id: source) {
-            // The start page's genres, albums and artists: drawn once for this account and its music libraries.
-            guard let connection, source == currentSource else { return }
+        .task(id: StartRequest(source: source, isOffline: OfflinePages.isOffline(accounts: accounts))) {
+            // The start page's genres, albums and artists: drawn once for this account and its music libraries, and
+            // asked for as soon as a server that was gone is back.
+            guard let connection, source == currentSource, !OfflinePages.isOffline(accounts: accounts) else { return }
+            async let places: Void = placeRecentSongs()
             await shelves.load(library: connection.musicLibrary, scopeKey: source)
+            await places
         }
         .task(
             id: SearchRequest(
@@ -245,6 +281,16 @@ private struct SearchAccountView: View {
                 UITestRouteSession.shared.loaded(route.name)
             }
             #endif
+        }
+        .task(
+            id: SearchPlaceRequest(
+                search: SearchRequest(
+                    source: source, query: term, isLyrics: isLyrics, capabilities: capabilities,
+                    isOffline: OfflinePages.isOffline(accounts: accounts), retryID: retryID),
+                place: searchedPlace, sourceIDs: searchedPlace?.sourceIDs ?? [])
+        ) {
+            await model.search(
+                in: searchedPlace, query: term, source: source, connection: connection, capabilities: capabilities)
         }
         .task(id: SearchActionRequest(source: source, action: pendingAction, retryID: actionRetryID)) {
             guard let action = pendingAction else { return }
@@ -303,15 +349,27 @@ private struct SearchAccountView: View {
         .tint(SongbirdColor.accent)
     }
 
+    /// Looks up the artist and album of recent songs saved without them, once: their menus had no way to either.
+    private func placeRecentSongs() async {
+        guard let connection, !OfflinePages.isOffline(accounts: accounts) else { return }
+        for entry in recent where entry.lacksPlace {
+            guard let song = try? await connection.musicLibrary.songDetail(id: entry.id).song, !Task.isCancelled,
+                source.accountID != nil, source.accountID == accounts.currentAccountId
+            else { continue }
+            recentJSON = SearchRecent.encode(
+                recent.map { $0.identity == entry.identity ? $0.placed(by: song.track) : $0 })
+        }
+    }
+
     private func remember(_ entry: SearchRecent) {
         guard source.accountID != nil, source.accountID == accounts.currentAccountId else {
-            searchLog.notice("recent not saved: another account's page kind=\(entry.kind.rawValue, privacy: .public)")
+            searchLog.notice("recent not saved: another account's page kind=\(entry.kind.rawValue)")
             return
         }
         let saved = [entry] + recent.filter { $0.identity != entry.identity }
         recentJSON = SearchRecent.encode(saved)
         searchLog.notice(
-            "recent saved kind=\(entry.kind.rawValue, privacy: .public) count=\(SearchRecent.decode(recentJSON).count, privacy: .public)"
+            "recent saved kind=\(entry.kind.rawValue) count=\(SearchRecent.decode(recentJSON).count)"
         )
     }
 
@@ -339,7 +397,7 @@ private struct SearchAccountView: View {
 
     private func open(_ hit: SearchHit) {
         guard source.accountID == accounts.currentAccountId, model.source == source else {
-            searchLog.notice("result tap ignored: results belong to another library id=\(hit.id, privacy: .public)")
+            searchLog.notice("result tap ignored: results belong to another library id=\(hit.id)")
             return
         }
         dismissKeyboard()
@@ -356,9 +414,24 @@ private struct SearchAccountView: View {
         }
     }
 
+    /// The top card opens what it shows: a song's card its album, as an album's or an artist's opens that page. It has
+    /// a Play button of its own, and a tap beside it played the song all the same. A song that names no album plays.
+    private func openTop(_ hit: SearchHit) {
+        guard case .song(let song) = hit, let albumID = song.track.albumId else { return open(hit) }
+        guard source.accountID == accounts.currentAccountId, model.source == source else { return }
+        dismissKeyboard()
+        remember(.init(hit: hit))
+        router.show(
+            AlbumSummary(
+                id: albumID, title: song.track.album ?? "", artist: song.track.artist,
+                artworkURL: song.track.artworkURL))
+    }
+
     private func navigate(_ hit: SearchHit?) {
         guard source.accountID == accounts.currentAccountId, let hit else { return }
-        if connection?.isAllstarr == true, let origin = model.results?.sources[hit.id] {
+        if connection?.isAllstarr == true,
+            let origin = placeAnswer?.results.sources[hit.id] ?? model.results?.sources[hit.id]
+        {
             switch hit {
             case .album, .artist:
                 router.show(SearchDetailDestination(hit: hit, origin: origin, source: source))
@@ -376,7 +449,7 @@ private struct SearchAccountView: View {
 
     private func beginPlayback(_ entry: SearchRecent) {
         guard source.accountID == accounts.currentAccountId else {
-            searchLog.notice("play tap ignored: another account's page id=\(entry.id, privacy: .public)")
+            searchLog.notice("play tap ignored: another account's page id=\(entry.id)")
             return
         }
         dismissKeyboard()
@@ -582,6 +655,18 @@ private struct SearchRequest: Hashable {
     /// Offline only this iPhone is searched, so the same words are looked for again when the server is back.
     let isOffline: Bool
     let retryID: Int
+}
+
+private struct StartRequest: Hashable {
+    let source: LibrarySourceID
+    let isOffline: Bool
+}
+
+private struct SearchPlaceRequest: Hashable {
+    let search: SearchRequest
+    let place: SearchPlace?
+    /// Two places are the same by their service alone; one more id is a reason to ask again.
+    let sourceIDs: Set<String>
 }
 
 private struct LyricPlaybackAction: Hashable {

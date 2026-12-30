@@ -223,6 +223,9 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// A library album says which service album it is proven to be, with the songs the library lacks, or which
         /// it could be (`serviceAlbum`, `missingSongs`, `couldBe` on `GET /allstarr/v1/albums/{libraryAlbumId}`).
         case albumTwins
+        /// A person's answer whether a service album is a library album, given and taken back
+        /// (`GET`/`PUT`/`DELETE /allstarr/v1/albums/{libraryAlbumId}/links`).
+        case albumLinks
         /// An album read lists every source's release of it, the library's own included, also when the album read is
         /// a service's (`versions` on `GET /allstarr/v1/albums/{id}`).
         case albumVersions
@@ -246,5 +249,11 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         case artistPages
         /// A pasted streaming-service link searches for the song, album or artist it names.
         case searchLinks
+        /// A search can name the services to ask (`sources` on `GET /allstarr/v1/search`), and each of its snapshots
+        /// says how many hits every service had before the limit cut them (`matches`).
+        case searchSources
+        /// The server settles a search's order and its top match itself: the last snapshot's `top` is final, also when
+        /// it is nil, and may correct what was typed.
+        case rankedSearch
     }
 }

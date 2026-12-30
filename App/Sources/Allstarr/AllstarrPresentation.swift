@@ -48,6 +48,7 @@ enum AllstarrPresentation {
         let providerId = String(sourceId.split(separator: ":", maxSplits: 1).first ?? Substring(sourceId))
         return switch providerId.lowercased() {
         case "lrclib": "LRCLIB"
+        case "lrcmux": "LRCMux"
         case "lrc.red", "lrcred": "lrc.red"
         case "server", "backend": String(localized: "Your server", comment: "Lyrics source.")
         case "library": String(localized: "Library", comment: "Lyrics source.")

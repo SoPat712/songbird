@@ -21,10 +21,13 @@ public struct SubsonicServerInfo: Sendable {
 public struct SubsonicServerProbe: ServerProbing {
     private let transport: (any HTTPTransport)?
     private let account: (serverId: String, addressIDs: Set<String>)?
+    /// The listener's own headers, for a server behind a protected address.
+    private var customHeaders: CustomHeaders
 
     /// Creates a probe using the shared API session or an injectable transport.
-    public init(transport: (any HTTPTransport)? = nil) {
+    public init(transport: (any HTTPTransport)? = nil, customHeaders: CustomHeaders = CustomHeaders()) {
         self.transport = transport
+        self.customHeaders = customHeaders
         account = nil
     }
 
@@ -32,7 +35,15 @@ public struct SubsonicServerProbe: ServerProbing {
     /// account was signed in at, or that was checked when it was added, answers with the account's server.
     init(transport: (any HTTPTransport)?, serverId: String, addresses: [URL]) {
         self.transport = transport
+        customHeaders = CustomHeaders()
         account = (serverId, Set(addresses.compactMap { try? Self.identity($0) }))
+    }
+
+    /// The same probe sending these headers.
+    public func withCustomHeaders(_ headers: CustomHeaders) -> any ServerProbing {
+        var probe = self
+        probe.customHeaders = headers
+        return probe
     }
 
     /// Reads implementation and API metadata, accepting a ping that requests authentication.
@@ -43,7 +54,8 @@ public struct SubsonicServerProbe: ServerProbing {
         try securityPolicy.validate(address)
         let request = try Self.request(at: address, endpoint: "ping", timeout: timeout)
         let underlying = transport ?? SubsonicSessionTransport(session: .api, securityPolicy: securityPolicy)
-        let secured = SubsonicPolicyTransport(underlying: underlying, securityPolicy: securityPolicy)
+        let secured = SubsonicPolicyTransport(
+            underlying: underlying, securityPolicy: securityPolicy, customHeaders: customHeaders)
         let (data, response) = try await secured.data(for: request)
         try Task.checkCancellation()
         guard [200, 401, 403].contains(response.statusCode),
@@ -101,7 +113,8 @@ public struct SubsonicServerProbe: ServerProbing {
     ) async throws -> [String: [Int]] {
         let request = try Self.request(at: address, endpoint: "getOpenSubsonicExtensions", timeout: timeout)
         let underlying = transport ?? SubsonicSessionTransport(session: .api, securityPolicy: securityPolicy)
-        let secured = SubsonicPolicyTransport(underlying: underlying, securityPolicy: securityPolicy)
+        let secured = SubsonicPolicyTransport(
+            underlying: underlying, securityPolicy: securityPolicy, customHeaders: customHeaders)
         let (data, response) = try await secured.data(for: request)
         try Task.checkCancellation()
         guard response.statusCode == 200 else { return [:] }

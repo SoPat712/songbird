@@ -36,8 +36,9 @@ struct RemoteLoveSync: ViewModifier {
                 )
             ) {
                 let source = accounts.currentLibrarySource
-                guard let track = player.currentTrack, factsStore?.isFavorite(for: track.id) == nil,
-                    libraryFavorites[track.id] == nil, let connection = accounts.currentMusicConnection,
+                guard let track = player.currentTrack, factsStore?.isFavorite(for: track.id) == nil else { return }
+                if let known = libraryFavorites[track.id] { return share(known, songID: track.id) }
+                guard let connection = accounts.currentMusicConnection,
                     let detail = try? await connection.musicLibrary.songDetail(id: track.id)
                 else { return }
                 guard !Task.isCancelled,
@@ -47,7 +48,17 @@ struct RemoteLoveSync: ViewModifier {
                         ), player.currentTrack?.id == track.id
                 else { return }
                 libraryFavorites[track.id] = detail.song.isFavorite
+                share(detail.song.isFavorite, songID: track.id)
             }
+    }
+
+    /// Lets the player bar's star show the same answer without asking the server again. A star set elsewhere in the
+    /// meantime is newer than this one.
+    private func share(_ isFavorite: Bool, songID: String) {
+        guard let accountID = accounts.currentAccountId,
+            SongFavoriteMemory.shared.songs(of: accountID)[songID] == nil
+        else { return }
+        SongFavoriteMemory.shared.note(isFavorite, songID: songID, accountID: accountID)
     }
 
     /// Nil hides the button: no song, or no server to save to.

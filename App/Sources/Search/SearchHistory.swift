@@ -15,6 +15,17 @@ struct SearchRecent: Codable, Hashable, Identifiable {
     // Keep history metadata independent of translated display text.
     private let storedArtist: String?
     private let storedSongCount: Int?
+    // Where a song is from: its menu's Go to Artist and Go to Album, and what a queue shows of it.
+    private var storedArtistID: String?
+    private var storedArtists: [TrackArtist]?
+    private var storedAlbum: String?
+    private var storedAlbumID: String?
+    private var storedDuration: TimeInterval?
+
+    /// A song saved before its artist and album were kept with it.
+    var lacksPlace: Bool {
+        kind == .song && storedArtistID == nil && storedAlbumID == nil && storedDuration == nil
+    }
 
     var identity: String { "\(kind.rawValue)-\(id)" }
     var cornerRadius: CGFloat { kind == .artist ? 20 : SongbirdRadius.coverRow }
@@ -61,13 +72,34 @@ struct SearchRecent: Codable, Hashable, Identifiable {
             kind = .playlist
             id = playlist.id
         }
+        if case .song(let song) = hit { keepPlace(of: song.track) }
+    }
+
+    /// The entry with the artist and album of its song, as the server has them now.
+    func placed(by track: PlayableTrack) -> SearchRecent {
+        var entry = self
+        entry.keepPlace(of: track)
+        return entry
+    }
+
+    private mutating func keepPlace(of track: PlayableTrack) {
+        storedArtistID = track.artistId
+        storedArtists = track.artists
+        storedAlbum = track.album
+        storedAlbumID = track.albumId
+        storedDuration = track.duration
     }
 
     var hit: SearchHit? {
         switch kind {
         case .query: nil
         case .song:
-            .song(LibraryTrack(track: PlayableTrack(id: id, title: title, artist: artist, artworkURL: artworkURL)))
+            .song(
+                LibraryTrack(
+                    track: PlayableTrack(
+                        id: id, title: title, artist: artist, artistId: storedArtistID, artists: storedArtists,
+                        album: storedAlbum,
+                        albumId: storedAlbumID, duration: storedDuration, artworkURL: artworkURL)))
         case .album:
             .album(AlbumSummary(id: id, title: title, artist: artist, artworkURL: artworkURL))
         case .artist:
@@ -122,6 +154,15 @@ extension SearchHit {
         case .song(let song): String(localized: "Song · \(MediaTitleFormatting.artist(song.track.artist))")
         case .album(let album): String(localized: "Album · \(MediaTitleFormatting.artist(album.artist))")
         case .artist, .playlist: searchSubtitle
+        }
+    }
+
+    /// Whose song or album it is, as the pages write the name; nil for artists and playlists.
+    var searchArtistName: String? {
+        switch self {
+        case .song(let song): MediaTitleFormatting.artist(song.track.artist)
+        case .album(let album): MediaTitleFormatting.artist(album.artist)
+        case .artist, .playlist: nil
         }
     }
 

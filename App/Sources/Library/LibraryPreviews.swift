@@ -4,7 +4,7 @@ import SwiftUI
 private enum LibraryPreviewData {
     static let albums = [
         AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes", year: 2026),
-        AlbumSummary(id: "fields", title: "Fields", artist: "Low Hum", year: 2025),
+        AlbumSummary(id: "fields", title: "Fields", artist: "Paper Harbor", year: 2025),
         AlbumSummary(id: "ember-season", title: "Ember Season", artist: "The Lantern Choir", year: 2026),
         AlbumSummary(id: "halcyon-days", title: "Halcyon Days", artist: "Marlowe Kane", year: 2026),
     ]
@@ -73,7 +73,7 @@ private enum LibraryPreviewData {
                 artistId: nil, source: "stream", isExternal: true,
                 provider: AllstarrProvider(id: "stream", name: "Stream", iconURL: nil)
             )),
-        .library(AlbumSummary(id: "fields", title: "Fields", artist: "Low Hum", year: 2025, songCount: 9)),
+        .library(AlbumSummary(id: "fields", title: "Fields", artist: "Paper Harbor", year: 2025, songCount: 9)),
         .library(
             AlbumSummary(
                 id: "ember-season", title: "Ember Season", artist: "The Lantern Choir", year: 2026, songCount: 14)),
@@ -105,7 +105,7 @@ struct DebugAlbumsScreen: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    AlbumsLayoutMenu(sort: $sort)
+                    AlbumsLayoutMenu(sort: $sort, choices: AlbumSort.allCases)
                     Button {
                     } label: {
                         Image(systemName: "shuffle").accessibilityHidden(true)

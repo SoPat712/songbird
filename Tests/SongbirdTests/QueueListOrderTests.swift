@@ -801,3 +801,35 @@ struct QueueListHoldTests {
         #expect(!QueueListHold.holds(isPresented: true, hasContent: false))
     }
 }
+
+struct QueueReorderPlaceTests {
+    /// Held anywhere over the taller card, a song goes to one place and stays there.
+    @Test func aSongHeldOverTheCardDoesNotGoBackAndForth() {
+        let song: CGFloat = 54
+        let card: CGFloat = 88
+        for step in 0...280 {
+            let y = CGFloat(step) / 2
+            // The card's row is 1 and the song's 2, or the other way round.
+            var songIsAbove = false
+            var changes = 0
+            for _ in 0..<10 {
+                let cardFrame = CGRect(x: 0, y: songIsAbove ? song : 0, width: 300, height: card)
+                guard cardFrame.minY <= y, y < cardFrame.maxY else { break }
+                let current = songIsAbove ? 1 : 2
+                let target = QueueReorderPlace.target(
+                    proposed: songIsAbove ? 2 : 1, current: current, y: y, over: cardFrame, height: song)
+                if target == current { break }
+                songIsAbove.toggle()
+                changes += 1
+            }
+            #expect(changes <= 1, "held at \(y)")
+        }
+    }
+
+    @Test func songsOfOneHeightChangePlacesHalfWay() {
+        let above = CGRect(x: 0, y: 0, width: 300, height: 54)
+        #expect(QueueReorderPlace.target(proposed: 1, current: 2, y: 53, over: above, height: 54) == 1)
+        let below = CGRect(x: 0, y: 108, width: 300, height: 54)
+        #expect(QueueReorderPlace.target(proposed: 3, current: 2, y: 109, over: below, height: 54) == 3)
+    }
+}

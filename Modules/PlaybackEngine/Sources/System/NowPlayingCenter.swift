@@ -30,6 +30,9 @@ public final class NowPlayingCenter {
     /// picture from it, falls back to fetching the cover here.
     public var artworkSource: (any NowPlayingArtworkSource)?
     private var preparedURL: URL?
+    /// The playing song as Siri knows it from the app (`MPAppEntityIdentifier`, from iOS 27), so "add this to my
+    /// playlist" comes back with the song it means. The app sets it, because what it tells Siri about is its own.
+    public static var siriIdentifiers: @MainActor (PlayableTrack) -> [Any] = { _ in [] }
 
     private struct ArtworkKey: Equatable, Sendable {
         let trackID: String
@@ -72,6 +75,10 @@ public final class NowPlayingCenter {
             queueIndex: queueIndex, queueCount: queueCount
         )
         info[MPMediaItemPropertyArtwork] = artwork
+        if #available(iOS 27.0, macOS 27.0, *) {
+            let identifiers = Self.siriIdentifiers(track)
+            if !identifiers.isEmpty { info[MPNowPlayingInfoPropertyAppEntityIdentifiers] = identifiers }
+        }
         updatedAt = ProcessInfo.processInfo.systemUptime
         center.nowPlayingInfo = info
         center.playbackState = Self.playbackState(for: status)

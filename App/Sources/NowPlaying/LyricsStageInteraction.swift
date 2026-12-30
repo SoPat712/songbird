@@ -90,6 +90,8 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
         let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
         pan.delegate = self
         pan.maximumNumberOfTouches = 1
+        // A mouse's wheel and a trackpad scroll the lines as a finger does.
+        pan.allowedScrollTypesMask = .all
         addGestureRecognizer(pan)
         let tap = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
         tap.require(toFail: pan)
@@ -231,18 +233,28 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
         // its own, and refusing it here left the lyrics the one place it couldn't start.
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view === self else { return true }
         let velocity = pan.velocity(in: self)
+        // A wheel has no speed yet at its first step, and only a trackpad scrolls sideways as well.
+        if pan.numberOfTouches == 0 { return abs(velocity.y) >= abs(velocity.x) }
         return abs(velocity.y) > abs(velocity.x)
     }
+
+    /// The pull under way comes from a wheel or a trackpad, not from a finger.
+    private var isWheel = false
 
     @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
         let time = PlaybackTimingAnchor.currentHostTime
         switch recognizer.state {
         case .began:
-            // A finger moving up brings later lines in.
-            onPanBegan?(recognizer.velocity(in: self).y < 0 ? .forward : .back)
+            isWheel = recognizer.numberOfTouches == 0
+            // A finger moving up brings later lines in. A wheel's first step has a length before it has a speed.
+            let speed = recognizer.velocity(in: self).y
+            let way = isWheel && speed == 0 ? recognizer.translation(in: self).y : speed
+            onPanBegan?(way < 0 ? .forward : .back)
         case .changed:
             scene?.model.pan(translation: recognizer.translation(in: self).y, at: time)
         case .ended:
+            // One step of a wheel begins and ends without a change between.
+            if isWheel { scene?.model.pan(translation: recognizer.translation(in: self).y, at: time) }
             scene?.model.endPan(velocity: recognizer.velocity(in: self).y, at: time)
             onPanEnded?()
         case .cancelled, .failed:

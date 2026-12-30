@@ -261,7 +261,8 @@ struct HomeContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
     @Environment(ItemFactsStore.self) private var itemFacts: ItemFactsStore?
-    @State private var scrollPosition = ScrollPosition(edge: .top)
+    /// What is in view between the bars, which a message in place of the sections fills.
+    @State private var pageHeight: CGFloat = 0
 
     var body: some View {
         let visibleFeed = HomeFeed(
@@ -288,71 +289,62 @@ struct HomeContent: View {
             !(visibleStoredMixes?.isEmpty ?? visibleFeed.madeForYou.isEmpty)
             || !visibleFeed.jumpBackIn.isEmpty || !visibleFeed.recentlyPlayed.isEmpty || !visibleReleases.isEmpty
             || !visibleFeed.albums.isEmpty
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(alignment: .leading, spacing: usesTabletLayout ? 22 : 24) {
-                    if hasContent || !visibleLoadingSections.isEmpty || !visibleEmptySections.isEmpty {
-                        HomeSections(
-                            feed: visibleFeed,
-                            now: now,
-                            playMix: playMix,
-                            playSong: playSong,
-                            showsSongContextMenus: showsSongContextMenus,
-                            storedMixes: visibleStoredMixes,
-                            releases: visibleReleases,
-                            followedArtistCount: followedArtistCount,
-                            loadingMixID: loadingMixID,
-                            openStoredMix: openStoredMix,
-                            playStoredMix: playStoredMix,
-                            openReleases: openReleases,
-                            loadingSections: visibleLoadingSections,
-                            emptySections: visibleEmptySections,
-                            savedMixSongs: savedMixSongs
-                        )
-                    } else if hasError {
-                        errorState
-                            .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
-                            .transition(.opacity)
-                    } else if failedSections.isEmpty {
-                        // Where the server lists its newest albums, none of them means there is nothing to play yet.
-                        let hasNoMusic = visibleSections?.contains(.albums) == true
-                        ContentUnavailableView {
-                            Label(
-                                hasNoMusic ? "No music yet" : "Play something and it'll show up here",
-                                systemImage: "music.note")
-                        } description: {
-                            if hasNoMusic { Text("Add music to your server and it'll show up here.") }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
+        ScrollView {
+            VStack(alignment: .leading, spacing: usesTabletLayout ? 22 : 24) {
+                if hasContent || !visibleLoadingSections.isEmpty || !visibleEmptySections.isEmpty {
+                    HomeSections(
+                        feed: visibleFeed,
+                        now: now,
+                        playMix: playMix,
+                        playSong: playSong,
+                        showsSongContextMenus: showsSongContextMenus,
+                        storedMixes: visibleStoredMixes,
+                        releases: visibleReleases,
+                        followedArtistCount: followedArtistCount,
+                        loadingMixID: loadingMixID,
+                        openStoredMix: openStoredMix,
+                        playStoredMix: playStoredMix,
+                        openReleases: openReleases,
+                        loadingSections: visibleLoadingSections,
+                        emptySections: visibleEmptySections,
+                        savedMixSongs: savedMixSongs
+                    )
+                } else if hasError {
+                    errorState
+                        .frame(maxWidth: .infinity, minHeight: max(0, pageHeight - 100))
                         .transition(.opacity)
-                    }
-                    if !isLoading, hasContent || !hasError {
-                        ForEach(failedSections, id: \.self) { section in
-                            sectionError(section)
-                                .padding(.horizontal, pageMargin)
-                                .transition(.opacity)
-                        }
+                } else if failedSections.isEmpty {
+                    // Where the server lists its newest albums, none of them means there is nothing to play yet.
+                    HomeEmptyMessage(listsNoAlbums: visibleSections?.contains(.albums) == true)
+                        .frame(maxWidth: .infinity, minHeight: max(0, pageHeight - 100))
+                        .transition(.opacity)
+                }
+                if !isLoading, hasContent || !hasError {
+                    ForEach(failedSections, id: \.self) { section in
+                        sectionError(section)
+                            .padding(.horizontal, pageMargin)
+                            .transition(.opacity)
                     }
                 }
-                // Error and empty states fade in and out instead of replacing the sections at once.
-                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: hasError)
-                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: failedSections)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-                .phoneLandscapeReadingWidth()
             }
-            .modifier(RootTabTitle(title: "Home"))
-            .scrollPosition($scrollPosition)
-            #if DEBUG
-            .onChange(of: isLoading, initial: true) {
-                if !isLoading, UITestSupport.route?.name == "home-scrolled" {
-                    scrollPosition.scrollTo(edge: .bottom)
-                    UITestRouteSession.shared.loaded("home-scrolled")
-                }
-            }
-            #endif
-            .refreshesItself { await refresh() }
+            // Error and empty states fade in and out instead of replacing the sections at once.
+            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: hasError)
+            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: failedSections)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .phoneLandscapeReadingWidth()
         }
+        .modifier(RootTabTitle(title: "Home"))
+        #if DEBUG
+        .modifier(DebugHomeScrolled(isLoading: isLoading))
+        #endif
+        // Not in a reader around the page: that built the whole page again for each width it has while the sidebar moves.
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            pageHeight = $0
+        }
+        .refreshesItself { await refresh() }
         .background(background)
         .navigationTitle("Home")
         .hiddenNavigationTitle()
@@ -404,5 +396,53 @@ struct HomeContent: View {
                     ? UIColor(red: 11 / 255, green: 11 / 255, blue: 13 / 255, alpha: 1)
                     : .systemBackground
             })
+    }
+}
+
+#if DEBUG
+/// The route `home-scrolled`: Home at its end. Only there is the page given a position to hold. A page that is given one
+/// goes back to it when its layout changes, where one that isn't stays where it was scrolled to.
+private struct DebugHomeScrolled: ViewModifier {
+    let isLoading: Bool
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        if UITestSupport.route?.name == "home-scrolled" {
+            content
+                .scrollPosition($position)
+                .onChange(of: isLoading, initial: true) {
+                    guard !isLoading else { return }
+                    position.scrollTo(edge: .bottom)
+                    UITestRouteSession.shared.loaded("home-scrolled")
+                }
+        } else {
+            content
+        }
+    }
+}
+#endif
+
+/// Home with nothing to show: nothing was played yet, or there is no music on the server that could be.
+private struct HomeEmptyMessage: View {
+    /// The server lists its newest albums on Home, and there are none.
+    let listsNoAlbums: Bool
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    /// Asked for on servers without such a list, where an empty Home doesn't say which of the two it is.
+    @State private var countsNoSongs = false
+
+    var body: some View {
+        let hasNoMusic = listsNoAlbums || countsNoSongs
+        ContentUnavailableView {
+            Label(hasNoMusic ? "No music yet" : "Play something and it'll show up here", systemImage: "music.note")
+        } description: {
+            if hasNoMusic { Text("Add music to your server and it'll show up here.") }
+        }
+        .task(id: accounts?.currentAccountId) {
+            countsNoSongs = false
+            guard !listsNoAlbums, let library = accounts?.currentMusicConnection?.musicLibrary else { return }
+            let counts = try? await library.libraryCounts()
+            guard !Task.isCancelled else { return }
+            countsNoSongs = counts?.songs == 0
+        }
     }
 }

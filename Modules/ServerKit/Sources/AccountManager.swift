@@ -59,7 +59,7 @@ public final class AccountManager {
     private var refreshes: [UUID: UUID] = [:]
     private var credentialGenerations: [UUID: UUID] = [:]
     /// The listener's own request headers for accounts whose server sits behind a protected address, read from the
-    /// Keychain with their tokens. Connections carry them (`JellyfinConnection.customHeaders`).
+    /// Keychain with their tokens. Connections of either kind carry them (`customHeaders`).
     private var customHeaderValues: [UUID: CustomHeaders] = [:]
     /// Accounts marked in the database as having custom headers in the Keychain. Only they are looked up there, so
     /// an account without any costs no second Keychain read at launch and no second removal when it signs out.
@@ -219,9 +219,7 @@ public final class AccountManager {
                             || (metadata[account.id] == nil && account.serverId.hasPrefix("subsonic-"))
                         if isSubsonic { known.insert(account.id) }
                         let hasHeaders =
-                            !isSubsonic
-                            && (try? database.setting(Bool.self, forKey: Self.customHeadersKey(for: account.id)))
-                                == true
+                            (try? database.setting(Bool.self, forKey: Self.customHeadersKey(for: account.id))) == true
                         if hasHeaders { marked.insert(account.id) }
                         // Any kind of server can have a certificate iOS doesn't trust, Subsonic's too.
                         let hasTrust =
@@ -337,8 +335,8 @@ public final class AccountManager {
         )
     }
 
-    /// Authenticates with the detected native protocol before storing any account credentials. A Jellyfin or
-    /// allstarr sign-in sends `customHeaders` and saves them with the account; Subsonic has none.
+    /// Authenticates with the detected native protocol before storing any account credentials. The sign-in sends
+    /// `customHeaders` and saves them with the account.
     /// `trustedCertificates` are saved with an account of any kind. The sign-in itself only gets through to a
     /// server with such a certificate while `ServerTrust` knows the pin, which the sign-in screens see to for as
     /// long as they are up.
@@ -350,7 +348,8 @@ public final class AccountManager {
         if server.kind == .subsonic {
             return try await signInSubsonic(
                 server: server, username: username, credentials: .password(password),
-                allowsInsecureHTTP: allowsInsecureHTTP, trustedCertificates: trustedCertificates
+                allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
+                trustedCertificates: trustedCertificates
             )
         }
         let result = try await authentication(
@@ -363,28 +362,30 @@ public final class AccountManager {
         )
     }
 
-    /// Verifies an advertised OpenSubsonic API key before saving the account.
+    /// Verifies an advertised OpenSubsonic API key before saving the account, with the listener's headers as for a
+    /// password.
     @discardableResult
     public func signIn(
         server: DetectedMusicServer, username: String, apiKey: String, allowsInsecureHTTP: Bool = false,
-        trustedCertificates: ServerTrustPins = ServerTrustPins()
+        customHeaders: CustomHeaders = CustomHeaders(), trustedCertificates: ServerTrustPins = ServerTrustPins()
     ) async throws -> Account {
         guard server.kind == .subsonic, server.supportsAPIKey, !apiKey.isEmpty else {
             throw SubsonicLibraryError.apiKeyAuthenticationUnavailable
         }
         return try await signInSubsonic(
             server: server, username: username, credentials: .apiKey(apiKey), allowsInsecureHTTP: allowsInsecureHTTP,
-            trustedCertificates: trustedCertificates
+            customHeaders: customHeaders, trustedCertificates: trustedCertificates
         )
     }
 
     private func signInSubsonic(
         server: DetectedMusicServer, username: String, credentials: SubsonicCredentials, allowsInsecureHTTP: Bool,
-        trustedCertificates: ServerTrustPins = ServerTrustPins()
+        customHeaders: CustomHeaders, trustedCertificates: ServerTrustPins
     ) async throws -> Account {
         let policy = Self.signInPolicy(at: server.summary.address, allowsInsecureHTTP: allowsInsecureHTTP)
-        let connection = try await SubsonicAuthClient(transport: subsonicTransport, securityPolicy: policy)
-            .authenticate(at: server.summary.address, username: username, credentials: credentials)
+        let connection = try await SubsonicAuthClient(
+            transport: subsonicTransport, securityPolicy: policy, customHeaders: customHeaders
+        ).authenticate(at: server.summary.address, username: username, credentials: credentials)
         try Task.checkCancellation()
         let result = SignInResult(
             serverId: server.summary.id, userId: username, userName: username,
@@ -402,7 +403,7 @@ public final class AccountManager {
         )
         return try await saveAccount(
             server: verified, result: result, allowsInsecureHTTP: allowsInsecureHTTP, verifiedSubsonic: connection,
-            trustedCertificates: trustedCertificates
+            customHeaders: customHeaders, trustedCertificates: trustedCertificates
         )
     }
 
@@ -448,9 +449,7 @@ public final class AccountManager {
             MusicServerMetadata.self, forKey: Self.serverMetadataKey(for: accountId))
         // Headers typed at sign-in replace the account's; signing in again without any keeps the ones it has.
         let headersId = StoredCustomHeaders.storageID(for: accountId)
-        let newHeaders: String? =
-            try (detected.kind == .subsonic || customHeaders.isEmpty)
-            ? nil : StoredCustomHeaders.encode(customHeaders)
+        let newHeaders: String? = try customHeaders.isEmpty ? nil : StoredCustomHeaders.encode(customHeaders)
         let hadHeaders = customHeaderAccounts.contains(accountId)
         if newHeaders != nil {
             // The mark goes down before the secret, so a Keychain item is never there unmarked.
@@ -767,7 +766,7 @@ public final class AccountManager {
         )
     }
 
-    /// The headers the listener added for an account's server, or none. Subsonic accounts have none.
+    /// The headers the listener added for an account's server, or none.
     public func customHeaders(for accountId: UUID) -> CustomHeaders {
         guard !pendingSignOuts.contains(accountId) else { return CustomHeaders() }
         return customHeaderValues[accountId] ?? CustomHeaders()
@@ -775,11 +774,11 @@ public final class AccountManager {
 
     /// Saves the headers an account's server is asked with (none removes them) and looks for the server again
     /// with them, so the next request already carries them. They are kept in the Keychain beside the account's
-    /// token, since their values are secrets. Subsonic accounts take none.
+    /// token, since their values are secrets.
     public func setCustomHeaders(_ headers: CustomHeaders, for accountId: UUID) async throws {
-        guard serverKind(for: accountId) != .subsonic, !pendingSignOuts.contains(accountId),
-            accounts.contains(where: { $0.id == accountId })
-        else { throw AddressError.noAccount }
+        guard !pendingSignOuts.contains(accountId), accounts.contains(where: { $0.id == accountId }) else {
+            throw AddressError.noAccount
+        }
         guard headers != customHeaders(for: accountId) else { return }
         let headersId = StoredCustomHeaders.storageID(for: accountId)
         let stored: String? = try headers.isEmpty ? nil : StoredCustomHeaders.encode(headers)
@@ -1017,11 +1016,14 @@ public final class AccountManager {
         var seenFolders: Set<String> = []
         let folderIds = account.musicLibraries.map(\.id).filter { !$0.isEmpty && seenFolders.insert($0).inserted }
         let hiddenIds = hiddenPlaylists.ids(for: accountId)
+        let headers = customHeaders(for: accountId)
         let generation = credentialGenerations[accountId]
         if let snapshot = subsonicConnections[accountId], snapshot.credentialGeneration == generation,
             snapshot.connection.baseURL == address, snapshot.connection.username == account.userId,
             snapshot.connection.securityPolicy == policy, snapshot.connection.musicFolderIds == folderIds,
-            snapshot.connection.hiddenPlaylistIds == hiddenIds
+            snapshot.connection.hiddenPlaylistIds == hiddenIds,
+            // A sign-in made without any headers leaves the account the ones it has, which its own connection lacks.
+            snapshot.connection.customHeaders == headers
         {
             return MusicAccountConnection(
                 snapshot.connection, deviceId: identity.deviceId, credentialGeneration: generation)
@@ -1036,7 +1038,7 @@ public final class AccountManager {
         let underlying = subsonicTransport ?? SubsonicSessionTransport(session: .api, securityPolicy: policy)
         let connection = SubsonicConnection(
             baseURL: address, username: account.userId, credentials: credentials, securityPolicy: policy,
-            musicFolderIds: folderIds, hiddenPlaylistIds: hiddenIds,
+            musicFolderIds: folderIds, hiddenPlaylistIds: hiddenIds, customHeaders: headers,
             transport: AccountSubsonicTransport(underlying: underlying)
         )
         subsonicConnections[accountId] = SubsonicAccountSnapshot(
@@ -1160,7 +1162,7 @@ public final class AccountManager {
             summary = try await SubsonicAddressCheck(
                 account: account, credentials: credentials, productName: serverMetadata[accountId]?.productName,
                 current: musicConnection(for: accountId)?.subsonic, securityPolicy: policy,
-                transport: subsonicTransport
+                transport: subsonicTransport, customHeaders: customHeaders(for: accountId)
             ).firstMatch(among: allowed)
         } else {
             let accountProbe = nativeProbe(for: accountId)
@@ -1589,12 +1591,13 @@ public final class AccountManager {
     }
 
     private func nativeProbe(for accountId: UUID) -> any ServerProbing {
+        var probe = probe
         if serverKind(for: accountId) == .subsonic {
-            guard let account = accounts.first(where: { $0.id == accountId }) else {
-                return SubsonicServerProbe(transport: subsonicTransport)
-            }
-            return SubsonicServerProbe(
-                transport: subsonicTransport, serverId: account.serverId, addresses: account.addresses)
+            let account = accounts.first { $0.id == accountId }
+            probe =
+                account.map {
+                    SubsonicServerProbe(transport: subsonicTransport, serverId: $0.serverId, addresses: $0.addresses)
+                } ?? SubsonicServerProbe(transport: subsonicTransport)
         }
         let headers = customHeaders(for: accountId)
         return headers.isEmpty ? probe : probe.withCustomHeaders(headers)

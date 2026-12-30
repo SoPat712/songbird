@@ -7,6 +7,7 @@ import Synchronization
 
 /// Keeps a finished stream in the song cache and reports that its song no longer needs the network.
 private struct PlayerSongCaching: Sendable {
+    let id = UUID()
     let cache: SongCache
     let key: SongCacheKey
     let container: String?
@@ -29,6 +30,8 @@ private final class PlayerStreamPolicies: Sendable {
     let values = Mutex<[StreamSource: Snapshot]>([:])
     let connection = Mutex<MusicAccountConnection?>(nil)
     let definiteSongFailures = Mutex<Set<String>>([])
+    /// Streams the listener chose another source over. They play on until that one is ready, and are not to be kept.
+    let superseded = Mutex<Set<UUID>>([])
 
     func reconnectRequest(_ request: URLRequest, original: MusicAccountConnection?) throws -> URLRequest {
         guard let original, let current = connection.withLock({ $0 }),
@@ -78,6 +81,8 @@ final class PlayerStreamSession {
     var isResolving = false
     /// The song cache entry this play reads or fills.
     var cacheKey: SongCacheKey?
+    /// The stream that fills it.
+    fileprivate var caching: UUID?
     /// True once the song plays from a local file or its stream has finished downloading.
     var isFullyLoaded = false
     /// The engine already replaced a failed local copy with a fresh stream for this play.
@@ -110,6 +115,9 @@ enum WeakLine: Int, Comparable, Sendable {
 @MainActor
 final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopyDiscarding {
     var onResolved: ((PlayerStreamSession) -> Void)?
+    /// The server turned out to have another file for a song whose copy on this iPhone was just opened. The second
+    /// argument says whether it was opened a moment ago, so that changing files now is hardly heard.
+    var onReplacedCopy: ((_ itemId: String, _ justOpened: Bool) -> Void)?
     private(set) var current: PlayerStreamSession?
     private(set) var next: PlayerStreamSession?
     private var connection: MusicAccountConnection?
@@ -130,6 +138,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     private var songCache: SongCache?
     private var prefetcher: SongPrefetcher?
     private var heads: SongHeads?
+    private var copyChecks: KeptCopyChecks?
     /// The songs after the playing one, whose first seconds `heads` fetches.
     private var upcoming: [PlayableTrack] = []
     private var cacheActivity: Task<Void, Never>?
@@ -146,6 +155,9 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
 
     /// The latest change to the songs kept on this iPhone, which tests can await.
     var cacheChanges: Task<Void, Never>? { cacheActivity }
+
+    /// The copies being compared with the server's files, which tests can await.
+    var copyComparisons: [Task<Void, Never>] { copyChecks?.tasks ?? [] }
 
     /// The upcoming songs whose first seconds are in memory, for tests.
     var headKeys: Set<SongCacheKey> { heads?.keys ?? [] }
@@ -175,9 +187,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     func enableSongCache(
         _ cache: SongCache = .shared, fetch: @escaping SongPrefetcher.Fetch = SongPrefetcher.download,
         headFetch: @escaping SongHeads.Fetch = SongHeads.download,
-        headWait: @escaping SongHeads.Wait = { try await Task.sleep(for: $0) }
+        headWait: @escaping SongHeads.Wait = { try await Task.sleep(for: $0) },
+        fileLength: @escaping KeptCopyChecks.Length = KeptCopyChecks.askServer, defaults: UserDefaults = .standard
     ) {
         guard songCache == nil, sourceResolver == nil else { return }
+        copyChecks = KeptCopyChecks(length: fileLength, defaults: defaults)
         songCache = cache
         prefetcher = SongPrefetcher(cache: cache, fetch: fetch)
         heads = SongHeads(cache: cache, fetch: headFetch, wait: headWait)
@@ -249,6 +263,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         upcoming = []
         streamPolicies.values.withLock { $0.removeAll() }
         streamPolicies.definiteSongFailures.withLock { $0.removeAll() }
+        streamPolicies.superseded.withLock { $0.removeAll() }
         songCacheDidChange()
         headsDidChange()
     }
@@ -310,6 +325,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
                         )
                     }
                 }
+            session.caching = caching?.id
             streamPolicies.values.withLock { policies in
                 if policies.count >= 256 { policies.removeAll() }
                 policies[identified] = PlayerStreamPolicies.Snapshot(
@@ -359,10 +375,15 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             session.source = nil
             session.cacheKey = nil
             session.isFullyLoaded = false
+            if let caching = session.caching { _ = streamPolicies.superseded.withLock { $0.insert(caching) } }
         }
         streamsOnly.insert(track.id)
+        // Of a file the server has replaced nothing on this iPhone is of use, whichever copy was playing.
+        let isOutdated = outdated.remove(track.id) != nil
         return Task { [songCache, downloads, connection] in
-            if let cacheKey {
+            if isOutdated, let accountId = await downloads?.resolverAccountId(musicConnection: connection) {
+                await self.dropCopies(of: track.id, accountId: accountId, downloads: downloads)
+            } else if let cacheKey {
                 await songCache?.discard(cacheKey)
             } else if source?.isLocalFile == true, let downloads,
                 let accountId = await downloads.resolverAccountId(musicConnection: connection)
@@ -380,6 +401,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         discardOutdatedCopies()
     }
 
+    /// The song's next play streams, also when its old copies haven't left this iPhone by then.
+    func streamsNext(itemId: String) {
+        streamsOnly.insert(itemId)
+    }
+
     private func discardOutdatedCopies() {
         let ids = outdated.filter { $0 != current?.track.id }
         guard !ids.isEmpty else { return }
@@ -394,16 +420,23 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             }
         }
         let previous = cacheActivity
-        cacheActivity = Task { [songCache, downloads, connection] in
+        cacheActivity = Task { [downloads, connection] in
             await previous?.value
             guard let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) else {
                 return
             }
-            for id in ids {
-                await songCache?.discard(accountId: accountId, itemId: id)
-                await downloads.replaceRecording(accountId: accountId, itemId: id)
-            }
+            for id in ids { await self.dropCopies(of: id, accountId: accountId, downloads: downloads) }
         }
+    }
+
+    /// Every quality of the song leaves this iPhone, since each was made of the old file, and a download comes again.
+    /// `track` is what the server says of the new file, where that is known.
+    private func dropCopies(
+        of itemId: String, accountId: UUID, downloads: DownloadManager?, for track: PlayableTrack? = nil
+    ) async {
+        await songCache?.discard(accountId: accountId, itemId: itemId)
+        await downloads?.replaceRecording(accountId: accountId, itemId: itemId, with: track)
+        copyChecks?.didReplace(itemId)
     }
 
     func albumGain(for track: PlayableTrack) async throws -> Float? {
@@ -455,12 +488,23 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         if let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) {
             if !streams, let source = await downloads.localSource(accountId: accountId, itemId: track.id) {
                 let copy = await Self.inspect(source, duration: track.duration)
-                if copy.isWhole {
+                var isReplaced = false
+                if copy.isWhole, await downloads.offlineReason(for: accountId) == nil,
+                    let kept = await downloads.keptCopy(accountId: accountId, itemId: track.id)
+                {
+                    isReplaced = await self.isReplaced(track, copy: kept, connection: connection)
+                }
+                if copy.isWhole, !isReplaced {
                     try Task.checkCancellation()
                     return Resolution(source: source, connection: connection, sound: copy.sound)
                 }
-                // An empty or cut-off download downloads again, and the song streams meanwhile.
-                await downloads.discardBrokenDownload(accountId: accountId, itemId: track.id)
+                // An empty or cut-off download, or one of a file the server has replaced, downloads again, and the
+                // song streams meanwhile.
+                if isReplaced {
+                    await dropCopies(of: track.id, accountId: accountId, downloads: downloads, for: track)
+                } else {
+                    await downloads.discardBrokenDownload(accountId: accountId, itemId: track.id)
+                }
             }
             if let reason = await downloads.offlineReason(for: accountId) {
                 // With no way to the server, any cached quality of the song will do.
@@ -494,15 +538,54 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         if !streams, let cached = await songCache.source(for: key) {
             let copy = await Self.inspect(cached, duration: track.duration)
             if copy.isWhole {
-                try Task.checkCancellation()
-                return Resolution(source: cached, connection: connection, cacheKey: key, sound: copy.sound)
+                let kept = KeptCopy(
+                    file: cached.url, isOriginal: variant == .original, details: await songCache.details(for: key))
+                if await !isReplaced(track, copy: kept, connection: connection) {
+                    try Task.checkCancellation()
+                    return Resolution(source: cached, connection: connection, cacheKey: key, sound: copy.sound)
+                }
+                await dropCopies(of: track.id, accountId: cacheAccount, downloads: downloads, for: track)
+            } else {
+                // An empty or cut-off file leaves the cache, and the song streams and fills it again.
+                await songCache.discard(key)
             }
-            // An empty or cut-off file leaves the cache, and the song streams and fills it again.
-            await songCache.discard(key)
         }
         // A prefetch still running gives way, so the song streams instead of waiting for the whole file.
         prefetcher?.yield(track.id)
         return Resolution(source: source, connection: connection, cacheKey: key)
+    }
+
+    /// A slower answer comes over a line that can't be trusted with the song a copy is playing well.
+    private static let changesFilesWithin: Duration = .seconds(5)
+
+    /// Whether the server has another file for the song than the one on this iPhone. Its details tell at once, and
+    /// the server is asked before the old copy plays; with nothing against the copy it plays without waiting, and is
+    /// compared meanwhile: another file takes its place as soon as the server names it.
+    private func isReplaced(_ track: PlayableTrack, copy: KeptCopy, connection: MusicAccountConnection?) async -> Bool {
+        // A streamed song's file comes from whichever service answers, each with its own.
+        guard let copyChecks, let connection, !track.id.hasPrefix("ext-"), !track.id.hasPrefix("trk_"),
+            !lineIsWeak(), !copyChecks.isSettled(track.id)
+        else { return false }
+        let differs = copy.details.map { KeptCopyChecks.differ($0, track, isOriginal: copy.isOriginal) } ?? false
+        // A smaller file the server made has a length of its own, which tells nothing without other details.
+        guard differs || copy.isOriginal else { return false }
+        // Asking where the file is can take a server's answer of its own, so nothing here waits for it: a song on this
+        // iPhone was silent for up to twenty seconds where the line had just gone.
+        let server: KeptCopyChecks.Server = {
+            try await connection.musicStreamResolver(
+                settings: StreamingQualitySettings(onWiFi: .original, onCellular: .original), networkKind: { .wifi }
+            ).source(for: track, startOffset: 0)
+        }
+        if differs {
+            return await copyChecks.isReplaced(track.id, copy: copy, on: server, policy: connection.securityPolicy)
+        }
+        let opened = ContinuousClock.now
+        copyChecks.check(track.id, copy: copy, on: server, policy: connection.securityPolicy) { [weak self] in
+            guard let self else { return }
+            guard let onReplacedCopy else { return recordingChanged(itemId: track.id) }
+            onReplacedCopy(track.id, opened.duration(to: .now) < Self.changesFilesWithin)
+        }
+        return false
     }
 
     // MARK: Weak line
@@ -674,6 +757,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             guard let caching = snapshot?.caching else { return try open() }
             return try StreamCache.withCompletion(
                 { file in
+                    guard !policies.superseded.withLock({ $0.contains(caching.id) }) else { return }
                     // Linked before the stream can delete its file, and only when it plays as the whole song:
                     // a server can end a stream early without saying so. The song finishes loading either way.
                     let staged = file.flatMap { file in

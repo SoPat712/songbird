@@ -177,21 +177,52 @@ struct KaraokeSliderStack: View {
         let stems = controls.stems
         let count = stems.count
         let width = KaraokeStemSlider.width(count: count)
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(0..<count, id: \.self) { index in
-                VStack(spacing: 6) {
-                    KaraokeStemSlider(stem: stems[index], controls: controls, foreground: foreground, width: width)
-                    Text(stems[index].title)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(foreground.opacity(0.85))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityHidden(true)
+        VStack(spacing: 2) {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(0..<count, id: \.self) { index in
+                    VStack(spacing: 6) {
+                        KaraokeStemSlider(stem: stems[index], controls: controls, foreground: foreground, width: width)
+                        Text(stems[index].title)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(foreground.opacity(0.85))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minWidth: 44, maxWidth: .infinity)
                 }
-                .frame(minWidth: 44, maxWidth: .infinity)
             }
+            KaraokeStaysOnButton(controls: controls, foreground: foreground)
         }
         .padding(.bottom, bottomPadding)
+    }
+}
+
+/// Under the faders: whether karaoke goes on with the songs to come, or ends with this one.
+private struct KaraokeStaysOnButton: View {
+    let controls: KaraokeControlsState
+    let foreground: Color
+
+    var body: some View {
+        Button {
+            controls.setStaysOn(!controls.staysOn)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: controls.staysOn ? "checkmark.circle.fill" : "circle")
+                    .font(.body.weight(.semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .accessibilityHidden(true)
+                Text("Keep on for every song")
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+            }
+            .foregroundStyle(foreground.opacity(controls.staysOn ? 1 : 0.85))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(controls.staysOn ? String(localized: "On") : String(localized: "Off"))
     }
 }
 
@@ -222,7 +253,7 @@ struct KaraokeMixerCard: View {
 
     private var card: some View {
         let isShown = isBuilt && controls.showsSliders
-        return KaraokeSliderStack(controls: controls, foreground: foreground, bottomPadding: 12)
+        return KaraokeSliderStack(controls: controls, foreground: foreground, bottomPadding: 4)
             .padding(.top, 14)
             .padding(.horizontal, 8)
             .foregroundStyle(foreground)
@@ -236,6 +267,23 @@ struct KaraokeMixerCard: View {
             .accessibilityHidden(!isShown)
             .animation(
                 reduceMotion ? SongbirdMotion.quickOut : .spring(response: 0.34, dampingFraction: 0.9), value: isShown)
+    }
+}
+
+/// The mixer on the player's page: over the lower edge of the lyrics, with the button that opened it still in reach
+/// below.
+struct NowPlayingStageMixer: View {
+    let controls: KaraokeControlsState
+    let foreground: Color
+    let pane: CGRect
+    let geometry: NowPlayingStageGeometry
+
+    var body: some View {
+        KaraokeMixerCard(controls: controls, foreground: foreground)
+            .frame(maxWidth: 420)
+            .modifier(KaraokePanelControls(foreground: foreground))
+            .frame(width: pane.width + 16, height: max(1, pane.maxY - 8), alignment: .bottom)
+            .offset(x: pane.midX - geometry.size.width / 2)
     }
 }
 
@@ -277,6 +325,17 @@ struct KaraokeSplittingIndicator: View {
     private var isShown: Bool { controls?.isSplitting ?? false }
 
     var body: some View {
+        ZStack {
+            // Built only while it shows: merely faded out, its dots went on moving and had the whole lyrics page
+            // looked through again for every frame of the display.
+            if isShown {
+                note.transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : -8)))
+            }
+        }
+        .animation(SongbirdMotion.quickOut, value: isShown)
+    }
+
+    private var note: some View {
         HStack(spacing: 6) {
             LoadingDots(size: .mini, color: foreground)
             Text("Splitting vocals")
@@ -286,10 +345,6 @@ struct KaraokeSplittingIndicator: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .glassEffect(.regular, in: .capsule)
-        .opacity(isShown ? 1 : 0)
-        .offset(y: isShown || reduceMotion ? 0 : -8)
-        .animation(SongbirdMotion.quickOut, value: isShown)
-        .accessibilityHidden(!isShown)
     }
 }
 

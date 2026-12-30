@@ -143,6 +143,34 @@ struct RankedSearchSnapshotTests {
         #expect(state.results.top == sure)
     }
 
+    /// A server that ranks its top match may correct itself, and its last word can be that nothing fits.
+    @Test func aRankedTopIsTheNewestAndTheLastWordIsFinal() {
+        let first = Self.song("first")
+        let surer = Self.song("surer")
+        var state = RankedSearchResults()
+        let refuse: (SearchHit) -> Bool = { _ in false }
+        state.receive(RankedSearchSnapshot(revision: 1, items: [first]), ranksTop: true, keepsTop: refuse)
+        #expect(state.results.top == nil && !state.results.topIsRanked)
+        state.receive(RankedSearchSnapshot(revision: 2, top: first, items: [first]), ranksTop: true, keepsTop: refuse)
+        #expect(state.results.top == first && state.results.topIsRanked)
+        state.receive(RankedSearchSnapshot(revision: 3, top: surer, items: [surer, first]), ranksTop: true)
+        #expect(state.results.top == surer)
+        // One without a top changes nothing before the end.
+        state.receive(RankedSearchSnapshot(revision: 4, items: [surer, first]), ranksTop: true)
+        #expect(state.results.top == surer)
+        state.receive(RankedSearchSnapshot(revision: 5, done: true, items: [surer, first]), ranksTop: true)
+        #expect(state.results == SearchResults(top: nil, merged: [surer, first]))
+    }
+
+    /// The library's own top, kept until the server names one, isn't the server's.
+    @Test func aKeptLibraryTopIsNotRanked() {
+        let library = Self.song("library")
+        var state = RankedSearchResults()
+        state.receive(RankedSearchSnapshot(revision: 1), ranksTop: true)
+        let shown = state.results.keepingTop(of: SearchResults(top: library, merged: [library]))
+        #expect(shown.top == library && !shown.topIsRanked)
+    }
+
     @Test func theLibraryTopStaysUntilTheServerNamesOne() {
         let library = Self.song("library")
         let named = Self.song("named")
@@ -202,6 +230,101 @@ struct RankedSearchSnapshotTests {
         await task.value
         withExtendedLifetime(server) {}
         #expect(await probe.libraries == 1)
+    }
+
+    @Test func aChosenServiceIsAskedAlone() async throws {
+        let probe = RankedSearchProbe()
+        let body = """
+            {"revision":1,"done":true,"items":[\(Self.artist("only"))],"matches":{"faint":{"artists":31}}}
+            """ + "\n"
+        let server = ServerTestSession.streaming { request in
+            await probe.record(request)
+            let url = try #require(request.url)
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            #expect(url.path(percentEncoded: false) == "/allstarr/v1/search")
+            #expect(query.contains(URLQueryItem(name: "sources", value: "faint,faint-relay")))
+            #expect(query.contains(URLQueryItem(name: "limit", value: "100")))
+            return try rankedTestReply(request, body: body)
+        }
+        defer { withExtendedLifetime(server) {} }
+        let search = AllstarrSearchStream(connection: rankedTestConnection(server), session: server.session)
+        let sources = ["faint", "faint-relay"]
+        // A server that doesn't know the parameter would search everything and call it this service's.
+        try await search.search("moon", sources: sources, limit: 100, capabilities: Self.capabilities) {
+            await probe.receive(.snapshot($0))
+        }
+        #expect(await probe.snapshots.isEmpty)
+        let newer = AllstarrCapabilities(
+            serverVersion: "test", apiVersion: 2, features: ["search": true, "searchSources": true])
+        try await search.search("moon", sources: sources, limit: 100, capabilities: newer) {
+            await probe.receive(.snapshot($0))
+        }
+        #expect(await probe.snapshots.map { $0.items.map(\.id) } == [["artist-ext-only"]])
+        #expect(await probe.snapshots.first?.matches == ["faint": RankedSearchMatches(artists: 31)])
+    }
+
+    /// Siri plays what Search shows on top, without waiting for the services that are still looking.
+    @Test func theServersTopArrivesBeforeTheSearchEnds() async {
+        let chunks = AsyncThrowingStream<Data, any Error>.makeStream()
+        let server = ServerTestSession.streaming { (try rankedTestResponse($0), chunks.stream) }
+        defer {
+            chunks.continuation.finish()
+            withExtendedLifetime(server) {}
+        }
+        let lines = #"{"revision":1,"items":[]}"# + "\n" + #"{"revision":2,"top":\#(Self.artist("best"))}"# + "\n"
+        chunks.continuation.yield(Data(lines.utf8))
+        let search = AllstarrSearchStream(connection: rankedTestConnection(server), session: server.session)
+        let ranking = AllstarrCapabilities(
+            serverVersion: "test", apiVersion: 2, features: ["search": true, "rankedSearch": true])
+        let top = await search.rankedTop(for: "moon", capabilities: ranking, deadline: .seconds(60))
+        #expect(top?.id == "artist-ext-best")
+        // An older server's first guess is not a choice.
+        #expect(await search.rankedTop(for: "moon", capabilities: Self.capabilities) == nil)
+    }
+
+    /// A service whose hits were all cut off has no row that would say its name.
+    @Test func snapshotsCountAndNameTheServices() async throws {
+        let probe = RankedSearchProbe()
+        let body = #"""
+            {"revision":1,"matches":{"quietgrid":{"songs":3},"faint":{"songs":120,"albums":14}},"sourceNames":{"quietgrid":"QuietGrid"}}
+            {"revision":2,"matches":"many","sourceNames":7}
+            {"revision":3,"done":true}
+            """# + "\n"
+        let server = ServerTestSession { request in
+            let responseBody = request.url?.path(percentEncoded: false) == "/Items" ? #"{"Items":[]}"# : body
+            return (try rankedTestResponse(request), Data(responseBody.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        await AllstarrSearchStream(connection: rankedTestConnection(server), session: server.session)
+            .search("moon", capabilities: Self.capabilities) { await probe.receive($0) }
+        let snapshots = await probe.snapshots
+        #expect(
+            snapshots.map(\.matches) == [
+                ["quietgrid": RankedSearchMatches(songs: 3), "faint": RankedSearchMatches(songs: 120, albums: 14)],
+                [:], [:],
+            ])
+        #expect(ServiceNames.shared.name(for: "quietgrid") == "QuietGrid")
+    }
+
+    /// The ids of a service's albums and artists can be spelled otherwise than the service's own id.
+    @Test func hitsNameTheServiceTheirIdsAreSpelledBy() async throws {
+        let body = #"""
+            {"revision":1,"done":true,"sections":{"albums":[
+            {"type":"album","source":"lantern-kit","sourceName":"Lantern","album":{"id":"alb_1","aliases":["ext-lantern-download-album-1"],"title":"Moon"}},
+            {"type":"album","source":"orbit-kit","sourceName":"Orbit","album":{"id":"alb_2","aliases":["ext-orbit-download-album-2"],"title":"Sun"},
+            "alsoOn":[{"source":"comet-kit","sourceName":"Comet","id":"alb_3","aliases":["ext-comet-download-album-3"]}]}]}}
+            """#.replacingOccurrences(of: "\n", with: "") + "\n"
+        let server = ServerTestSession { request in
+            let responseBody = request.url?.path(percentEncoded: false) == "/Items" ? #"{"Items":[]}"# : body
+            return (try rankedTestResponse(request), Data(responseBody.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        await AllstarrSearchStream(connection: rankedTestConnection(server), session: server.session)
+            .search("moon", capabilities: Self.capabilities) { _ in }
+        #expect(ServiceNames.shared.name(for: "lantern-download") == "Lantern")
+        #expect(ServiceNames.shared.name(for: "comet-download") == "Comet")
+        // Found in several places, only each copy's own id counts.
+        #expect(ServiceNames.shared.name(for: "orbit-download") == nil)
     }
 
     private static let capabilities = AllstarrCapabilities(

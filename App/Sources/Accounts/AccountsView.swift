@@ -12,15 +12,11 @@ struct AccountsView: View {
     let close: @MainActor () -> Void
     @Environment(AccountManager.self) private var accounts
     @Environment(SignOutPresentation.self) private var signOut
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let downloads = DownloadManager.shared
     @State private var addingAccount = false
-    @State private var addingAddress = false
-    @State private var addressToRemove: URL?
-    @State private var removeAddressFailed = false
-    @State private var editingCustomHeaders = false
-    @State private var shownCertificate: ShownCertificate?
+    /// The account whose server no longer takes its sign-in, while it signs in again.
+    @State private var signingIn: Account?
     /// The account whose server said that Quick Connect is on, so it can approve the code of another device.
     @State private var quickConnectAccount: UUID?
     @State private var approvingDevice = false
@@ -29,16 +25,6 @@ struct AccountsView: View {
     private struct QuickConnectCheck: Equatable {
         let source: LibrarySourceID
         let isOffline: Bool
-    }
-
-    /// One of the current account's trusted certificates, as it stood when its row was tapped.
-    private struct ShownCertificate: Identifiable {
-        let accountId: UUID
-        let host: String
-        let trusted: ServerCertificate
-        /// The certificate the server presents instead, when that is neither the trusted one nor one iOS trusts.
-        let presented: ServerCertificate?
-        var id: String { host }
     }
 
     var body: some View {
@@ -51,56 +37,31 @@ struct AccountsView: View {
                             if index > 0 { SettingsDivider() }
                             accountButton(account)
                         }
+                        SettingsDivider()
+                        addAccountButton
                     }
                     ForEach(insecureHosts, id: \.self) { host in
                         Text(
                             "Connections to \(host) aren't encrypted. Sign in again with https:// once your server supports it."
                         )
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 16)
                     }
                 }
-                if let current = accounts.currentAccount, !accounts.pendingSignOuts.contains(current.id) {
-                    addresses(of: current)
-                    // Subsonic servers take no custom headers, and have no Quick Connect.
-                    if accounts.serverKind(for: current.id) != .subsonic {
-                        SettingsCard {
-                            customHeadersRow(for: current)
-                            if quickConnectAccount == current.id, !OfflinePages.isOffline(accounts: accounts) {
-                                SettingsDivider()
-                                approveDeviceRow
-                            }
+                ForEach(accounts.accounts.filter(needsSignIn)) { signInAgain($0) }
+                if let current = signedInAccount {
+                    SettingsCard {
+                        // Never a Subsonic account: its server has no Quick Connect to ask about.
+                        if quickConnectAccount == current.id, !OfflinePages.isOffline(accounts: accounts) {
+                            approveDeviceRow
+                            SettingsDivider()
                         }
-                    }
-                    serverCertificateRows(for: current)
-                }
-                SettingsCard {
-                    Button {
-                        addingAccount = true
-                    } label: {
-                        SettingsValueRow(title: String(localized: "Add Account"), value: "", symbol: "plus")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add Account")
-                    if let current = accounts.currentAccount, !accounts.pendingSignOuts.contains(current.id) {
-                        SettingsDivider()
-                        SettingsDestructiveRow(
-                            title: String(localized: "Sign Out of \(current.userName)"),
-                            question: String(localized: "Sign out?"),
-                            message: signOutMessage(for: current)
-                        ) {
-                            Task { await accounts.signOut(current.id) }
-                        }
-                    }
-                    ForEach(accounts.accounts.filter { accounts.signOutFailures[$0.id] != nil }) { account in
-                        SettingsDivider()
-                        destructiveRow(String(localized: "Try Signing Out of \(account.userName) Again")) {
-                            signOut.failedAccount = account
-                        }
+                        serverRow(for: current)
                     }
                 }
+                signOutRows
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
@@ -111,42 +72,6 @@ struct AccountsView: View {
         .navigationTitle("Accounts")
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
-        .confirmationDialog(
-            "Remove this address?",
-            isPresented: Binding(get: { addressToRemove != nil }, set: { if !$0 { addressToRemove = nil } }),
-            presenting: addressToRemove
-        ) { address in
-            Button("Remove \(Self.label(for: address))", role: .destructive) {
-                guard let account = accounts.currentAccount else { return }
-                Task {
-                    do {
-                        try await accounts.removeAddress(address, from: account.id)
-                    } catch {
-                        // Only saving on this device can fail; the address stays and is still tried.
-                        removeAddressFailed = true
-                    }
-                }
-            }
-        } message: { _ in
-            Text("Songbird stops trying this address. You can add it again later.")
-        }
-        .alert("Couldn't remove the address", isPresented: $removeAddressFailed) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Try again in a moment.")
-        }
-        .sheet(isPresented: $addingAddress) {
-            if let account = accounts.currentAccount {
-                AddServerAddressSheet(account: account)
-            }
-        }
-        .sheet(isPresented: $editingCustomHeaders) {
-            if let account = accounts.currentAccount {
-                CustomHeadersEditor(headers: accounts.customHeaders(for: account.id)) { headers in
-                    try await accounts.setCustomHeaders(headers, for: account.id)
-                }
-            }
-        }
         .sheet(isPresented: $approvingDevice) {
             if let account = accounts.currentAccount {
                 ApproveDeviceSheet(userName: account.userName) { try await approveDevice($0, for: account.id) }
@@ -158,20 +83,6 @@ struct AccountsView: View {
         ) {
             await checkQuickConnect()
         }
-        .sheet(item: $shownCertificate) { shown in
-            CertificateSheet(
-                host: shown.host, certificate: shown.presented ?? shown.trusted,
-                purpose: shown.presented == nil ? .trusted : .changed
-            ) {
-                var certificates = accounts.trustedCertificates(for: shown.accountId)
-                if let presented = shown.presented {
-                    certificates.trust(presented, forHost: shown.host)
-                } else {
-                    certificates.stopTrusting(host: shown.host)
-                }
-                try await accounts.setTrustedCertificates(certificates, for: shown.accountId)
-            }
-        }
         // One address and one name don't need an iPad's whole screen, so there it is a sheet like the others.
         .fullScreenCover(isPresented: ThisDevice.isPad ? .constant(false) : $addingAccount) { addAccount }
         .sheet(isPresented: ThisDevice.isPad ? $addingAccount : .constant(false)) {
@@ -180,9 +91,42 @@ struct AccountsView: View {
                 // What was typed isn't lost to a stray swipe; Cancel closes it.
                 .interactiveDismissDisabled()
         }
+        .fullScreenCover(item: $signingIn) { account in
+            OnboardingFlow(startsWithIntro: false, signingInAgain: account, onCancel: { signingIn = nil }) {
+                signingIn = nil
+                close()
+            }
+        }
         #if DEBUG
         .task { UITestRouteSession.shared.loaded("accounts") }
         #endif
+    }
+
+    /// The account in use, unless it is on its way out.
+    private var signedInAccount: Account? {
+        accounts.currentAccount.flatMap { accounts.pendingSignOuts.contains($0.id) ? nil : $0 }
+    }
+
+    private func needsSignIn(_ account: Account) -> Bool {
+        #if DEBUG
+        // Shows the row without a server that ends the session.
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSignInExpired") { return true }
+        #endif
+        return accounts.issues[account.id] == .signInExpired && !accounts.pendingSignOuts.contains(account.id)
+    }
+
+    /// The alert that says so comes once. After "Not Now" this is the way back in that keeps the account's downloads.
+    private func signInAgain(_ account: Account) -> some View {
+        SettingsSection(footer: AccountIssue.signInExpired.message) {
+            Button {
+                signingIn = account
+            } label: {
+                SettingsValueRow(
+                    title: String(localized: "Sign In Again"), value: account.userName,
+                    showsDisclosure: true, symbol: "person.crop.circle.badge.exclamationmark")
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var addAccount: some View {
@@ -236,103 +180,84 @@ struct AccountsView: View {
         .task(id: account.id) { await accounts.loadUserImage(for: account.id) }
     }
 
-    private var inUseLabel: some View {
-        Text("In use")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(SongbirdColor.accent)
-    }
-
-    /// Every address the current account's server answers at; Songbird uses whichever answers first.
-    private func addresses(of account: Account) -> some View {
-        SettingsSection(
-            title: String(localized: "Server addresses"),
-            footer: String(localized: "Songbird uses whichever address answers first.")
-        ) {
-            ForEach(Array(account.addresses.enumerated()), id: \.element) { index, address in
-                if index > 0 { SettingsDivider() }
-                let isInUse = accounts.activeAddress[account.id] == address
-                let row = HStack(spacing: 12) {
-                    SettingsSymbol(name: address.isPrivateNetworkAddress ? "house" : "globe")
-                    VStack(alignment: .leading, spacing: 1) {
-                        SettingsRowText(text: Self.label(for: address))
-                        Text(address.isPrivateNetworkAddress ? "Home network" : "Anywhere")
-                            .font(.footnote)
-                            .foregroundStyle(Color.white.dimmed(0.6))
-                        // Beside the address, large text left it so little room that its numbers broke apart.
-                        if isInUse, dynamicTypeSize.isAccessibilitySize { inUseLabel }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if isInUse, !dynamicTypeSize.isAccessibilitySize { inUseLabel }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .frame(minHeight: 52)
-                .contentShape(.rect)
-                Group {
-                    if account.addresses.count > 1 {
-                        Button {
-                            addressToRemove = address
-                        } label: {
-                            row
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        // The last address always stays, so it offers nothing to remove.
-                        row.accessibilityElement(children: .ignore)
-                            .accessibilityAddTraits(.isStaticText)
-                    }
-                }
-                .accessibilityLabel(
-                    [
-                        Self.label(for: address),
-                        address.isPrivateNetworkAddress
-                            ? String(localized: "Home network") : String(localized: "Anywhere"),
-                        isInUse ? String(localized: "in use") : nil,
-                    ].compactMap { $0 }.joined(separator: ", ")
-                )
-                .accessibilityHint(account.addresses.count < 2 ? "" : String(localized: "Remove this address"))
-            }
-            SettingsDivider()
-            Button {
-                addingAddress = true
-            } label: {
-                SettingsValueRow(title: String(localized: "Add Address"), value: "", symbol: "plus")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Add server address")
-        }
-    }
-
-    /// The headers a protected address asks for, such as Cloudflare Access service tokens: how many the account
-    /// sends, and the way to change them. Their values stay in the Keychain and are only shown in the editor.
-    private func customHeadersRow(for account: Account) -> some View {
-        let count = accounts.customHeaders(for: account.id).count
-        return Button {
-            editingCustomHeaders = true
+    private var addAccountButton: some View {
+        Button {
+            addingAccount = true
         } label: {
-            SettingsValueRow(
-                title: String(localized: "Custom Headers"),
-                value: count == 0 ? String(localized: "None") : count.formatted(),
-                showsDisclosure: true
-            )
+            HStack(spacing: SongbirdSpacing.m) {
+                // As wide as the pictures above it, so the words stand in one line.
+                SettingsSymbol(name: "plus").frame(width: AccountRow.pictureSize)
+                SettingsRowText(text: String(localized: "Add Account"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 52)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Add Account")
     }
 
     private var approveDeviceRow: some View {
         Button {
             approvingDevice = true
         } label: {
-            SettingsValueRow(
-                title: String(localized: "Approve Another Device"), value: String(localized: "Quick Connect"),
-                showsDisclosure: true)
+            AccountPageRow(
+                symbol: QuickConnectSign.symbol, title: String(localized: "Quick Connect"),
+                detail: String(localized: "Approve another device"))
         }
         .buttonStyle(.plain)
+    }
+
+    private func serverRow(for account: Account) -> some View {
+        NavigationLink {
+            AccountServerView()
+        } label: {
+            // Songbird can't connect until the listener has looked at a certificate that changed.
+            let needsLook = AccountServerView.hasChangedCertificate(accounts.trustedCertificates(for: account.id))
+            AccountPageRow(
+                symbol: "server.rack", title: String(localized: "Server"),
+                detail: needsLook
+                    ? String(localized: "The certificate changed") : String(localized: "Addresses and custom headers"))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var signOutRows: some View {
+        let failed = accounts.accounts.filter { accounts.signOutFailures[$0.id] != nil }
+        let current = signedInAccount
+        if current != nil || !failed.isEmpty {
+            SettingsCard {
+                if let current {
+                    SettingsDestructiveRow(
+                        title: String(localized: "Sign Out of \(current.userName)"),
+                        question: String(localized: "Sign out?"),
+                        message: signOutMessage(for: current)
+                    ) {
+                        Task { await accounts.signOut(current.id) }
+                    }
+                }
+                ForEach(Array(failed.enumerated()), id: \.element.id) { index, account in
+                    if index > 0 || current != nil { SettingsDivider() }
+                    destructiveRow(String(localized: "Try Signing Out of \(account.userName) Again")) {
+                        signOut.failedAccount = account
+                    }
+                }
+            }
+        }
     }
 
     /// Asks the current account's server whether Quick Connect is on. A server that has it off, or that can't be
     /// asked, leaves the page without the row.
     private func checkQuickConnect() async {
+        #if DEBUG
+        // Shows the row for the demo library, whose server has no Quick Connect.
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugQuickConnect") {
+            quickConnectAccount = accounts.currentAccountId
+            return
+        }
+        #endif
         guard !OfflinePages.isOffline(accounts: accounts), let accountId = accounts.currentAccountId,
             let connection = accounts.currentConnection
         else { return }
@@ -351,46 +276,6 @@ struct AccountsView: View {
             quickConnectAccount = nil
             throw QuickConnectApprovalError.turnedOff
         }
-    }
-
-    /// The certificate the listener chose to trust for the account's server, where iOS doesn't trust it by itself
-    /// (self-signed, or signed by a private authority): "Trusted", or "Changed" once the server presents another
-    /// one that iOS doesn't trust either. An account that needed no such trust has no row. There is one row for
-    /// each of the account's hosts with such a certificate, named by its host when there are several.
-    @ViewBuilder
-    private func serverCertificateRows(for account: Account) -> some View {
-        let certificates = accounts.trustedCertificates(for: account.id)
-        if !certificates.isEmpty {
-            SettingsCard {
-                ForEach(Array(certificates.hosts.enumerated()), id: \.element) { index, host in
-                    if index > 0 { SettingsDivider() }
-                    if let trusted = certificates.certificate(forHost: host) {
-                        let presented = ServerTrust.shared.untrustedCertificate(forHost: host)
-                            .flatMap { $0.fingerprint == trusted.fingerprint ? nil : $0 }
-                        let state = presented == nil ? String(localized: "Trusted") : String(localized: "Changed")
-                        Button {
-                            shownCertificate = ShownCertificate(
-                                accountId: account.id, host: host, trusted: trusted, presented: presented
-                            )
-                        } label: {
-                            SettingsValueRow(
-                                title: String(localized: "Server Certificate"),
-                                value: certificates.hosts.count > 1 ? "\(host) · \(state)" : state,
-                                showsDisclosure: true
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-    }
-
-    /// An address as people write it: scheme, host and port, without a trailing slash.
-    static func label(for address: URL) -> String {
-        var text = address.absoluteString
-        while text.hasSuffix("/") { text.removeLast() }
-        return text
     }
 
     private func destructiveRow(_ title: String, action: @escaping @MainActor () -> Void) -> some View {
@@ -458,6 +343,8 @@ private struct AccountRow: View {
     var productName: String? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    static let pictureSize: CGFloat = 40
+
     var body: some View {
         HStack(spacing: SongbirdSpacing.m) {
             if dynamicTypeSize.isAccessibilitySize {
@@ -468,7 +355,7 @@ private struct AccountRow: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Text(addressDescription)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                         if account.isAllstarr {
                             AllstarrBrandChip()
@@ -496,19 +383,20 @@ private struct AccountRow: View {
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                 }
                 Spacer()
             }
             if isSigningOut {
                 Text("Signing out…")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             } else if isCurrent {
                 Image(systemName: "checkmark")
                     .fontWeight(.semibold)
-                    .foregroundStyle(SongbirdColor.accent)
+                    // The page takes the playing song's colors, and the accent color is hard to see on some.
+                    .foregroundStyle(.white)
                     .accessibilityLabel("Current account")
             }
         }
@@ -520,8 +408,38 @@ private struct AccountRow: View {
 
     private var avatar: some View {
         InitialAvatar(
-            name: account.userName, imageURL: imageURL, size: 40,
+            name: account.userName, imageURL: imageURL, size: Self.pictureSize,
             color: isCurrent ? SongbirdColor.accent : .gray)
+    }
+}
+
+/// A row of the account pages that opens something: a sign, a name and, under it, what is found there.
+struct AccountPageRow: View {
+    let symbol: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: SongbirdSpacing.m) {
+            SettingsSymbol(name: symbol).frame(width: AccountRow.pictureSize)
+            VStack(alignment: .leading, spacing: 1) {
+                SettingsRowText(text: title)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.white.dimmed(0.35))
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -596,118 +514,5 @@ struct AccountNameText: UIViewRepresentable {
             ),
             isCurrent: true
         )
-    }
-}
-
-private struct AddAddressSheetShape: ViewModifier {
-    func body(content: Content) -> some View {
-        if ThisDevice.isPad {
-            content.padSheetShape(.fitted(about: 220))
-        } else {
-            content.presentationDetents([.medium])
-        }
-    }
-}
-
-/// Adds another address for the current account's server, checked before it's saved.
-private struct AddServerAddressSheet: View {
-    let account: Account
-    @Environment(AccountManager.self) private var accounts
-    @Environment(\.dismiss) private var dismiss
-    @State private var input = ""
-    @State private var isChecking = false
-    @State private var failure: String?
-    /// The first look at a home address makes iOS ask about the local network, and turns the look away while its
-    /// question is still on screen: it is made again when the app is active once more.
-    @State private var checksAgainWhenActive = false
-    @State private var activations = 0
-    @Environment(\.scenePhase) private var scenePhase
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Address", text: $input, prompt: Text(verbatim: "http://192.168.1.20:\(usualPort)"))
-                        .keyboardType(.URL)
-                        .textContentType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .focused($isFocused)
-                        .onSubmit(add)
-                        .disabled(isChecking)
-                        .onChange(of: input) {
-                            failure = nil
-                            checksAgainWhenActive = false
-                        }
-                } footer: {
-                    if let failure {
-                        Text(failure)
-                            .foregroundStyle(.red)
-                    } else if isChecking {
-                        Text("Checking that this address reaches \(account.serverName)…")
-                    } else {
-                        Text(
-                            "Another address for this server, such as your home network address."
-                        )
-                    }
-                }
-            }
-            .navigationTitle("Add Address")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if isChecking {
-                        LoadingDots(size: .small)
-                            .accessibilityLabel("Checking address")
-                    } else {
-                        Button("Add", action: add)
-                            .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
-            }
-            .reportsSheetHeight()
-            .onAppear { isFocused = true }
-            .onChange(of: scenePhase) { _, phase in
-                guard phase == .active else { return }
-                activations += 1
-                if checksAgainWhenActive { add() }
-            }
-        }
-        .tint(SongbirdColor.accent)
-        .modifier(AddAddressSheetShape())
-    }
-
-    /// The port the account's kind of server listens on unless told otherwise, for the example.
-    private var usualPort: String { accounts.serverKind(for: account.id) == .subsonic ? "4533" : "8096" }
-
-    private func add() {
-        guard !isChecking, !input.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        isChecking = true
-        failure = nil
-        checksAgainWhenActive = false
-        let activationsBefore = activations
-        Task {
-            do {
-                try await accounts.addAddress(input, to: account.id)
-                dismiss()
-            } catch {
-                if ServerProbe.candidates(for: input).contains(where: \.isPrivateNetworkAddress) {
-                    guard activations == activationsBefore else {
-                        isChecking = false
-                        return add()
-                    }
-                    checksAgainWhenActive = true
-                }
-                let message = error.localizedDescription
-                failure = message
-                UIAccessibility.post(notification: .announcement, argument: message)
-                isChecking = false
-            }
-        }
     }
 }

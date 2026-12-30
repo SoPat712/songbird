@@ -41,7 +41,7 @@ extension JellyfinLibrary {
                 path: .init(itemId: id), query: .init(userId: connection.userId)
             ))
         let item = try response.ok.body.json
-        return item.dateLastMediaAdded ?? item.dateCreated
+        return item.dateLastMediaAdded?.known ?? item.dateCreated?.known
     }
 }
 

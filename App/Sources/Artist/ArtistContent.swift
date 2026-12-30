@@ -18,11 +18,18 @@ struct ArtistContent: View {
     let play: @MainActor (Bool) -> Void
     let radio: @MainActor () -> Void
     let playTopSong: @MainActor (Int) -> Void
-    let showAlbums: @MainActor () -> Void
+    /// Opens the page with everything one of the rows of covers holds.
+    let showAll: @MainActor (ArtistShelf) -> Void
+    /// Opens the page with all of the artist's songs.
+    var showSongs: (@MainActor () -> Void)?
     let retry: @MainActor @Sendable () async -> Void
     var supportsRadio = true
     /// Allstarr's artist page: singles and EPs apart from the albums, what the artist appears on, similar artists.
     var page: AllstarrArtistPage?
+    /// The one service the page is about.
+    var place: ArtistAtService?
+    /// Opens the artist's page at one of the services, or in the library, by the artist's id there.
+    var showService: (@MainActor (AllstarrProvider, String) -> Void)?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -44,6 +51,9 @@ struct ArtistContent: View {
     @State private var topInset: CGFloat = 0
     /// Whether the header's photo is still behind the status bar, where the system's haze stays off it.
     @State private var photoIsUnderStatusBar = true
+    /// What the phone's top buttons stand on.
+    @State private var headerUnderBar = HeaderUnderBar.picture(eighth: 1)
+    @State private var headerSize = CGSize.zero
     /// The topmost head in the header's photo. The photo runs to the very top with its top edge kept,
     /// which put a head at the top of a photo under the Dynamic Island. So now
     /// the header keeps the same space on every artist, and where the phone finds a face the photo moves down
@@ -57,14 +67,22 @@ struct ArtistContent: View {
     @ScaledMetric(relativeTo: .body) private var releaseTitleSize = 16
 
     private var artist: ArtistSummary { detail?.summary ?? summary }
-    private var headerPalette: ArtworkPalette? { contrast == .increased ? nil : palette }
+    /// The photo's colors, or at first those of the tile the page was opened from: a service's artist has another
+    /// address for the photo in Search than on the page, which then opened without a picture or a color.
+    private var headerPalette: ArtworkPalette? {
+        guard contrast != .increased else { return nil }
+        return palette ?? ArtworkPalette.known(for: artist.artworkURL)
+            ?? ArtworkPalette.known(for: summary.artworkURL)
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 if isPhoneLandscape {
                     PhoneLandscapeHeader {
-                        ArtworkImage(url: artist.artworkURL, cornerRadius: SongbirdRadius.cover, placeholder: .person)
+                        ArtworkImage(
+                            url: artist.artworkURL, openedFrom: summary.artworkURL,
+                            cornerRadius: SongbirdRadius.cover, placeholder: .person)
                     } information: {
                         VStack(alignment: .leading, spacing: 14) {
                             artistInformation
@@ -83,7 +101,8 @@ struct ArtistContent: View {
                     itemID: artist.id, kind: .artist,
                     tiedLibraryArtistID: tiedLibraryArtist?.page == artist.id
                         ? tiedLibraryArtist?.libraryArtistID : nil,
-                    linksRevision: linksRevision
+                    linksRevision: linksRevision, only: place?.provider, services: page?.services ?? [],
+                    open: showService
                 )
                 .foregroundStyle(.secondary)
                 // As far under the buttons as the buttons are under the photo.
@@ -91,14 +110,16 @@ struct ArtistContent: View {
                 .padding(.horizontal, pageMargin)
                 .frame(maxWidth: readingContentWidth, alignment: .leading)
 
-                ArtistCouldBeSection(
-                    artist: artist,
-                    detail: detail,
-                    tied: { [page = artist.id] id in tiedLibraryArtist = id.map { (page, $0) } },
-                    answered: { linksRevision += 1 }
-                )
-                .padding(.horizontal, pageMargin)
-                .frame(maxWidth: readingContentWidth, alignment: .leading)
+                if place == nil {
+                    ArtistCouldBeSection(
+                        artist: artist,
+                        detail: detail,
+                        tied: { [page = artist.id] id in tiedLibraryArtist = id.map { (page, $0) } },
+                        answered: { linksRevision += 1 }
+                    )
+                    .padding(.horizontal, pageMargin)
+                    .frame(maxWidth: readingContentWidth, alignment: .leading)
+                }
 
                 PlaceholderReveal(isPlaceholder: detail == nil && isLoading) {
                     if let detail {
@@ -123,7 +144,7 @@ struct ArtistContent: View {
                                 .revealSlot(7)
                         }
                         if let page, page.hasShelves {
-                            ArtistPageShelves(page: page)
+                            ArtistPageShelves(page: page, showAll: showAll)
                                 .padding(.top, 16)
                                 .phoneLandscapeReadingWidth()
                                 .transition(.opacity)
@@ -185,6 +206,18 @@ struct ArtistContent: View {
                 photoIsUnderStatusBar = isUnder
             }
         }
+        .onScrollGeometryChange(for: HeaderUnderBar.self) {
+            [
+                isPhonePage = widePage == nil && !isPhoneLandscape, topInset, headerSize,
+                slide = photoSlide(in: headerSize), photoHeight = photoHeight(in: headerSize)
+            ] geometry in
+            guard isPhonePage, headerSize.height > 0 else { return .picture(eighth: 1) }
+            return HeaderUnderBar(
+                scrolled: geometry.contentOffset.y + geometry.contentInsets.top, topInset: topInset,
+                height: headerSize.height, pictureEnds: 0.75, pictureTop: slide, pictureHeight: photoHeight)
+        } action: { _, part in
+            withAnimation(reduceMotion ? nil : SongbirdMotion.quick) { headerUnderBar = part }
+        }
         .onGeometryChange(for: CGFloat.self) {
             $0.safeAreaInsets.top
         } action: { inset in
@@ -220,9 +253,14 @@ struct ArtistContent: View {
     }
 
     private var navigationColorScheme: ColorScheme? {
-        // Past the photo a wide page's status bar and buttons stand on the page, where white ones can't be read.
-        guard !isPhoneLandscape, widePage == nil || photoIsUnderStatusBar else { return nil }
-        return headerPalette.map { $0.isDark ? .dark : .light }
+        guard !isPhoneLandscape, let headerPalette else { return nil }
+        // Past the photo the status bar and the buttons stand on the page, where white ones can't be read.
+        guard widePage == nil else { return photoIsUnderStatusBar ? (headerPalette.isDark ? .dark : .light) : nil }
+        return switch headerUnderBar {
+        case .picture(let eighth): headerPalette.isDark(inEighth: eighth) ? .dark : .light
+        case .foot: headerPalette.isDark ? .dark : .light
+        case .page: nil
+        }
     }
 
     /// The header without the status bar: on a wide page that lies on its side, a smaller part of what little height
@@ -254,6 +292,11 @@ struct ArtistContent: View {
         .padding(.bottom, 16)
         // The photo keeps its height below the status bar band.
         .frame(maxWidth: .infinity, minHeight: headerHeight + topInset, alignment: .bottomLeading)
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: {
+            headerSize = $0
+        }
         .background {
             GeometryReader { geometry in
                 Group {
@@ -274,25 +317,34 @@ struct ArtistContent: View {
             if slide > 0 {
                 // What the slide opens above the photo is the photo's own top, blurred, so the picture
                 // seems to go on: a flat band of its color there read as a broken strip.
-                ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
-                    .frame(width: size.width, height: size.height)
-                    .scaleEffect(1.15, anchor: .top)
-                    .blur(radius: 26, opaque: true)
-            }
-            ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
+                ArtworkImage(
+                    url: artist.artworkURL, openedFrom: summary.artworkURL, cornerRadius: 0, placeholder: .person,
+                    alignment: .top
+                )
                 .frame(width: size.width, height: size.height)
-                .mask {
-                    VStack(spacing: 0) {
-                        LinearGradient(
-                            colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
-                        )
-                        .frame(height: 40)
-                        Color.black
-                    }
+                .scaleEffect(1.15, anchor: .top)
+                .blur(radius: 26, opaque: true)
+            }
+            ArtworkImage(
+                url: artist.artworkURL, openedFrom: summary.artworkURL, cornerRadius: 0, placeholder: .person,
+                alignment: .top
+            )
+            .frame(width: size.width, height: size.height)
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
+                    )
+                    .frame(height: 40)
+                    Color.black
                 }
-                .offset(y: slide)
-            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: topInset + 28)
+            }
+            .offset(y: slide)
+            LinearGradient(
+                colors: [(headerPalette?.isDark(inEighth: 1) == false ? Color.white : .black).opacity(0.35), .clear],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: topInset + 28)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         .clipped()
@@ -314,13 +366,16 @@ struct ArtistContent: View {
     private func widePhoto(in size: CGSize) -> some View {
         ZStack(alignment: .topTrailing) {
             headerPalette?.background ?? Color(.systemBackground)
-            ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
-                .frame(width: min(size.width * 0.62, size.height * 1.2), height: size.height)
-                .mask {
-                    LinearGradient(
-                        stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5)],
-                        startPoint: .leading, endPoint: .trailing)
-                }
+            ArtworkImage(
+                url: artist.artworkURL, openedFrom: summary.artworkURL, cornerRadius: 0, placeholder: .person,
+                alignment: .top
+            )
+            .frame(width: min(size.width * 0.62, size.height * 1.2), height: size.height)
+            .mask {
+                LinearGradient(
+                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5)],
+                    startPoint: .leading, endPoint: .trailing)
+            }
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -330,9 +385,13 @@ struct ArtistContent: View {
     /// island, and never further than the island reaches.
     private func photoSlide(in size: CGSize) -> CGFloat {
         guard let face, face.aspect > 0 else { return 0 }
-        // The photo fills the header from its top edge, so a head's place follows from the photo's shape.
-        let drawnHeight = max(size.height, size.width / face.aspect)
-        return min(max(0, islandInset - face.top * drawnHeight), islandInset)
+        return min(max(0, islandInset - face.top * photoHeight(in: size)), islandInset)
+    }
+
+    /// The photo fills the header from its top edge, so how high it is drawn follows from its shape.
+    private func photoHeight(in size: CGSize) -> CGFloat {
+        guard let face, face.aspect > 0 else { return size.height }
+        return max(size.height, size.width / face.aspect)
     }
 
     private var artistInformation: some View {
@@ -417,7 +476,7 @@ struct ArtistContent: View {
             releaseDetail.map {
                 String(AttributedString(localized: "Album · ^[\($0.songCount) song](inflect: true)").characters)
             } ?? String(localized: "Album")
-        return NavigationLink(value: AnyHashable(release)) {
+        return NavigationLink(value: release.page(atService: place != nil)) {
             HStack(spacing: 12) {
                 ArtworkImage(url: release.artworkURL, cornerRadius: SongbirdRadius.coverRow, placeholder: .album)
                     .frame(width: 64, height: 64)
@@ -444,12 +503,14 @@ struct ArtistContent: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             "\(ArtistFormatting.releaseHeading(release, detail: releaseDetail, locale: locale)), \(MediaTitleFormatting.album(release.title)), \(metadata)"
         )
         .accessibilityHint("Open album")
         .prefetchExternalAlbum(id: release.id)
-        .offlineDimmed(onPhone.map { !$0.holds(album: release) } ?? false, opening: AnyHashable(release))
+        .offlineDimmed(
+            onPhone.map { !$0.holds(album: release) } ?? false, opening: release.page(atService: place != nil))
     }
 
     /// The latest release, the top songs heading and five songs, where the artist's own will land.
@@ -481,7 +542,7 @@ struct ArtistContent: View {
 
     private func topSongs(_ detail: ArtistDetail) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            SectionHeading(title: String(localized: "Top songs"), size: .detail)
+            SectionHeading(title: String(localized: "Top songs"), size: .detail, opens: showSongs)
                 .padding(.horizontal, pageMargin)
                 .revealSlot(1)
             // The list has the margin and not the row, so a selecting row's check circle starts at the margin and not
@@ -519,7 +580,7 @@ struct ArtistContent: View {
     private func albums(_ detail: ArtistDetail) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             // The name opens every album and carries the arrow, as a section does on Home and For You.
-            SectionHeading(title: String(localized: "Albums"), size: .detail, opens: showAlbums)
+            SectionHeading(title: ArtistShelf.albums.title, size: .detail) { showAll(.albums) }
                 .padding(.horizontal, pageMargin)
 
             if let widePage {
@@ -529,7 +590,7 @@ struct ArtistContent: View {
                     width: widePage.contentWidth, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: AlbumGrid.rowSpacing) {
                     ForEach(Self.shownAlbums(detail, page: page).prefix(max(4, columns.count * 2))) { album in
-                        NavigationLink(value: AnyHashable(album)) { AlbumTile(album: album) }
+                        NavigationLink(value: album.page(atService: place != nil)) { AlbumTile(album: album) }
                             .buttonStyle(.plain)
                             .albumContextMenu(album)
                             .accessibilityLabel(
@@ -537,7 +598,8 @@ struct ArtistContent: View {
                             )
                             .prefetchExternalAlbum(id: album.id)
                             .offlineDimmed(
-                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                                onPhone.map { !$0.holds(album: album) } ?? false,
+                                opening: album.page(atService: place != nil))
                     }
                 }
                 .padding(.horizontal, pageMargin)
@@ -545,7 +607,7 @@ struct ArtistContent: View {
                 ScrollView(.horizontal) {
                     ShelfStack(spacing: 12) {
                         ForEach(Self.shownAlbums(detail, page: page)) { album in
-                            NavigationLink(value: AnyHashable(album)) {
+                            NavigationLink(value: album.page(atService: place != nil)) {
                                 // Title and year under the cover, as on a tablet and on every other shelf.
                                 AlbumShelfTile(
                                     title: MediaTitleFormatting.album(album.title),
@@ -563,7 +625,8 @@ struct ArtistContent: View {
                             )
                             .prefetchExternalAlbum(id: album.id)
                             .offlineDimmed(
-                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                                onPhone.map { !$0.holds(album: album) } ?? false,
+                                opening: album.page(atService: place != nil))
                         }
                     }
                     .padding(.horizontal, pageMargin)
@@ -576,9 +639,11 @@ struct ArtistContent: View {
 
 }
 
-private struct ArtistSongRow: View {
+/// A song on an artist's page: its album takes the artist's place under the title.
+struct ArtistSongRow: View {
     let song: LibraryTrack
-    let number: Int
+    /// Its place among the top songs, nil in a list of all of them.
+    let number: Int?
     let albumLine: String?
     let play: @MainActor () -> Void
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -587,14 +652,14 @@ private struct ArtistSongRow: View {
         HStack(spacing: 0) {
             button
             SongRowMoreButton(song: song)
-                .songRowEnd(16)
+                .songRowEnd()
         }
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))
                 .frame(height: 0.5)
                 .padding(.leading, 56)
-                .songRowEnd(16)
+                .songRowEnd()
         }
     }
 
@@ -605,17 +670,20 @@ private struct ArtistSongRow: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [
-                String(
-                    localized: "Top song \(number.formatted(.number.grouping(.never)))",
-                    comment: "Position in the artist’s top songs."), MediaTitleFormatting.song(song.track.title),
+                number.map {
+                    String(
+                        localized: "Top song \($0.formatted(.number.grouping(.never)))",
+                        comment: "Position in the artist’s top songs.")
+                }, MediaTitleFormatting.song(song.track.title),
                 song.isExplicit == true ? String(localized: "Explicit") : nil, albumLine,
                 AlbumFormatting.trackDuration(song.track.duration),
             ]
             .compactMap { $0 }.joined(separator: ", ")
         )
         .saysWhilePlaying(song.track)
-        .accessibilityHint("Play this song from the artist's top songs")
+        .accessibilityHint(number == nil ? "Play this song" : "Play this song from the artist's top songs")
     }
 }

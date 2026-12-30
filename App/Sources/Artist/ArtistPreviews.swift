@@ -8,7 +8,7 @@ private enum ArtistPreviewData {
         ArtistSummary(id: "ada", name: "Ada Mirren", albumCount: 3, songCount: 41),
         ArtistSummary(id: "harbor", name: "Harbor & Vale", albumCount: 2, songCount: 24),
         artist,
-        ArtistSummary(id: "low-hum", name: "Low Hum", albumCount: 1, songCount: 9),
+        ArtistSummary(id: "paper-harbor", name: "Paper Harbor", albumCount: 1, songCount: 9),
     ]
     static let albums = [
         AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes", year: 2026),
@@ -89,7 +89,7 @@ private struct ArtistPreview: View {
             play: { _ in },
             radio: {},
             playTopSong: { _ in },
-            showAlbums: {},
+            showAll: { _ in },
             retry: {}
         )
     }

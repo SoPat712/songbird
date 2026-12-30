@@ -205,7 +205,8 @@ let project = Project(
             ], resources: privacyManifest("DesignSystem")),
         // Artwork-driven visuals, kept in their own module so their licensing can differ later.
         module(
-            "Ambience", dependencies: [.target(name: "DesignSystem")], resources: privacyManifest("Ambience")),
+            "Ambience", dependencies: [.target(name: "DesignSystem"), .target(name: "SongbirdModels")],
+            resources: privacyManifest("Ambience")),
         module(
             "Casting", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
             dependencies: [
@@ -344,10 +345,10 @@ let project = Project(
             ],
             settings: .settings(base: swiftSettings)
         ),
-        // Touches on a real iPhone, for gestures the simulator doesn't reproduce: scripts/phone-touch-test.sh
+        // Touches on a real iPhone or iPad, for gestures the simulator doesn't reproduce: scripts/phone-touch-test.sh
         .target(
             name: "SongbirdUITests",
-            destinations: [.iPhone],
+            destinations: [.iPhone, .iPad],
             product: .uiTests,
             bundleId: "me.joshpatra.songbird.uitests",
             deploymentTargets: deploymentTargets,

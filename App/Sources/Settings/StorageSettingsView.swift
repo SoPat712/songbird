@@ -201,7 +201,7 @@ private struct StorageSettingsContent: View {
                         .foregroundStyle(Color.white.dimmed(0.35))
                         .accessibilityHidden(true)
                 }
-                .foregroundStyle(Color.white.dimmed(0.6))
+                .foregroundStyle(.secondaryText)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)

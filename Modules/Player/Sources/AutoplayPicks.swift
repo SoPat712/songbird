@@ -9,6 +9,18 @@ struct AutoplayPicks {
     /// How many songs by each artist were taken out. An artist taken out twice goes to the end of a fresh list.
     private(set) var removedArtists: [String: Int] = [:]
 
+    /// The songs of every list a fresh one replaced, the newest list first. Leaving out only the last of them brought
+    /// the one before it back: a server with the same question gives the same answer, so two lists took turns.
+    private(set) var offered: [String] = []
+
+    mutating func noteOffered(_ list: [String]) {
+        let known = Set(list)
+        offered = list + offered.filter { !known.contains($0) }
+    }
+
+    /// The server has nothing else left, so the round begins again without the list on screen.
+    mutating func startOver(without list: [String]) { offered = list }
+
     mutating func noteRemoval(of track: PlayableTrack, id: String) {
         guard removed.insert(id).inserted else { return }
         removedArtists[Self.artistKey(track), default: 0] += 1

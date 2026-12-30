@@ -23,8 +23,10 @@ func searchDisplayHits(results: SearchResults?, sections: RankedSearchSections?)
 /// was typed wins, first one titled exactly so, then one whose title only adds a version note ("Smooth Criminal -
 /// 2012 Remaster", "Smooth Criminal (Radio Edit)"). An album titled exactly as typed stays. Otherwise the server's
 /// proposal stands; partial song matches never displace it. Whatever comes out of that is shown only when it is a
-/// sure match for what was typed (`searchIsSureMatch`); otherwise there is no top result.
-func searchTopResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> SearchHit? {
+/// sure match for what was typed (`searchIsSureMatch`); otherwise there is no top result. None of this applies to a top
+/// the server ranked itself (`isRanked`): it may be a name typed with a slip, which no word here would match.
+func searchTopResult(query: String, proposed: SearchHit?, isRanked: Bool = false, hits: [SearchHit]) -> SearchHit? {
+    if isRanked { return proposed }
     // A pasted link names one song, album or artist, and the server answers with it; its words are in no name.
     if searchIsLink(query) { return proposed ?? hits.first }
     guard let top = searchPreferredResult(query: query, proposed: proposed, hits: hits) else { return nil }
@@ -106,15 +108,19 @@ enum SearchLead: Equatable {
 /// The top of the All tab. A typed line found whole in a song's lyrics leads with that song when
 /// no name is a sure match. It also leads over a sure match that is another song and only on a service: a line from
 /// "Housewife" brought up a stranger's single titled with that very line, and the song itself was left out.
-/// A song of the library, an artist, an album or a playlist that is a sure match stands as before.
+/// A song of the library, an artist, an album or a playlist that is a sure match stands as before, and so does a song
+/// with a well-known title (`searchTitleIsKnown`): somebody else's chorus had "take me out" in it.
 ///
 /// The lyric answer comes a second or more after the names. While it is on its way (`awaitsLyrics`), a search long
 /// enough to be a sentence shows no song from a service at the top, so the top doesn't show one song and then
 /// another; a shorter search shows its top result at once.
-func searchLead(query: String, top: SearchHit?, lyrics: [LyricSearchHit], awaitsLyrics: Bool) -> SearchLead? {
+func searchLead(
+    query: String, top: SearchHit?, titleIsKnown: Bool = false, lyrics: [LyricSearchHit], awaitsLyrics: Bool
+) -> SearchLead? {
     let line = lyrics.first
     guard let top else { return line.map { .lyric($0) } }
-    guard LyricSearchLine.readsAsLine(query), case .song(let song) = top, song.id.hasPrefix("ext-") else {
+    guard !titleIsKnown, LyricSearchLine.readsAsLine(query), case .song(let song) = top, song.id.hasPrefix("ext-")
+    else {
         return .result(top)
     }
     if let line {
@@ -141,6 +147,22 @@ private func searchPreferredResult(query: String, proposed: SearchHit?, hits: [S
     if let exact = song(where: { searchTitleKey($0) == term }) { return exact }
     if searchTitleKey(album.title) == term { return proposed }
     return song(where: { searchTitleKey(searchBaseTitle($0)) == term }) ?? proposed
+}
+
+/// Whether a line's worth of typed words is a well-known title: many artists have recorded a song called that. Nearly
+/// every song people know has dozens of covers, while a line out of a song's lyrics is the title of a handful of
+/// uploads at most.
+func searchTitleIsKnown(query: String, hits: [SearchHit]) -> Bool {
+    guard LyricSearchLine.readsAsLine(query) else { return false }
+    let typed = searchTitleKey(query)
+    var artists: Set<String> = []
+    for case .song(let song) in hits {
+        let title = song.track.title
+        guard searchTitleKey(title) == typed || searchTitleKey(searchBaseTitle(title)) == typed else { continue }
+        artists.insert(searchTitleKey(song.track.artist))
+        if artists.count >= 10 { return true }
+    }
+    return false
 }
 
 /// A title without a trailing version note: "Song - 2012 Remaster", "Song (Live)" and "Song [Mono]" give "Song".

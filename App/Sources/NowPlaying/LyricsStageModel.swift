@@ -26,7 +26,7 @@ final class LyricsStageRowState {
         guard let index else { return }
         let currentRow = index == current
         let active =
-            currentRow
+            currentRow || (current != nil && timeline.isSungAlong(lineIndex: index, at: position))
             || LyricsStageModel.backgroundIsLit(
                 isBackground: isBackground, hasCurrentLine: current != nil,
                 timelineIsActive: timeline.isLineActive(lineIndex: index, at: position),
@@ -45,7 +45,8 @@ final class LyricsStageRowState {
 final class LyricsStageFollowingState {
     @ObservationIgnored private var value = LyricsFollowingState()
     private(set) var isBrowsing = false
-    private(set) var currentLineSymbol = "arrow.down.to.line"
+    /// Which way the arrow points: up when the line being sung has gone past its place, down when it is still below.
+    private(set) var currentLineIsAbove = false
 
     var snapshot: LyricsFollowingState { value }
 
@@ -71,8 +72,8 @@ final class LyricsStageFollowingState {
         if isBrowsing { isBrowsing = false }
     }
 
-    func updateCurrentLineSymbol(_ symbol: String) {
-        if currentLineSymbol != symbol { currentLineSymbol = symbol }
+    func pointArrow(up isAbove: Bool) {
+        if currentLineIsAbove != isAbove { currentLineIsAbove = isAbove }
     }
 
     func resetAnnouncements() { value.resetAnnouncements() }
@@ -309,6 +310,24 @@ final class LyricsStageModel {
     var scrollOffset: CGFloat {
         guard rows.indices.contains(referenceRow) else { return 0 }
         return rows[referenceRow].top - CGFloat(rows[referenceRow].y.value + panTranslation)
+    }
+
+    /// How far these rows have gone up past the place where the lyrics would hold them; below zero while they are
+    /// still under it.
+    func distancePastRest(firstRow: Int, lastRow: Int) -> CGFloat {
+        guard rows.indices.contains(firstRow), rows.indices.contains(lastRow) else { return 0 }
+        return scrollOffset - followOffset(first: firstRow, last: lastRow, adjustment: 0)
+    }
+
+    /// How far past the edge the rows' middle still counts as beside them: about one line. On its side a phone shows
+    /// two or three lines, and lyrics stopped a single line off never followed the song again.
+    private static let nearReach: CGFloat = 64
+
+    /// Whether these rows are on screen, or just past its edge.
+    func isNear(firstRow: Int, lastRow: Int) -> Bool {
+        guard rows.indices.contains(firstRow), rows.indices.contains(lastRow) else { return false }
+        let middle = (frame(at: firstRow).minY + frame(at: lastRow).maxY) / 2
+        return middle > coveredHeight - Self.nearReach && middle < visibleHeight + Self.nearReach
     }
 
     var isDecelerating: Bool {
@@ -681,6 +700,7 @@ final class LyricsStageModel {
         absorbPan()
         interaction = .idle
         isBrowsing = true
+        scrollingIdleSince = time
         applyOffset(clampedOffset(offset), at: time, motion: .immediate)
     }
 
@@ -754,7 +774,7 @@ final class LyricsStageModel {
         applyOffset(followOffset(first: first, last: last), at: time, motion: motion)
     }
 
-    private func followOffset(first: Int, last: Int) -> CGFloat {
+    private func followOffset(first: Int, last: Int, adjustment: CGFloat? = nil) -> CGFloat {
         guard rows.indices.contains(first), rows.indices.contains(last) else { return 0 }
         let top = rows[first].top
         let height = rows[last].top + rows[last].height - top
@@ -769,7 +789,7 @@ final class LyricsStageModel {
             let fade = coveredHeight > 0 ? fadeHeight * 2 / 3 : fadeHeight
             offset = top - max(0, min(reading, visibleHeight - fade - height))
         }
-        return clampedOffset(offset + followOffsetAdjustment)
+        return clampedOffset(offset + (adjustment ?? followOffsetAdjustment))
     }
 
     private func applyOffset(_ offset: CGFloat, at time: TimeInterval, motion: Motion) {

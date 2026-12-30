@@ -74,6 +74,7 @@ struct AllstarrHistoryRowsAnswer: Decodable, Sendable {
             AllstarrPlay(
                 itemId: libraryItemId ?? aliases.first(where: { $0.hasPrefix("ext-") }) ?? aliases.first ?? trackId,
                 title: title, artist: artists.map(\.name).joined(separator: ", "), artistId: artists.first?.pageID,
+                artists: artists.credits,
                 album: album?.name, albumId: album?.pageID, duration: durationMs.map { Double($0) / 1_000 },
                 artworkURL: connection.allstarrResourceURL(artwork?.url), playedAt: playedAt,
                 isExternal: isExternal, provider: provider, context: nil

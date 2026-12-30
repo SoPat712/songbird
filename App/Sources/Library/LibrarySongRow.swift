@@ -36,10 +36,14 @@ struct SongRowLabel: View {
     /// The listener's own songs carry the library server's mark. Off in a list that is the listener's alone
     /// (Songs, On this iPhone), where the same mark on every row would say nothing.
     var marksOwnSongs = true
+    /// Keeps a mark's room on a wide page although the listener's own songs carry none: the list also holds streamed ones,
+    /// whose mark pushed their album and length out of the columns.
+    var keepsMarkRoom = false
     /// The second line once the album has a column of its own; nil in a list that has no use for that column.
     var besideAlbum: String? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.wideSongRow) private var wideSongRow
+    @Environment(\.searchedOrigin) private var searchedOrigin
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
 
@@ -48,6 +52,14 @@ struct SongRowLabel: View {
     private var rowWidth: CGFloat? { dynamicTypeSize.isAccessibilitySize ? nil : wideSongRow }
     private var albumWidth: CGFloat? {
         besideAlbum == nil ? nil : rowWidth.flatMap(WidePage.albumColumnWidth)
+    }
+    /// Less than a title ever gets beside an album's column. When the sidebar leaves, a list measures its rows' new
+    /// heights with the wider column in a row that is still narrow: the title broke into two lines and back, and the
+    /// rows slid over each other.
+    private var leastTitleWidth: CGFloat? {
+        guard let rowWidth, let albumWidth else { return nil }
+        let others = 300 + (searchedOrigin == nil ? 0 : SongAlsoOnMarks.columnWidth)
+        return max(0, rowWidth - albumWidth - others)
     }
     private var secondLine: String {
         guard rowWidth != nil else {
@@ -75,21 +87,39 @@ struct SongRowLabel: View {
                     .lineLimit(oneLine ? 1 : nil)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // A title that needs a line more or fewer than before stays with its row while the sidebar moves.
+            .unlessSkipped("rowTitleGroup") { $0.geometryGroup() }
+            .frame(minWidth: leastTitleWidth, maxWidth: .infinity, alignment: .leading)
             if let albumWidth {
                 Text(MediaTitleFormatting.knownAlbum(song.track.album) ?? "")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(oneLine ? 1 : 2)
                     .frame(width: albumWidth, alignment: .leading)
+                    // While the sidebar moves, the name breaks into its new lines at once: at every width between it
+                    // broke into others, which slid over each other.
+                    .transaction(value: albumWidth) { $0.animation = nil }
+                    .geometryGroup()
+                    // The column around it grows and shrinks with the row, and shows only what fits in it. A second line
+                    // that the row isn't high enough for yet stays whole.
+                    .frame(width: albumWidth, alignment: .leading)
+                    .padding(.vertical, 20)
+                    .clipped()
+                    .padding(.vertical, -20)
             }
             if rowWidth != nil {
+                if let searchedOrigin {
+                    SongAlsoOnMarks(itemId: song.id, origin: searchedOrigin)
+                        .frame(width: SongAlsoOnMarks.columnWidth, alignment: .trailing)
+                }
                 SongRowLength(duration: song.track.duration)
                 // The mark's room is kept in rows without one, so the lengths stand under each other.
                 Color.clear.frame(height: 1).unlessSkipped("rowMarks") { _ in
                     SongRowAccessories(itemId: song.id, song: song, marksOwnSongs: marksOwnSongs)
                 }
-                .frame(minWidth: marksOwnSongs && factsStore?.isEnabled == true ? 26 : nil, alignment: .trailing)
+                .frame(
+                    minWidth: (marksOwnSongs || keepsMarkRoom) && factsStore?.isEnabled == true ? 26 : nil,
+                    alignment: .trailing)
             } else if let accessoryWidth {
                 SongRowAccessories(itemId: song.id, song: song, marksOwnSongs: marksOwnSongs)
                     .frame(width: accessoryWidth, height: 44, alignment: .trailing)
@@ -205,12 +235,7 @@ struct LibrarySongRow: View {
             } else {
                 HStack(spacing: 0) {
                     button
-                    Image(systemName: "ellipsis")
-                        .font(.body.weight(.semibold))
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
-                        .accessibilityHidden(true)
+                    SongRowMoreLabel().reachesIntoMargin().accessibilityHidden(true)
                 }
                 .modifier(LovedSongMark(song: song, gutterWidth: pageMargin))
             }
@@ -234,6 +259,7 @@ struct LibrarySongRow: View {
         .buttonStyle(.plain)
         .unlessSkipped("rowHover") { $0.hoverEffect(.highlight, isEnabled: usesTabletLayout) }
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             [
                 MediaTitleFormatting.song(song.track.title),

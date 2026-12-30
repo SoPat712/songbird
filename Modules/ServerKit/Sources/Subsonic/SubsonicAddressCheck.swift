@@ -15,6 +15,8 @@ struct SubsonicAddressCheck: Sendable {
     let current: SubsonicConnection?
     let securityPolicy: TransportSecurityPolicy
     let transport: (any HTTPTransport)?
+    /// The account's own headers, which a protected address wants before it lets the server answer.
+    var customHeaders = CustomHeaders()
     var timeout: TimeInterval = 6
 
     private enum Result: Sendable {
@@ -44,7 +46,7 @@ struct SubsonicAddressCheck: Sendable {
     private func check(_ address: URL) async throws -> Result {
         let info: SubsonicServerInfo
         do {
-            info = try await SubsonicServerProbe(transport: transport)
+            info = try await SubsonicServerProbe(transport: transport, customHeaders: customHeaders)
                 .details(at: address, timeout: timeout, securityPolicy: securityPolicy)
         } catch SubsonicLibraryError.notSubsonic {
             return .different
@@ -60,8 +62,9 @@ struct SubsonicAddressCheck: Sendable {
         }
         let connection: SubsonicConnection
         do {
-            connection = try await SubsonicAuthClient(transport: transport, securityPolicy: securityPolicy)
-                .authenticate(at: address, username: account.userId, credentials: credentials)
+            connection = try await SubsonicAuthClient(
+                transport: transport, securityPolicy: securityPolicy, customHeaders: customHeaders
+            ).authenticate(at: address, username: account.userId, credentials: credentials)
         } catch {
             try Task.checkCancellation()
             return ServerError.refusesSignIn(error) ? .different : .unreachable

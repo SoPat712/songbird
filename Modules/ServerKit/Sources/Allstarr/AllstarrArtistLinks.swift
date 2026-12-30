@@ -9,16 +9,21 @@ public struct AllstarrArtistLinks: Equatable, Sendable, Decodable {
     /// the listener can say Same or Not the same of each. The server's first read of an artist asks the services
     /// for up to three seconds and goes on in the background, so an empty list may fill on a later read.
     public var candidates: [AllstarrArtistCandidate]
+    /// The server is still comparing this artist with the services, usually for less than half a minute: more links
+    /// may follow, and a candidate may turn out to be the artist without anyone being asked. Older servers don't say.
+    public var checking: Bool
 
     public init(
-        links: [AllstarrArtistLink] = [], notSame: [AllstarrArtistLink] = [], candidates: [AllstarrArtistCandidate] = []
+        links: [AllstarrArtistLink] = [], notSame: [AllstarrArtistLink] = [],
+        candidates: [AllstarrArtistCandidate] = [], checking: Bool = false
     ) {
         self.links = links
         self.notSame = notSame
         self.candidates = candidates
+        self.checking = checking
     }
 
-    private enum CodingKeys: String, CodingKey { case links, notSame, candidates }
+    private enum CodingKeys: String, CodingKey { case links, notSame, candidates, checking }
 
     /// Unknown or malformed entries are skipped rather than failing the whole answer.
     public init(from decoder: any Decoder) throws {
@@ -28,6 +33,7 @@ public struct AllstarrArtistLinks: Equatable, Sendable, Decodable {
         candidates =
             ((try? fields.decodeIfPresent([LossyCandidate].self, forKey: .candidates)) ?? nil)?
             .compactMap(\.candidate) ?? []
+        checking = ((try? fields.decodeIfPresent(Bool.self, forKey: .checking)) ?? nil) ?? false
     }
 
     private struct Lossy: Decodable {
@@ -76,13 +82,29 @@ public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
     public var sharedAlbums: [String]?
     /// How many of the listener's songs matched this artist's; nil when the server didn't say.
     public var matchedSongs: Int?
+    /// What it shares with a service's artist that is already the library artist's: somebody who owns four songs of an
+    /// artist shares hardly any with another service, while the two services share dozens of albums.
+    public var linked: Linked?
+
+    /// Releases in common with an artist already tied to the library's.
+    public struct Linked: Equatable, Sendable, Decodable {
+        public var source: String
+        public var sourceName: String?
+        public var albumCount: Int
+
+        public init(source: String, sourceName: String? = nil, albumCount: Int) {
+            self.source = source
+            self.sourceName = sourceName
+            self.albumCount = albumCount
+        }
+    }
 
     /// Whether the server said anything about what the two have in common, even that it's nothing.
-    public var hasCommonGround: Bool { sharedAlbums != nil || matchedSongs != nil }
+    public var hasCommonGround: Bool { sharedAlbums != nil || matchedSongs != nil || linked != nil }
 
     public init(
         albumCount: Int? = nil, songCount: Int? = nil, genres: [String] = [], albums: [Album] = [],
-        sharedAlbums: [String]? = nil, matchedSongs: Int? = nil
+        sharedAlbums: [String]? = nil, matchedSongs: Int? = nil, linked: Linked? = nil
     ) {
         self.albumCount = albumCount
         self.songCount = songCount
@@ -90,12 +112,23 @@ public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
         self.albums = albums
         self.sharedAlbums = sharedAlbums
         self.matchedSongs = matchedSongs
+        self.linked = linked
     }
 
     private enum CodingKeys: String, CodingKey { case albumCount, songCount, genres, albums, inCommon }
     private struct InCommon: Decodable {
         let albums: [String]?
         let songs: Int?
+        let linked: Linked?
+
+        private enum CodingKeys: String, CodingKey { case albums, songs, linked }
+
+        init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            albums = try fields.decodeIfPresent([String].self, forKey: .albums)
+            songs = try fields.decodeIfPresent(Int.self, forKey: .songs)
+            linked = (try? fields.decodeIfPresent(Linked.self, forKey: .linked)) ?? nil
+        }
     }
 
     /// Reads the facts beside an entry's own fields; a malformed part is left out rather than failing the entry.
@@ -108,6 +141,7 @@ public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
         let common = (try? fields.decodeIfPresent(InCommon.self, forKey: .inCommon)) ?? nil
         sharedAlbums = common?.albums
         matchedSongs = common?.songs
+        linked = common?.linked
     }
 
     private struct LossyAlbum: Decodable {
@@ -172,7 +206,8 @@ public struct AllstarrArtistIdentity: Equatable, Sendable, Decodable {
         public var libraryId: String
         public var name: String
         public var artworkPath: String?
-        /// "songs", "albums" or "fix" for a proven artist; the server's sentence in `reason` for one it could be.
+        /// "songs", "albums", "musicbrainz" or "fix" for a proven artist; the server's sentence in `reason` for one it
+        /// could be.
         public var by: String?
         public var reason: String?
         public var facts: AllstarrArtistFacts
@@ -229,8 +264,8 @@ public struct AllstarrArtistIdentity: Equatable, Sendable, Decodable {
 
 /// One service artist joined to, or split from, a library artist.
 public struct AllstarrArtistLink: Equatable, Sendable, Decodable {
-    /// Matching songs or a shared album joined them, or someone fixed it by hand.
-    public enum Basis: String, Sendable, Decodable { case songs, albums, fix }
+    /// Matching songs, a shared album or MusicBrainz's own record joined them, or someone fixed it by hand.
+    public enum Basis: String, Sendable, Decodable { case songs, albums, musicbrainz, fix }
     /// Who a hand fix applies to: the whole household (an admin's) or only this listener.
     public enum Scope: String, Sendable, Decodable { case household, you }
 
@@ -271,11 +306,15 @@ public struct AllstarrArtistLink: Equatable, Sendable, Decodable {
         album = (try? fields.decodeIfPresent(String.self, forKey: .album)) ?? nil
     }
 
+    /// The id the artist's page opens by: its older service id when it has one.
+    public var pageID: String { aliases.first { $0.hasPrefix("ext-") } ?? aliases.first ?? id }
+
     /// Whether `itemID` names this service artist, by allstarr's id or an alias.
     public func matches(_ itemID: String) -> Bool { id == itemID || aliases.contains(itemID) }
 }
 
-public enum AllstarrArtistLinkError: Error, Equatable {
+/// Why an answer about two artists or two albums wasn't taken.
+public enum AllstarrLinkError: Error, Equatable {
     /// A listener can't undo the household's fix; only an admin can.
     case householdFix
 }
@@ -344,6 +383,12 @@ extension AllstarrService {
         method: String, path: [String], body: Data?, session: URLSession
     ) async throws -> AllstarrArtistLinks? {
         guard supports(.artistLinks) else { return nil }
+        let data = try await sendLinks(method: method, path: path, body: body, session: session)
+        return try data.map { try JSONDecoder().decode(AllstarrArtistLinks.self, from: $0) }
+    }
+
+    /// Reads or changes an artist's or an album's links; nil when the server doesn't know one of the two.
+    func sendLinks(method: String, path: [String], body: Data?, session: URLSession) async throws -> Data? {
         var request = URLRequest(url: try connection.url(path: path, query: []))
         request.httpMethod = method
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
@@ -355,10 +400,10 @@ extension AllstarrService {
         let (data, response) = try await connection.securityPolicy.data(for: request, session: session)
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         switch response.statusCode {
-        case 200: return try JSONDecoder().decode(AllstarrArtistLinks.self, from: data)
+        case 200: return data
         case 404: return nil
         case 403 where (try? JSONDecoder().decode([String: String].self, from: data))?["code"] == "household_fix":
-            throw AllstarrArtistLinkError.householdFix
+            throw AllstarrLinkError.householdFix
         default: throw AllstarrServiceError.response(status: response.statusCode, data: data)
         }
     }

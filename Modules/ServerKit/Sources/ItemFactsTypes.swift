@@ -13,11 +13,14 @@ public struct ItemFactsSource: Hashable, Sendable {
     public let canRematch: Bool
     /// Whether Now Playing has a source label, including a kept copy with no provider.
     public let showsPlaybackSource: Bool
+    /// The song plays and the server didn't say which service delivers it. `provider` is then the one it was found on.
+    public let isDeliveryUnknown: Bool
 
-    /// Resolves a source without treating a provider as evidence that a song is streamed.
+    /// Resolves a source without treating a provider as evidence that a song is streamed. `origin` is the service the
+    /// song's sound last came from, for one that plays from a copy: nobody reports such a play's service.
     public init(
         facts: ItemFacts?, playback: PlaybackFacts? = nil, isAllstarr: Bool,
-        libraryProvider: AllstarrProvider? = nil, itemId: String? = nil
+        libraryProvider: AllstarrProvider? = nil, itemId: String? = nil, origin: AllstarrProvider? = nil
     ) {
         isExternal = facts?.isExternal == true
         keep = isExternal ? facts?.keep : nil
@@ -27,14 +30,17 @@ public struct ItemFactsSource: Hashable, Sendable {
             let isLibrarySong = isAllstarr && itemId.map { !$0.hasPrefix("ext-") } == true
             provider = isLibrarySong ? libraryProvider : nil
             showsPlaybackSource = isLibrarySong && libraryProvider != nil
+            isDeliveryUnknown = false
             return
         }
         if facts.isExternal {
-            if let playback {
-                // A kept copy can play without the original service in its serving route.
-                provider = playback.provider
+            // A kept copy can play without the original service in its serving route. Any other song with none named was
+            // delivered by a service the server doesn't know, which makes it no song of the library.
+            isDeliveryUnknown = playback != nil && playback?.provider == nil && facts.keep.state != .kept
+            if let playback, !isDeliveryUnknown {
+                provider = playback.provider ?? origin
             } else {
-                provider = facts.provider
+                provider = origin ?? facts.provider
             }
             showsPlaybackSource =
                 playback != nil
@@ -42,6 +48,7 @@ public struct ItemFactsSource: Hashable, Sendable {
         } else {
             provider = facts.provider ?? libraryProvider
             showsPlaybackSource = provider != nil
+            isDeliveryUnknown = false
         }
     }
 }
@@ -107,7 +114,7 @@ public struct ItemFactsPlaybackID: Hashable {
 }
 
 /// A view request identity that never includes authorization headers.
-public struct ItemFactsConnectionID: Hashable {
+public struct ItemFactsConnectionID: Hashable, Sendable {
     /// The signed-in account whose facts are displayed.
     public let accountId: UUID?
     /// The account's active server address.

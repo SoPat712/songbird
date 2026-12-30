@@ -119,6 +119,7 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
             track: PlayableTrack(
                 id: song.id, title: song.title, artist: artist,
                 artistId: song.artistId ?? song.artists?.first?.id ?? album?.artistId,
+                artists: TrackArtist.several((song.artists ?? []).map { ($0.id, $0.name) }),
                 album: song.album ?? album?.name, albumId: song.albumId ?? album?.id,
                 discNumber: song.discNumber, trackNumber: song.track,
                 duration: song.duration.map { TimeInterval(max(0, $0)) },
@@ -128,7 +129,7 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
                 bitrate: Self.bitrate(song.bitRate)
             ),
             playCount: song.playCount ?? 0, isFavorite: song.starred != nil,
-            featuring: featuring, isExplicit: explicit, favoritedAt: song.starred, dateAdded: song.created
+            featuring: featuring, isExplicit: explicit, favoritedAt: song.starred, dateAdded: song.created?.known
         )
     }
 
@@ -136,7 +137,7 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
         return AlbumSummary(
             id: album.id, title: album.name, artist: album.displayArtist ?? album.artist ?? "",
             year: album.year ?? album.releaseDate?.year,
-            artworkURL: artworkURL(itemId: album.id, tag: album.coverArt), dateAdded: album.created,
+            artworkURL: artworkURL(itemId: album.id, tag: album.coverArt), dateAdded: album.created?.known,
             songCount: album.songCount > 0 ? album.songCount : album.song?.count
         )
     }

@@ -138,6 +138,25 @@ struct ArtworkAuthorizationTests {
             ])
     }
 
+    /// A page opened from a cover's tile has its colors and a picture at once, whatever size the tile's was.
+    @MainActor
+    @Test func aCoverInMemoryServesAnotherSizeWithoutLoading() async throws {
+        let server = ArtworkTestServer { _ in .image }
+        defer { server.close() }
+        let pipeline = ArtworkPipeline(disk: ArtworkDiskCache(directory: nil, session: server.session))
+        let url = server.url("/allstarr/v1/releases/release/cover")
+        #expect(pipeline.knownPalette(for: url) == nil && pipeline.decodedImage(of: url, near: 384) == nil)
+
+        let tile = try await pipeline.image(for: url, pixelSize: 512)
+        #expect(pipeline.cachedPalette(for: url) == nil)
+        #expect(pipeline.decodedImage(of: url, near: 384) === tile)
+        #expect(pipeline.knownPalette(for: url) != nil)
+        // Sampled once, and what the page's own load then finds.
+        #expect(pipeline.cachedPalette(for: url) != nil)
+        #expect(pipeline.decodedImage(of: server.url("/allstarr/v1/releases/other/cover"), near: 384) == nil)
+        #expect(server.requests.count == 1)
+    }
+
     @Test func diskCachePersistsOnlyImageBytesUnderTheURLKey() async throws {
         let server = ArtworkTestServer { _ in .image }
         defer { server.close() }

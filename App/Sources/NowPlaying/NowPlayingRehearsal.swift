@@ -131,7 +131,7 @@ private struct NowPlayingRehearsalParts {
             NowPlayingStageControls(
                 playbackID: nil, position: 0, duration: track.duration, quality: nil, isPlaying: false,
                 canGoNext: true, showsLyrics: false, showsQueue: false, supportsLyrics: true, hasLyrics: true,
-                track: track, color: palette.primaryText, look: look, showsTimes: true, showsQuality: false,
+                track: track, color: palette.primaryText, look: look, liesSideways: false,
                 onSeek: { _ in }, onPrevious: {}, onTogglePlayPause: {}, onNext: {}, onLyrics: {}, onQueue: {},
                 onHeightChange: { _ in }))
     }
@@ -162,7 +162,7 @@ private struct NowPlayingRehearsalParts {
         dressed(
             QueueContent(
                 queue: queue, color: palette.primaryText, background: palette.background, onJump: { _ in },
-                onRemove: { _ in }, onMove: { _, _, _ in }, onClear: {}, onShuffle: { _ in }, onRepeat: { _ in },
+                onRemove: { _ in }, onMove: { _, _, _ in }, onClear: { _ in }, onShuffle: { _ in }, onRepeat: { _ in },
                 onAutoplay: { _ in }))
     }
 

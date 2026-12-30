@@ -39,32 +39,9 @@ struct SearchStartSamplingTests {
         #expect(draws.count > 1)
     }
 
-    @Test func genresAreTrimmedAndListedOnce() {
-        var generator = SamplingGenerator(seed: 3)
-        let picked = SearchStartSampling.pick(
-            ["  Ambient ", "ambient", "", "   ", "Folk", "FOLK", "Soundtrack\n"], count: 12, using: &generator
-        )
-        #expect(picked.sorted() == ["Ambient", "Folk", "Soundtrack"])
-    }
-
-    @Test func noMoreGenresThanAskedFor() {
-        let names = (1...30).map { "Genre \($0)" }
-        var generator = SamplingGenerator(seed: 5)
-        let picked = SearchStartSampling.pick(names, count: 12, using: &generator)
-        #expect(picked.count == 12)
-        #expect(Set(picked).count == 12)
-        #expect(Set(picked).isSubset(of: Set(names)))
-        #expect(SearchStartSampling.pick(names, count: 0, using: &generator).isEmpty)
-    }
-
-    @Test func genresAreDrawnAtRandom() {
-        let names = (1...30).map { "Genre \($0)" }
-        let draws = Set(
-            (1...20).map { seed -> [String] in
-                var generator = SamplingGenerator(seed: UInt64(seed))
-                return SearchStartSampling.pick(names, count: 12, using: &generator)
-            })
-        #expect(draws.count > 1)
+    @Test func decadesStartWithTheCurrentOne() {
+        #expect(SearchStartSampling.decades(until: 2026) == [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950])
+        #expect(SearchStartSampling.decades(until: 2030).first == 2030)
     }
 
     @Test func aSmallLibraryIsShownWhole() async throws {
@@ -151,7 +128,7 @@ private actor SamplingCalls {
 }
 
 /// SplitMix64, so a seed always gives the same draws.
-private struct SamplingGenerator: RandomNumberGenerator {
+struct SamplingGenerator: RandomNumberGenerator {
     private var state: UInt64
 
     init(seed: UInt64) {

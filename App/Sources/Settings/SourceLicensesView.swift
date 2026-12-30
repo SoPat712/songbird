@@ -36,6 +36,18 @@ struct SourceLicensesView: View {
                         if package != OpenSourcePackage.all.last { SettingsDivider() }
                     }
                 }
+
+                SettingsSection(title: String(localized: "Pictures")) {
+                    textLink(
+                        title: String(localized: "Genre pictures"), value: "CC0",
+                        page: LicenseTextPage(
+                            title: String(localized: "Genre pictures"), documents: [.genrePictures]))
+                    SettingsDivider()
+                    textLink(
+                        title: String(localized: "Welcome pictures"), value: "CC0",
+                        page: LicenseTextPage(
+                            title: String(localized: "Welcome pictures"), documents: [.welcomePictures]))
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)

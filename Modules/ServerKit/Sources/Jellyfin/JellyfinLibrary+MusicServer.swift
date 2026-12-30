@@ -79,7 +79,7 @@ extension JellyfinLibrary {
                 artist: item.albumArtist ?? item.albumArtists?.first?.name ?? item.artists?.first ?? "",
                 year: item.productionYear.map(Int.init),
                 artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
-                dateAdded: item.dateCreated
+                dateAdded: item.dateCreated?.known
             )
         }
         return (
@@ -87,15 +87,18 @@ extension JellyfinLibrary {
         )
     }
 
-    /// Counts songs in title bounds without exposing a generated query to the letter index.
+    /// Counts songs in title bounds, as the title list has them. "[" stands for what comes after the letters.
     public func musicLibrarySongCount(before: String?, atOrAfter: String?) async throws -> Int {
-        try await musicLibrarySongCount(
-            .init(
-                userId: connection.userId, limit: 0, recursive: true, sortOrder: [.ascending],
-                includeItemTypes: [.audio], sortBy: [.sortName], enableUserData: false,
-                nameStartsWithOrGreater: atOrAfter, nameLessThan: before, enableTotalRecordCount: true,
-                enableImages: false
-            ))
+        guard let bound = before ?? atOrAfter else { return try await songs(startIndex: 0, limit: 1).total }
+        func places(_ bound: String) async throws -> [(place: Int, total: Int)] {
+            try await songPlaces(of: bound == "[" ? SongTitlePositions.afterLetters : bound)
+        }
+        let first = try await places(bound)
+        let total = first.reduce(0) { $0 + $1.total }
+        let end = before == nil ? total : first.reduce(0) { $0 + $1.place }
+        guard let atOrAfter else { return end }
+        let start = before == nil ? first : try await places(atOrAfter)
+        return max(0, end - start.reduce(0) { $0 + $1.place })
     }
 
     /// Loads native collection history without an Allstarr history override.

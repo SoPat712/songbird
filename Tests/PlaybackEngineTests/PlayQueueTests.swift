@@ -428,6 +428,30 @@ struct PlayQueueTests {
         #expect(queue.continuePlaying.map(\.track) == Array(album.dropFirst()))
     }
 
+    /// Up Next's card and the page's colors know by this that a song which was left waits in the card again.
+    @Test func aSongThatWasLeftComesNextAgain() throws {
+        var queue = PlayQueue()
+        queue.start(songs(3))
+        let first = try #require(queue.current)
+        let second = try #require(queue.nextEntry)
+        queue.advance(userInitiated: true)
+        #expect(queue.current == second)
+        #expect(queue.nextEntry?.id != first.id)
+        queue.previous()
+        #expect(queue.current == first)
+        #expect(queue.nextEntry == second)
+
+        // The listener's own songs come before the rest of the album, and Autoplay's only while it is on.
+        queue.playNext([track("chosen")])
+        #expect(queue.nextEntry?.track == track("chosen"))
+        var last = PlayQueue()
+        last.start(songs(1))
+        last.appendAutoplay([track("similar")])
+        #expect(last.nextEntry?.track == (last.isAutoplayOn ? track("similar") : nil))
+        last.setAutoplay(false)
+        #expect(last.nextEntry == nil)
+    }
+
     @Test func previousInAShuffledAlbumOnlyReturnsToPlayedSongs() {
         var queue = PlayQueue()
         queue.start(songs(4), at: 2, shuffle: true)
@@ -742,6 +766,53 @@ struct PlayQueueTests {
         #expect(queue.current == original.current)
         #expect(queue.history == original.history)
         #expect(queue.autoplay == original.autoplay)
+    }
+
+    /// Cleared, the rest of an album is gone for good: Shuffle and Repeat bring back only what was not cleared.
+    @Test func clearingContinuePlayingTakesItsSongsOutOfTheContext() throws {
+        var queue = PlayQueue()
+        queue.start(songs(6), at: 2)
+        queue.playNext([track("user")])
+        queue.appendAutoplay([track("similar")])
+        let moved = try #require(queue.continuePlaying.first)
+        queue.move(moved.id, to: .playingNext, at: 1)
+        let before = queue
+
+        queue.clearContinuePlaying()
+        #expect(queue.continuePlaying.isEmpty)
+        #expect(queue.current == before.current)
+        #expect(queue.playingNext == before.playingNext)
+        #expect(queue.autoplay == before.autoplay)
+        #expect(queue.context == before.context)
+        let kept = before.contextTracks.filter { song in !before.continuePlaying.contains { $0.track == song } }
+        #expect(queue.contextTracks == kept)
+
+        queue.setShuffle(true)
+        #expect(queue.continuePlaying.isEmpty)
+        queue.setShuffle(false)
+        queue.setRepeat(.all)
+        for _ in 0..<3 { queue.advance() }
+        #expect(queue.advance() == kept.first)
+        #expect(([queue.current].compactMap(\.self) + queue.continuePlaying).map(\.track) == kept)
+
+        // Nothing left to clear leaves everything as it is.
+        var empty = PlayQueue()
+        empty.start([track("only")])
+        let alone = empty
+        empty.clearContinuePlaying()
+        #expect(empty == alone)
+    }
+
+    /// Songs that turning Shuffle off left out don't come back with the next Shuffle either.
+    @Test func clearedSongsStayOutOfAShuffledContext() throws {
+        var queue = PlayQueue()
+        queue.start(songs(8), at: 5, shuffle: true)
+        queue.setShuffle(false)
+        queue.clearContinuePlaying()
+        queue.setShuffle(true)
+        #expect(queue.continuePlaying.isEmpty)
+        let restored = try JSONDecoder().decode(PlayQueue.self, from: JSONEncoder().encode(queue))
+        #expect(restored == queue)
     }
 
     @Test func autoplayDeduplicatesUpcomingSongIDsAndObservesSettingsAndThreshold() throws {

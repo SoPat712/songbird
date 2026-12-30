@@ -58,6 +58,7 @@ struct ItemFactsSourceTests {
         )
 
         #expect(source.provider == servingProvider)
+        #expect(!source.isDeliveryUnknown)
         #expect(source.showsPlaybackSource)
         #expect(source.canRematch)
     }
@@ -72,8 +73,22 @@ struct ItemFactsSourceTests {
 
         #expect(source.provider == nil)
         #expect(source.showsPlaybackSource == cached)
+        #expect(!source.isDeliveryUnknown)
         #expect(source.keep?.state == .kept)
         #expect(source.canRematch)
+    }
+
+    @Test(arguments: [AllstarrKeepState.none, .inProgress, .failed])
+    func aSongDeliveredByAnUnknownServiceNamesWhereItWasFound(keep: AllstarrKeepState) {
+        let found = sourceProvider("catalog")
+        let source = ItemFactsSource(
+            facts: sourceFacts(isExternal: true, provider: found, keep: keep),
+            playback: sourcePlayback(provider: nil), isAllstarr: true, libraryProvider: sourceProvider("jellyfin")
+        )
+
+        #expect(source.provider == found)
+        #expect(source.isDeliveryUnknown)
+        #expect(source.showsPlaybackSource)
     }
 
     @Test func missingStreamedProviderDoesNotFallBackToTheLibrary() {

@@ -7,14 +7,8 @@ import SwiftUI
 // The parts every song row shares: star gutter · cover with its download badge · title with E /
 // subtitle with the duration · source icon · •••.
 
-/// What a wide row takes back of the space beside its "…": the dots end on the line the headings, dividers and buttons
-/// of the page end on, and their 44 points for a finger reach into the page's margin.
-private let songRowMoreOverhang: CGFloat = 13
-
 /// The "…" a song row opens its actions from.
 struct SongRowMoreLabel: View {
-    @Environment(\.wideSongRow) private var wideSongRow
-
     var body: some View {
         Image(systemName: "ellipsis")
             .font(.body.weight(.semibold))
@@ -24,17 +18,36 @@ struct SongRowMoreLabel: View {
             .foregroundStyle(.secondaryText)
             .frame(width: 44, height: 44)
             .contentShape(.rect)
-            .padding(.trailing, wideSongRow == nil ? 0 : -songRowMoreOverhang)
     }
+}
+
+extension EnvironmentValues {
+    /// A list whose songs are being moved and removed. Their "…" makes way for the list's own handles. Not read from
+    /// the list's `editMode`: that is a binding, new with every update of the page, and each would redraw every row.
+    @Entry var songListIsEdited = false
+
+    /// A list with the A–Z letters at its side. On a phone their touch area lies right beside the rows, so the rows' own
+    /// buttons stay out of it (`reachesIntoMargin`).
+    @Entry var songRowsAreBesideLetters = false
+
+    /// What a row takes back of the space beside the symbol of its last button.
+    fileprivate var songRowOverhang: CGFloat { songRowsAreBesideLetters && widePage == nil ? 0 : 13 }
+}
+
+private struct ReachesIntoMargin: ViewModifier {
+    @Environment(\.songRowOverhang) private var overhang
+
+    func body(content: Content) -> some View { content.padding(.trailing, -overhang) }
 }
 
 /// The room a row keeps for the "…" its `songContextMenu(moreInset:)` puts there.
 struct SongRowMoreSpace: View {
-    @Environment(\.wideSongRow) private var wideSongRow
+    @Environment(\.songRowOverhang) private var overhang
+    @Environment(\.songListIsEdited) private var songListIsEdited
 
     var body: some View {
         Color.clear
-            .frame(width: wideSongRow == nil ? 44 : 44 - songRowMoreOverhang, height: 44)
+            .frame(width: songListIsEdited ? 0 : 44 - overhang, height: 44)
             .accessibilityHidden(true)
     }
 }
@@ -48,12 +61,24 @@ struct SongRowMoreButton: View {
     var body: some View {
         SongRowMoreLabel()
             .songMenu(song, loadsFavorite: loadsFavorite)
-            .accessibilityLabel("More")
-            .accessibilityHint("Song actions")
+            .reachesIntoMargin()
+            .accessibilityLabel(Self.name(of: song))
+    }
+
+    /// Names the song: with VoiceOver a list was "More" after "More".
+    static func name(of song: LibraryTrack) -> String {
+        String(localized: "More actions for \(MediaTitleFormatting.song(song.track.title))")
     }
 }
 
 extension View {
+    /// For the 44-point button a song row ends with: its symbol ends on the line the headings, dividers and buttons of
+    /// the page end on, and the rest of its touch area reaches into the page's margin. It goes around the button: a
+    /// menu takes touches only within its own frame, so moving its label out of that frame made the area smaller.
+    func reachesIntoMargin() -> some View {
+        modifier(ReachesIntoMargin())
+    }
+
     /// A downloaded song's mark, on the corner of its cover instead of among the row's icons.
     func songCoverDownloadBadge(itemId: String) -> some View {
         modifier(SongCoverDownloadBadge(itemId: itemId))

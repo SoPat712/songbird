@@ -29,6 +29,9 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         fileprivate let tab: CPTemplate?
     }
 
+    /// Says when the car starts or ends limiting lists, as many do between standing and driving.
+    private var session: CPSessionConfiguration?
+    private let pagedLists = NSHashTable<AnyObject>.weakObjects()
     private var latestOpening: UUID?
     /// Counts the pages and tabs that have come on screen.
     private var moves = 0
@@ -45,6 +48,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         artwork = CarPlayArtwork(scale: scale > 0 ? scale : 2)
         super.init()
         interface.delegate = self
+        session = CPSessionConfiguration(delegate: self)
         playingObservation = CarPlayObservation({ [unowned player] in
             CarPlayNowPlaying(trackID: player.currentTrack?.id, context: player.queue.context)
         }) { [weak self] nowPlaying in
@@ -59,7 +63,11 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         }
     }
 
+    /// Fits the list again whenever the car's limit changes.
+    func followLimit(_ list: some CarPlayLimitedList) { pagedLists.add(list) }
+
     func stop() {
+        session = nil
         playingObservation?.cancel()
         failureObservation?.cancel()
         artwork.stop()
@@ -98,7 +106,11 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     var source: LibrarySourceID {
         LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
     }
-    var maximumItemCount: Int { Int(CPListTemplate.maximumItemCount) }
+    var maximumItemCount: Int {
+        CarPlayPaging.itemLimit(
+            maximumItemCount: Int(CPListTemplate.maximumItemCount),
+            listsAreLimited: session?.limitedUserInterfaces.contains(.lists) == true)
+    }
     var maximumSectionCount: Int { Int(CPListTemplate.maximumSectionCount) }
 
     // MARK: Navigation
@@ -257,6 +269,64 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         showNowPlaying()
     }
 
+    /// Play and Shuffle at the top of a page: all its songs, from the first or from any. Offline those on this iPhone.
+    func playAll(
+        _ tracks: [PlayableTrack], from index: Int? = nil, shuffled: Bool, context: QueueContext,
+        source: LibrarySourceID, onPhoneOnly: Bool = false
+    ) {
+        guard isCurrentAccount(source) else { return }
+        var tracks = tracks
+        var start = index
+        if isOffline || onPhoneOnly {
+            guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: source.accountID) else {
+                return showAlert(CarPlayMessage(.nothingDownloaded).title)
+            }
+            (tracks, start) = (here.tracks, here.start)
+        }
+        guard !tracks.isEmpty else { return }
+        player.play(tracks, startingAt: shuffled ? nil : start ?? 0, context: context, shuffle: shuffled)
+        showNowPlaying()
+    }
+
+    /// Shuffles a playlist from any of its songs, also one that hasn't been loaded, as the phone's page does.
+    func shufflePlaylist(
+        id: String, title: String, entries: [PlaylistDetail.Entry], nextStart: Int, total: Int, source: LibrarySourceID
+    ) {
+        let context = QueueContext(kind: .playlist, id: id, title: title)
+        guard isCurrentAccount(source), !entries.isEmpty else { return }
+        guard !isOffline, let library, nextStart < total else {
+            return playAll(entries.map(\.song.track), shuffled: true, context: context, source: source)
+        }
+        let pageSize = 200
+        let pageStart = Int.random(in: 0..<total) / pageSize * pageSize
+        let opening = startOpening()
+        let request = player.playbackRequestToken
+        Task {
+            let page =
+                pageStart < nextStart
+                ? nil : try? await library.playlistEntries(id: id, startIndex: pageStart, limit: pageSize)
+            // Something else picked while the songs were asked for is what plays.
+            guard isLatest(opening), player.playbackRequestToken == request, isCurrentAccount(source) else { return }
+            let loaded = page.map(\.entries).flatMap { $0.isEmpty ? nil : $0 }
+            let start = loaded == nil ? 0 : pageStart
+            let songs = loaded ?? entries
+            let requestToken = player.beginPlaybackRequest()
+            player.play(
+                songs.map(\.song.track), startingAt: nil, context: context, shuffle: true, requestToken: requestToken)
+            runtime.playbackCoordinator.continueLoading(
+                library: library, playlistID: id, offset: 0, total: page?.total ?? total,
+                skipping: start..<(loaded == nil ? nextStart : pageStart + songs.count), seen: Set(songs.map(\.id)),
+                context: context, accounts: accounts, player: player, requestToken: requestToken
+            ) { [weak self] in
+                guard let self, self.isCurrentAccount(source), self.player.playbackRequestToken == requestToken else {
+                    return
+                }
+                self.showFailure(String(localized: "Couldn't load all songs"))
+            }
+            showNowPlaying()
+        }
+    }
+
     /// A song picked out of search: it plays now and the queue stays, as on the phone (`PlayerController.playNow`).
     func playNow(_ track: PlayableTrack, context: QueueContext, source: LibrarySourceID) {
         guard isCurrentAccount(source), playableOffline([track], startingAt: 0) != nil else { return }
@@ -402,83 +472,18 @@ final class CarPlayObservation<Value: Equatable & Sendable> {
     }
 }
 
-/// A row and what it plays, for the playing indicator, and the covers it shows.
-struct CarPlayRow {
-    let item: CPListItem
-    let key: CarPlayItemKey?
-    let artwork: [URL]
-    let mixArtwork: CarPlayMixArtwork?
+/// A list that ends in More… before the car cuts it off.
+@MainActor
+protocol CarPlayLimitedList: AnyObject {
+    func limitChanged()
 }
 
-struct CarPlayListSection {
-    var header: String?
-    var rows: [CarPlayRow]
-}
-
-enum CarPlayRowImage {
-    case none
-    case symbol(String)
-    case artwork([URL])
-    case mix(AllstarrMix)
-}
-
-extension CarPlayContext {
-    /// A list row. `action` receives the row's completion; until it's called CarPlay shows a spinner on the row.
-    func row(
-        _ text: String, detail: String? = nil, image: CarPlayRowImage = .none, key: CarPlayItemKey? = nil,
-        opens: Bool = false, isEnabled: Bool = true,
-        action: @escaping @MainActor (_ done: @escaping () -> Void) -> Void
-    ) -> CarPlayRow {
-        var loads: [URL] = []
-        var mixArtwork: CarPlayMixArtwork?
-        let picture: UIImage?
-        switch image {
-        case .none:
-            picture = nil
-        case .symbol(let name):
-            picture = UIImage(systemName: name)
-        case .artwork(let covers):
-            // A cover already decoded shows at once, so rows rebuilt by a refresh don't flicker.
-            if let cached = artwork.cachedImage(for: covers) {
-                picture = cached
-            } else {
-                picture = artwork.placeholder
-                loads = covers
-            }
-        case .mix(let summary):
-            if let connection = connection?.jellyfin, connection.isAllstarr {
-                let request = MixArtworkRequest(
-                    source: ForYouSourceID(
-                        accountID: accounts.currentAccountId, connection: connection,
-                        capabilities: accounts.currentCapabilities
-                    ),
-                    summary: summary
-                )
-                if let cached = artwork.cachedImage(for: request) {
-                    picture = cached
-                } else {
-                    picture = artwork.placeholder
-                    mixArtwork = CarPlayMixArtwork(request: request, connection: connection)
-                }
-            } else {
-                picture = artwork.placeholder
-            }
-        }
-        let item = CPListItem(
-            text: text, detailText: detail, image: picture, accessoryImage: nil,
-            accessoryType: opens ? .disclosureIndicator : .none
-        )
-        item.playingIndicatorLocation = .trailing
-        item.isEnabled = isEnabled
-        item.handler = { _, completion in action(completion) }
-        return CarPlayRow(item: item, key: key, artwork: loads, mixArtwork: mixArtwork)
-    }
-
-    /// The last row of a list cut off by the car's limit or still paging.
-    func moreRow(action: @escaping @MainActor (_ done: @escaping () -> Void) -> Void) -> CarPlayRow {
-        row(
-            String(localized: "More…", comment: "Last row of a long CarPlay list; shows the next songs or albums."),
-            opens: true, action: action)
+extension CarPlayContext: CPSessionConfigurationDelegate {
+    func sessionConfiguration(
+        _ sessionConfiguration: CPSessionConfiguration,
+        limitedUserInterfacesChanged limitedUserInterfaces: CPLimitableUserInterface
+    ) {
+        for case let list as any CarPlayLimitedList in pagedLists.allObjects { list.limitChanged() }
     }
 }
 
@@ -519,8 +524,8 @@ final class CarPlayList {
             visible.map {
                 CPListSection(items: $0.rows.map(\.item), header: $0.header, sectionIndexTitle: nil)
             })
-        context?.playingRows.register(visible.map(\.rows), for: template)
-        context?.artwork.load(visible.flatMap(\.rows))
+        context?.playingRows.register(visible.flatMap(\.groups), for: template)
+        context?.artwork.load(visible.flatMap(\.rows).flatMap(\.tiles))
     }
 
     func showEmpty(_ state: CarPlayEmptyState) {
@@ -569,9 +574,4 @@ struct CarPlayMessage {
             subtitle = String(localized: "This needs a connection to your music server.")
         }
     }
-}
-
-extension String {
-    /// Section headers in the car's style.
-    var carPlayHeader: String { uppercased(with: .current) }
 }

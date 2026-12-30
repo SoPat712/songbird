@@ -338,6 +338,35 @@ struct ItemFactsLibraryAdditionsTests {
         #expect(store.additionUpdates.isEmpty)
     }
 
+    /// The event that ends an add can be lost while the phone is away: the list then tells it, and one that is gone from
+    /// the list takes its notice along.
+    @Test func whatIsToldOfAnAddFollowsTheList() async throws {
+        let store = ItemFactsStore(service: libraryService())
+        for id in ["done", "scanning", "running", "gone"] {
+            await store.receive(
+                .libraryAdditionUpdated(
+                    id: id, itemId: "ext-\(id)", state: .adding,
+                    steps: AllstarrAdditionSteps(title: id, step: .fetching, unit: .song)))
+        }
+        func row(
+            _ id: String, _ state: AllstarrLibraryState.State, _ libraryItemId: String? = nil
+        )
+            -> AllstarrLibraryAddition
+        {
+            AllstarrLibraryAddition(
+                id: id, kind: .addition, itemId: "ext-\(id)", unit: .song, state: state, libraryItemId: libraryItemId)
+        }
+        store.applyLibraryAdditions([row("done", .added, "own"), row("scanning", .added), row("running", .adding)])
+
+        let told = Dictionary(uniqueKeysWithValues: store.additionUpdates.map { ($0.id, $0) })
+        #expect(told["done"]?.state == .added && told["done"]?.libraryItemId == "own")
+        #expect(told["done"]?.isOnItsWay == false && told["done"]?.steps.title == "done")
+        #expect(told["scanning"]?.isOnItsWay == true && told["scanning"]?.steps.step == .scanning)
+        #expect(told["running"]?.steps.step == .fetching)
+        #expect(told["gone"]?.state == .notAdded)
+        store.use(accountId: nil, connection: nil, capabilities: nil)
+    }
+
     /// With the session's `libraryAdditions`, the store adds and cancels on the server's routes.
     @Test func theStoreTakesTheRoutesWhereTheServerAnnouncesThem() async throws {
         let seen = Mutex<[String]>([])

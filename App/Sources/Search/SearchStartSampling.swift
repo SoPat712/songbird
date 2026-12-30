@@ -3,8 +3,10 @@ import Foundation
 /// How the empty Search page draws genres, albums and artists from a library that has no random order to ask
 /// for: a few short pages from random places, read side by side.
 enum SearchStartSampling {
-    /// How many genres, albums or artists a section shows.
+    /// How many albums or artists a section shows.
     static let count = 12
+    /// How many genres Browse shows: whole rows in two columns and in four.
+    static let genreCount = 8
     /// Albums and artists come as this many pages of `pageSize`, each from a different part of the library.
     static let pages = 4
     static let pageSize = 3
@@ -26,16 +28,9 @@ enum SearchStartSampling {
         return starts.enumerated().map { index, start in start + index * size }
     }
 
-    /// Up to `count` of `names` at random: trimmed, without blanks, and one spelling of names that differ only
-    /// by case.
-    static func pick(_ names: [String], count: Int, using generator: inout some RandomNumberGenerator) -> [String] {
-        guard count > 0 else { return [] }
-        var seen: Set<String> = []
-        let unique =
-            names
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
-        return Array(unique.shuffled(using: &generator).prefix(count))
+    /// The first years of the decades Browse asks for, back to the first albums of the vinyl age, the newest first.
+    static func decades(until year: Int) -> [Int] {
+        Array(stride(from: year / 10 * 10, through: 1950, by: -10))
     }
 
     /// Up to `count` items from random places in a paged list, in random order: one request for the list's size,

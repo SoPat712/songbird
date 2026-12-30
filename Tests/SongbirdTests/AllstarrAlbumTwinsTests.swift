@@ -99,6 +99,8 @@ struct AllstarrAlbumTwinsTests {
 
         #expect(twins.serviceSources.map(\.id) == ["alb_am", "alb_t"])
         #expect(twins.serviceSources.map(\.isAvailable) == [false, true])
+        // The songs streamed for the library's album are then on both, and carry neither's mark.
+        #expect(twins.isOnSeveralServices)
     }
 
     @Test func twoServicesOfOneNameAreBothListed() throws {
@@ -109,6 +111,7 @@ struct AllstarrAlbumTwinsTests {
             """#
         let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
         #expect(twins.serviceSources.map(\.id) == ["alb_a", "alb_b"])
+        #expect(!twins.isOnSeveralServices)
     }
 
     /// An older server's single proven album is the only source.
@@ -118,6 +121,7 @@ struct AllstarrAlbumTwinsTests {
             """#
         let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
         #expect(twins.serviceSources.map(\.pageID) == ["ext-tidal-album-5"])
+        #expect(!twins.isOnSeveralServices)
     }
 
     /// A service's album that is one of the library's lists the library's album apart, and itself among the services
@@ -137,6 +141,9 @@ struct AllstarrAlbumTwinsTests {
         #expect(twins.libraryAlbum?.pageID == "lib-1" && twins.libraryAlbum?.songCount == 1)
         #expect(
             twins.serviceSources.map(\.pageID) == ["ext-spotiflac-apple-music-album-3", "ext-deezer-album-7"])
+        // A service's own page keeps that service's mark on its songs. Opened by itself, as from search, it is allstarr's.
+        #expect(!twins.isOnSeveralServices)
+        #expect(twins.hasSeveralServices && twins.hasOtherSources && !twins.joinsServices)
 
         let origin = try #require(AlbumSourceOrigin(accountID: nil, artist: "Ada Mirren", twins: twins))
         #expect(origin.summary.id == "lib-1" && origin.summary.artist == "Ada Mirren")
@@ -149,14 +156,90 @@ struct AllstarrAlbumTwinsTests {
             {"versions":[{"id":"alb_am","title":"25","provider":{"id":"applemusic","name":"Apple Music"},"current":true}],
              "couldBe":[{"id":"alb_x","title":"25","libraryId":"lib-2"}]}
             """#
+        let twins = try #require(
+            try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection, serviceAlbumID: "ext-am-album-1"))
+        #expect(twins.serviceSources.isEmpty && twins.libraryAlbum == nil && !twins.isRecognized)
+        #expect(AlbumSourceOrigin(accountID: nil, artist: "Ada Mirren", twins: twins) == nil)
+    }
+
+    /// One that other services have too is allstarr's album, with every service's release to pick from.
+    @Test func aServiceAlbumOutsideTheLibraryListsEveryServiceThatHasIt() throws {
+        let body = #"""
+            {"versions":[
+               {"id":"alb_d","title":"Number Two (Deluxe)","provider":{"id":"orbit","name":"Orbit"},"songCount":14,
+                "aliases":["ext-orbit-album-7"],"by":"songs","current":false},
+               {"id":"alb_a","title":"Number Two","provider":{"id":"comet","name":"Comet"},"songCount":13,
+                "aliases":["ext-comet-album-2"],"current":true},
+               {"id":"alb_b","title":"Number Two","provider":{"id":"nova","name":"Nova"},"songCount":13,
+                "aliases":["ext-nova-album-3"],"current":false,"available":false}]}
+            """#
+        let twins = try #require(
+            try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection, serviceAlbumID: "ext-comet-album-9"))
+
+        #expect(twins.joinsServices && twins.isRecognized && !twins.isPending && twins.libraryAlbum == nil)
+        // The page's own release goes by the id the page was opened with.
         #expect(
-            try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection, serviceAlbumID: "ext-am-album-1")
-                == nil)
+            twins.serviceSources.map(\.pageID) == ["ext-orbit-album-7", "ext-comet-album-9", "ext-nova-album-3"])
+        #expect(twins.serviceSources.map(\.isAvailable) == [true, true, false])
+        // Nothing of the library's to have come from.
+        #expect(AlbumSourceOrigin(accountID: nil, artist: "Ada Mirren", twins: twins) == nil)
+    }
+
+    /// The services are asked behind the first answer, which says so; the page asks again only while it does.
+    @Test func aServiceAlbumSaysThatItsServicesAreStillBeingAsked() throws {
+        func twins(_ body: String) throws -> AllstarrAlbumTwins? {
+            try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection, serviceAlbumID: "ext-comet-album-2")
+        }
+        let asking = try #require(try twins(#"{"album":{"id":"alb_a","title":"Number Two"},"versionsPending":true}"#))
+        #expect(asking.isPending && !asking.isRecognized && !asking.joinsServices)
+        #expect(try twins(#"{"album":{"id":"alb_a","title":"Number Two"},"versionsPending":false}"#) == nil)
+        #expect(try twins(#"{"album":{"id":"alb_a","title":"Number Two"},"versionsPending":"soon"}"#) == nil)
+    }
+
+    /// A service's album of the same name as one in the library, with nothing to prove it: the library's is offered to
+    /// decide about, and isn't one of the page's sources.
+    @Test func aServiceAlbumOffersTheLibraryAlbumItCouldBe() throws {
+        let body = #"""
+            {"album":{"id":"alb_a","title":"Number Two"},
+             "couldBe":[{"id":"alb_lib","title":"Number Two","libraryId":"lib-1","songCount":3,"reason":"Same title and artist."},
+                        {"id":"alb_x","title":"Number Two"}]}
+            """#
+        let twins = try #require(
+            try AllstarrAlbumTwins.decode(
+                Data(body.utf8), connection: connection, serviceAlbumID: "ext-orbit-album-1"))
+
+        #expect(twins.libraryCouldBe.map(\.pageID) == ["lib-1"])
+        #expect(twins.libraryAlbum == nil && twins.couldBe.isEmpty && twins.serviceSources.isEmpty)
     }
 
     /// A service album, nothing found, or a slow service: none of the three fields, so nothing to show.
     @Test func anAnswerWithoutTwinsIsNil() throws {
         let body = #"{"album":{"id":"alb_lib","title":"Number Two"},"tracks":[]}"#
         #expect(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection) == nil)
+    }
+
+    /// The page of an album that search found on several services opens as the joined album, before the server's answer.
+    @Test func aSearchedAlbumOnSeveralServicesIsJoinedFromTheStart() throws {
+        let album = AlbumSummary(id: "ext-deezer-album-1", title: "Number Two", artist: "Ada Mirren", year: 2020)
+        func provider(_ source: SearchResultSource) -> AllstarrProvider {
+            AllstarrProvider(id: source.id, name: source.name ?? source.id, iconURL: nil, glyphURL: nil)
+        }
+        let tidal = SearchResultSource(id: "tidal", name: "Tidal", itemID: "ext-tidal-album-2")
+        let qobuz = SearchResultSource(id: "qobuz", name: "Qobuz", itemID: "alb_3")
+        let relay = SearchResultSource(id: "relay-deezer", name: "Deezer", itemID: "ext-relay-album-4")
+        let deezer = SearchResultSource(id: "deezer", name: "Deezer", alsoOn: [tidal, relay, qobuz])
+
+        let twins = try #require(AllstarrAlbumTwins(searched: deezer, album: album, provider: provider))
+        #expect(twins.joinsServices && twins.isPending)
+        #expect(twins.versions.map(\.provider?.name) == ["Deezer", "Tidal", "Qobuz"])
+        // Only a service's own id opens a page.
+        #expect(twins.serviceSources.map(\.pageID) == ["ext-deezer-album-1", "ext-tidal-album-2"])
+
+        // One service alone joins nothing, and an album the library has belongs to the library's page.
+        let alone = SearchResultSource(id: "deezer", name: "Deezer")
+        #expect(AllstarrAlbumTwins(searched: alone, album: album, provider: provider) == nil)
+        let library = SearchResultSource(id: "jellyfin", name: "Jellyfin", itemID: "0123456789abcdef")
+        let inLibrary = SearchResultSource(id: "deezer", name: "Deezer", alsoOn: [tidal, library])
+        #expect(AllstarrAlbumTwins(searched: inLibrary, album: album, provider: provider) == nil)
     }
 }

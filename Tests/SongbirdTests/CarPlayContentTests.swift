@@ -41,9 +41,9 @@ struct CarPlayLayoutTests {
                 downloadsMatchAccount: false, offlineMode: true, isCheckingServer: false, downloadsAreOffline: true))
     }
 
-    @Test func homeKeepsThePhonesOrderAndDropsEmptySections() {
+    @Test func homeStartsWithThePlayedLastAndDropsEmptySections() {
         let full = CarPlayHomeContent(mixes: 2, recentlyPlayed: 5, downloadedMixes: 1, downloadedAlbums: 3)
-        #expect(CarPlayLayout.homeSections(full, isOffline: false) == [.madeForYou, .recentlyPlayed])
+        #expect(CarPlayLayout.homeSections(full, isOffline: false) == [.recentlyPlayed, .madeForYou])
         #expect(CarPlayLayout.homeSections(full, isOffline: true) == [.downloadedMixes, .downloadedAlbums])
         let noMixes = CarPlayHomeContent(recentlyPlayed: 5, downloadedAlbums: 3)
         #expect(CarPlayLayout.homeSections(noMixes, isOffline: false) == [.recentlyPlayed])
@@ -64,12 +64,25 @@ struct CarPlayLayoutTests {
         #expect(CarPlayLayout.homeEmptyState(online, isOffline: true) == .nothingDownloaded)
     }
 
-    @Test func libraryPagesFollowThePhone() {
-        #expect(CarPlayLibraryCategory.allCases == [.playlists, .albums, .artists, .songs, .downloaded])
+    @Test func libraryPagesFollowThePhoneAndEndWithFavorites() {
+        #expect(CarPlayLibraryCategory.allCases == [.playlists, .albums, .artists, .songs, .downloaded, .favorites])
     }
 }
 
 struct CarPlayPagingTests {
+    @Test func aListEndsInMoreBeforeADrivingCarCutsItOff() {
+        let standing = CarPlayPaging.itemLimit(maximumItemCount: 500, listsAreLimited: false)
+        let driving = CarPlayPaging.itemLimit(maximumItemCount: 500, listsAreLimited: true)
+        #expect(standing == 500)
+        #expect(
+            CarPlayPaging.layout(loaded: 100, total: 950, maximumItemCount: driving)
+                == .init(visibleCount: 11, end: .continued))
+        #expect(
+            CarPlayPaging.layout(loaded: 12, total: 12, maximumItemCount: driving)
+                == .init(visibleCount: 12, end: .none))
+        #expect(CarPlayPaging.itemLimit(maximumItemCount: 8, listsAreLimited: true) == 8)
+    }
+
     @Test func shortListsShowEverything() {
         #expect(
             CarPlayPaging.layout(loaded: 10, total: 10, maximumItemCount: 100) == .init(visibleCount: 10, end: .none))

@@ -70,6 +70,7 @@ struct WrongLyricsSheet: View {
                 .reports, isAllstarr: service.connection.isAllstarr, capabilities: service.capabilities),
             cancel: { dismiss() },
             back: { if self.isCurrentSong { player.seek(to: max(0, player.position - 10)) } },
+            seek: { if self.isCurrentSong { player.seek(to: $0) } },
             togglePlayback: {
                 guard player.accountId == source.accountId, allstarrRequestIsCurrent(source, accounts: accounts) else {
                     return
@@ -91,7 +92,7 @@ struct WrongLyricsSheet: View {
         .sheet(item: $reportedTrack) { reported in
             ReportProblemSheet(track: reported, service: service, source: source, kind: .wrongLyrics)
                 .sheetShape(phone: [.large], cornerRadius: 22, pad: .fitted(about: 600))
-                .preferredColorScheme(.dark)
+                .darkSheet()
         }
         .onDisappear {
             writeTask?.cancel()
@@ -421,6 +422,7 @@ struct WrongLyricsContent: View {
     let canReport: Bool
     let cancel: @MainActor () -> Void
     let back: @MainActor () -> Void
+    var seek: @MainActor (TimeInterval) -> Void = { _ in }
     let togglePlayback: @MainActor () -> Void
     let use: @MainActor () -> Void
     let clear: @MainActor () -> Void
@@ -540,9 +542,12 @@ struct WrongLyricsContent: View {
             playbackStrip
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
-            WrongLyricsProgress(duration: duration, position: position, isCurrentSong: isCurrentSong)
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
+            WrongLyricsProgress(
+                track: track, duration: duration, position: position, isCurrentSong: isCurrentSong, seek: seek
+            )
+            // Under a finger the bar and its times move 9 pt out at both ends, which brings them level with the cards.
+            .padding(.horizontal, 25)
+            .padding(.top, 14)
         }
     }
 
@@ -559,8 +564,10 @@ struct WrongLyricsContent: View {
                 Text(MediaTitleFormatting.song(track.title))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                WrongLyricsSongTime(
-                    artist: track.artist, duration: duration, position: position, isCurrentSong: isCurrentSong)
+                Text(MediaTitleFormatting.artist(track.artist))
+                    .font(.footnote)
+                    .foregroundStyle(palette.primaryText.dimmed(0.65))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -618,6 +625,7 @@ struct WrongLyricsContent: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel(
                 Text(AttributedString(localized: "^[\(count) more source](inflect: true) had no lyrics"))
             )
@@ -681,13 +689,13 @@ struct WrongLyricsContent: View {
                             isInUse: version.id == snapshot?.chosenId, position: position,
                             load: loadState(of: version),
                             isSelected: version.id == selectedID,
-                            isCurrentSong: isCurrentSong
+                            isCurrentSong: isCurrentSong,
+                            pageLabel: pager.pageLabel(at: index) ?? ""
                         )
                         .frame(width: cardWidth)
                         .frame(height: height)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
                         .id(version.id)
-                        .accessibilityValue(pager.pageLabel(at: index) ?? "")
                     }
                 }
                 .scrollTargetLayout()
@@ -756,49 +764,30 @@ struct WrongLyricsContent: View {
     }
 }
 
-/// The artist and elapsed time. Kept apart so the player's ten-a-second position updates redraw only this line.
-private struct WrongLyricsSongTime: View {
-    let artist: String
-    let duration: TimeInterval?
-    let position: TimeInterval
-    let isCurrentSong: Bool
-    @Environment(PlayerController.self) private var player: PlayerController?
-    @Environment(\.allstarrSheetPalette) private var palette
-
-    var body: some View {
-        let elapsed = isCurrentSong ? player?.position ?? position : position
-        Text(
-            duration.map {
-                String(
-                    localized:
-                        "\(MediaTitleFormatting.artist(artist)) · \(AllstarrPresentation.duration(elapsed)) of \(AllstarrPresentation.duration($0))"
-                )
-            } ?? String(localized: "\(MediaTitleFormatting.artist(artist)) · \(AllstarrPresentation.duration(elapsed))")
-        )
-        .font(.footnote)
-        .foregroundStyle(palette.primaryText.dimmed(0.65))
-    }
-}
-
-/// The song's progress, kept apart from the sheet for the same reason as `WrongLyricsSongTime`.
+/// The song's progress with its times, kept apart so the player's ten-a-second position updates redraw only this line.
+/// It is the player's own bar, so any part of the playing song can be compared; another song's stands still.
+///
+/// The times stand at the bar's two ends, always. Shown under it only while a finger dragged, they had no room there
+/// and lay over the lyrics, and the bar, which grows sideways under a finger, reached out past the cards.
 private struct WrongLyricsProgress: View {
+    let track: PlayableTrack
     let duration: TimeInterval?
     let position: TimeInterval
     let isCurrentSong: Bool
-    @Environment(PlayerController.self) private var player: PlayerController?
+    let seek: @MainActor (TimeInterval) -> Void
     @Environment(\.allstarrSheetPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let elapsed = isCurrentSong ? player?.position ?? position : position
-        GeometryReader { geometry in
-            let progress = duration.flatMap { $0.isFinite && $0 > 0 ? min(1, max(0, elapsed / $0)) : nil } ?? 0
-            Capsule()
-                .fill(palette.primaryText.opacity(0.15))
-                .overlay(alignment: .leading) {
-                    Capsule().fill(palette.primaryText).frame(width: geometry.size.width * progress)
-                }
-        }
-        .frame(height: 4)
-        .accessibilityHidden(true)
+        // At the largest text sizes the times would leave no bar between them, so they get a line under it.
+        let isInline = !dynamicTypeSize.isAccessibilitySize
+        NowPlayingScrubber(
+            position: isCurrentSong ? nil : position, duration: duration, quality: nil, color: palette.primaryText,
+            onSeek: seek, track: track, isInline: isInline, labelIsApart: isInline, showsQuality: false
+        )
+        // A finger's room goes on under the line, into the margin the cards keep.
+        .frame(height: isInline ? NowPlayingStageBarPlan.lineHeight : nil, alignment: .top)
+        .allowsHitTesting(isCurrentSong)
+        .accessibilityHidden(!isCurrentSong)
     }
 }

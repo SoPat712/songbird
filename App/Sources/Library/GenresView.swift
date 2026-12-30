@@ -3,39 +3,53 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// Every genre in the library, A to Z, each opening its songs. Search keeps its own handful of genre chips; this
-/// is the whole list, from Library.
+/// Every genre in the library, A to Z, as the tiles Search shows a handful of, each opening its songs. From Library and
+/// from Search's "All genres".
 struct GenresView: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
-    @State private var genres: [MusicGenre] = []
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var genres: [LibraryGenre] = []
+    /// The server's names that `genres` was made of.
+    @State private var names: [String] = []
     @State private var loadedSource: LibrarySourceID?
     @State private var isLoading = true
     @State private var hasError = false
+
+    /// Two columns on a phone, four on its side; on a tablet four as in Search, and five where the page is wider still. At
+    /// the largest text sizes half as many.
+    private var columns: [GridItem] {
+        let smallest: CGFloat = widePage == nil ? 138 : 170
+        return [
+            GridItem(
+                .adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? smallest * 2 : smallest), spacing: 12,
+                alignment: .top)
+        ]
+    }
 
     var body: some View {
         let source = accounts.currentLibrarySource
         let isCurrent = loadedSource != nil && loadedSource?.accountID == source.accountID
         let shown = isCurrent ? genres : []
+        let header = LibraryPageHeader(
+            title: String(localized: "Genres"),
+            count: isCurrent && !(shown.isEmpty && (isLoading || hasError)) ? shown.count : nil,
+            spokenCount: String(AttributedString(localized: "^[\(shown.count) genre](inflect: true)").characters))
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                LibraryPageHeader(
-                    title: String(localized: "Genres"),
-                    count: isCurrent && !(shown.isEmpty && (isLoading || hasError)) ? shown.count : nil,
-                    spokenCount: String(
-                        AttributedString(localized: "^[\(shown.count) genre](inflect: true)").characters)
-                )
-                let margin = widePage == nil ? pageMargin : 0
-                OpeningRows {
-                    ForEach(shown, id: \.self) { genre in
+                header
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(shown, id: \.name) { tile in
+                        let genre = MusicGenre(name: tile.name)
                         NavigationLink(value: AnyHashable(genre)) {
-                            GenreRow(title: genre.title, margin: margin)
+                            LibraryGenreTile(genre: genre, look: tile.look)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, pageMargin - margin)
+                .padding(.top, 4)
+                .padding(.horizontal, pageMargin)
                 if hasError, !shown.isEmpty {
                     InlineLoadError(
                         message: String(localized: "Couldn't load genres"),
@@ -48,6 +62,7 @@ struct GenresView: View {
             .padding(.bottom, 20)
             .pageReadingWidth()
         }
+        .libraryTitleInBar(header)
         .overlay {
             if shown.isEmpty {
                 if !isCurrent || isLoading {
@@ -68,13 +83,19 @@ struct GenresView: View {
         .refreshesItself { await load(source) }
         .task(id: source) { await load(source) }
         .tint(SongbirdColor.accent)
+        #if DEBUG
+        .debugRouteLoaded("genres", when: isCurrent && !isLoading)
+        #endif
     }
 
     private func load(_ source: LibrarySourceID) async {
         isLoading = true
         hasError = false
         // Another account's genres never stand in for this one's.
-        if loadedSource?.accountID != source.accountID { genres = [] }
+        if loadedSource?.accountID != source.accountID {
+            genres = []
+            names = []
+        }
         defer { if loadedSource == source { isLoading = false } }
         guard let connection = accounts.currentMusicConnection else {
             loadedSource = source
@@ -84,41 +105,19 @@ struct GenresView: View {
         do {
             let names = try await connection.musicLibrary.musicGenres(matching: "", limit: 1_000)
             guard !Task.isCancelled else { return }
-            // One row per name, however the server's libraries spell it twice.
-            var seen: Set<String> = []
-            genres = names.map(MusicGenre.init(name:))
-                .filter { seen.insert($0.title.lowercased()).inserted }
-                .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            // The page loads again on every return from a genre, while it slides back in: hundreds of names are not
+            // taken apart for nothing then, and never on the main thread.
+            if names != self.names {
+                let tiles = await Task.detached { GenreArt.tiles(for: names) }.value
+                guard !Task.isCancelled else { return }
+                genres = tiles
+                self.names = names
+            }
             loadedSource = source
         } catch {
             guard !Task.isCancelled else { return }
             loadedSource = source
             hasError = true
         }
-    }
-}
-
-/// One genre in the list: its name, a chevron, and a divider that starts at the name, as in Library's list.
-private struct GenreRow: View {
-    let title: String
-    /// The page's margin, where the row reaches the page's edges; none in a wide page's columns.
-    let margin: CGFloat
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                RowChevron()
-            }
-            .padding(.vertical, 13)
-            .padding(.trailing, margin)
-            Divider()
-        }
-        .padding(.leading, margin)
-        .contentShape(.rect)
     }
 }

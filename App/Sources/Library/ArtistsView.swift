@@ -72,41 +72,47 @@ struct ArtistsContent: View {
     @Binding var sort: ArtistSort
     let refresh: @MainActor @Sendable () async -> Void
     let retry: @MainActor @Sendable () async -> Void
+    /// Rows until the listener chooses covers: a thousand names are found faster in a list.
+    @AppStorage(CoverLayout.artistsKey) private var chosenLayout = CoverLayout.list
     @Environment(\.widePage) private var widePage
+    @Environment(\.titleStandsInBar) private var titleStandsInBar
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.readingContentWidth) private var readingContentWidth
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var indexedLetter = "A"
+    @State private var place = CoverPlace()
+    @State private var indexMark = LetterIndexMark()
+    @State private var coasting = CoastingList()
     @State private var indexInset = LetterIndexInset()
     @State private var preparedSections: [ArtistLetterSection] = []
 
     private var sections: [ArtistLetterSection] { cachedSections ?? preparedSections }
+    private var layout: CoverLayout {
+        chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+    }
 
     var body: some View {
+        let header = LibraryPageHeader(
+            title: String(localized: "Artists"), count: total, spokenCount: spokenCount, isBesideLetters: sort == .name)
+        let headerHeight = LibraryPageHeader.height(titleStandsInBar: titleStandsInBar)
         GeometryReader { geometry in
+            let width = min(geometry.size.width, readingContentWidth) - pageMargin - edgeRoom
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        LibraryPageHeader(
-                            title: String(localized: "Artists"), count: total, spokenCount: spokenCount,
-                            isBesideLetters: sort == .name
-                        )
-                        .onGeometryChange(for: CGFloat.self) { header in
-                            max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
+                        header.standsIn(coasting).onGeometryChange(for: CGFloat.self) { header in
+                            max(headerHeight, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
                         } action: {
                             indexInset.top = $0
                         }
 
                         PlaceholderReveal(isPlaceholder: artists.isEmpty && isLoading, spacing: 8) {
                             if artists.isEmpty {
-                                firstPageState
-                                    .frame(
-                                        maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60),
-                                        alignment: .top
-                                    )
+                                firstPageState(width: width)
+                                    .fillsLibraryPage(height: geometry.size.height, alignment: .top)
                                     .revealSlot(0)
                             } else {
-                                artistRows
+                                artistGrid(width: width, listTop: { geometry.frame(in: .global).minY })
                                 if isLoading {
                                     MoreRowsLoading(spokenLabel: String(localized: "Loading more artists"))
                                 } else if hasError {
@@ -120,41 +126,32 @@ struct ArtistsContent: View {
                                 }
                             }
                         } placeholder: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                if sort == .name {
-                                    // Room for the first letter's heading, so the rows land where the artists will.
-                                    Text(verbatim: "A")
-                                        .font(.footnote.bold())
-                                        .padding(.bottom, 4)
-                                        .hidden()
-                                }
-                                ShimmerSkeleton(
-                                    layout: .artists, showsTitle: false, firstSlot: sort == .name ? 1 : 0,
-                                    wideCount: 24, opensPages: true)
-                            }
-                            .padding(.horizontal, pageMargin)
-                            .accessibilityLabel("Loading artists")
+                            loadingPlaceholder(width: width)
                         }
                     }
                     .padding(.bottom, 20)
                     .pageReadingWidth()
                 }
+                .libraryTitleInBar(header)
                 .refreshesItself(automatically: artists.count <= QuietRefreshRule.longestListReloaded) {
                     await refresh()
                 }
+                .keepsCoverPlace(place, layout: layout, hasSections: true, ids: { shownIDs }, scroll: proxy)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) { sortMenu(proxy: proxy) }
+                    ToolbarItem(placement: .topBarTrailing) { layoutMenu(proxy: proxy) }
                 }
                 .onChange(of: sections.map(\.id), initial: true) {
-                    if !sections.contains(where: { $0.id == indexedLetter }) {
-                        indexedLetter = sections.first?.id ?? "A"
+                    if !sections.contains(where: { $0.id == indexMark.letter }) {
+                        indexMark.start(at: sections.first?.id ?? "A")
                     }
+                }
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { indexMark.scrolledByHand() }
                 }
                 .overlay(alignment: .topTrailing) {
                     if sort == .name, !artists.isEmpty, !dynamicTypeSize.isAccessibilitySize {
-                        let letter = indexedLetter
                         LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
-                            letterIndex(proxy: proxy, height: height, letter: letter)
+                            letterIndex(proxy: proxy, height: height)
                         }
                         .pageReadingWidth(alignment: .trailing)
                     }
@@ -181,17 +178,15 @@ struct ArtistsContent: View {
         total.map { String(AttributedString(localized: "^[\($0) artist](inflect: true)").characters) }
     }
 
-    private func sortMenu(proxy: ScrollViewProxy) -> some View {
-        LibrarySortMenu(
-            "Sort artists",
-            currentChoice: sort == .name
-                ? String(localized: "Name", comment: "Library sort order.")
-                : String(localized: "Recently added", comment: "Library sort order.")
-        ) {
-            Picker("Sort artists", selection: $sort) {
-                Text("Name", comment: "Library sort order.").tag(ArtistSort.name)
-                Text("Recently added").tag(ArtistSort.recentlyAdded)
-            }
+    /// The artists from the page's top to its end: by name the letters decide, and not the server's order.
+    private var shownIDs: [String] {
+        sort == .name ? sections.flatMap { $0.artists.map(\.id) } : artists.map(\.id)
+    }
+
+    private func layoutMenu(proxy: ScrollViewProxy) -> some View {
+        CoverLayoutMenu("View and sort artists", layout: $chosenLayout, currentChoice: sort.libraryTitle) {
+            CoverMenuChoices(
+                title: "Sort by", selection: $sort, choices: Array(ArtistSort.allCases), name: \.libraryTitle)
             if dynamicTypeSize.isAccessibilitySize, sort == .name, !artists.isEmpty {
                 Menu("Jump to Letter") {
                     ForEach(sections) { section in
@@ -203,75 +198,121 @@ struct ArtistsContent: View {
         }
     }
 
-    @ViewBuilder
-    private var artistRows: some View {
-        if widePage == nil { phoneRows } else { wideRows }
-    }
-
-    /// The artists side by side under their letter, which has a row of its own across the page.
-    private var wideRows: some View {
+    /// The artists in the page's layout, by name under their letters. One grid holds all of the layouts, the rows too,
+    /// so that a change of layout moves the pictures to their new places: a second list would load them anew.
+    private func artistGrid(width: CGFloat, listTop: @escaping @Sendable () -> CGFloat) -> some View {
         let slots = revealSlots
-        return OpeningRows {
+        // The tiles bring the room under them: the grid's own would come between a letter and its artists too.
+        return LazyVGrid(columns: columns(width: width), alignment: .leading, spacing: 0) {
             if sort == .name {
-                ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                ForEach(Array(sections.enumerated()), id: \.element.anchor) { index, section in
                     Section {
                         ForEach(section.artists) { artist in
-                            ArtistLibraryRow(artist: artist, leadingPadding: 0, trailingPadding: 0)
-                                .revealSlot(slots[artist.id])
+                            tile(artist).revealSlot(slots[artist.id])
                         }
                     } header: {
                         letterHeading(section.id)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, index == 0 ? 0 : 10)
-                            .padding(.bottom, 4)
-                            .id(section.id)
+                            .tellsLetterIndex(
+                                indexMark, letter: section.id, top: listTop, order: { sections.map(\.id) }
+                            )
+                            .id(section.anchor)
                             .accessibilityAddTraits(.isHeader)
                             .revealSlot(slots[Self.headingSlotID(section.id)])
                     }
                 }
             } else {
                 ForEach(artists) { artist in
-                    ArtistLibraryRow(artist: artist, leadingPadding: 0, trailingPadding: 0)
-                        .revealSlot(slots[artist.id])
+                    tile(artist).revealSlot(slots[artist.id])
                 }
             }
         }
+        .scrollTargetLayout()
         .padding(.leading, pageMargin)
-        // The letters at the edge need 32 points.
-        .padding(.trailing, sort == .name && !dynamicTypeSize.isAccessibilitySize ? max(32, pageMargin) : pageMargin)
+        .padding(.trailing, isPhoneList ? 0 : edgeRoom)
+        .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
+    }
+
+    private func tile(_ artist: ArtistSummary) -> some View {
+        ArtistLibraryTile(
+            artist: artist, layout: layout, lineEnd: isPhoneList ? (sort == .name ? 32 : pageMargin) : 0
+        )
+        .padding(.bottom, layout.rowSpacing)
+        .tellsCoverPlace(place, id: artist.id)
+    }
+
+    /// One row under the other, each with a line that runs on to the screen's edge.
+    private var isPhoneList: Bool { layout == .list && widePage == nil }
+
+    /// Rows stand side by side on a wide page, in the columns of `OpeningRows`.
+    private func columns(width: CGFloat) -> [GridItem] {
+        let isAccessibilitySize = dynamicTypeSize.isAccessibilitySize
+        guard layout == .list, let widePage else {
+            return layout.columns(width: width, isAccessibilitySize: isAccessibilitySize)
+        }
+        return Array(
+            repeating: GridItem(.flexible(), spacing: widePage.margin, alignment: .top),
+            count: WidePage.openingRowColumns(
+                in: widePage.contentWidth, spacing: widePage.margin, isAccessibilitySize: isAccessibilitySize))
+    }
+
+    /// The letters at the edge need 32 points, beside covers as beside rows.
+    private var edgeRoom: CGFloat {
+        sort == .name && !dynamicTypeSize.isAccessibilitySize ? max(32, pageMargin) : pageMargin
     }
 
     private func letterHeading(_ letter: String) -> some View {
         Text(letter)
             .font(.footnote.bold())
             .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, layout == .list ? 4 : 8)
     }
 
-    private var phoneRows: some View {
-        let slots = revealSlots
-        return LazyVStack(alignment: .leading, spacing: 0) {
-            if sort == .name {
-                ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                    letterHeading(section.id)
-                        .padding(.leading, 16)
-                        .padding(.trailing, 44)
-                        .padding(.top, index == 0 ? 0 : 10)
-                        .padding(.bottom, 4)
-                        .id(section.id)
-                        .accessibilityAddTraits(.isHeader)
-                        .revealSlot(slots[Self.headingSlotID(section.id)])
-                    ForEach(section.artists) { artist in
-                        ArtistLibraryRow(artist: artist, trailingPadding: 32)
-                            .revealSlot(slots[artist.id])
+    @ViewBuilder
+    private func loadingPlaceholder(width: CGFloat) -> some View {
+        if layout == .list {
+            VStack(alignment: .leading, spacing: 0) {
+                // Room for the first letter's heading, so the rows land where the artists will.
+                if sort == .name { letterHeading("A").hidden() }
+                ShimmerSkeleton(
+                    layout: .artists, showsTitle: false, firstSlot: sort == .name ? 1 : 0, wideCount: 24,
+                    opensPages: true)
+            }
+            .padding(.leading, pageMargin)
+            .padding(.trailing, widePage == nil ? pageMargin : edgeRoom)
+            .accessibilityLabel("Loading artists")
+        } else {
+            placeholderCovers(width: width)
+                .shimmering()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Loading artists")
+        }
+    }
+
+    /// Empty tiles in the page's layout, round as the artists' pictures.
+    private func placeholderCovers(width: CGFloat) -> some View {
+        let firstSlot = sort == .name ? 1 : 0
+        let count = layout.placeholderCount(width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        return VStack(alignment: .leading, spacing: 0) {
+            if sort == .name { letterHeading("A").hidden() }
+            LazyVGrid(columns: columns(width: width), alignment: .leading, spacing: 0) {
+                ForEach(0..<count, id: \.self) { index in
+                    CoverTile(
+                        title: "Artist name", subtitle: "12 albums", shortSubtitle: "12 albums", isRound: true,
+                        layout: layout
+                    ) { _ in
+                        Color(.systemGray5)
                     }
-                }
-            } else {
-                ForEach(artists) { artist in
-                    ArtistLibraryRow(artist: artist, trailingPadding: 16)
-                        .revealSlot(slots[artist.id])
+                    .padding(.bottom, layout.rowSpacing)
+                    .revealSlot(firstSlot + index)
                 }
             }
         }
+        .padding(.leading, pageMargin)
+        .padding(.trailing, edgeRoom)
+        .redacted(reason: .placeholder)
+        .allowsHitTesting(false)
     }
 
     private static func headingSlotID(_ letter: String) -> String { "heading:\(letter)" }
@@ -288,7 +329,7 @@ struct ArtistsContent: View {
     }
 
     @ViewBuilder
-    private func letterIndex(proxy: ScrollViewProxy, height: CGFloat, letter shownLetter: String) -> some View {
+    private func letterIndex(proxy: ScrollViewProxy, height: CGFloat) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
             Menu {
                 ForEach(sections) { section in
@@ -304,11 +345,11 @@ struct ArtistsContent: View {
             .accessibilityLabel("Jump to Letter")
         } else {
             LetterIndexBar(
-                height: height, current: shownLetter, inset: indexInset, available: Set(sections.map(\.id)),
+                height: height, mark: indexMark, inset: indexInset, available: Set(sections.map(\.id)),
                 select: { letter, glides in jump(to: letter, proxy: proxy, animated: glides) },
                 step: { offset in
                     guard !sections.isEmpty else { return }
-                    let current = sections.firstIndex { $0.id == indexedLetter } ?? 0
+                    let current = sections.firstIndex { $0.id == indexMark.letter } ?? 0
                     jump(to: sections[min(sections.count - 1, max(0, current + offset))].id, proxy: proxy)
                 }
             )
@@ -322,25 +363,32 @@ struct ArtistsContent: View {
                 (order.firstIndex(of: section.id) ?? 26) >= (order.firstIndex(of: letter) ?? 26)
             } ?? sections.last
         guard let target else { return }
-        indexedLetter = target.id
+        indexMark.jump(to: target.id)
+        coasting.stop()
+        // A letter is another place on the page, which the next change of layout keeps.
+        place.kept = nil
         withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
             // The first letter is the top of the page, title and chips included, rather than the chips half
             // hidden under the top bar.
             if target.id == sections.first?.id {
                 proxy.scrollTo(LibraryPageHeader.topID, anchor: .top)
             } else {
-                proxy.scrollTo(target.id, anchor: .top)
+                proxy.scrollTo(target.anchor, anchor: .top)
             }
         }
     }
 
     @ViewBuilder
-    private var firstPageState: some View {
+    private func firstPageState(width: CGFloat) -> some View {
         if isLoading {
             // The placeholder stands in while the first page loads.
-        } else if hasNothingSaved {
+        } else if hasNothingSaved, layout == .list {
             SavedPagePlaceholder(layout: .artists)
                 .padding(.horizontal, pageMargin)
+        } else if hasNothingSaved {
+            placeholderCovers(width: width)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Nothing saved to show offline")
         } else if hasError {
             PageLoadError(
                 title: String(localized: "Couldn't load artists"),
@@ -353,28 +401,61 @@ struct ArtistsContent: View {
 
 }
 
-private struct ArtistLibraryRow: View {
+/// Where the page scrolls for a letter. A type of its own, because the artists are found by their ids, which are
+/// strings: as one, a letter would also be the id of every artist under it.
+private struct ArtistLetterAnchor: Hashable {
+    let letter: String
+}
+
+extension ArtistLetterSection {
+    fileprivate var anchor: ArtistLetterAnchor { ArtistLetterAnchor(letter: id) }
+}
+
+extension ArtistSort {
+    fileprivate var libraryTitle: String {
+        switch self {
+        case .name: String(localized: "Name", comment: "Library sort order.")
+        case .recentlyAdded: String(localized: "Recently added", comment: "Library sort order.")
+        }
+    }
+}
+
+private struct ArtistLibraryTile: View {
     let artist: ArtistSummary
-    var leadingPadding: CGFloat = 16
-    let trailingPadding: CGFloat
+    let layout: CoverLayout
+    /// How far a row's line runs on after its arrow, under the A–Z slider and to the screen's edge.
+    let lineEnd: CGFloat
     @Environment(\.onPhoneIndex) private var onPhone
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
 
     var body: some View {
+        let name = MediaTitleFormatting.artist(artist.name)
         let counts = ArtistFormatting.counts(artist)
+        let albums = artist.albumCount.map(AlbumFormatting.albumCount) ?? counts
         NavigationLink(value: AnyHashable(artist)) {
-            OpeningRowLabel(
-                title: MediaTitleFormatting.artist(artist.name), subtitle: counts, isRound: true, showsDivider: true,
-                trailingInset: trailingPadding
-            ) {
-                ArtworkImage(url: artist.artworkURL, cornerRadius: 24, placeholder: .person)
+            // Three across has room for the songs beside a short count of albums only, and some covers with them and
+            // some without looked uneven.
+            CoverTile(
+                title: name, subtitle: layout == .medium ? albums : counts, shortSubtitle: albums, isRound: true,
+                layout: layout
+            ) { _ in
+                // More than half of any size, so the hairline around the picture is a circle in every layout.
+                ArtworkImage(url: artist.artworkURL, cornerRadius: 1_000, placeholder: .person)
             }
+            .padding(.trailing, lineEnd)
+            .overlay(alignment: .bottomTrailing) {
+                Rectangle()
+                    .fill(Color(.separator))
+                    .frame(width: lineEnd, height: 0.5)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+            .hoverEffect(.lift, isEnabled: usesTabletLayout && layout != .list)
         }
         .buttonStyle(.plain)
-        .padding(.leading, leadingPadding)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            [MediaTitleFormatting.artist(artist.name), counts].filter { !$0.isEmpty }.joined(separator: ", ")
-        )
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel([name, counts].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Open artist")
         .offlineDimmed(onPhone.map { !$0.holds(artist: artist) } ?? false, opening: AnyHashable(artist))
     }

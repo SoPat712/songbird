@@ -45,7 +45,7 @@ final class CarPlaySearchTab: CarPlayTabContent {
         recentJSON = json
         let rows = SearchRecent.decode(json).prefix(context.maximumItemCount).map { recentRow($0, context: context) }
         list.show(
-            [CarPlayListSection(header: String(localized: "Recent searches").carPlayHeader, rows: Array(rows))],
+            [CarPlayListSection(header: String(localized: "Recent searches"), rows: Array(rows))],
             ifEmpty: CarPlayMessage(
                 String(localized: "No recent searches"),
                 subtitle: String(localized: "Your searches appear here.")
@@ -63,7 +63,7 @@ final class CarPlaySearchTab: CarPlayTabContent {
             }
         let image: CarPlayRowImage =
             recent.kind == .query
-            ? .symbol("magnifyingglass") : .artwork([recent.artworkURL].compactMap { $0 })
+            ? .pastSearch : .artwork([recent.artworkURL].compactMap { $0 })
         return context.row(
             recent.displayTitle, detail: recent.displaySubtitle, image: image, key: key, opens: recent.kind != .song
         ) { [weak self] done in
@@ -170,11 +170,12 @@ final class CarPlaySearchTab: CarPlayTabContent {
                 rows: section.hits.compactMap { hit -> CarPlayRow? in
                     switch hit {
                     case .song(let song):
-                        context.songRow(song.track) { [weak context] in
-                            context?.playNow(song.track, context: searchContext, source: source)
-                        }
-                    case .album(let album): context.albumRow(album)
-                    case .artist(let artist): context.artistRow(artist)
+                        context.row(
+                            context.songEntry(song.track) { [weak context] in
+                                context?.playNow(song.track, context: searchContext, source: source)
+                            })
+                    case .album(let album): context.row(context.albumEntry(album))
+                    case .artist(let artist): context.row(context.artistEntry(artist))
                     case .playlist: nil
                     }
                 })
@@ -183,9 +184,9 @@ final class CarPlaySearchTab: CarPlayTabContent {
 
     private static func header(_ kind: CarPlaySearchSection.Kind) -> String {
         switch kind {
-        case .songs: String(localized: "Songs", comment: "Browse or filter label.").carPlayHeader
-        case .albums: String(localized: "Albums", comment: "Browse or filter label.").carPlayHeader
-        case .artists: String(localized: "Artists", comment: "Browse or filter label.").carPlayHeader
+        case .songs: String(localized: "Songs", comment: "Browse or filter label.")
+        case .albums: String(localized: "Albums", comment: "Browse or filter label.")
+        case .artists: String(localized: "Artists", comment: "Browse or filter label.")
         }
     }
 }

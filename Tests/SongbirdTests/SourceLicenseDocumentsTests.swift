@@ -14,9 +14,39 @@ struct SourceLicenseDocumentsTests {
     @Test(arguments: OpenSourcePackage.all)
     func everyPackageCarriesItsLicenseText(package: OpenSourcePackage) throws {
         let license = try bundled(#require(package.documents.first).fileName)
-        #expect(license.contains(package.license == "MIT" ? "Permission is hereby granted" : "Apache License"))
+        let opening =
+            switch package.license {
+            case "MIT": "Permission is hereby granted"
+            case "BSD-3-Clause": "Redistribution and use in source and binary forms"
+            default: "Apache License"
+            }
+        #expect(license.contains(opening))
         #expect(package.license != "MIT" || license.contains("Copyright"))
         for document in package.documents { #expect(try !bundled(document.fileName).isEmpty) }
+    }
+
+    /// Every instrument on a genre tile comes from a museum object listed on the page.
+    @Test func everyGenrePictureIsListed() throws {
+        let pictures = root.appending(path: "App/Resources/Assets.xcassets/Instruments")
+        let count = try FileManager.default.contentsOfDirectory(atPath: pictures.path)
+            .filter { $0.hasSuffix(".imageset") }.count
+        let list = try bundled(LicenseDocument.genrePictures.fileName)
+        let objects = list.split(separator: "\n").filter {
+            $0.contains("/object/") || $0.contains("/collection/search/")
+        }
+        #expect(objects.count == count)
+        #expect(list.contains("creativecommons.org/publicdomain/zero"))
+    }
+
+    /// So does every print on the setup's first page.
+    @Test func everyWelcomePictureIsListed() throws {
+        let pictures = root.appending(path: "App/Resources/Assets.xcassets/Prints")
+        let count = try FileManager.default.contentsOfDirectory(atPath: pictures.path)
+            .filter { $0.hasSuffix(".imageset") }.count
+        let list = try bundled(LicenseDocument.welcomePictures.fileName)
+        #expect(count > 0)
+        #expect(list.split(separator: "\n").filter { $0.contains("clevelandart.org/art/") }.count == count)
+        #expect(list.contains("creativecommons.org/publicdomain/zero"))
     }
 
     @Test func copiesMatchTheirOriginals() throws {
@@ -28,6 +58,13 @@ struct SourceLicenseDocumentsTests {
             let text = try String(contentsOf: root.appending(path: original), encoding: .utf8)
             #expect(try bundled(copy) == text, "\(copy) differs from \(original)")
         }
+    }
+
+    /// A source file taken from Chromium asks for its license beside the code too.
+    @Test func chromiumsLicenseIsTheOneBesideTheCode() throws {
+        let notices = try String(
+            contentsOf: root.appending(path: "Modules/CastKit/THIRD-PARTY-NOTICES.md"), encoding: .utf8)
+        #expect(try notices.contains(bundled("Chromium-LICENSE.txt")))
     }
 
     /// A package added to the project has to be added to the list too.

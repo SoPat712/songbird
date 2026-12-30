@@ -4,13 +4,13 @@ import SongbirdModels
 import SwiftUI
 
 enum AllstarrFixDestination: String, Identifiable {
-    case wrongSong, wrongLyrics, report
+    case playFrom, wrongSong, wrongLyrics, report
 
     var id: String { rawValue }
 
     var feature: AllstarrCapabilities.Feature {
         switch self {
-        case .wrongSong: .fixesMatch
+        case .playFrom, .wrongSong: .fixesMatch
         case .wrongLyrics: .lyricsSources
         case .report: .reports
         }
@@ -18,6 +18,7 @@ enum AllstarrFixDestination: String, Identifiable {
 
     var title: String {
         switch self {
+        case .playFrom: String(localized: "Play From…", comment: "Song menu: choose which service the song plays from.")
         case .wrongSong:
             String(localized: "Wrong Song?", comment: "Action to choose a different recording of the current song.")
         case .wrongLyrics:
@@ -90,8 +91,9 @@ struct AllstarrFixActions: View {
             }
             #if DEBUG
             .task {
-                // Song Details leaves Wrong Song to the song's menu; a debug run opens it from here all the same.
-                guard let debugDestination, debugDestination == .wrongSong || destinations.contains(debugDestination)
+                // Song Details leaves these two to the song's menu; a debug run opens them from here all the same.
+                guard let debugDestination,
+                    [.wrongSong, .playFrom].contains(debugDestination) || destinations.contains(debugDestination)
                 else { return }
                 // Let Song Details finish presenting before opening its nested sheet.
                 try? await Task.sleep(for: .milliseconds(400))
@@ -208,6 +210,8 @@ private struct AllstarrFixButtons: View {
     @ViewBuilder
     private func icon(for destination: AllstarrFixDestination) -> some View {
         switch destination {
+        case .playFrom:
+            Image(systemName: "arrow.triangle.branch")
         case .wrongSong:
             Image(systemName: "arrow.left.arrow.right")
         case .wrongLyrics:
@@ -278,6 +282,8 @@ struct AllstarrFixSheet: View {
             if let service = openedService ?? currentService {
                 let source = openedSource ?? source
                 switch destination {
+                case .playFrom:
+                    PlayFromSheet(track: track)
                 case .wrongSong:
                     WrongSongSheet(track: track, service: service, source: source)
                 case .wrongLyrics:

@@ -10,7 +10,8 @@ extension EnvironmentValues {
     @Entry var playerIsWide = false
 }
 
-/// The playing position and the five buttons: one row over the other, or all on one line where the page is wide.
+/// The playing position and the five buttons: one row over the other, all on one line where the page is wide, or at
+/// their places in the bar of an iPad on its side.
 struct NowPlayingStageControls: View, Equatable {
     let playbackID: UUID?
     /// A fixed position for fixtures; nil follows the player, read only by the scrubber.
@@ -27,9 +28,8 @@ struct NowPlayingStageControls: View, Equatable {
     let track: PlayableTrack?
     let color: Color
     let look: NowPlayingStageLook
-    var showsTimes = true
-    var showsQuality = true
-    /// Sideways the lit Up next button changes the size of the list, rather than putting it away.
+    /// Sideways the service's mark stands before the quality, between the times; upright it is in the row of small
+    /// buttons. And sideways the lit Up next button changes the size of the list, rather than putting it away.
     var liesSideways = true
     let onSeek: @MainActor (TimeInterval) -> Void
     let onPrevious: @MainActor () -> Void
@@ -49,9 +49,8 @@ struct NowPlayingStageControls: View, Equatable {
             && lhs.quality == rhs.quality && lhs.isPlaying == rhs.isPlaying && lhs.canGoNext == rhs.canGoNext
             && lhs.showsLyrics == rhs.showsLyrics && lhs.showsQueue == rhs.showsQueue
             && lhs.supportsLyrics == rhs.supportsLyrics && lhs.hasLyrics == rhs.hasLyrics && lhs.track == rhs.track
-            && lhs.showsTimes == rhs.showsTimes && lhs.showsQuality == rhs.showsQuality
-            && lhs.liesSideways == rhs.liesSideways
-            && lhs.color == rhs.color && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
+            && lhs.liesSideways == rhs.liesSideways && lhs.color == rhs.color
+            && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
             && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
     }
 
@@ -70,7 +69,9 @@ struct NowPlayingStageControls: View, Equatable {
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageControls")
         Group {
-            if look.controlsAreOneLine {
+            if let plan = look.barPlan {
+                bar(plan)
+            } else if look.controlsAreOneLine {
                 HStack(spacing: 6) {
                     transport(isOneLine: true)
                     scrubber(isInline: true)
@@ -80,8 +81,8 @@ struct NowPlayingStageControls: View, Equatable {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                // Upright the song's source is at the foot of the bar, not between the times. The position moves down
-                // into the room that left, away from the bar's handle.
+                // Upright the service's mark is at the foot of the bar, and the row between the times is only as high
+                // as they are. The position moves down into the room that left, away from the bar's handle.
                 VStack(spacing: liesSideways ? 2 : 2 - Self.uprightDrop) {
                     scrubber(isInline: false)
                         .padding(.top, liesSideways ? 0 : Self.uprightDrop)
@@ -106,11 +107,30 @@ struct NowPlayingStageControls: View, Equatable {
         .foregroundStyle(color)
     }
 
-    private func scrubber(isInline: Bool) -> some View {
+    private func bar(_ plan: NowPlayingStageBarPlan) -> some View {
+        ZStack {
+            scrubber(isInline: true, labelIsApart: true)
+                .frame(width: plan.line.width, height: plan.line.height, alignment: .top)
+                .position(x: plan.line.midX, y: plan.line.midY)
+            NowPlayingStageBarLabel(
+                track: track, quality: quality, color: color, pill: sourcePill
+            )
+            .frame(width: plan.label.width, height: plan.label.height)
+            .position(x: plan.label.midX, y: plan.label.midY)
+            HStack(spacing: 0) { transport(isOneLine: false) }
+                .frame(width: 2 * plan.spacing + 44)
+                .position(plan.play)
+            if let lyrics = plan.lyrics { lyricsButton.position(lyrics) }
+            queueButton.position(plan.queue)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func scrubber(isInline: Bool, labelIsApart: Bool = false) -> some View {
         NowPlayingScrubber(
             position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track,
-            namesRemoteDevice: true, sourcePill: sourcePill, isInline: isInline, showsTimes: showsTimes,
-            showsQuality: showsQuality
+            namesRemoteDevice: true, sourcePill: sourcePill, isInline: isInline, labelIsApart: labelIsApart,
+            namesSource: liesSideways
         )
         .id(playbackID)
         .onGeometryChange(for: CGRect.self) {
@@ -153,15 +173,21 @@ struct NowPlayingStageControls: View, Equatable {
 
     @ViewBuilder private var lyricsButton: some View {
         if supportsLyrics {
-            modeButton(
-                systemImage: "quote.bubble", size: 21, selected: showsLyrics,
-                label: showsLyrics
-                    ? String(localized: "Lyrics on, change their size") : String(localized: "Show Lyrics"),
-                action: onLyrics
-            )
-            .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
-            .keyboardShortcut("l", modifiers: .command)
-            .disabled(!hasLyrics)
+            let label =
+                showsLyrics ? String(localized: "Lyrics on, change their size") : String(localized: "Show Lyrics")
+            modeButton(systemImage: "quote.bubble", selected: showsLyrics, label: label, action: onLyrics)
+                .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
+                .disabled(!hasLyrics)
+                .background {
+                    // The shortcut is on a button of its own: one with a shortcut that was disabled from the start, on
+                    // a page already in sight, often missed that it was and stayed bright.
+                    if hasLyrics {
+                        Button(label, action: onLyrics)
+                            .keyboardShortcut("l", modifiers: .command)
+                            .hidden()
+                            .accessibilityHidden(true)
+                    }
+                }
         } else {
             // The lyrics button's empty slot, so Play stays in the middle opposite the queue button.
             Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
@@ -170,21 +196,20 @@ struct NowPlayingStageControls: View, Equatable {
 
     private var queueButton: some View {
         modeButton(
-            systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue,
+            systemImage: "list.bullet", selected: showsQueue,
             label: !showsQueue
                 ? String(localized: "Show Up Next")
-                : liesSideways
+                : liesSideways && (hasLyrics || !supportsLyrics)
                     ? String(localized: "Up Next, showing. Change its size") : String(localized: "Hide Up Next"),
             action: onQueue)
     }
 
-    /// Sizes differ per symbol so the tall bubble and the wide queue glyph carry the same weight.
     private func modeButton(
-        systemImage: String, size: CGFloat, selected: Bool, label: String, action: @escaping @MainActor () -> Void
+        systemImage: String, selected: Bool, label: String, action: @escaping @MainActor () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: size, weight: .semibold))
+                .font(.system(size: 21, weight: .semibold))
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         }
@@ -210,7 +235,7 @@ private struct SmallCoverSymbol: ViewModifier {
 }
 
 /// AirPlay, karaoke, translate and the sleep timer. Each keeps its place whatever the song, so a tap never finds
-/// another one there. Upright, the song's source or quality stands in their middle.
+/// another one there. Upright, the mark of the service that the song comes from stands under Play.
 struct NowPlayingStageSmallButtons: View, Equatable {
     let shown: [NowPlayingSmallButton]
     let track: PlayableTrack?
@@ -223,7 +248,7 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     /// An iPad's stand under the large buttons, or side by side in the strip over full lyrics.
     var isTablet = false
     let slot: LyricsPaneButtonsSlot
-    /// The file's quality, for the label between the buttons.
+    /// The file's quality, which the mark says to VoiceOver.
     var quality: AudioQuality? = nil
     let onSleepTimer: @MainActor () -> Void
 
@@ -235,14 +260,16 @@ struct NowPlayingStageSmallButtons: View, Equatable {
 
     @State private var sourcePill = SongPlaybackPillState()
     @Environment(\.lyricsKaraokeControls) private var karaokeControls: KaraokeControlsState?
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
 
     private var color: Color { palette.primaryText }
+    private static let beforeMark: [NowPlayingSmallButton] = [.playOn, .karaoke]
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageSmallButtons")
         Group {
             if isTablet {
-                NowPlayingTabletSmallButtonRow {
+                NowPlayingSmallButtonRow(centers: NowPlayingSmallButtonColumns.tabletCenters) {
                     ForEach(shown, id: \.self) { view(of: $0) }
                 }
             } else if liesSideways {
@@ -253,27 +280,23 @@ struct NowPlayingStageSmallButtons: View, Equatable {
                     }
                 }
             } else {
-                NowPlayingSmallButtonRow {
-                    ForEach(shown.filter { $0.column < NowPlayingSmallButtonColumns.label }, id: \.self) {
-                        inColumn($0)
+                NowPlayingSmallButtonRow(centers: NowPlayingSmallButtonColumns.centers) {
+                    ForEach(shown.filter(Self.beforeMark.contains), id: \.self) { view(of: $0) }
+                    // Its place is kept while a song's service isn't known yet.
+                    if factsStore?.isEnabled == true {
+                        ZStack {
+                            if let track {
+                                SongPlaybackMark(track: track, quality: quality, color: color, pill: sourcePill)
+                            }
+                        }
+                        .frame(width: 44, height: 44)
                     }
-                    NowPlayingStageSoundLabel(track: track, quality: quality, color: color, pill: sourcePill)
-                        .layoutValue(
-                            key: NowPlayingSmallButtonRow.Column.self, value: NowPlayingSmallButtonColumns.label)
-                    ForEach(shown.filter { $0.column > NowPlayingSmallButtonColumns.label }, id: \.self) {
-                        inColumn($0)
-                    }
+                    ForEach(shown.filter { !Self.beforeMark.contains($0) }, id: \.self) { view(of: $0) }
                 }
             }
         }
         .font(.body)
         .foregroundStyle(color)
-    }
-
-    private func inColumn(_ button: NowPlayingSmallButton) -> some View {
-        view(of: button)
-            .frame(minWidth: 44, minHeight: 44)
-            .layoutValue(key: NowPlayingSmallButtonRow.Column.self, value: button.column)
     }
 
     @ViewBuilder
@@ -288,55 +311,18 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     }
 }
 
-extension NowPlayingSmallButton {
-    /// Its place in the upright bar's row, around the label in the middle.
-    fileprivate var column: Int {
-        switch self {
-        case .playOn: 0
-        case .karaoke: 1
-        case .translate: 3
-        case .sleepTimer: 4
-        }
-    }
-}
-
-/// The upright bar's small buttons, each under a large one. The label gets the width it needs first: between two
-/// stacks that share the row it was left with none, and only the service's mark showed.
+/// A row of small buttons, each in the middle of its place.
 private struct NowPlayingSmallButtonRow: Layout {
-    struct Column: LayoutValueKey {
-        static let defaultValue = 0
-    }
+    /// The places' middles, for the number of buttons and the row's width.
+    let centers: @Sendable (_ count: Int, _ width: CGFloat) -> [CGFloat]
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(
-            width: proposal.width ?? 5 * NowPlayingSmallButtonColumns.button,
-            height: subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let label = NowPlayingSmallButtonColumns.label
-        let room = ProposedViewSize(
-            width: NowPlayingSmallButtonColumns.labelRoom(width: bounds.width), height: bounds.height)
-        let labelWidth = subviews.first { $0[Column.self] == label }?.sizeThatFits(room).width ?? 0
-        let centers = NowPlayingSmallButtonColumns.centers(width: bounds.width, labelWidth: labelWidth)
-        for view in subviews {
-            let column = view[Column.self]
-            view.place(
-                at: CGPoint(x: bounds.minX + centers[column], y: bounds.midY), anchor: .center,
-                proposal: column == label ? room : .unspecified)
-        }
-    }
-}
-
-/// An iPad's small buttons. Spread over the row by themselves they stood between the large ones above.
-private struct NowPlayingTabletSmallButtonRow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let button = NowPlayingSmallButtonColumns.button
         return CGSize(width: proposal.width ?? CGFloat(subviews.count) * button, height: proposal.height ?? button)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let centers = NowPlayingSmallButtonColumns.tabletCenters(count: subviews.count, width: bounds.width)
+        let centers = centers(subviews.count, bounds.width)
         let step = centers.count > 1 ? centers[1] - centers[0] : bounds.width
         for (view, center) in zip(subviews, centers) {
             // The sleep timer's countdown is wider than a button: at the row's end it reaches inwards.
@@ -349,14 +335,37 @@ private struct NowPlayingTabletSmallButtonRow: Layout {
     }
 }
 
-/// Where the playing song's sound comes from, or its quality. A tap opens the song's details.
+/// The mark of the service that the playing song comes from. A tap lists the others it can play from.
+private struct SongPlaybackMark: View {
+    let track: PlayableTrack
+    let quality: AudioQuality?
+    let color: Color
+    /// Kept by the row, so the mark can change from one song to the next.
+    let pill: SongPlaybackPillState
+    @State private var isPressed = false
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    var body: some View {
+        let sound = NowPlayingSound(track: track, quality: quality, factsStore: factsStore, player: player)
+        if sound.showsSource || pill.shown != nil {
+            SongPlaybackSourceLine(
+                track: track, isPressed: $isPressed, quality: sound.played, color: color, state: pill,
+                part: .mark
+            )
+            .onTapGesture { isPressed = true }
+        }
+    }
+}
+
+/// Where the playing song's sound comes from, or its quality. A tap lists the places it can play from.
 private struct NowPlayingStageSoundLabel: View {
     let track: PlayableTrack?
     let quality: AudioQuality?
     let color: Color
     /// Kept by the row, so the label can change from one song to the next.
     let pill: SongPlaybackPillState
-    @State private var showsDetails = false
+    @State private var isPressed = false
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(PlayerController.self) private var player: PlayerController?
 
@@ -365,9 +374,9 @@ private struct NowPlayingStageSoundLabel: View {
         Group {
             if sound.showsSource || pill.shown != nil, let track {
                 SongPlaybackSourceLine(
-                    track: track, showsDetails: $showsDetails, quality: sound.played, color: color, state: pill
+                    track: track, isPressed: $isPressed, quality: sound.played, color: color, state: pill
                 )
-                .onTapGesture { showsDetails = true }
+                .onTapGesture { isPressed = true }
             } else if let text = sound.text {
                 // The playing position says it to VoiceOver.
                 Text(text)
@@ -381,6 +390,30 @@ private struct NowPlayingStageSoundLabel: View {
         .multilineTextAlignment(.center)
         .lineLimit(2)
         .minimumScaleFactor(0.8)
+    }
+}
+
+/// What an iPad's bar says under Play: a wait, an error or the device playing, or else what the song sounds like.
+private struct NowPlayingStageBarLabel: View {
+    let track: PlayableTrack?
+    let quality: AudioQuality?
+    let color: Color
+    let pill: SongPlaybackPillState
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    var body: some View {
+        let sound = NowPlayingSound(track: track, quality: quality, factsStore: factsStore, player: player)
+        if let notice = sound.notice(namesRemoteDevice: true) {
+            Text(notice)
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            NowPlayingStageSoundLabel(track: track, quality: quality, color: color, pill: pill)
+        }
     }
 }
 
@@ -516,7 +549,7 @@ struct NowPlayingStageFollowButton: View {
     var body: some View {
         LyricsFollowTranslationPill(
             showsFollowButton: slot.buttons?.showsFollowButton ?? false,
-            currentLineSymbol: slot.buttons?.currentLineSymbol ?? "arrow.down.to.line",
+            currentLineIsAbove: slot.buttons?.currentLineIsAbove ?? false,
             showsTranslationButton: false, isOn: false, phase: .idle, toggleFeedback: 0, failureFeedback: 0,
             foreground: color, onFollow: { slot.onFollow() }, onToggle: {}
         )
@@ -558,20 +591,30 @@ struct NowPlayingStageCover: View, Equatable {
                 followsSwipe: !showsNotes, fade: look.shade
             )
             .modifier(NowPlayingStageCoverFace(look: look, front: true))
-            .accessibilityHidden(showsNotes)
+            .modifier(
+                // By touch a drag turns the cover over; by voice an activation does.
+                NowPlayingCoverVoice(
+                    track: track, isSmall: isSmall, showsNotes: showsNotes,
+                    onActivate: { isSmall ? onTap() : onTurn() }
+                )
+            )
+            // On the cover alone: on both sides together it made an element of its own, without a name.
+            .modifier(NowPlayingFullScreenAction(action: onFullScreen))
             ZStack {
                 // The card is always there: made in the middle of a turn, it would have no angle to come from.
                 Color.clear
                 if look.notesAreWanted || showsNotes {
                     LinerNotesContent(
                         track: track, detail: detail, lyrics: lyrics, isLoading: isLoading, color: palette.primaryText,
-                        background: palette.background, includesFlipHint: true, isLarge: isLarge
+                        background: palette.background, onTurnBack: onTurn, isLarge: isLarge
                     )
                     .transformEnvironment(\.dynamicTypeSize) { if isLarge { $0 = $0.larger(by: 3) } }
                     .transition(.identity)
                 }
             }
             .frame(width: side, height: side)
+            // On the words alone: around the card as well it brought the card's picture back as an empty element.
+            .accessibilityHidden(!showsNotes || isSmall)
             .background {
                 if look.notesAreWanted || showsNotes {
                     SongTintedCard(artworkURL: track.artworkURL, palette: palette).transition(.identity)
@@ -586,27 +629,11 @@ struct NowPlayingStageCover: View, Equatable {
             .clipShape(.rect(cornerRadius: look.coverRadius, style: .continuous))
             .modifier(NowPlayingStageCoverFace(look: look, front: false))
             .allowsHitTesting(showsNotes)
-            .accessibilityHidden(!showsNotes)
         }
         .frame(width: side, height: side)
         .shadow(color: .black.opacity(0.35), radius: 24, y: 16)
         .contentShape(.rect(cornerRadius: look.coverRadius))
         .onTapGesture { onTap() }
-        .accessibilityElement(children: showsNotes ? .contain : .ignore)
-        .accessibilityLabel(
-            isSmall
-                ? String(localized: "Show cover")
-                : showsNotes
-                    ? String(localized: "Liner notes")
-                    : String(localized: "\(MediaTitleFormatting.album(track.album ?? track.title)) artwork")
-        )
-        .accessibilityHint(
-            isSmall || showsNotes ? String(localized: "Shows the cover") : String(localized: "Shows liner notes")
-        )
-        .accessibilityAddTraits(.isButton)
-        // By touch a drag turns the cover over; by voice an activation does.
-        .accessibilityAction { isSmall ? onTap() : onTurn() }
-        .modifier(NowPlayingFullScreenAction(action: onFullScreen))
         .sensoryFeedback(.impact(weight: .light), trigger: showsNotes)
     }
 }
@@ -641,12 +668,15 @@ struct NowPlayingStageName: View, Equatable {
     /// Up next is open: its list moves the name along with its rows.
     var isWithQueue = false
     var onFullScreen: (@MainActor () -> Void)? = nil
+    /// How wide the playing song's lines would like to be, for a page whose buttons follow the name's end.
+    var onWidthChange: (@MainActor (CGFloat) -> Void)? = nil
     let onHeightChange: @MainActor (CGFloat) -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.track == rhs.track && lhs.entryID == rhs.entryID && lhs.detail == rhs.detail && lhs.color == rhs.color
             && lhs.artistMenu.key == rhs.artistMenu.key && lhs.isWithQueue == rhs.isWithQueue
             && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
+            && (lhs.onWidthChange == nil) == (rhs.onWidthChange == nil)
     }
 
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -656,16 +686,23 @@ struct NowPlayingStageName: View, Equatable {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            NowPlayingSwipeTitles { neighbour in titles(neighbour) }
-                .fixedSize(horizontal: false, vertical: true)
-                .id(entryID)
-                .transition(
-                    QueueSongTransition(presentation: presentation, isHeader: true, isSideways: !isWithQueue))
+            NowPlayingSwipeTitles { neighbour in
+                if neighbour == nil, let onWidthChange {
+                    NowPlayingWantedWidth(onChange: onWidthChange) { titles(nil) }
+                } else {
+                    titles(neighbour)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .id(entryID)
+            .transition(
+                QueueSongTransition(presentation: presentation, isHeader: true, isSideways: !isWithQueue))
         }
-        // A swipe has already brought its song's name to its place.
-        .animation(
-            isWithQueue || swipe?.arrivedTrackID == track.id ? nil : SongArtworkFace.nameSlide, value: entryID
-        )
+        // A swipe has already brought its song's name to its place, and Up next moves it with its rows.
+        .transaction(value: entryID) { change in
+            guard !isWithQueue, !change.disablesAnimations else { return }
+            change.animation = swipe?.arrivedTrackID == track.id ? nil : SongArtworkFace.nameSlide
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
@@ -685,31 +722,85 @@ struct NowPlayingStageName: View, Equatable {
             ?? (detail?.song.track.id == shown.id ? detail?.song.isExplicit : nil) ?? false
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                // A name a little too long is set smaller rather than cut by its last letters. The line keeps its
-                // full height for it, so the page below stands still from song to song.
+                // A name a little too long is set smaller, and a longer one glides to its end and back. The line keeps
+                // its full height for it, so the page below stands still from song to song.
                 ZStack(alignment: .leadingFirstTextBaseline) {
                     Text(verbatim: "A").hidden()
-                    Text(MediaTitleFormatting.song(shown.title))
-                        .tracking(-0.2)
-                        .minimumScaleFactor(0.8)
+                    GlidingLine(
+                        text: MediaTitleFormatting.song(shown.title), smallest: 0.8, moves: neighbour == nil
+                    )
+                    .tracking(-0.2)
+                    .accessibilityAddTraits(.isHeader)
+                    .modifier(NowPlayingFullScreenAction(action: onFullScreen))
                 }
                 .font(.system(size: titleSize, weight: .bold))
                 .lineLimit(1)
                 if isExplicit { ExplicitBadge().fixedSize() }
             }
-            .accessibilityAddTraits(.isHeader)
-            .modifier(NowPlayingFullScreenAction(action: onFullScreen))
             Group {
                 if neighbour == nil {
                     artistMenu
                 } else {
-                    NowPlayingArtistMenu(artist: MediaTitleFormatting.artist(shown.artist), limitsLines: true)
+                    NowPlayingArtistMenu(
+                        artist: MediaTitleFormatting.artist(shown.artist), limitsLines: true, glides: false)
                 }
             }
             .font(.system(size: artistSize))
             .lineLimit(1)
             .foregroundStyle(color.dimmed(0.7))
         }
+    }
+}
+
+/// Reports how wide its content would like to be, whatever room it has.
+private struct NowPlayingWantedWidth<Content: View>: View {
+    let onChange: @MainActor (CGFloat) -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Measure {
+            content
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width
+                } action: {
+                    onChange($0)
+                }
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// The content as if it were alone, and a clear line over it as wide as it asks for.
+    private struct Measure: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            subviews.first?.sizeThatFits(proposal) ?? .zero
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            guard let content = subviews.first, let line = subviews.last else { return }
+            content.place(at: bounds.origin, proposal: proposal)
+            let width = content.sizeThatFits(.unspecified).width
+            line.place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: 0))
+        }
+    }
+}
+
+/// The star and the menu right after a name go out of the way of the next song's under a swipe. They belong to the song
+/// that is leaving, and come back at the end of the new name.
+private struct NowPlayingStageLeavesUnderSwipe: ViewModifier {
+    let isOn: Bool
+    @Environment(NowPlayingSongSwipe.self) private var swipe: NowPlayingSongSwipe?
+    @State private var isAway = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isAway ? 0 : 1)
+            .onChange(of: isOn && swipe?.neighbour != nil) { _, leaves in
+                withAnimation(leaves ? .easeOut(duration: 0.12) : .easeOut(duration: 0.2).delay(0.12)) {
+                    isAway = leaves
+                }
+            }
     }
 }
 
@@ -721,6 +812,8 @@ struct NowPlayingStageButtons<MenuItems: View>: View {
     let favoriteIsUpdating: Bool
     let keep: ItemFacts.Keep?
     let palette: ArtworkPalette
+    /// They stand right after the name, wherever it ends.
+    var followsName = false
     let onFavorite: @MainActor () -> Void
     @ViewBuilder let menuItems: @MainActor () -> MenuItems
 
@@ -751,6 +844,7 @@ struct NowPlayingStageButtons<MenuItems: View>: View {
             .environment(\.colorScheme, .dark)
         }
         .foregroundStyle(palette.primaryText)
+        .modifier(NowPlayingStageLeavesUnderSwipe(isOn: followsName))
     }
 }
 
@@ -777,7 +871,8 @@ struct NowPlayingLargeTextPage<Content: View, Controls: View>: View {
             if controlsStay { controls }
         }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            max(0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
+            // Not the container's size, which leaves the insets out already.
+            max(0, geometry.visibleRect.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
         } action: { _, height in
             visibleHeight = height
         }

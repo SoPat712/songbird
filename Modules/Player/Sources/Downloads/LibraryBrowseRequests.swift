@@ -55,15 +55,13 @@ public struct LibraryBrowseRequests: Sendable {
         return page
     }
 
-    /// Locates nonalphabetic songs using count-only queries, or returns nil for an empty bucket.
-    public func nonletterSongOffset(total: Int) async throws -> Int? {
-        guard total >= 0 else { throw SongOffsetError.unavailable }
-        let beforeA = try await countSongs("A", nil)
-        guard beforeA >= 0 else { throw SongOffsetError.unavailable }
-        if beforeA > 0 { return 0 }
-        // The bucket can occupy either end of the server's name ordering.
-        let afterZ = try await countSongs(nil, "[")
-        guard afterZ >= 0 else { throw SongOffsetError.unavailable }
-        return afterZ > 0 ? max(0, total - afterZ) : nil
+    /// Counts the songs whose titles the server sorts before the letters or, when it has none, those after them.
+    public func nonletterSongCounts() async throws -> (before: Int, after: Int) {
+        let before = try await countSongs("A", nil)
+        guard before >= 0 else { throw SongOffsetError.unavailable }
+        if before > 0 { return (before, 0) }
+        let after = try await countSongs(nil, "[")
+        guard after >= 0 else { throw SongOffsetError.unavailable }
+        return (0, after)
     }
 }

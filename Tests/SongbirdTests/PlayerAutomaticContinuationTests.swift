@@ -97,6 +97,68 @@ struct PlayerAutomaticContinuationTests {
         #expect(fixture.controller.queue.current?.track == first)
     }
 
+    /// Repeat All stayed on after its list was cleared, and kept Autoplay from filling the empty queue.
+    @Test func clearingARepeatedListLetsAutoplayFollow() async throws {
+        let list = (1...4).map { track("list-\($0)", seconds: 200) }
+        let recommendations = (1...5).map { track("similar-\($0)") }
+        let similar = PlayerTestSimilarTracks(result: recommendations)
+        let fixture = try PlayerRegressionFixture(
+            tracks: list + recommendations, similar: { try await similar.tracks(to: $0, limit: $1) }
+        )
+        defer { fixture.cleanUp() }
+        fixture.controller.setAutoplay(true)
+        fixture.controller.play(list)
+        fixture.controller.setRepeat(.all)
+        #expect(fixture.controller.queue.autoplay.isEmpty)
+
+        fixture.controller.clear(.continuePlaying)
+        #expect(fixture.controller.queue.repeatMode == .off)
+        try await playerEventually {
+            fixture.controller.queue.autoplay.map(\.track.id) == recommendations.map(\.id)
+        }
+        #expect(fixture.controller.queue.current?.track == list[0])
+    }
+
+    @Test func clearingAListLeavesRepeatWhereAutoplayIsOffOrOneSongRepeats() throws {
+        let list = (1...4).map { track("list-\($0)", seconds: 200) }
+        for (autoplay, mode) in [(false, RepeatMode.all), (true, .one)] {
+            let fixture = try PlayerRegressionFixture(tracks: list)
+            defer { fixture.cleanUp() }
+            fixture.controller.setAutoplay(autoplay)
+            fixture.controller.play(list)
+            fixture.controller.setRepeat(mode)
+            fixture.controller.clear(.continuePlaying)
+            #expect(fixture.controller.queue.repeatMode == mode)
+        }
+    }
+
+    @Test func askingForAutoplayTurnsRepeatOff() async throws {
+        let first = track("first", seconds: 200)
+        let recommendations = (1...5).map { track("similar-\($0)") }
+        let similar = PlayerTestSimilarTracks(result: recommendations)
+        let fixture = try PlayerRegressionFixture(
+            tracks: [first] + recommendations, similar: { try await similar.tracks(to: $0, limit: $1) }
+        )
+        defer { fixture.cleanUp() }
+        fixture.controller.setAutoplay(true)
+        fixture.controller.setRepeat(.one)
+        fixture.controller.play([first])
+        #expect(fixture.controller.queue.autoplay.isEmpty)
+
+        await similar.hold()
+        fixture.controller.renewAutoplay()
+        #expect(fixture.controller.queue.repeatMode == .off)
+        #expect(fixture.controller.isRenewingAutoplay)
+        await similar.release()
+        try await playerEventually { fixture.controller.queue.autoplay.count == 5 }
+        #expect(!fixture.controller.isRenewingAutoplay)
+
+        fixture.controller.setAutoplay(false)
+        fixture.controller.setRepeat(.all)
+        fixture.controller.setAutoplay(true)
+        #expect(fixture.controller.queue.repeatMode == .off)
+    }
+
     @Test func disablingAutoplayEndsTheWaitAndIgnoresTheLateResponse() async throws {
         let last = track("last", seconds: 1)
         let recommendations = (1...3).map { track("similar-\($0)") }

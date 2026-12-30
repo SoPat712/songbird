@@ -33,6 +33,17 @@ struct PlaylistMosaic: View {
         .accessibilityHidden(true)
     }
 
+    /// The colors of the picture as it is drawn: of the first cover, with how light or dark all of its covers are.
+    static func palette(for urls: [URL]) async -> ArtworkPalette? {
+        let covers = MixPresentation.mosaicCovers(urls)
+        guard covers.count == 4 else { return await ArtworkPalette.load(from: covers.first) }
+        async let first = ArtworkPalette.load(from: covers[0])
+        async let second = ArtworkPalette.load(from: covers[1])
+        async let third = ArtworkPalette.load(from: covers[2])
+        async let fourth = ArtworkPalette.load(from: covers[3])
+        return await .mosaic([first, second, third, fourth])
+    }
+
     private func cover(_ index: Int) -> some View {
         ArtworkImage(url: covers[index], cornerRadius: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -53,8 +64,8 @@ enum PlaylistFormatting {
 
     static func metadata(_ playlist: PlaylistSummary) -> String {
         let minutes = Int(max(0, playlist.duration.isFinite ? playlist.duration : 0)) / 60
-        // Some servers report 0 for a playlist's length; show the song count alone then.
-        guard minutes > 0 else { return songs(playlist.songCount) }
+        // Some servers report 0 for a playlist's length, others one for songs that are gone; show the song count alone.
+        guard minutes > 0, playlist.songCount > 0 else { return songs(playlist.songCount) }
         let duration =
             minutes >= 60
             ? String(
@@ -79,6 +90,8 @@ struct PlaylistSummaryRow: View {
     var subtitle: String? = nil
     var showsChevron = true
     var isAdded = false
+    /// Where the playlist lives, on a page that offers playlists of more than one place.
+    var home: AllstarrProvider? = nil
     /// Library lists draw a divider from the name, never under the picture.
     var showsDivider = false
 
@@ -92,8 +105,13 @@ struct PlaylistSummaryRow: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(SongbirdColor.accent)
                         .accessibilityHidden(true)
+                        .transition(.opacity)
                 } else if showsChevron {
                     RowChevron()
+                }
+                if let home {
+                    SongProviderIcon(provider: home, size: 26)
+                        .accessibilityHidden(true)
                 }
             }
         )
@@ -147,20 +165,23 @@ private struct PlaylistContextMenu: ViewModifier {
         content
             .contextMenu { menu }
             .accessibilityActions { accessibilityButtons }
-            .alert("Couldn't load playlist", isPresented: $showsError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Try again.")
-            }
-            .alert("No songs yet", isPresented: $showsEmpty) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Add songs to this playlist to play it.")
-            }
-            .alert("Playlist isn't downloaded", isPresented: $showsNotOnPhone) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Connect to your server to play this playlist, or download it before going offline.")
+            .rarely(showsError || showsEmpty || showsNotOnPhone) {
+                $0
+                    .alert("Couldn't load playlist", isPresented: $showsError) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Try again.")
+                    }
+                    .alert("No songs yet", isPresented: $showsEmpty) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Add songs to this playlist to play it.")
+                    }
+                    .alert("Playlist isn't downloaded", isPresented: $showsNotOnPhone) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Connect to your server to play this playlist, or download it before going offline.")
+                    }
             }
     }
 
@@ -386,7 +407,8 @@ enum QueueConfirmation {
 
     private static weak var shown: UIView?
 
-    static func show(_ message: String, systemImage: String) {
+    /// `seconds` is how long it stays; a sentence takes longer to read than the name of an action.
+    static func show(_ message: String, systemImage: String, seconds: Double = 1.4) {
         guard
             let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                 .first(where: { $0.activationState == .foregroundActive }),
@@ -435,7 +457,7 @@ enum QueueConfirmation {
         }
         UIAccessibility.post(notification: .announcement, argument: message)
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.4))
+            try? await Task.sleep(for: .seconds(seconds))
             UIView.animate(withDuration: 0.3, animations: { card.alpha = 0 }) { _ in card.removeFromSuperview() }
         }
     }

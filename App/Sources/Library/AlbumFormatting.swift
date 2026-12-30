@@ -8,6 +8,18 @@ enum AlbumFormatting {
         }
     }
 
+    /// The first of the artists a release is credited to: a soundtrack's full credit ran past its cover.
+    static func leadArtist(_ album: AlbumSummary) -> String {
+        MediaTitleFormatting.artist(album.artist.components(separatedBy: ", ").first ?? album.artist)
+    }
+
+    /// Singles, EPs and albums together.
+    static func releaseCount(_ count: Int) -> String {
+        CachedFormatting.count(count, noun: "release") {
+            String(AttributedString(localized: "^[\($0) release](inflect: true)").characters)
+        }
+    }
+
     static func artistAndYear(_ album: AlbumSummary) -> String {
         [MediaTitleFormatting.artist(album.artist), album.year.map { $0.formatted(.number.grouping(.never)) }]
             .compactMap { $0 }
@@ -37,7 +49,8 @@ enum AlbumFormatting {
 
     static func eyebrow(_ album: AlbumSummary, genres: [String]) -> String {
         [
-            String(localized: "ALBUM", comment: "Album detail header."), genres.first?.uppercased(),
+            String(localized: "ALBUM", comment: "Album detail header."),
+            genres.lazy.compactMap(MediaTitleFormatting.knownGenre).first?.uppercased(),
             album.year.map { $0.formatted(.number.grouping(.never)) },
         ]
         .compactMap { $0 }
@@ -45,8 +58,9 @@ enum AlbumFormatting {
         .joined(separator: " · ")
     }
 
-    static func metadata(songCount: Int, duration: TimeInterval, playCount: Int?) -> String {
-        var parts = [songs(songCount), albumDuration(duration)]
+    static func metadata(songCount: Int, duration: TimeInterval?, playCount: Int?) -> String {
+        var parts = [songs(songCount)]
+        if let duration { parts.append(albumDuration(duration)) }
         if let playCount, playCount > 0 {
             parts.append(String(localized: "played \(playCount.formatted())×"))
         }

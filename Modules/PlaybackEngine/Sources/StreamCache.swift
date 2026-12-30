@@ -1,5 +1,4 @@
 import Foundation
-import OSLog
 import SongbirdModels
 import Synchronization
 
@@ -52,7 +51,7 @@ struct StreamReconnectPolicy: Sendable {
 }
 
 enum StreamDiagnostics {
-    private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "stream")
+    private static let logger = AppLog("stream")
 
     static func songID(from url: URL) -> String {
         let path =
@@ -77,7 +76,7 @@ enum StreamDiagnostics {
         reason: String, attempt: Int, position: TimeInterval = 0
     ) {
         logger.error(
-            "song=\(songID, privacy: .public) route=\(route, privacy: .public) event=\(event, privacy: .public) bytes=\(bytes) elapsed=\(elapsed) reason=\(reason, privacy: .public) attempt=\(attempt) position=\(position)"
+            "song=\(songID) route=\(route) event=\(event) bytes=\(bytes) elapsed=\(elapsed) reason=\(reason) attempt=\(attempt) position=\(position)"
         )
     }
 
@@ -86,13 +85,13 @@ enum StreamDiagnostics {
         delay: TimeInterval = 0, remaining: TimeInterval
     ) {
         logger.error(
-            "song=\(songID, privacy: .public) route=\(route, privacy: .public) event=retry-decision phase=pre-audio reason=\(reason, privacy: .public) decision=\(decision, privacy: .public) attempt=\(attempt) delay=\(delay) remaining=\(max(0, remaining))"
+            "song=\(songID) route=\(route) event=retry-decision phase=pre-audio reason=\(reason) decision=\(decision) attempt=\(attempt) delay=\(delay) remaining=\(max(0, remaining))"
         )
     }
 
     static func recordRequest(songID: String, route: String, offset: Int64, attempt: Int, reason: String = "request") {
         logger.notice(
-            "song=\(songID, privacy: .public) route=\(route, privacy: .public) event=request offset=\(offset) attempt=\(attempt) reason=\(reason, privacy: .public)"
+            "song=\(songID) route=\(route) event=request offset=\(offset) attempt=\(attempt) reason=\(reason)"
         )
     }
 }
@@ -104,6 +103,12 @@ public enum AllstarrPlaybackRequests {
 
     /// Posted, with the song's id as its object, when a song's stream answers with a request id it didn't have.
     public static let didRecord = Notification.Name("AllstarrPlaybackRequests.didRecord")
+
+    /// Notes the id a whole file came with that wasn't played as a stream: a song loaded ahead, or a download.
+    public static func note(_ response: URLResponse?) {
+        guard let response = response as? HTTPURLResponse else { return }
+        StreamDiagnostics.recordPlaybackRequest(response)
+    }
 
     static func record(_ value: String, songID: String) {
         let id = value.trimmingCharacters(in: .whitespaces).lowercased()

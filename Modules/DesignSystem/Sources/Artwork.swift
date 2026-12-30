@@ -71,6 +71,9 @@ public struct ArtworkImage: View {
     /// The library item the cover belongs to, an album's id say. Where the page that loaded it had no cover for it,
     /// the cover shows once the server names one (`CoverVersions`).
     let item: String?
+    /// The same cover as the tile or row showed it that opened the page, maybe under another address. It shows until this
+    /// one's own picture has loaded, where an empty tile stood in the place of a cover that had just been on screen.
+    let openedFrom: URL?
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -83,7 +86,7 @@ public struct ArtworkImage: View {
 
     /// Creates artwork that fills the available frame.
     public init(
-        url: URL?, item: String? = nil, cornerRadius: CGFloat = SongbirdRadius.cover,
+        url: URL?, item: String? = nil, openedFrom: URL? = nil, cornerRadius: CGFloat = SongbirdRadius.cover,
         placeholder: ArtworkPlaceholder = .music, alignment: Alignment = .center
     ) {
         self.url = url
@@ -91,6 +94,7 @@ public struct ArtworkImage: View {
         self.placeholder = placeholder
         self.alignment = alignment
         self.item = item
+        self.openedFrom = openedFrom
     }
 
     public var body: some View {
@@ -110,8 +114,10 @@ public struct ArtworkImage: View {
             let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             // Recreated rows need a memory hit before their loading task is scheduled.
             let cachedImage = ArtworkPipeline.shared.cachedImage(for: request)
-            let image = cachedImage ?? (holds(request) ? loadedImage : nil)
-            let usesCachedFirstFrame = cachedImage != nil && loadedRequest != request
+            let ownImage = cachedImage ?? (holds(request) ? loadedImage : nil)
+            let image =
+                ownImage ?? openedFrom.flatMap { ArtworkPipeline.shared.decodedImage(of: $0, near: request.pixelSize) }
+            let usesCachedFirstFrame = image != nil && loadedRequest != request
             ZStack {
                 Color(.tertiarySystemFill)
                 if let image {
@@ -185,6 +191,12 @@ public struct ArtworkImage: View {
             "wait \(url.absoluteString.suffix(70)) px \(request.pixelSize) \(wasHeld ? "showing the old picture" : "EMPTY")",
             pixels: request.pixelSize)
         #endif
+        // The same picture, only sharper, takes its place at once: in a fade both are see-through for a moment, and the
+        // cover turned grey. Asked before the new one is in memory too.
+        let showsSamePicture =
+            loadedImage == nil
+            ? openedFrom.flatMap { ArtworkPipeline.shared.decodedImage(of: $0, near: request.pixelSize) } != nil
+            : loadedRequest?.url == request.url
         do {
             let image = try await ArtworkPipeline.shared.image(for: url, pixelSize: request.pixelSize)
             try Task.checkCancellation()
@@ -193,7 +205,7 @@ public struct ArtworkImage: View {
                 "loaded \(url.lastPathComponent) after \(Int(Date().timeIntervalSince(waitStart) * 1000)) ms",
                 pixels: request.pixelSize)
             #endif
-            withAnimation(reduceMotion ? nil : .easeIn(duration: 0.2)) {
+            withAnimation(reduceMotion || showsSamePicture ? nil : .easeIn(duration: 0.2)) {
                 loadedImage = image
                 loadedRequest = request
                 loadedItem = item
@@ -258,13 +270,46 @@ public struct ArtworkPalette: Equatable, Sendable {
     public var secondaryText: Color
     /// Whether `background` is dark (pick light status bar and controls).
     public var isDark: Bool
+    /// How light the artwork is toward its left and right side, in eighths from its top to its foot: a page's status bar
+    /// and buttons lie there. Empty where the artwork itself isn't known.
+    private var sides: [Double]
 
     /// Creates a palette with text colors suited to its background.
     public init(background: Color, primaryText: Color, secondaryText: Color, isDark: Bool) {
+        self.init(
+            background: background, primaryText: primaryText, secondaryText: secondaryText, isDark: isDark, sides: [])
+    }
+
+    /// Creates the palette of artwork whose parts can differ from its dominant color.
+    init(background: Color, primaryText: Color, secondaryText: Color, isDark: Bool, sides: [Double]) {
         self.background = background
         self.primaryText = primaryText
         self.secondaryText = secondaryText
         self.isDark = isDark
+        self.sides = sides
+    }
+
+    /// Whether what lies on the artwork's sides in this eighth, counted from the top, needs to be light.
+    public func isDark(inEighth eighth: Int) -> Bool {
+        // Below this white text has the better contrast, above it black.
+        sides.indices.contains(eighth) ? sides[eighth] < 0.18 : isDark
+    }
+
+    /// The palette of four covers drawn as one picture, two above two: the first one's colors, and each part as light as
+    /// the covers drawn there. A cover that couldn't be loaded counts for nothing.
+    public static func mosaic(_ covers: [ArtworkPalette?]) -> ArtworkPalette? {
+        guard var palette = covers.lazy.compactMap({ $0 }).first else { return nil }
+        guard covers.count == 4 else { return palette }
+        let rows = [covers[0...1], covers[2...3]].map { row in
+            let sides = row.compactMap { $0?.sides }.filter { $0.count == 8 }
+            return (0..<4).map { quarter -> Double? in
+                guard !sides.isEmpty else { return nil }
+                return sides.reduce(0) { $0 + ($1[quarter * 2] + $1[quarter * 2 + 1]) / 2 } / Double(sides.count)
+            }
+        }
+        let known = rows.joined().compactMap { $0 }
+        palette.sides = known.count == 8 ? known : []
+        return palette
     }
 
     /// Loads (from the same cache as ArtworkImage) and samples the artwork; nil without art.
@@ -278,6 +323,14 @@ public struct ArtworkPalette: Equatable, Sendable {
     public static func cached(for url: URL?) -> ArtworkPalette? {
         guard let url else { return nil }
         return ArtworkPipeline.shared.cachedPalette(for: url)
+    }
+
+    /// The cover's colors without loading anything, sampled now where a picture of it is in memory at any size: a page
+    /// opened from a cover's tile starts in the cover's colors.
+    @MainActor
+    public static func known(for url: URL?) -> ArtworkPalette? {
+        guard let url else { return nil }
+        return ArtworkPipeline.shared.knownPalette(for: url)
     }
 }
 

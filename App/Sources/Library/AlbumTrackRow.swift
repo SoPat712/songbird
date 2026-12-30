@@ -13,9 +13,15 @@ struct AlbumTrackRow: View {
     var isPlaying: Bool? = nil
     /// The album mixes the listener's songs with streamed ones, so the listener's carry the server's mark.
     var marksOwnSongs = false
+    /// The service whose own album this is.
+    var service: AllstarrProvider? = nil
     /// Some songs of the album carry a mark. On a wide page the others keep its place, so the lengths stand under
     /// each other.
     var keepsMarkPlace = false
+    /// The server can't be asked. What the phone keeps of a downloaded song says nothing of its plays.
+    var isOffline = false
+    /// The line to the next song; the last one has none under it.
+    var showsDivider = true
     let play: @MainActor () -> Void
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -39,11 +45,13 @@ struct AlbumTrackRow: View {
                 .padding(.trailing, pageMargin)
         }
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color(.separator))
-                .frame(height: 0.5)
-                .padding(.leading, numberWidth + 12)
-                .padding(.trailing, pageMargin)
+            if showsDivider {
+                Rectangle()
+                    .fill(Color(.separator))
+                    .frame(height: 0.5)
+                    .padding(.leading, numberWidth + 12)
+                    .padding(.trailing, pageMargin)
+            }
         }
         // The star first, so it slides with the row.
         // Left of the number, clear of a two-digit one: 2 points right of the margin's middle.
@@ -118,10 +126,12 @@ struct AlbumTrackRow: View {
                 if hasLengthColumn {
                     SongRowLength(duration: track.track.duration)
                 }
-                SongRowAccessories(itemId: track.id, song: track, marksOwnSongs: marksOwnSongs)
-                    .frame(
-                        minWidth: hasLengthColumn && keepsMarkPlace && factsStore?.isEnabled == true ? 26 : nil,
-                        alignment: .trailing)
+                SongRowAccessories(
+                    itemId: track.id, song: track, marksOwnSongs: marksOwnSongs, albumService: service
+                )
+                .frame(
+                    minWidth: hasLengthColumn && keepsMarkPlace && factsStore?.isEnabled == true ? 26 : nil,
+                    alignment: .trailing)
             }
             .padding(.vertical, 8)
             .frame(minHeight: 60)
@@ -130,11 +140,15 @@ struct AlbumTrackRow: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(accessibilityLabel(isPlaying: isPlaying))
         .accessibilityHint("Play this song from the album")
     }
 
-    private var shownPlayCount: Int? { track.shownPlayCount(factsStore) }
+    private var shownPlayCount: Int? {
+        let count = track.shownPlayCount(factsStore)
+        return isOffline && count == 0 ? nil : count
+    }
 
     private var isDownloaded: Bool {
         guard let accountId = accounts?.currentAccountId else { return false }

@@ -41,6 +41,7 @@ struct ForYouView: View {
             isLoadingReleases: !isCurrent || model.isInitialLoadingReleases,
             mixesFailed: isCurrent && model.mixesFailed,
             releasesFailed: isCurrent && model.releasesFailed,
+            followsNobody: isCurrent && model.didLoadReleases && model.followedArtists.isEmpty,
             openingMixID: isCurrent ? model.openingMixID : nil,
             resolvingReleaseID: releaseActions.resolvingID,
             listening: source.supportsListening
@@ -125,6 +126,14 @@ struct ForYouView: View {
             listening.use(connection: connection, source: source)
             await listening.loadStats(listeningRequest)
         }
+        #if DEBUG
+        // The `for-you-releases` route opens New releases from here, for a screenshot.
+        .onChange(of: isCurrent && model.didLoadReleases) { _, isLoaded in
+            guard isLoaded, UITestSupport.route?.name == "for-you-releases", !UITestRouteSession.shared.isFinished
+            else { return }
+            router.show(AllstarrReleasesDestination(source: source.home, releases: model.releases))
+        }
+        #endif
         .onChange(of: source) {
             mixMessage = nil
             model.cancelActions()
@@ -185,6 +194,8 @@ struct ForYouContent: View {
     var isLoadingReleases: Bool?
     var mixesFailed = false
     var releasesFailed = false
+    /// "All caught up" is for someone who follows artists.
+    var followsNobody = false
     var openingMixID: String?
     var resolvingReleaseID: String?
     /// The listener's stats, Recap and taste; nil when the server offers none of them.
@@ -331,7 +342,10 @@ struct ForYouContent: View {
     private func emptyNotes(_ sections: [EmptySection]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(sections, id: \.self) { section in
-                Text("\(Text(section.title).fontWeight(.semibold).foregroundStyle(.primary)) · \(section.detail)")
+                let detail =
+                    section == .releases && followsNobody
+                    ? String(localized: "Follow artists to see their new releases here.") : section.detail
+                Text("\(Text(section.title).fontWeight(.semibold).foregroundStyle(.primary)) · \(detail)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

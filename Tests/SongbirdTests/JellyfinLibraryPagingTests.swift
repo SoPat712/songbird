@@ -47,36 +47,86 @@ struct JellyfinLibraryPagingTests {
         )
     }
 
-    @Test func songOffsetCountsWithoutDownloadingSongsAndUsesTitleQueryFilters() async throws {
-        let transport = LibraryPagingTransport { _, _ in .json(#"{"TotalRecordCount":1234}"#) }
-        let offset = try await JellyfinLibrary(connection: connection(), transport: transport).songOffset(before: "M")
-        #expect(offset == 1234)
+    /// What is known of a title list is kept per address, so each test has its own.
+    private func freshConnection() throws -> JellyfinConnection {
+        JellyfinConnection(
+            baseURL: try #require(URL(string: "https://\(UUID().uuidString.lowercased()).example/jellyfin")),
+            authorization: #"MediaBrowser Client="Songbird", Token="test-token""#,
+            deviceId: "device-1", userId: "user-1", isAllstarr: false
+        )
+    }
+
+    /// Answers like a server whose songs are these, already in its order by name.
+    private func titleListTransport(_ titles: [String]) -> LibraryPagingTransport {
+        LibraryPagingTransport { request, _ in
+            let query = try pagingQuery(request)
+            let start = try #require(query["startIndex"]?.first.flatMap(Int.init))
+            let limit = try #require(query["limit"]?.first.flatMap(Int.init))
+            let items = titles.enumerated().dropFirst(start).prefix(limit).map {
+                ["Id": "song-\($0.offset)", "Name": $0.element]
+            }
+            let json = try JSONSerialization.data(
+                withJSONObject: ["Items": items, "TotalRecordCount": titles.count])
+            return .json(try #require(String(bytes: json, encoding: .utf8)))
+        }
+    }
+
+    @Test func aLettersPlaceIsFoundByLookingAtAFewTitles() async throws {
+        let titles =
+            (0..<300).map { "\(1000 + $0) Miles" }
+            + "ABCDEFGHIJKLMNOPQRSTUVWXYZ".flatMap { letter in (0..<373).map { "\(letter)song \(1000 + $0)" } }
+        let transport = titleListTransport(titles)
+        let library = JellyfinLibrary(connection: try freshConnection(), transport: transport)
+
+        #expect(try await library.songOffset(before: "M") == 300 + 12 * 373)
+        // The first song says how long the list is, two rounds of single songs come close, and one page settles it.
         let requests = await transport.requests
-        #expect(requests.count == 1)
-        let request = try #require(requests.first)
-        #expect(request.operationID == "GetItems")
-        #expect(request.request.method == .get)
-        #expect(try pagingRequestURL(request.request).path == "/Items")
-        #expect(request.request.headerFields[.authorization] == connection().authorization)
-        let query = try pagingQuery(request.request)
-        #expect(query["userId"] == ["user-1"])
-        #expect(query["nameLessThan"] == ["M"])
-        #expect(query["limit"] == ["0"])
-        #expect(query["sortBy"] == ["SortName"])
-        #expect(query["sortOrder"] == ["Ascending"])
-        #expect(query["includeItemTypes"] == ["Audio"])
-        #expect(query["recursive"] == ["true"])
-        #expect(query["enableTotalRecordCount"] == ["true"])
-        #expect(query["enableImageTypes"] == ["Primary"])
-        #expect(query["fields"] == ["MediaSources"])
-        #expect(query["enableUserData"] == ["true"])
+        #expect(requests.count <= 19)
+        for request in requests {
+            #expect(request.operationID == "GetItems")
+            #expect(try pagingRequestURL(request.request).path == "/Items")
+            let query = try pagingQuery(request.request)
+            #expect(query["userId"] == ["user-1"])
+            #expect(query["sortBy"] == ["Name", "Album", "SortName"])
+            #expect(query["sortOrder"] == ["Ascending"])
+            #expect(query["includeItemTypes"] == ["Audio"])
+            #expect(query["recursive"] == ["true"])
+            #expect(query["enableTotalRecordCount"] == ["true"])
+            // Nothing of a song but its title.
+            #expect(query["enableUserData"] == ["false"])
+            #expect(query["enableImages"] == ["false"])
+            #expect(query["fields"] == nil)
+        }
+
+        // A scrub back to a letter already found asks nothing, and a neighbour little.
+        #expect(try await library.songOffset(before: "M") == 300 + 12 * 373)
+        #expect(await transport.requests.count == requests.count)
+        #expect(try await library.songOffset(before: "N") == 300 + 13 * 373)
+        #expect(await transport.requests.count <= requests.count + 10)
+
+        #expect(try await library.songOffset(before: "A") == 300)
+        #expect(try await library.musicLibrarySongCount(before: "A", atOrAfter: nil) == 300)
+        #expect(try await library.musicLibrarySongCount(before: nil, atOrAfter: "[") == 0)
+        #expect(try await library.musicLibrarySongCount(before: "C", atOrAfter: "B") == 373)
+        #expect(try await library.musicLibrarySongCount(before: nil, atOrAfter: nil) == titles.count)
+    }
+
+    @Test func aMissingLettersPlaceIsTheNextOnes() async throws {
+        let transport = titleListTransport(["Apple", "Banjo", "Delta", "Zephyr"])
+        let library = JellyfinLibrary(connection: try freshConnection(), transport: transport)
+        #expect(try await library.songOffset(before: "C") == 2)
+        #expect(try await library.songOffset(before: "A") == 0)
+        #expect(try await library.songOffset(before: "Z") == 3)
+        // One look at the list's length, then the whole of so short a list.
+        #expect(await transport.requests.count == 2)
     }
 
     @Test(arguments: [#"{}"#, #"{"TotalRecordCount":-1}"#])
     func songOffsetRejectsMissingOrNegativeCounts(json: String) async throws {
         let transport = LibraryPagingTransport { _, _ in .json(json) }
         await #expect(throws: (any Error).self) {
-            _ = try await JellyfinLibrary(connection: connection(), transport: transport).songOffset(before: "M")
+            _ = try await JellyfinLibrary(connection: try freshConnection(), transport: transport).songOffset(
+                before: "M")
         }
         #expect(await transport.requests.count == 1)
     }
@@ -84,7 +134,8 @@ struct JellyfinLibraryPagingTests {
     @Test func songOffsetPropagatesARejectedCountRequest() async throws {
         let transport = LibraryPagingTransport { _, _ in .init(status: .forbidden, json: #"{}"#) }
         await #expect(throws: (any Error).self) {
-            _ = try await JellyfinLibrary(connection: connection(), transport: transport).songOffset(before: "M")
+            _ = try await JellyfinLibrary(connection: try freshConnection(), transport: transport).songOffset(
+                before: "M")
         }
         #expect(await transport.requests.count == 1)
     }
@@ -93,7 +144,8 @@ struct JellyfinLibraryPagingTests {
     func unsupportedSongOffsetCanUseSequentialPaging(status: Int) async throws {
         let transport = LibraryPagingTransport { _, _ in .init(status: .init(code: status), json: #"{}"#) }
         await #expect(throws: SongOffsetError.unavailable) {
-            _ = try await JellyfinLibrary(connection: connection(), transport: transport).songOffset(before: "Z")
+            _ = try await JellyfinLibrary(connection: try freshConnection(), transport: transport).songOffset(
+                before: "Z")
         }
         #expect(await transport.requests.count == 1)
     }

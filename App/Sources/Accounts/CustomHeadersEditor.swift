@@ -10,6 +10,7 @@ struct CustomHeadersEditor: View {
     let save: @MainActor (CustomHeaders) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isOverOnboarding) private var isOverOnboarding
     @State private var rows: [Row]
     /// Values are hidden like passwords until the listener asks to see one.
     @State private var shownValues: Set<UUID> = []
@@ -41,7 +42,7 @@ struct CustomHeadersEditor: View {
             Form {
                 ForEach($rows) { $row in
                     Section {
-                        TextField("Name", text: $row.name)
+                        TextField("Name", text: $row.name, prompt: prompt("Name"))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.asciiCapable)
@@ -50,9 +51,9 @@ struct CustomHeadersEditor: View {
                         HStack(spacing: 12) {
                             Group {
                                 if shownValues.contains(row.id) {
-                                    TextField("Value", text: $row.value)
+                                    TextField("Value", text: $row.value, prompt: prompt("Value"))
                                 } else {
-                                    SecureField("Value", text: $row.value)
+                                    SecureField("Value", text: $row.value, prompt: prompt("Value"))
                                 }
                             }
                             .textInputAutocapitalization(.never)
@@ -78,16 +79,15 @@ struct CustomHeadersEditor: View {
                             shownValues.remove(row.id)
                             rows.removeAll { $0.id == row.id }
                         }
-                        // Said outright: opened from Settings, the sheet takes that page's white text, and a
-                        // row that removes something is red.
-                        .foregroundStyle(Color(.systemRed))
+                        .formTone(.warns)
                     } footer: {
                         if let found = problem(with: row) {
                             Text(found.message)
-                                .foregroundStyle(found.isMistake ? Color.red : Color.secondary)
+                                .formTone(found.isMistake ? .warns : .explains)
                         }
                     }
                     .disabled(isSaving)
+                    .onboardingRows()
                 }
                 Section {
                     Button("Add Header") {
@@ -95,19 +95,22 @@ struct CustomHeadersEditor: View {
                         rows.append(row)
                         focusedName = row.id
                     }
-                    .foregroundStyle(SongbirdColor.accent)
+                    .formTone(.acts)
                     .disabled(isSaving)
                 } footer: {
                     if let failure {
                         Text(failure)
-                            .foregroundStyle(.red)
+                            .formTone(.warns)
                     } else {
                         Text(
                             "Sent with every request to this server. For servers behind a protected address, such as Cloudflare Access."
                         )
+                        .formTone(.explains)
                     }
                 }
+                .onboardingRows()
             }
+            .onboardingForm()
             .reportsSheetHeight()
             .navigationTitle("Custom Headers")
             .navigationBarTitleDisplayMode(.inline)
@@ -120,14 +123,19 @@ struct CustomHeadersEditor: View {
                         LoadingDots(size: .small)
                             .accessibilityLabel("Saving headers")
                     } else {
-                        Button("Done", action: done)
+                        Button(action: done) { BarButtonLabel("Done") }
                             .disabled(rows.contains { problem(with: $0) != nil })
                     }
                 }
             }
         }
-        .tint(SongbirdColor.accent)
+        .onboardingBarTint()
         .padSheetShape(.fitted(about: 380))
+    }
+
+    /// The system's gray for an empty field is too dark on the setup's violet.
+    private func prompt(_ title: LocalizedStringKey) -> Text? {
+        isOverOnboarding ? Text(title).foregroundStyle(.onboardingSoft) : nil
     }
 
     /// Why a row can't be sent as it is. A row with nothing in it is simply left out.

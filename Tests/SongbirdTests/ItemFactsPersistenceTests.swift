@@ -9,7 +9,8 @@ struct ItemFactsPersistenceTests {
     @Test func projectedFieldsRoundTripWithSafeDefaults() async throws {
         let database = try AppDatabase.makeInMemory()
         let accountId = try await insertAccount(in: database)
-        let external = facts("external", provider: provider, explicit: true)
+        var external = facts("external", provider: provider, explicit: true)
+        external.isOnlyAtProvider = true
         let library = facts("library", isExternal: false, explicit: false)
         let unknown = facts("unknown")
         try await database.saveItemFacts([external, library, unknown], accountId: accountId)
@@ -22,6 +23,7 @@ struct ItemFactsPersistenceTests {
         #expect(restoredExternal.provider == provider)
         #expect(restoredExternal.explicit == true)
         #expect(restoredExternal.canonicalRecordingId == "recording")
+        #expect(restoredExternal.isOnlyAtProvider)
         #expect(restoredExternal.isrc == nil)
         #expect(restoredExternal.audio == nil)
         #expect(!restoredExternal.saved)
@@ -30,6 +32,7 @@ struct ItemFactsPersistenceTests {
         #expect(restoredExternal.lyrics == .init(available: false, format: nil, source: nil))
         let restoredLibrary = try #require(restored.first { $0.id == "library" })
         #expect(!restoredLibrary.isExternal)
+        #expect(!restoredLibrary.isOnlyAtProvider)
         #expect(restoredLibrary.provider == nil)
         #expect(restoredLibrary.explicit == false)
         let restoredUnknown = try #require(restored.first { $0.id == "unknown" })
@@ -88,6 +91,25 @@ struct ItemFactsPersistenceTests {
         #expect(second.first?.provider == nil)
         #expect(second.first?.explicit == false)
         #expect(second.first?.isExternal == false)
+    }
+
+    @Test func songOriginsKeepTheLatestOfEachAccountAndLeaveWithIt() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let firstId = try await insertAccount(in: database, user: "first")
+        let secondId = try await insertAccount(in: database, user: "second")
+        for (index, song) in ["one", "two", "three"].enumerated() {
+            try await database.saveSongOrigin(
+                provider, for: song, accountId: firstId, at: Date(timeIntervalSince1970: Double(index)), limit: 2)
+        }
+        try await database.saveSongOrigin(provider, for: "one", accountId: secondId)
+        #expect(try await database.songOrigins(accountId: firstId) == ["two": provider, "three": provider])
+        try await database.saveSongOrigin(nil, for: "two", accountId: firstId)
+        #expect(try await database.songOrigins(accountId: firstId).keys.sorted() == ["three"])
+
+        try database.delete(accountId: firstId)
+        try await database.saveSongOrigin(provider, for: "late", accountId: firstId)
+        #expect(try await database.songOrigins(accountId: firstId).isEmpty)
+        #expect(try await database.songOrigins(accountId: secondId).keys.sorted() == ["one"])
     }
 
     @Test func accountDeletionCascadesAndLateWritesCannotRestoreFacts() async throws {

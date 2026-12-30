@@ -89,7 +89,7 @@ struct ItemFactsPlaybackProviderTests {
         let store = ItemFactsStore(service: service(transport))
         store.playbackSession = transport.server.session
         var hasAnswered = false
-        store.streamRequestID = { hasAnswered ? streamRequest(for: $0) : nil }
+        store.streamRequestID = { hasAnswered && $0 == "song" ? streamRequest(for: $0) : nil }
 
         store.setCurrentItem("song")
         for _ in 0..<8 { await Task.yield() }
@@ -108,6 +108,186 @@ struct ItemFactsPlaybackProviderTests {
         store.streamAnswered(for: "song")
         #expect(store.playbackCompletion == nil)
         #expect(await transport.playbackCount == 1)
+        store.setCurrentItem(nil)
+    }
+
+    /// The listener picks another service while the song plays: it is opened anew, and the mark goes over to it.
+    @Test func aSongOpenedAnewIsReadByItsNewStream() async throws {
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(
+                    itemId: "song", provider: request.number == 1 ? "first" : request.number == 2 ? nil : "picked",
+                    delivered: true)
+                : try detailsResponse(request.ids, provider: "first")
+        }
+        let store = ItemFactsStore(service: service(transport))
+        store.playbackSession = transport.server.session
+        store.playbackWaits = [0, 1, 1, 1]
+        var stream = "one"
+        store.streamRequestID = { _ in stream }
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+        #expect(store.playback(for: "song")?.provider == provider("first"))
+
+        stream = "two"
+        store.streamAnswered(for: "song")
+        #expect(store.playback(for: "song")?.provider == provider("first"))
+        await store.playbackCompletion?.value
+        #expect(store.playback(for: "song")?.provider == provider("picked"))
+        let asked = await transport.playbackCount
+
+        store.streamAnswered(for: "song")
+        #expect(store.playbackCompletion == nil)
+        #expect(await transport.playbackCount == asked)
+        store.setCurrentItem(nil)
+    }
+
+    /// A song that plays from its copy on the device has no stream to ask about, a week or a restart later either.
+    @Test func aCopyShowsTheServiceItsSoundCameFrom() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let account = try await insertAccount(in: database)
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(itemId: "song", provider: "serving", delivered: true)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let first = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        first.plays(through: transport)
+        first.setCurrentItem("song")
+        await first.playbackCompletion?.value
+        await first.finishPersistence()
+        #expect(try await database.songOrigins(accountId: account.id) == ["song": provider("serving")])
+        try await database.deleteItemFacts(accountId: account.id)
+
+        let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.streamRequestID = { _ in nil }
+        store.setCurrentItem("song")
+        try await waitForState { store.facts(for: "song") != nil && store.currentOrigin != nil }
+        let facts = try #require(store.facts(for: "song"))
+        #expect(facts.provider == provider("catalog") && store.playback(for: "song") == nil)
+        #expect(store.source(for: facts, itemId: "song").provider == provider("serving"))
+
+        // Only the player says where the sound comes from; a list says where the song was found.
+        store.setCurrentItem("other")
+        #expect(store.source(for: facts, itemId: "song").provider == provider("catalog"))
+        store.setCurrentItem("song")
+        #expect(store.source(for: facts, itemId: "song").provider == provider("serving"))
+
+        // What sounds now still comes from there; only the next play can come from elsewhere.
+        store.forgetOrigin(of: "song")
+        #expect(store.source(for: facts, itemId: "song").provider == provider("serving"))
+        store.setCurrentItem("other")
+        store.setCurrentItem("song")
+        #expect(store.source(for: facts, itemId: "song").provider == provider("catalog"))
+        await store.finishPersistence()
+        #expect(try await database.songOrigins(accountId: account.id).isEmpty)
+        store.setCurrentItem(nil)
+    }
+
+    /// The next song is loaded while this one plays, and its service is known before it starts, with one question.
+    @Test func aSongLoadedAheadIsReadBeforeItPlays() async throws {
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(itemId: "trk_other_spelling", provider: "serving", delivered: true)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let store = ItemFactsStore(service: service(transport))
+        store.playbackSession = transport.server.session
+        store.streamRequestID = { $0 == "next" ? streamRequest(for: $0) : nil }
+        store.setCurrentItem("song")
+        store.streamAnswered(for: "next")
+        await store.arrivalsCompletion?.value
+        #expect(await transport.playbackCount == 1)
+        #expect(store.playback(for: "next") == nil)
+
+        store.setCurrentItem("next")
+        #expect(store.playback(for: "next")?.provider == provider("serving"))
+        #expect(store.playback(for: "next")?.delivered != nil)
+        #expect(store.playbackCompletion == nil)
+        #expect(await transport.playbackCount == 1)
+        store.setCurrentItem(nil)
+    }
+
+    /// The listener picks another service while the server is asked about the file that came before.
+    @Test func anAnswerAboutAFileFromBeforeThePickIsDropped() async throws {
+        let gate = PlaybackProviderGate()
+        defer { Task { await gate.open() } }
+        let transport = PlaybackProviderTransport { request in
+            guard request.operationID == "playback" else {
+                return try detailsResponse(request.ids, provider: "catalog")
+            }
+            await gate.wait()
+            return playbackResponse(itemId: "next", provider: "before", delivered: true)
+        }
+        let store = ItemFactsStore(service: service(transport))
+        store.playbackSession = transport.server.session
+        store.streamRequestID = { $0 == "next" ? streamRequest(for: $0) : nil }
+        store.setCurrentItem("song")
+        store.streamAnswered(for: "next")
+        await transport.wait(for: .playbackCount, count: 1)
+        store.forgetOrigin(of: "next")
+        await gate.open()
+        await store.arrivalsCompletion?.value
+
+        store.streamRequestID = { _ in nil }
+        store.setCurrentItem("next")
+        #expect(store.currentOrigin == nil && store.playback(for: "next") == nil)
+        store.setCurrentItem(nil)
+    }
+
+    /// The server writes down which service delivers a stream only after its first bytes; the id to ask by comes before.
+    @Test func anAnswerWithoutAServiceIsAskedForAgain() async throws {
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(
+                    itemId: "song", provider: request.number > 4 ? "serving" : nil, delivered: request.number > 4)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let store = ItemFactsStore(service: service(transport))
+        store.plays(through: transport)
+        store.playbackWaits = [0, 1, 1, 1, 1, 1, 1]
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+
+        let playback = try #require(store.playback(for: "song"))
+        #expect(playback.provider == provider("serving") && playback.delivered != nil)
+        #expect(await transport.playbackCount == 5)
+        store.setCurrentItem(nil)
+    }
+
+    /// While the picked service opens, the mark stays on the one that still sounds instead of showing where the song was
+    /// found. A new stream whose service the server never names takes it away.
+    @Test func theMarkStaysUntilAnotherServiceDelivers() async throws {
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(
+                    itemId: "song", provider: request.number == 1 ? "first" : nil, delivered: request.number != 2)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let store = ItemFactsStore(service: service(transport))
+        store.playbackSession = transport.server.session
+        store.playbackWaits = [0]
+        var stream = "one"
+        store.streamRequestID = { _ in stream }
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+        try await waitForState { store.facts(for: "song") != nil }
+        let facts = try #require(store.facts(for: "song"))
+        func mark() -> AllstarrProvider? {
+            store.source(for: facts, playback: store.playback(for: "song"), itemId: "song").provider
+        }
+        #expect(mark() == provider("first"))
+
+        store.forgetOrigin(of: "song")
+        #expect(mark() == provider("first"))
+        // Too early: the server hasn't written down where the new stream went.
+        store.playbackWaits = [0, 1, 1]
+        stream = "two"
+        store.streamAnswered(for: "song")
+        #expect(mark() == provider("first"))
+        await store.playbackCompletion?.value
+        #expect(store.playback(for: "song")?.delivered != nil && store.playback(for: "song")?.provider == nil)
+        #expect(store.currentOrigin == nil && mark() == nil)
         store.setCurrentItem(nil)
     }
 
@@ -362,6 +542,7 @@ struct ItemFactsPlaybackProviderTests {
         }
         let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
         store.plays(through: transport)
+        store.playbackWaits = [0, 1, 1]
         store.request(["song", "other"])
         try await waitForState { store.facts(for: "song") != nil && store.facts(for: "other") != nil }
         store.setCurrentItem("song")

@@ -22,6 +22,15 @@ struct SubsonicServerDifferencesTests {
         #expect(abs(created.timeIntervalSince1970 - seconds) < 0.001)
     }
 
+    /// What Songs lists under "#" from the end of the list, which is none of the titles under Z.
+    @Test(arguments: [
+        ("夜に駆ける", true), ("Zoom", false), ("zebra", false), ("Žal", false), ("About", false), ("[Intro]", false),
+        ("99 Problems", false), ("", false),
+    ])
+    func titlesAfterTheLetters(title: String, isAfter: Bool) {
+        #expect(SubsonicLibrary.isAfterLetters(title) == isAfter)
+    }
+
     @Test func numbersForTextAndMissingCountsDoNotFailTheAnswer() async throws {
         let server = StubSubsonicServer { _ in
             .payload(
@@ -134,6 +143,26 @@ struct SubsonicServerDifferencesTests {
         }
         #expect(try await server.library().allAlbums().count == 697)
         #expect(server.requests(to: "getAlbumList2").map(\.offset) == [0, 300, 600, 700])
+    }
+
+    @Test func mostPlayedAlbumsEndWhereTheUnplayedOnesBegin() async throws {
+        let server = StubSubsonicServer { request in
+            guard request.endpoint == "getAlbumList2", let offset = request.offset else { return nil }
+            // Five played albums in pages of three, then the rest of the library.
+            let albums = (offset..<min(offset + 3, 9)).map {
+                #"{"id":"\#($0)","name":"Album \#($0)","songCount":10,"playCount":\#(max(0, 5 - $0))}"#
+            }
+            return .payload(#""albumList2":{"album":[\#(albums.joined(separator: ","))]}"#)
+        }
+        let library = server.library()
+        let first = try await library.albums(sort: .mostPlayed, startIndex: 0, limit: 3)
+        #expect(first.albums.map(\.id) == ["0", "1", "2"])
+        // One more than has come says that others may follow.
+        #expect(first.total == 4)
+        let second = try await library.albums(sort: .mostPlayed, startIndex: 3, limit: 3)
+        #expect(second.albums.map(\.id) == ["3", "4"])
+        #expect(second.total == 5)
+        #expect(Set(server.requests(to: "getAlbumList2").map { $0.values["type"] }) == [["frequent"]])
     }
 
     @Test func aDroppedConnectionIsNotTakenForTheEndOfTheCatalog() async throws {
@@ -296,6 +325,28 @@ struct SubsonicServerDifferencesTests {
         #expect(await deliver(.stopped(positionSeconds: 200)) == .sent)
         // The one that failed and the one that arrived, and no other for the stop.
         #expect(server.requests(to: "scrobble").count { $0.values["submission"] == ["true"] } == 2)
+    }
+
+    @Test func aReportAMinuteIsPlayingOnAndNotAJump() {
+        #expect(SubsonicPlaybackReporter.longestStep(after: .seconds(10)) == 30)
+        #expect(SubsonicPlaybackReporter.longestStep(after: .seconds(60)) == 65)
+        // Moved past its middle after a long pause, a song hasn't been heard.
+        #expect(SubsonicPlaybackReporter.longestStep(after: .seconds(600), wasPaused: true) == 30)
+    }
+
+    /// A song can also begin paused, as after a skip while paused: moved past its middle, it hasn't been heard either.
+    @Test func aSongThatStartsPausedIsNotHeardWhileItWaits() async throws {
+        let server = StubSubsonicServer { _ in nil }
+        let clock = Mutex(ContinuousClock.now)
+        let reporter = SubsonicPlaybackReporter(connection: server.connection()) { clock.withLock { $0 } }
+        for (session, isPaused) in [("waiting", true), ("playing", false)] {
+            _ = await reporter.deliver(
+                .started(positionSeconds: 0, isPaused: isPaused), track: Self.track, playSessionId: session)
+            clock.withLock { $0 += .seconds(300) }
+            _ = await reporter.deliver(
+                .progress(positionSeconds: 144, isPaused: isPaused), track: Self.track, playSessionId: session)
+            #expect(await reporter.hasCounted(session) != isPaused)
+        }
     }
 
     @Test func aStartThatWasNotSentKeepsThePlay() async throws {

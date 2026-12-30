@@ -6,32 +6,39 @@ import SwiftUI
 enum ForYouPreviewData {
     static let now = Date(timeIntervalSince1970: 1_793_664_000)
     static let mixes: [ForYouStoredMix] = [
-        mix("daily-1", kind: "daily-mix", name: "Daily Mix 1", detail: "The Lantern Choir, Low Hum and more"),
+        mix("daily-1", kind: "daily-mix", name: "Daily Mix 1", detail: "The Lantern Choir, Paper Harbor and more"),
         mix("daily-2", kind: "daily-mix", name: "Daily Mix 2", detail: "Marlowe Kane, Harbor & Vale and more"),
         mix("daily-3", kind: "daily-mix", name: "Daily Mix 3", detail: "The Tidelines and more"),
         mix("discover", kind: "discover-weekly", name: "Discover Weekly", detail: "Fresh finds for your week"),
         mix("radar", kind: "release-radar", name: "Release Radar", detail: "New music from your favorites"),
         mix("repeat", kind: "on-repeat", name: "On Repeat", detail: "The songs you keep coming back to"),
-        mix("rewind", kind: "rewind", name: "Rewind", detail: "Your favorites, revisited", state: .needsListening),
+        mix(
+            "rewind", kind: "rewind", name: "Rewind", detail: "Your favorites, revisited",
+            state: unfinished(.needsListening)),
         mix("chill", kind: "chill", name: "Chill", detail: "Music for chill, updated Monday"),
         serviceFeed("orbit-chart", name: "Top 50", source: "orbit"),
         serviceFeed("loved", name: "Loved on Last.fm", source: "lastfm", inApps: true),
         serviceFeed("recommended", name: "Recommended for you", source: "listenbrainz"),
         mix("long-lost", kind: "rewind", name: "Long Lost", detail: "Not played since October 2025"),
-        mix("focus", kind: "focus", name: "Focus", detail: "Music for focus, updated Monday", state: .building),
+        mix(
+            "focus", kind: "focus", name: "Focus", detail: "Music for focus, updated Monday",
+            state: unfinished(.building)),
     ]
     static let releases: [AllstarrRelease] = [
         AllstarrRelease(
             id: "nightshift", title: "Nightshift", kind: "album", date: "2026-11-01",
-            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "nightshift", coverURL: nil
+            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "nightshift",
+            coverURL: SampleCovers.url("Nightshift")
         ),
         AllstarrRelease(
             id: "salt-static", title: "Salt & Static", kind: "single", date: "2026-10-31",
-            artist: .init(artistId: "low-hum", name: "Low Hum"), albumId: "salt-static", coverURL: nil
+            artist: .init(artistId: "paper-harbor", name: "Paper Harbor"), albumId: "salt-static",
+            coverURL: SampleCovers.url("Salt & Static")
         ),
         AllstarrRelease(
             id: "tidewater", title: "Tidewater", kind: "ep", date: "2026-10-24",
-            artist: .init(artistId: "tidelines", name: "The Tidelines"), albumId: "tidewater", coverURL: nil
+            artist: .init(artistId: "tidelines", name: "The Tidelines"), albumId: "tidewater",
+            coverURL: SampleCovers.url("Tidewater")
         ),
     ]
     static let unavailableMixes = [
@@ -42,6 +49,11 @@ enum ForYouPreviewData {
             "rewind-locked", kind: "rewind", name: "Rewind", detail: "Your favorites, revisited", state: .needsListening
         ),
     ]
+
+    /// With covers the page stands for one in daily use, where every mix is ready.
+    private static func unfinished(_ state: AllstarrMix.State) -> AllstarrMix.State {
+        SampleCovers.areShown ? .ready : state
+    }
 
     static func mix(
         _ id: String, kind: String, name: String, detail: String, state: AllstarrMix.State = .ready
@@ -63,7 +75,7 @@ enum ForYouPreviewData {
         let here = Array(OnPhoneLibrary.shared.tracks(accountID: accountID).prefix(12))
         let elsewhere = (1...8).map {
             PlayableTrack(
-                id: "debug-away-\($0)", title: "Somewhere Else \($0)", artist: "Low Hum", album: "Salt & Static",
+                id: "debug-away-\($0)", title: "Somewhere Else \($0)", artist: "Paper Harbor", album: "Salt & Static",
                 duration: 200)
         }
         for (mix, tracks) in [(mixes[0], here), (mixes[1], elsewhere)] {
@@ -90,7 +102,10 @@ enum ForYouPreviewData {
 
 /// `fixture-for-you`: For You with made-up mixes and releases and no server.
 struct ForYouFixtureScreen: View {
-    var body: some View { ForYouPreview() }
+    var body: some View {
+        // The services' marks come from a server, so a page shown with covers leaves their feeds out.
+        ForYouPreview(mixes: ForYouPreviewData.mixes.filter { !SampleCovers.areShown || !$0.isFromYourServices })
+    }
 }
 
 private struct ForYouPreview: View {

@@ -101,11 +101,13 @@ private struct OnDeviceContent<Row: View>: View {
     @State private var library = OnDeviceLibrary()
     @State private var presentedAccountId: UUID?
     @State private var presentedSort: OnDeviceSort?
-    @State private var indexedLetter = "A"
+    @State private var indexMark = LetterIndexMark()
+    @State private var coasting = CoastingList()
     @State private var indexInset = LetterIndexInset()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.widePage) private var widePage
+    @Environment(\.titleStandsInBar) private var titleStandsInBar
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
@@ -126,17 +128,17 @@ private struct OnDeviceContent<Row: View>: View {
         let rowInsets = EdgeInsets(
             top: 0, leading: pageMargin, bottom: 0, trailing: showsIndex ? max(32, pageMargin) : pageMargin)
 
+        let header = LibraryPageHeader(
+            title: isPadDevice ? String(localized: "On this iPad") : String(localized: "On this iPhone"),
+            count: isReady && presentedAccountId == accountId ? tracks.count : nil,
+            spokenCount: HomeFormatting.songCount(tracks.count), isBesideLetters: showsIndex)
+        let headerHeight = LibraryPageHeader.height(titleStandsInBar: titleStandsInBar)
+
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 List {
-                    LibraryPageHeader(
-                        title: isPadDevice ? String(localized: "On this iPad") : String(localized: "On this iPhone"),
-                        count: isReady && presentedAccountId == accountId ? tracks.count : nil,
-                        spokenCount: HomeFormatting.songCount(tracks.count),
-                        isBesideLetters: showsIndex
-                    )
-                    .onGeometryChange(for: CGFloat.self) { header in
-                        max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
+                    header.standsIn(coasting).onGeometryChange(for: CGFloat.self) { header in
+                        max(headerHeight, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
                     } action: {
                         indexInset.top = $0
                     }
@@ -161,7 +163,7 @@ private struct OnDeviceContent<Row: View>: View {
                             description: Text("Download an album or playlist from its ••• menu to listen offline.")
                         )
                         // In the middle of the page, as on Songs, Artists and Albums.
-                        .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60))
+                        .fillsLibraryPage(height: geometry.size.height)
                         .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -177,6 +179,7 @@ private struct OnDeviceContent<Row: View>: View {
                                         OnDeviceSongRow(
                                             track: item.track,
                                             namesAlbum: !album.showsHeader,
+                                            keepsMarkRoom: library.holdsStreamedSongs,
                                             isCurrent: currentTrackId == item.id,
                                             isPlaying: isPlaying,
                                             play: { play(tracks, item.id, false) }
@@ -193,6 +196,10 @@ private struct OnDeviceContent<Row: View>: View {
                                     .font(.footnote.bold())
                                     .foregroundStyle(.secondary)
                                     .textCase(nil)
+                                    .tellsLetterIndex(
+                                        indexMark, letter: letter, top: { geometry.frame(in: .global).minY },
+                                        order: { library.albums.compactMap(\.letter) }
+                                    )
                                     .accessibilityAddTraits(.isHeader)
                                     // As close to its songs as a letter is on the Songs page, not a list's roomy header.
                                     .listRowInsets(
@@ -229,9 +236,11 @@ private struct OnDeviceContent<Row: View>: View {
                 .listSectionSpacing(0)
                 .environment(\.defaultMinListRowHeight, 0)
                 .environment(\.defaultMinListHeaderHeight, 0)
+                .environment(\.songRowsAreBesideLetters, showsIndex)
                 .scrollContentBackground(.hidden)
                 .background(Color(.systemBackground))
                 .tint(SongbirdColor.accent)
+                .libraryTitleInBar(header)
                 .toolbar {
                     // Sort and Shuffle in the top bar's pill, as on Songs and Albums, so every list page has the same
                     // top: the page's own large Play and Shuffle buttons are gone. A song's row plays from there.
@@ -255,10 +264,9 @@ private struct OnDeviceContent<Row: View>: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if showsIndex {
-                        let letter = indexedLetter
                         LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
                             LetterIndexBar(
-                                height: height, current: letter, inset: indexInset, available: Set(letterStarts.keys),
+                                height: height, mark: indexMark, inset: indexInset, available: Set(letterStarts.keys),
                                 select: { letter, glides in
                                     jump(
                                         to: letter, starts: letterStarts, first: tracks.first?.id, proxy: proxy,
@@ -267,7 +275,7 @@ private struct OnDeviceContent<Row: View>: View {
                                 step: { offset in
                                     let held = LetterIndexNavigation.letters.filter { letterStarts[$0] != nil }
                                     guard !held.isEmpty else { return }
-                                    let current = held.firstIndex(of: indexedLetter) ?? 0
+                                    let current = held.firstIndex(of: indexMark.letter) ?? 0
                                     jump(
                                         to: held[min(held.count - 1, max(0, current + offset))], starts: letterStarts,
                                         first: tracks.first?.id, proxy: proxy
@@ -279,7 +287,10 @@ private struct OnDeviceContent<Row: View>: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                .onChange(of: sort) { indexedLetter = "A" }
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { indexMark.scrolledByHand() }
+                }
+                .onChange(of: sort) { indexMark.start(at: "A") }
             }
         }
         .task(
@@ -307,7 +318,7 @@ private struct OnDeviceContent<Row: View>: View {
                 library = updated
             }
             // A first look or a new order starts the slider at the list's first letter (numbers file under "#").
-            if !animates, let first = updated.albums.first?.letter { indexedLetter = first }
+            if !animates, let first = updated.albums.first?.letter { indexMark.start(at: first) }
             presentedAccountId = accountId
             presentedSort = sort
             #if DEBUG
@@ -326,7 +337,8 @@ private struct OnDeviceContent<Row: View>: View {
         guard let target = held.first(where: { (order.firstIndex(of: $0) ?? 26) >= wanted }) ?? held.last,
             let id = starts[target]
         else { return }
-        indexedLetter = target
+        indexMark.jump(to: target)
+        coasting.stop()
         withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
             // The list's first song is the top of the page, title included.
             if id == first {
@@ -349,6 +361,8 @@ private struct OnDeviceLayoutID: Equatable {
 private struct OnDeviceLibrary: Sendable {
     var albums: [OnDeviceAlbum] = []
     var tracks: [PlayableTrack] = []
+    /// Some of the songs are streamed from a service, or can be: their rows carry a mark.
+    var holdsStreamedSongs = false
     /// Sorted by title: the first song under each letter, for the A–Z slider.
     var letterStarts: [String: String] = [:]
 
@@ -367,6 +381,7 @@ private struct OnDeviceLibrary: Sendable {
         var completed = downloads.filter(\.isDownloaded)
         for item in completed { _ = listed.add(item.track) }
         completed += kept.filter { listed.add($0.track) }
+        holdsStreamedSongs = completed.contains { $0.id.hasPrefix("ext-") }
         // One plain list of songs, as on the Songs page, unless the listener sorts by album (before, every
         // song sat under its own album's heading, a single from "After All" under "After All").
         guard sort == .album else {
@@ -486,6 +501,7 @@ private struct OnDeviceSongRow: View {
     let track: PlayableTrack
     /// In the plain list a song says its album in its second line, as on the Songs page.
     var namesAlbum = false
+    var keepsMarkRoom = false
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     let isCurrent: Bool
     let isPlaying: Bool
@@ -508,11 +524,13 @@ private struct OnDeviceSongRow: View {
         Button(action: play) {
             SongRowLabel(
                 song: LibraryTrack(track: track), subtitle: byline, isCurrent: isCurrent, marksOwnSongs: false,
+                keepsMarkRoom: keepsMarkRoom,
                 besideAlbum: namesAlbum ? MediaTitleFormatting.artist(track.artist) : nil)
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint("Play this downloaded song")
     }

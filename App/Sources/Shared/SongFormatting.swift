@@ -15,10 +15,11 @@ enum SongFormatting {
         _ song: LibraryTrack,
         playCount: Int?,
         facts: ItemFacts? = nil,
-        playback: PlaybackFacts? = nil
+        playback: PlaybackFacts? = nil,
+        sound: AudioQuality? = nil
     ) -> String {
         let provider = Self.provider(facts: facts, playback: playback)
-        let audio = playback?.delivered ?? facts?.audio
+        let audio = playback?.delivered ?? sound.map(AllstarrAudioFacts.init(sound:)) ?? facts?.audio
         let format = Self.format(song: song, quality: nil, audio: audio)
         let depth = audio?.bitDepth.flatMap { $0 > 0 ? $0.formatted(.number.grouping(.never)) : nil }
         let rate = audio?.sampleRate.flatMap { $0 > 0 ? kilohertz($0) : nil }
@@ -41,9 +42,10 @@ enum SongFormatting {
     static func provider(facts: ItemFacts?, playback: PlaybackFacts?) -> AllstarrProvider? {
         guard facts?.isExternal == true else { return nil }
         let provider: AllstarrProvider?
-        if let playback {
+        if let playback, playback.provider != nil || facts?.keep.state == .kept {
             provider = playback.provider
         } else {
+            // Nothing plays, or the server doesn't know who delivers it: where the song was found.
             provider = facts?.provider
         }
         guard var provider, let name = nonempty(provider.name) else { return nil }
@@ -53,9 +55,7 @@ enum SongFormatting {
 
     static func sourceDescription(facts: ItemFacts?, playback: PlaybackFacts?) -> String? {
         if facts?.isExternal == false { return String(localized: "from your server") }
-        guard provider(facts: facts, playback: playback) != nil else {
-            return facts?.isExternal == true && playback != nil ? String(localized: "from your server") : nil
-        }
+        guard provider(facts: facts, playback: playback) != nil else { return nil }
         let retention: String?
         switch facts?.keep.state {
         case .kept: retention = String(localized: "saved on your server")
@@ -169,5 +169,13 @@ enum SongFormatting {
     private static func kilohertz(_ sampleRate: Int) -> String {
         (Double(sampleRate) / 1_000)
             .formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
+    }
+}
+
+extension AllstarrAudioFacts {
+    /// What a copy on this iPhone holds, told like a stream.
+    init(sound: AudioQuality) {
+        self.init(
+            codec: sound.codec, bitDepth: sound.bitDepth, sampleRate: sound.sampleRate, bitrate: sound.bitrate)
     }
 }

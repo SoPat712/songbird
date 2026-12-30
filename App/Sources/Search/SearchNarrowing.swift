@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 import SongbirdModels
 
 /// Where a search's results are: the listener's library, or one service. A service reached two ways (its own account and a
@@ -9,15 +10,22 @@ struct SearchPlace: Identifiable, Sendable {
     let name: String
     /// What its mark is drawn from, nil where the server describes none.
     let provider: AllstarrProvider?
+    /// The ids the server knows it by, to search it alone.
+    private(set) var sourceIDs: Set<String> = []
 
     private static let libraryID = "library"
+    var isLibrary: Bool { id == Self.libraryID }
 
     static func library(_ provider: AllstarrProvider? = nil) -> SearchPlace {
-        SearchPlace(id: libraryID, name: String(localized: "Your library"), provider: provider)
+        SearchPlace(
+            id: libraryID, name: String(localized: "Your library"), provider: provider,
+            sourceIDs: provider.map { [$0.id] } ?? [])
     }
 
-    static func service(named name: String, provider: AllstarrProvider? = nil) -> SearchPlace {
-        SearchPlace(id: serviceID(named: name), name: name, provider: provider)
+    static func service(
+        named name: String, provider: AllstarrProvider? = nil, sourceIDs: Set<String> = []
+    ) -> SearchPlace {
+        SearchPlace(id: serviceID(named: name), name: name, provider: provider, sourceIDs: sourceIDs)
     }
 
     private static func serviceID(named name: String) -> String { "service \(name.lowercased())" }
@@ -37,20 +45,29 @@ struct SearchPlace: Identifiable, Sendable {
         return source?.alsoOn.contains { Self.id(isLibrary: $0.isLibraryCopy, source: $0) == id } ?? false
     }
 
+    /// The same place with every id that `places` knows it by. A service's second one can answer after it was chosen.
+    func joining(_ places: [SearchPlace]) -> SearchPlace {
+        var place = self
+        for other in places where other == self { place.sourceIDs.formUnion(other.sourceIDs) }
+        return place
+    }
+
     /// Every place a search's results are, each once: the library first, then the services by name, so the order
-    /// stays while more of them answer. Playlists are listed on no tab and add none.
+    /// stays while more of them answer. Playlists are listed on no tab and add none. `matches` counts what each service
+    /// found, which names the ones whose results are all behind the others' and didn't make the list.
     static func places(
         of hits: [SearchHit], lyrics: [LyricSearchHit] = [], sources: [String: SearchResultSource],
-        library: AllstarrProvider?
+        matches: [String: RankedSearchMatches] = [:], library: AllstarrProvider?
     ) -> [SearchPlace] {
         var found: [String: SearchPlace] = [:]
         func add(isLibrary: Bool, source: SearchResultSource?) {
-            guard let id = id(isLibrary: isLibrary, source: source), found[id] == nil else { return }
-            if isLibrary {
+            guard let id = id(isLibrary: isLibrary, source: source) else { return }
+            if found[id] == nil, isLibrary {
                 found[id] = .library(library)
-            } else if let source {
+            } else if found[id] == nil, let source {
                 found[id] = .service(named: source.searchName, provider: source.searchProvider(library: library))
             }
+            if !isLibrary, let source { found[id]?.sourceIDs.insert(source.id) }
         }
         func addAll(isLibrary: Bool, source: SearchResultSource?) {
             add(isLibrary: isLibrary, source: source)
@@ -58,11 +75,42 @@ struct SearchPlace: Identifiable, Sendable {
         }
         for hit in hits where !hit.isPlaylist { addAll(isLibrary: hit.searchIsLibrary, source: sources[hit.id]) }
         for hit in lyrics { addAll(isLibrary: !hit.isExternal, source: sources[hit.songHitID]) }
+        // In the ids' order, so a service with two of them keeps its mark from one answer to the next.
+        for (id, count) in matches.sorted(by: { $0.key < $1.key }) where count.listed > 0 {
+            add(isLibrary: id == library?.id, source: SearchResultSource(id: id))
+        }
         return found.values.sorted { first, second in
             if (first.id == libraryID) != (second.id == libraryID) { return first.id == libraryID }
             return first.name.localizedStandardCompare(second.name) == .orderedAscending
         }
     }
+}
+
+extension RankedSearchMatches {
+    /// The hits that a tab can list.
+    fileprivate var listed: Int { (songs ?? 0) + (albums ?? 0) + (artists ?? 0) }
+}
+
+/// What one place alone has for a search. The first results of everything hold only a few of each service's, and none
+/// of one that ranks behind the others.
+struct SearchPlaceAnswer: Equatable {
+    let place: SearchPlace
+    let query: String
+    let source: LibrarySourceID
+    let results: SearchResults
+    let sections: RankedSearchSections
+    /// Every service asked has answered in time.
+    var isWhole = false
+
+    var count: Int { searchDisplayHits(results: results, sections: sections).count }
+
+    /// Whether it belongs to this question, also where the place has been found to have one more id since.
+    func isAbout(_ place: SearchPlace, query: String, source: LibrarySourceID) -> Bool {
+        self.place == place && self.query == query && self.source == source
+    }
+
+    /// Whether there is nothing left to ask this place.
+    func covers(_ place: SearchPlace) -> Bool { isWhole && self.place.sourceIDs.isSuperset(of: place.sourceIDs) }
 }
 
 extension SearchPlace: Hashable {
@@ -211,7 +259,54 @@ extension SearchResultSource {
         let icon = URL(string: "allstarr/v1/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
         return AllstarrProvider(
             id: id, name: searchName,
-            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
-        )
+            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")]),
+            isNamedByServer: false)
+    }
+}
+
+/// Where one search result was found, and the services it is also on.
+struct SearchResultOrigin: Equatable {
+    let provider: AllstarrProvider
+    var alsoOn: [AllstarrProvider] = []
+    let source: SearchResultSource
+    /// The media server the library is on.
+    var library: AllstarrProvider?
+
+    private static let allstarr = SearchResultSource(id: "allstarr", name: "allstarr").searchProvider(library: nil)
+
+    /// The services that have it. One reached two ways (its own account and a relay) is one service to the listener.
+    /// The library and allstarr aren't any: allstarr is named as the source of what it brought together.
+    private func services(isStreamed: Bool) -> [AllstarrProvider] {
+        var seen: Set<String> = [Self.allstarr.name.lowercased()]
+        if let library { seen.insert(library.name.lowercased()) }
+        let named = isStreamed || library != nil ? [provider] + alsoOn : alsoOn.filter { $0.name != provider.name }
+        return named.filter { seen.insert($0.name.lowercased()).inserted }
+    }
+
+    /// Found on several services and not in the library: no single service's, so it carries allstarr's mark, as the page
+    /// it opens does, with the services' logos small beside it.
+    func isJoined(_ hit: SearchHit) -> Bool { !hit.searchIsLibrary && services(isStreamed: true).count > 1 }
+
+    /// The one mark of a result: the library's for what the listener owns, whoever found it, allstarr's for what several
+    /// services have, otherwise the service's.
+    func mark(for hit: SearchHit) -> AllstarrProvider {
+        if hit.searchIsLibrary { return library ?? provider }
+        return isJoined(hit) ? Self.allstarr : services(isStreamed: true).first ?? provider
+    }
+
+    /// The small logos beside that mark.
+    func logos(for hit: SearchHit) -> [AllstarrProvider] { logos(isStreamed: !hit.searchIsLibrary) }
+
+    /// Beside a streamed result's own mark only where that is allstarr's, which names no service.
+    func logos(isStreamed: Bool) -> [AllstarrProvider] {
+        let services = services(isStreamed: isStreamed)
+        return isStreamed && services.count < 2 ? [] : services
+    }
+
+    /// What VoiceOver says for those logos.
+    func alsoOnLabel(for hit: SearchHit) -> String? {
+        let services = logos(for: hit)
+        guard !services.isEmpty else { return nil }
+        return String(localized: "also on \(ListFormatter.localizedString(byJoining: services.map(\.name)))")
     }
 }

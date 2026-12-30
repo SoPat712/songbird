@@ -9,6 +9,8 @@ import UIKit
 
 struct AlbumView: View {
     let summary: AlbumSummary
+    /// Opened from the artist's page at one service: the album as that service has it, or only the library's songs.
+    var opensAtService = false
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
     @Environment(BrowseRouter.self) private var router
@@ -22,6 +24,13 @@ struct AlbumView: View {
     /// Why "Open Full Album" kept this page: the service's copy came back with fewer songs.
     @State private var twinMessage: String?
     @State private var libraryFailure: LibraryAdditionFailure?
+    @State private var joinedSource = JoinedSource.asOpened
+    @Environment(\.detailSearchOrigin) private var searchOrigin
+
+    /// Which source of an album several services have this page stands for: allstarr's, or the service whose page it is.
+    private enum JoinedSource {
+        case asOpened, allstarr, ownService
+    }
 
     var body: some View {
         let connection = accounts.currentMusicConnection
@@ -36,15 +45,31 @@ struct AlbumView: View {
         let shown = model.shownDetail
         // On a service's album picked from a library album's source menu, that menu stays. One opened by itself, as
         // from search, gets the same menu once the server knows it as one of the library's.
+        let picked = router.albumOrigins[summary.id].flatMap { $0.accountID == source.accountID ? $0 : nil }
+        // An album that isn't in the library has no other page to have come from: allstarr's list and its own service's
+        // are both this one.
+        let isOwnOrigin = picked?.summary.id == summary.id
+        let showsOwnService =
+            joinedSource == .ownService || joinedSource == .asOpened && (isOwnOrigin || opensAtService)
         let origin =
-            router.albumOrigins[summary.id].flatMap { $0.accountID == source.accountID ? $0 : nil }
+            (isOwnOrigin ? nil : picked)
             ?? model.twins.flatMap {
                 AlbumSourceOrigin(
                     accountID: source.accountID, artist: (model.detail?.summary ?? summary).artist, twins: $0)
             }
+        // What the search that opened the page knows of the album's services stands until the server has said more.
+        let twins =
+            model.knowsTwins || model.twins?.joinsServices == true ? model.twins : searchedTwins(source) ?? model.twins
+        // Opened by itself, an album several services have is allstarr's until one of them is picked, also when it turns
+        // out to be one of the library's: the page began as allstarr's and became one service's a moment later.
+        let openedByItself = picked == nil || isOwnOrigin
+        let isOnSeveral =
+            origin.map { $0.twins.hasSeveralServices || searchedTwins(source) != nil } ?? (twins?.joinsServices == true)
+        let showsAll = openedByItself && !showsOwnService && isOnSeveral
         let library = AlbumSourceOrigin(
             accountID: source.accountID, summary: model.detail?.summary ?? summary, library: model.detail,
             twins: model.twins ?? AllstarrAlbumTwins())
+        let isJoined = showsAll || twins?.isOnSeveralServices == true
         let moreSearch = AlbumSourceChoices.moreSearch(
             for: (shown ?? prefetched)?.summary ?? summary, connection: connection?.jellyfin,
             capabilities: capabilities, isOffline: OfflinePages.isOffline(accounts: accounts))
@@ -153,9 +178,13 @@ struct AlbumView: View {
                 libraryFailure = failure
                 return true
             },
-            twins: origin?.twins ?? model.twins,
+            twins: origin?.twins ?? twins,
             openTwin: { twin in
                 guard openedSource == source, let pageID = twin.pageID else { return }
+                if pageID == summary.id {
+                    joinedSource = .ownService
+                    return
+                }
                 let replacement = AlbumSummary(
                     id: pageID, title: twin.title, artist: (model.detail?.summary ?? summary).artist,
                     year: twin.year, artworkURL: twin.artworkURL, songCount: twin.songCount)
@@ -163,14 +192,16 @@ struct AlbumView: View {
                 // shows stand-in rows while the songs load, where waiting here kept the library's page up with no
                 // sign of the pick. Only a copy already loaded (the menu warms it) that has fewer songs than this
                 // page shows is refused, as a wrongly matched one-song release replaced a 15-song album.
-                let sources = origin?.twins ?? model.twins
+                let sources = origin?.twins ?? twins
                 let shownSongs = origin?.wholeSongCount ?? shown?.tracks.count ?? 0
                 if sources?.serviceSources.contains(twin) == true, shownSongs > 1, let accountID = source.accountID,
                     let jellyfin = connection?.jellyfin,
                     case let request = ExternalAlbumPrefetcher.Request(
                         id: pageID, accountID: accountID, connection: jellyfin),
                     let service = ExternalAlbumPrefetcher.shared.cached(request),
-                    !service.tracks.isEmpty, service.tracks.count < shownSongs
+                    !service.tracks.isEmpty, service.tracks.count < shownSongs,
+                    // One service's release can be shorter than another's. Short of its own count it is still refused.
+                    !(sources?.joinsServices == true && service.tracks.count >= twin.songCount ?? 0)
                 {
                     let name = twin.provider?.name ?? String(localized: "Your service")
                     if let promised = twin.songCount, service.tracks.count < promised {
@@ -188,22 +219,23 @@ struct AlbumView: View {
                 router.replaceTop(with: replacement)
             },
             libraryChoice: AlbumLibraryChoice(
-                // Once the library has every song there is one list, and it is allstarr's.
-                showsLibraryOnly: model.showsLibraryOnly
-                    && (model.twins == nil || model.detail == nil
-                        || library.wholeSongCount != library.librarySongCount),
+                showsLibraryOnly: model.showsLibraryOnly,
+                isInLibrary: !(origin?.summary ?? summary).isFromService,
                 librarySongCount: (origin ?? library).librarySongCount,
                 wholeSongCount: (origin ?? library).wholeSongCount,
-                servicePageID: origin == nil ? nil : summary.id,
+                servicePageID: showsAll || origin == nil && !(showsOwnService && isOnSeveral) ? nil : summary.id,
                 select: { libraryOnly in
-                    guard let origin else {
+                    guard let origin, libraryOnly || !openedByItself || !isOnSeveral else {
+                        joinedSource = .allstarr
                         model.showsLibraryOnly = libraryOnly
                         return
                     }
                     if libraryOnly { router.opensLibraryOnly.insert(origin.summary.id) }
+                    router.albumOrigins[origin.summary.id] = nil
                     router.replaceTop(with: origin.summary)
                 }),
-            moreSearch: moreSearch
+            moreSearch: moreSearch,
+            matching: matching(source: source, origin: origin)
         )
         .songSelectionHost(selection, songs: shown?.tracks ?? [])
         .reloadsWhenShownAgain {
@@ -219,8 +251,13 @@ struct AlbumView: View {
                 dismiss()
                 return
             }
+            let isFirstLoad = openedSource == nil
             openedSource = source
-            if router.opensLibraryOnly.remove(summary.id) != nil { model.showsLibraryOnly = true }
+            if router.opensLibraryOnly.remove(summary.id) != nil
+                || opensAtService && isFirstLoad && !summary.isFromService
+            {
+                model.showsLibraryOnly = true
+            }
             // Coming back from a page pushed on top shows what loaded moments ago; pull to refresh reloads.
             if model.isFresh(id: summary.id, source: source, capabilities: capabilities) {
                 #if DEBUG
@@ -241,13 +278,16 @@ struct AlbumView: View {
             await twins
             guard !Task.isCancelled else { return }
             model.finishedLoading(id: summary.id, source: source, capabilities: capabilities, startedAt: started)
+            await model.loadLateTwins(
+                id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
         }
         .onChange(of: shown?.tracks.map(\.id), initial: true) {
-            factsStore?.prefetch(model.shownDetail?.tracks.map(\.id) ?? [])
+            requestFacts(joined: isJoined)
         }
+        .onChange(of: isJoined) { _, joined in requestFacts(joined: joined) }
         .onChange(of: factsStore?.generation) {
             guard openedSource?.accountID == accounts.currentAccountId else { return }
-            factsStore?.prefetch(model.shownDetail?.tracks.map(\.id) ?? [])
+            requestFacts(joined: isJoined)
         }
         .onChange(of: accounts.currentAccountId) {
             mixMessage = nil
@@ -285,6 +325,73 @@ struct AlbumView: View {
         } message: {
             Text("Try again.")
         }
+    }
+
+    private func requestFacts(joined: Bool) {
+        let songs = model.shownDetail?.tracks.map(\.id) ?? []
+        // First, so the songs of an album on several services never show the one they came from.
+        if joined { factsStore?.join(songs) }
+        factsStore?.prefetch(songs)
+    }
+
+    /// The album's services as the search that opened this page listed them.
+    private func searchedTwins(_ source: LibrarySourceID) -> AllstarrAlbumTwins? {
+        guard let searchOrigin, searchOrigin.source == source, searchOrigin.hit.id == "album-\(summary.id)" else {
+            return nil
+        }
+        return AllstarrAlbumTwins(searched: searchOrigin.origin, album: summary) {
+            DetailServicesRow.serviceProvider(id: $0.id, name: $0.name)
+        }
+    }
+
+    /// What comparing this album with others of its name needs; nil where the server takes no answers about albums, and
+    /// offline. A service's page shown for a library album compares that library album.
+    private func matching(source: LibrarySourceID, origin: AlbumSourceOrigin?) -> AlbumMatching? {
+        let connection = accounts.currentMusicConnection
+        let capabilities = accounts.currentCapabilities
+        guard openedSource == source, !OfflinePages.isOffline(accounts: accounts),
+            AllstarrPresentation.supports(
+                .albumLinks, isAllstarr: connection?.isAllstarr == true, capabilities: capabilities)
+        else { return nil }
+        let yourLibrary = String(localized: "Your library")
+        let subject: AlbumMatchSubject
+        var offered: [AllstarrAlbumTwins.Twin] = []
+        if let origin {
+            // One that isn't in the library either has nothing here to be compared with.
+            guard !origin.summary.isFromService else { return nil }
+            subject = AlbumMatchSubject(album: origin.summary, isLibrary: true, place: yourLibrary)
+        } else if summary.id.hasPrefix("ext-") {
+            offered = model.twins?.libraryCouldBe ?? []
+            guard !offered.isEmpty else { return nil }
+            let provider = DetailServicesRow.externalProviderID(of: summary.id, kind: .album).map {
+                DetailServicesRow.serviceProvider(id: $0, name: nil)
+            }
+            subject = AlbumMatchSubject(
+                album: model.detail?.summary ?? summary, isLibrary: false,
+                place: provider?.name ?? String(localized: "This album"))
+        } else if summary.id.hasPrefix("alb_") {
+            return nil
+        } else {
+            offered = model.twins?.couldBe ?? []
+            subject = AlbumMatchSubject(album: model.detail?.summary ?? summary, isLibrary: true, place: yourLibrary)
+        }
+        return AlbumMatching(
+            subject: subject, offered: offered,
+            changed: {
+                if let origin { AlbumModel.forgetTwins(id: origin.summary.id, accountID: source.accountID) }
+                await model.reloadAfterAnswer(
+                    id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+            },
+            closed: { changed, opens in
+                guard openedSource == source else { return }
+                if let opens {
+                    router.show(opens)
+                } else if changed, let picked = router.albumOrigins[summary.id], picked.accountID == source.accountID {
+                    // This page was picked from the library album's sources, which may no longer hold it.
+                    router.albumOrigins[summary.id] = nil
+                    router.replaceTop(with: picked.summary)
+                }
+            })
     }
 }
 
@@ -327,6 +434,10 @@ struct AlbumContent: View {
     var libraryChoice: AlbumLibraryChoice? = nil
     /// What the source menu's "Search for More" looks for, nil where the services can't be searched.
     var moreSearch: String? = nil
+    var matching: AlbumMatching? = nil
+    @State private var isReviewingMatches = false
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    @Environment(\.detailSearchOrigin) private var searchOrigin
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -336,13 +447,25 @@ struct AlbumContent: View {
     @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.pageMargin) private var pageMargin
     @State private var palette: ArtworkPalette?
-    /// The cover's colors, from the shared cache when the cover was sampled before (Now Playing, an earlier
-    /// visit), so the header opens in them rather than fading in from grey once the page's own load ends.
-    private var shownPalette: ArtworkPalette? { palette ?? ArtworkPalette.cached(for: album.artworkURL) }
+    /// The cover's colors, sampled before (Now Playing, an earlier visit) or from the picture on the tile that opened the
+    /// page, so the header opens in them rather than fading in from grey once the page's own load ends. A service's
+    /// album has another address for its cover in Search than on its own page.
+    private var shownPalette: ArtworkPalette? {
+        palette ?? ArtworkPalette.known(for: album.artworkURL) ?? ArtworkPalette.known(for: summary.artworkURL)
+    }
     @State private var headerHeight: CGFloat = 0
     @State private var headerIsVisible = true
 
     private var album: AlbumSummary { detail?.summary ?? summary }
+    /// The source every song of a service's album is shown with, the one that the header names: the service, or allstarr
+    /// where it knows the album on several.
+    private var service: AllstarrProvider? {
+        guard summary.isFromService else { return nil }
+        if twins?.hasOtherSources == true, libraryChoice?.servicePageID == nil {
+            return DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr")
+        }
+        return DetailServicesRow.albumProvider(itemID: summary.id, accounts: accounts, searchOrigin: searchOrigin)
+    }
     /// The bar's buttons stand on the cover's color. A wide page's header is as light or dark as the page.
     private var barIsOnHeader: Bool { headerIsVisible && widePage == nil }
     private var navigationForeground: Color { barIsOnHeader ? (shownPalette?.primaryText ?? .white) : .primary }
@@ -350,6 +473,7 @@ struct AlbumContent: View {
     private var header: some View {
         AlbumHeader(
             summary: album,
+            openedCover: summary.artworkURL,
             detail: detail,
             palette: shownPalette,
             isFavorite: isFavorite,
@@ -359,10 +483,11 @@ struct AlbumContent: View {
             play: play,
             showArtist: showArtist,
             toggleFavorite: toggleFavorite,
-            twins: detail == nil && libraryChoice?.servicePageID == nil ? nil : twins,
+            twins: detail == nil && libraryChoice?.servicePageID == nil && twins?.hasOtherSources != true ? nil : twins,
             openTwin: openTwin,
             libraryChoice: libraryChoice,
-            moreSearch: moreSearch
+            moreSearch: moreSearch,
+            reviewMatches: matching?.subject.isLibrary == true ? { isReviewingMatches = true } : nil
         )
     }
 
@@ -399,6 +524,12 @@ struct AlbumContent: View {
                         } action: { height in
                             headerHeight = height
                         }
+                }
+
+                if let matching {
+                    AlbumMatchSection(matching: matching, isReviewing: $isReviewingMatches)
+                        .padding(.horizontal, pageMargin)
+                        .frame(maxWidth: readingContentWidth, alignment: .leading)
                 }
 
                 PlaceholderReveal(isPlaceholder: detail == nil && isLoading) {
@@ -450,7 +581,10 @@ struct AlbumContent: View {
         .scrollClipDisabled(isPhoneLandscape)
         .onScrollGeometryChange(for: Bool.self) { [isWide = widePage != nil] geometry in
             // Only the phone's header changes the bar, so a wide page needn't be drawn again for it.
-            isWide || geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
+            // Until its lower end has passed the middle of the buttons, not only the end of the bar.
+            isWide
+                || geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
+                    + HeaderUnderBar.buttonsAboveBarEnd
         } action: { _, isVisible in
             headerIsVisible = isVisible
         }
@@ -498,6 +632,8 @@ struct AlbumContent: View {
         // in the queue, so the one library song among streamed ones doesn't read as having no source.
         let mixesSources = detail.tracks.contains { $0.id.hasPrefix("ext-") && !$0.id.hasPrefix("ext-allstarr-") }
         let hasServiceSongs = detail.tracks.contains { $0.id.hasPrefix("ext-") }
+        let service = service
+        let lastID = detail.tracks.last?.id
         return LazyVStack(spacing: 0) {
             ForEach(Array(detail.tracks.enumerated()), id: \.element.id) { index, track in
                 if index > 0,
@@ -520,7 +656,10 @@ struct AlbumContent: View {
                     marksCurrent: currentTrackID == track.id,
                     isPlaying: isPlaying,
                     marksOwnSongs: mixesSources,
-                    keepsMarkPlace: hasServiceSongs
+                    service: service,
+                    keepsMarkPlace: hasServiceSongs,
+                    isOffline: isOffline,
+                    showsDivider: track.id != lastID
                 ) {
                     play(index, false)
                 }
@@ -663,8 +802,15 @@ private struct AlbumHeaderPreview: View {
         .preferredColorScheme(.dark)
 }
 
+extension AlbumSummary {
+    /// A service's own album rather than one in the library.
+    fileprivate var isFromService: Bool { id.hasPrefix("ext-") || id.hasPrefix("alb_") }
+}
+
 private struct AlbumHeader: View {
     let summary: AlbumSummary
+    /// The cover as the tile showed it that opened the page.
+    var openedCover: URL? = nil
     let detail: AlbumDetail?
     let palette: ArtworkPalette?
     let isFavorite: Bool?
@@ -678,6 +824,7 @@ private struct AlbumHeader: View {
     var openTwin: @MainActor (AllstarrAlbumTwins.Twin) -> Void = { _ in }
     var libraryChoice: AlbumLibraryChoice? = nil
     var moreSearch: String? = nil
+    var reviewMatches: (@MainActor () -> Void)? = nil
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.detailSearchOrigin) private var searchOrigin
@@ -700,9 +847,9 @@ private struct AlbumHeader: View {
         if environment.colorSchemeContrast == .increased { return primaryText }
         return palette?.secondaryText ?? .white.opacity(0.85)
     }
-    /// A mark drawn for the phone's strong color is white and would vanish on the wide header's pale one.
+    /// The phone's header has the cover's own color, which can be pale with dark text on it.
     private var sourceIconStyle: SongProviderIcon.Style {
-        widePage == nil ? .nowPlaying(tint: background) : .neutral
+        widePage == nil ? .nowPlaying(tint: background, ink: primaryText) : .neutral
     }
     private var keep: ItemFacts.Keep? { factsStore?.keep(for: detail?.tracks.map(\.id) ?? []) }
 
@@ -711,7 +858,8 @@ private struct AlbumHeader: View {
         if isPhoneLandscape {
             PhoneLandscapeHeader {
                 ArtworkImage(
-                    url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                    url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
+                    cornerRadius: SongbirdRadius.cover, placeholder: .album)
             } information: {
                 VStack(alignment: .leading, spacing: 16) {
                     information
@@ -724,7 +872,8 @@ private struct AlbumHeader: View {
         } else if widePage != nil {
             WideDetailHeader(tint: background) {
                 ArtworkImage(
-                    url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                    url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
+                    cornerRadius: SongbirdRadius.cover, placeholder: .album)
             } details: {
                 information.foregroundStyle(primaryText)
             } actions: {
@@ -743,7 +892,8 @@ private struct AlbumHeader: View {
                 : AnyLayout(HStackLayout(alignment: .bottom, spacing: 16))
             layout {
                 ArtworkImage(
-                    url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album
+                    url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
+                    cornerRadius: SongbirdRadius.cover, placeholder: .album
                 )
                 .frame(width: 140, height: 140)
                 .shadow(color: darkenedArtwork(by: 0.6).opacity(0.4), radius: 17, y: 16)
@@ -798,7 +948,7 @@ private struct AlbumHeader: View {
                 let playCount = detail.shownPlayCount(factsStore)
                 Text(
                     AlbumFormatting.metadata(
-                        songCount: detail.songCount, duration: detail.totalDuration, playCount: playCount
+                        songCount: detail.songCount, duration: detail.knownDuration, playCount: playCount
                     ).breakingAfterDots
                 )
                 .animation(reduceMotion ? nil : SongbirdMotion.quick, value: playCount)
@@ -813,10 +963,11 @@ private struct AlbumHeader: View {
                 }
             }
             // Where the album is, and when there are other versions of it or services to search for them, a menu.
-            if AlbumSourceChoices.offersChoices(twins, moreSearch: offeredSearch) {
+            if AlbumSourceChoices.offersChoices(twins, moreSearch: offeredSearch) || reviewMatches != nil {
                 AlbumVersionsMenu(
                     twins: twins ?? AllstarrAlbumTwins(), shownSongCount: detail?.tracks.count,
-                    libraryChoice: libraryChoice, onlyService: onlyService, moreSearch: offeredSearch, open: openTwin
+                    libraryChoice: libraryChoice, onlyService: onlyService, moreSearch: offeredSearch,
+                    reviewMatches: reviewMatches, open: openTwin
                 ) {
                     HStack(alignment: .bottom, spacing: 6) {
                         sourceLine
@@ -853,13 +1004,22 @@ private struct AlbumHeader: View {
     /// listener's services and fills in what the library lacks, so naming the media server undersold it. Showing
     /// only the library's songs names the media server again; a service's own album names its service.
     private var showsAllstarrSource: Bool {
-        accounts?.currentMusicConnection?.isAllstarr == true && !isServiceAlbum
-            && libraryChoice?.showsLibraryOnly != true
+        accounts?.currentMusicConnection?.isAllstarr == true
+            && (isServiceAlbum ? joinsServices : libraryChoice?.showsLibraryOnly != true)
     }
 
-    private var isServiceAlbum: Bool { summary.id.hasPrefix("ext-") || summary.id.hasPrefix("alb_") }
-    /// A service's album that isn't one of the library's, so its menu has no library entry.
-    private var isOnlyOnService: Bool { isServiceAlbum && libraryChoice?.servicePageID == nil }
+    /// Where allstarr's album comes from: the media server that has it, then each service, in the menu's order.
+    private var joinedPlaces: [AllstarrProvider] {
+        let library = libraryChoice?.isInLibrary == true ? accounts?.currentCapabilities?.library?.provider : nil
+        return (twins ?? AllstarrAlbumTwins()).places(library: library)
+    }
+
+    /// allstarr knows the service's album on several services or in the library, and none of them was picked.
+    private var joinsServices: Bool { twins?.hasOtherSources == true && libraryChoice?.servicePageID == nil }
+
+    private var isServiceAlbum: Bool { summary.isFromService }
+    /// A service's album that is neither one of the library's nor known on another service: its menu has no other entry.
+    private var isOnlyOnService: Bool { isServiceAlbum && libraryChoice?.servicePageID == nil && !joinsServices }
     /// The service the source line names on such an album.
     private var onlyService: AllstarrProvider? {
         guard isOnlyOnService else { return nil }
@@ -872,7 +1032,7 @@ private struct AlbumHeader: View {
         if showsAllstarrSource {
             AlbumSourceLabel(
                 provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"),
-                iconStyle: sourceIconStyle)
+                places: joinedPlaces, iconStyle: sourceIconStyle)
         } else {
             DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: sourceIconStyle)
         }
@@ -969,13 +1129,24 @@ private final class AlbumModel {
     private(set) var openingMixID: String?
     /// The service albums this library album is or could be (allstarr), nil until known or where nothing is.
     private(set) var twins: AllstarrAlbumTwins?
+    /// The server has said where the album is, also when that is nowhere else, and isn't looking any more.
+    private(set) var knowsTwins = false
+    /// Songs from the services that the saved page showed and the server's new answer came without. They stay until it is
+    /// known which songs the album lacks: the page went from 12 songs to 8 and back to 12 in its first seconds.
+    private var heldSongs: [LibraryTrack] = []
     /// The listener picked the media server's own songs over allstarr's whole album in the source menu.
     var showsLibraryOnly = false
     /// The last twins per album and account, so coming back to an album shows its full song list at once.
     private static var knownTwins: [String: AllstarrAlbumTwins] = [:]
+    /// Albums an answer was given about since they were last read, so that no page of theirs keeps the services' songs it
+    /// showed before.
+    private static var answeredAlbums: Set<String> = []
     private var cacheAccountID: UUID?
     private var cacheItemID: String?
     private var generation = UUID()
+    /// The newest read of `twins`. Apart from the page's own: two answers in a row read the page anew while the second
+    /// one's albums were on their way, and they never arrived.
+    private var twinsRequest = UUID()
     private var mixRequest: UUID?
     @ObservationIgnored private var reloads = ReloadThrottle<LoadKey>()
 
@@ -1002,6 +1173,7 @@ private final class AlbumModel {
     func clear() {
         reloads.reset()
         generation = UUID()
+        twinsRequest = UUID()
         detail = nil
         hasError = false
         serviceDidNotAnswer = false
@@ -1016,14 +1188,17 @@ private final class AlbumModel {
         openingMixID = nil
         mixRequest = nil
         twins = nil
+        knowsTwins = false
+        heldSongs = []
     }
 
     /// The album as the page lists it: with a proven service album, its songs the library lacks join the library's
     /// own in album order, so a library album of two songs plays as the whole album. Rows keep the library's songs
     /// first where two share a place.
     var shownDetail: AlbumDetail? {
-        guard let detail, !showsLibraryOnly, let twins else { return detail }
-        return twins.wholeAlbum(detail)
+        guard let detail else { return nil }
+        guard !showsLibraryOnly else { return detail.libraryOnly }
+        return (twins?.wholeAlbum(detail) ?? detail).joined(by: heldSongs)
     }
 
     /// Asks allstarr where else this album is, once the page is up: the server asks the services for up to 2.5 s,
@@ -1037,7 +1212,8 @@ private final class AlbumModel {
             !OfflinePages.isOffline(accountID: accountID)
         else { return }
         let key = Self.twinsKey(id: id, accountID: accountID)
-        let request = generation
+        let request = UUID()
+        twinsRequest = request
         let found: AllstarrAlbumTwins?
         do {
             found = try await AllstarrService(connection: jellyfin, capabilities: capabilities).albumTwins(albumID: id)
@@ -1045,11 +1221,54 @@ private final class AlbumModel {
             // A slow or failed read keeps what was shown.
             return
         }
-        guard generation == request, cacheItemID == id, !Task.isCancelled else { return }
+        guard twinsRequest == request, cacheItemID == id, !Task.isCancelled else { return }
         Self.knownTwins[key] = found
-        if twins != found {
-            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) { twins = found }
+        knowsTwins = found?.isPending != true
+        if twins != found || !heldSongs.isEmpty {
+            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) {
+                twins = found
+                if found?.isRecognized == true { heldSongs = [] }
+            }
         }
+    }
+
+    /// Asks again for a library album no service was recognized for. The first time an album is opened the services
+    /// often answer the server only after it had to answer the page, and what they said waits for the next read: an
+    /// album with 4 of its 12 songs in the library stayed at 4 until it was opened once more. A service's album is asked
+    /// about again only while the server says it is still looking.
+    func loadLateTwins(
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
+    ) async {
+        // The server goes on searching for half a minute once the second read has found nothing.
+        for wait in [3, 6, 15, 15] {
+            guard id.hasPrefix("ext-") ? twins?.isPending == true : twins?.isRecognized != true,
+                cacheItemID == id, detail != nil,
+                Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
+                (try? await Task.sleep(for: .seconds(wait))) != nil
+            else { return }
+            await loadTwins(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
+        }
+        // No service has the album after all, or an answer about it took the songs away.
+        guard cacheItemID == id, !heldSongs.isEmpty else { return }
+        withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) { heldSongs = [] }
+    }
+
+    /// An answer about the album changed which services' songs belong to it. Those of an album just refused stayed in
+    /// the list, and played with it, until the page was opened anew.
+    func reloadAfterAnswer(
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
+    ) async {
+        await loadTwins(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
+        guard cacheItemID == id, !Task.isCancelled else { return }
+        Self.answeredAlbums.insert(Self.twinsKey(id: id, accountID: accountID))
+        await load(id: id, connection: connection, accountID: accountID, capabilities: capabilities)
+    }
+
+    /// An answer about the album changed its sources, so the next visit asks instead of showing the old ones first.
+    static func forgetTwins(id: String, accountID: UUID?) {
+        let key = twinsKey(id: id, accountID: accountID)
+        knownTwins[key] = nil
+        answeredAlbums.insert(key)
     }
 
     private static func twinsKey(id: String, accountID: UUID?) -> String {
@@ -1059,6 +1278,11 @@ private final class AlbumModel {
     func load(
         id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
     ) async {
+        let albumKey = Self.twinsKey(id: id, accountID: accountID)
+        // The services' songs shown stay until it is known whether the album still has them, unless an answer about it
+        // may have taken them away.
+        let holdsSongs = !Self.answeredAlbums.contains(albumKey)
+        if !holdsSongs { heldSongs = [] }
         if cacheAccountID != accountID || cacheItemID != id {
             clear()
         } else {
@@ -1074,7 +1298,7 @@ private final class AlbumModel {
         if twins == nil, Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
             !OfflinePages.isOffline(accountID: accountID)
         {
-            twins = Self.knownTwins[Self.twinsKey(id: id, accountID: accountID)]
+            twins = Self.knownTwins[albumKey]
         }
         let usesPrefetched = detail == nil
         if detail == nil, let accountID, let connection = connection?.jellyfin {
@@ -1177,7 +1401,13 @@ private final class AlbumModel {
             try Task.checkCancellation()
             guard generation == request else { return }
             loaded.moreFromArtist = detail?.moreFromArtist ?? []
+            if holdsSongs, twins?.isRecognized != true, let shown = shownDetail,
+                Self.supports(.albumTwins, connection: connection, capabilities: capabilities)
+            {
+                heldSongs = AllstarrAlbumTwins.songs(shown.joinedSongs, missingFrom: loaded.tracks)
+            }
             if detail != loaded { detail = loaded }
+            Self.answeredAlbums.remove(albumKey)
             isLoading = false
             if let more = await shelf.value {
                 guard generation == request, !Task.isCancelled else { return }

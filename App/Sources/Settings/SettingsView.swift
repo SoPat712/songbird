@@ -148,6 +148,7 @@ struct SettingsView: View {
         .navigationDestination(isPresented: $debugShowsDestination) {
             switch UITestSupport.route?.name {
             case "accounts": AccountsView(close: close)
+            case "settings-server": AccountServerView().debugRouteLoaded("settings-server")
             // `settings-playback:mini` opens the Mini player page, `:tuning` the test-build tuning.
             case "settings-playback":
                 PlaybackSettingsView(
@@ -557,8 +558,7 @@ private struct SettingsContent: View {
                     SettingsDivider()
                 }
                 settingsToggle(
-                    String(localized: "Up next card with Skip"), symbol: "text.line.last.and.arrowtriangle.forward",
-                    isOn: $showsUpNextOverLyrics
+                    String(localized: "Up next card with Skip"), symbol: "list.bullet", isOn: $showsUpNextOverLyrics
                 )
                 .accessibilityHint("Shows the next song over the lyrics near the end of this one.")
                 SettingsDivider()
@@ -769,7 +769,7 @@ private struct SettingsContent: View {
                 if isAllstarrConnected {
                     Text("allstarr")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.white.dimmed(0.6))
+                        .foregroundStyle(.secondaryText)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .settingsSurface(cornerRadius: SongbirdRadius.card, usesGlass: false)
@@ -778,7 +778,7 @@ private struct SettingsContent: View {
             }
             Text(account.displayAddress)
                 .font(.footnote)
-                .foregroundStyle(Color.white.dimmed(0.6))
+                .foregroundStyle(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if isInsecure {
                 InsecureAccountBadge()
@@ -802,7 +802,7 @@ private struct AccountStatusLine: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.footnote)
-        .foregroundStyle(Color.white.dimmed(0.6))
+        .foregroundStyle(.secondaryText)
     }
 
     private var color: Color {

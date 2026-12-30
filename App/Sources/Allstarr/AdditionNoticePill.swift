@@ -12,18 +12,30 @@ final class AdditionNoticeCenter {
     static let shared = AdditionNoticeCenter()
 
     private(set) var board = AdditionNoticeBoard()
+    /// An add on its way can take minutes. Once it has been told, its notice is only a small circle at the page's edge
+    /// until it ends: whole, it lay over the page's title all that time, and gone, it looked as if the add had stopped.
+    private(set) var isSmall = false
+    /// The adds whose notice has been small, so that one coming back from behind another's result stays that way.
+    private var told: Set<String> = []
 
     /// Takes what is new in the store's words.
     func follow(_ updates: [AllstarrAdditionUpdate], since before: [AllstarrAdditionUpdate]) {
         let shown = board.shown
         board.follow(updates, since: before)
-        announce(since: shown)
+        shownChanged(since: shown)
     }
 
     func show(_ update: AllstarrAdditionUpdate) {
         let before = board.shown
         board.receive(update)
-        announce(since: before)
+        shownChanged(since: before)
+    }
+
+    /// Makes the notice of an add on its way small, or whole again.
+    func setSmall(_ small: Bool) {
+        guard let shown = board.shown, !shown.notice.isResult else { return }
+        if small { told.insert(shown.update.id) }
+        isSmall = small
     }
 
     /// An add the server refused, when the screen that sent it is gone or can't show an alert.
@@ -38,13 +50,23 @@ final class AdditionNoticeCenter {
     func tap() -> AdditionNoticeBoard.Shown? {
         let before = board.shown
         let tapped = board.tap()
-        announce(since: before)
+        shownChanged(since: before)
         return tapped
     }
 
     func leave(_ timed: AdditionNoticeBoard.Shown) {
         let before = board.shown
         board.leave(timed)
+        shownChanged(since: before)
+    }
+
+    private func shownChanged(since before: AdditionNoticeBoard.Shown?) {
+        if let shown = board.shown, !shown.notice.isResult {
+            if before?.update.id != shown.update.id { isSmall = told.contains(shown.update.id) }
+        } else {
+            isSmall = false
+            if let shown = board.shown { told.remove(shown.update.id) }
+        }
         announce(since: before)
     }
 
@@ -78,7 +100,8 @@ struct AdditionNoticeOverlay: ViewModifier {
             .overlay(alignment: .top) {
                 VStack(spacing: 8) {
                     if let shown = center.board.shown {
-                        AdditionNoticePill(notice: shown.notice) { tapped() }
+                        AdditionNoticePill(notice: shown.notice, isSmall: center.isSmall) { tapped() }
+                            .frame(maxWidth: .infinity, alignment: center.isSmall ? .trailing : .center)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                     if let playbackShown {
@@ -90,6 +113,7 @@ struct AdditionNoticeOverlay: ViewModifier {
                 .padding(.top, Self.toolbarClearance)
             }
             .animation(reduceMotion ? nil : SongbirdMotion.list, value: center.board.shown)
+            .animation(reduceMotion ? nil : SongbirdMotion.large, value: center.isSmall)
             .animation(reduceMotion ? nil : SongbirdMotion.list, value: playbackShown)
             .onChange(of: updates) { before, updates in center.follow(updates, since: before) }
             .onChange(of: playback) { if let playback { playbackShown = playback } }
@@ -99,18 +123,21 @@ struct AdditionNoticeOverlay: ViewModifier {
                 if playbackShown == shown { playbackShown = nil }
             }
             .task(id: center.board.shown) {
-                // A result goes by itself; a problem waits for a tap. An add that stops sending word (the app was
-                // away, the connection dropped) doesn't sit there for good either.
+                // A result goes by itself; a problem waits for a tap, and an add on its way stays until it ends.
                 guard let shown = center.board.shown else { return }
                 let stay: Duration
                 switch shown.notice.kind {
                 case .done: stay = .seconds(4)
-                case .working: stay = .seconds(90)
                 case .note: stay = .seconds(6)
-                case .problem: return
+                case .problem, .working: return
                 }
                 do { try await Task.sleep(for: stay) } catch { return }
                 center.leave(shown)
+            }
+            .task(id: wholeNotice) {
+                guard wholeNotice != nil else { return }
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                center.setSmall(true)
             }
             .sheet(item: $details) { SongDetailsSheet(song: $0) }
             #if DEBUG
@@ -151,6 +178,12 @@ struct AdditionNoticeOverlay: ViewModifier {
             #endif
     }
 
+    /// The add on its way whose notice stands there whole; its steps don't start its time anew.
+    private var wholeNotice: String? {
+        guard !center.isSmall, let shown = center.board.shown, !shown.notice.isResult else { return nil }
+        return shown.update.id
+    }
+
     private func notice(for playback: PlayerController.PlaybackNotice) -> AdditionNotice {
         switch playback.kind {
         case .playingOnFromThePhone:
@@ -179,11 +212,13 @@ struct AdditionNoticeOverlay: ViewModifier {
     }
 
     private func tapped() {
-        // The tap puts this notice away; the add's next step brings the pill back.
+        // An add on its way has nothing more to say yet: a tap makes its notice small, or whole again.
+        if let shown = center.board.shown, !shown.notice.isResult {
+            center.setSmall(!center.isSmall)
+            return
+        }
+        // Any other goes at the tap, and a song's details say the rest. An album has no details sheet.
         guard let shown = center.tap() else { return }
-        // A song's details say the rest. While it is on its way there is nothing more to say yet, and an album
-        // has no details sheet.
-        if case .working = shown.notice.kind { return }
         if shown.update.steps.unit != .album { openDetails(shown.update) }
     }
 
@@ -199,6 +234,8 @@ struct AdditionNoticeOverlay: ViewModifier {
 
 private struct AdditionNoticePill: View {
     let notice: AdditionNotice
+    /// Only the circle with how far the add is.
+    var isSmall = false
     let tap: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -217,38 +254,48 @@ private struct AdditionNoticePill: View {
 
     var body: some View {
         Button(action: tap) {
-            HStack(spacing: 10) {
+            HStack(spacing: isSmall ? 0 : 10) {
                 icon
+                    // Its room is fixed, and with the largest text the sign grew over the words.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .frame(width: 26, height: 26)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(notice.title)
-                        .font(.subheadline.weight(.semibold))
-                        // A long name gives way in the middle: how the add went stands at the end.
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
-                        .truncationMode(.middle)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let detail = notice.detail {
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(detailLines)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                if !isSmall {
+                    words.transition(.opacity)
                 }
             }
             // As wide as its words, and round at both ends; the trailing edge keeps a second line off the curve.
-            .padding(.leading, 14)
-            .padding(.trailing, 22)
+            .padding(.leading, isSmall ? 9 : 14)
+            .padding(.trailing, isSmall ? 9 : 22)
             .padding(.vertical, 9)
-            .frame(minHeight: 50)
+            .frame(minHeight: isSmall ? 44 : 50)
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        // A light tint towards the page keeps the words readable over whatever scrolls under the pill; untinted,
-        // the page's own words showed through them.
-        .glassEffect(.regular.tint(Color(.secondarySystemBackground).opacity(0.45)).interactive(), in: shape)
-        .accessibilityElement(children: .combine)
+        // A tint towards the page keeps the words readable over whatever lies under the pill: an album's large title
+        // showed through them.
+        .glassEffect(.regular.tint(Color(.secondarySystemBackground).opacity(0.94)).interactive(), in: shape)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([notice.title, notice.detail].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(notice.title)
+                .font(.subheadline.weight(.semibold))
+                // A long name gives way in the middle: how the add went stands at the end.
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
+                .truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail = notice.detail {
+                Text(detail)
+                    .font(.footnote)
+                    // A gray of its own: on glass the system's grew too faint to read.
+                    .foregroundStyle(Color(.label).opacity(0.72))
+                    .lineLimit(detailLines)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     @ViewBuilder
@@ -256,9 +303,15 @@ private struct AdditionNoticePill: View {
         switch notice.kind {
         case .working(let progress):
             if let progress {
-                ProgressView(value: progress)
-                    .progressViewStyle(.circular)
-                    .tint(SongbirdColor.accent)
+                ZStack {
+                    Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 3)
+                    Circle()
+                        // A beginning, so that an add still on its first step doesn't look like an empty ring.
+                        .trim(from: 0, to: max(0.06, progress))
+                        .stroke(SongbirdColor.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 20, height: 20)
             } else {
                 LoadingDots(size: .small)
             }

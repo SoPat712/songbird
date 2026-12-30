@@ -10,19 +10,22 @@ public struct LyricsActivityDisplay: Equatable, Sendable {
     /// The line being sung; nil in a break (`isBreak`) and without timed lyrics.
     public var line: String?
     public var next: String?
+    /// The line in the listener's language, while lyrics are translated.
+    public var translation: String?
     public var isBreak: Bool
     public var isPlaying: Bool
     /// The app was ended and the line may no longer be the one playing: the song itself shows.
     public var isStale: Bool
 
     public init(
-        title: String, artist: String, line: String? = nil, next: String? = nil, isBreak: Bool = false,
-        isPlaying: Bool = true, isStale: Bool = false
+        title: String, artist: String, line: String? = nil, next: String? = nil, translation: String? = nil,
+        isBreak: Bool = false, isPlaying: Bool = true, isStale: Bool = false
     ) {
         self.title = title
         self.artist = artist
         self.line = line
         self.next = next
+        self.translation = translation
         self.isBreak = isBreak
         self.isPlaying = isPlaying
         self.isStale = isStale
@@ -30,6 +33,9 @@ public struct LyricsActivityDisplay: Equatable, Sendable {
 
     /// A line, or a break before one, shows; otherwise the song itself.
     public var showsLyrics: Bool { !isStale && (line != nil || isBreak) }
+
+    /// What stands beneath the line: its translation, and without one the line to come.
+    public var secondLine: String? { isBreak ? next : translation ?? next }
 
     /// "Title · Artist".
     public var songLine: String {
@@ -99,13 +105,13 @@ public struct LyricsActivityLinesView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .id("line:" + (display.isBreak ? "•" : display.line ?? ""))
                 .transition(reduceMotion ? .opacity : .push(from: .bottom))
-                if let next = display.next {
+                if let next = display.secondLine {
                     Text(verbatim: next)
                         .accessibilityLabel(
                             next == LyricsActivityText.breakMark ? Text("Instrumental next") : Text(verbatim: next)
                         )
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(.white.opacity(display.translation == nil ? 0.5 : 0.75))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .id("next:" + next)

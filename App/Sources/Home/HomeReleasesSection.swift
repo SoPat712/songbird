@@ -73,6 +73,7 @@ private struct HomeReleasesCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Just Dropped, \(metadata)")
         .accessibilityHint("Open new releases")
         .prefetchExternalAlbum(id: releases.first?.albumId)
@@ -90,6 +91,11 @@ private struct HomeReleasesCard: View {
         let side: CGFloat = 132
         let room = page.contentWidth - 2 * 14 - Self.wordsWidth
         let covers = releases.prefix(max(1, Int(room / (side + 12))))
+        // What the covers leave of the page as it will be. While the sidebar closes there are more covers at once, on a
+        // page still as narrow as before: the words had what was left, wrapped after each letter, and the card was taller
+        // than the screen. Home's height was animated from there, fell short of the screen on the way, and the page went
+        // to its top.
+        let words = page.contentWidth - 2 * 14 - CGFloat(covers.count) * (side + 12)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Just Dropped")
@@ -100,6 +106,11 @@ private struct HomeReleasesCard: View {
             }
             .foregroundStyle(palette == nil ? Color.primary : panelText)
             .fixedSize(horizontal: false, vertical: true)
+            // They stand at once as they will be, also while the sidebar opens and the page is still wider: where the
+            // line needs two lines instead of one, it wrapped at the end, and its halves went over each other.
+            .frame(width: max(0, words), alignment: .leading)
+            .transaction(value: covers.count) { $0.animation = nil }
+            .geometryGroup()
             .frame(maxWidth: .infinity, alignment: .leading)
             ForEach(Array(covers)) { release in
                 ArtworkImage(url: release.coverURL, cornerRadius: SongbirdRadius.cover, placeholder: .album)
@@ -109,6 +120,8 @@ private struct HomeReleasesCard: View {
             .accessibilityHidden(true)
         }
         .padding(14)
+        // The card ends at the page's margin all the same, and the last covers come in with it.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
     /// Room for "Just Dropped" and a line under it, wrapped once.

@@ -1,5 +1,7 @@
 import Foundation
+import Observation
 import SongbirdModels
+import Synchronization
 import Testing
 
 struct ForYouMixTileTests {
@@ -123,6 +125,61 @@ struct ForYouMixTileTests {
     ])
     func anIdTheServerHasNotNamedReadsAsWords(id: String, name: String) {
         #expect(ForYouFormatting.serviceName(id, names: ServiceNames()) == name)
+    }
+
+    /// A page up before any answer had named its service wrote the id as words, and that was then taken for its name.
+    @Test func aNameTheAppMadeUpIsNotRememberedAsTheServers() {
+        let id = "comet-\(UUID().uuidString.lowercased())"
+        let made = ForYouFormatting.serviceProvider(id)
+        #expect(made?.name.hasPrefix("Comet") == true)
+        #expect(ServiceNames.shared.name(for: id) == nil)
+        _ = AllstarrProvider(id: id, name: "Comet Music", iconURL: nil)
+        #expect(ForYouFormatting.serviceName(id) == "Comet Music")
+    }
+
+    @Test func serviceNamesOutliveARunOfTheApp() {
+        let kept = Mutex<[String: String]>([:])
+        let first = ServiceNames()
+        first.restore([:]) { names in kept.withLock { $0 = names } }
+        first.remember("Orbit", for: "relay-orbit")
+        first.remember("Comet", for: "comet")
+        let second = ServiceNames()
+        // Said before the kept names were read: it stands.
+        second.remember("Comet Music", for: "comet")
+        second.restore(kept.withLock { $0 }) { _ in }
+        #expect(second.name(for: "relay-orbit") == "Orbit")
+        #expect(second.name(for: "comet") == "Comet Music")
+    }
+
+    @MainActor @Test func aPageThatShowsAServiceHearsOfItsName() async {
+        let names = ServiceNames()
+        await confirmation { changed in
+            await withCheckedContinuation { continuation in
+                withObservationTracking {
+                    _ = ForYouFormatting.serviceName("relay-orbit", names: names)
+                } onChange: {
+                    changed()
+                    continuation.resume()
+                }
+                names.remember("Orbit", for: "relay-orbit")
+            }
+        }
+        #expect(ForYouFormatting.serviceName("relay-orbit", names: names) == "Orbit")
+    }
+
+    /// An album's page opened by its id alone said "Orbit Download": the ids of a service's items are spelled otherwise
+    /// than the service's own.
+    @Test func aServicesItemsTeachItsNameForTheirSpelling() {
+        let names = ServiceNames()
+        names.remember("Orbit Music", forItem: "ext-orbit-download-album-12")
+        names.remember("Comet", forItem: "ext-comet-kit-artist-7")
+        #expect(ForYouFormatting.serviceName("orbit-download", names: names) == "Orbit Music")
+        #expect(ForYouFormatting.serviceName("comet-kit", names: names) == "Comet")
+        // A song's first id can be another service's, and a library id or a missing name says nothing.
+        names.remember("Orbit Music", forItem: "ext-lantern-song-3")
+        names.remember("Orbit Music", forItem: "a-album-3")
+        names.remember(nil, forItem: "ext-lantern-album-3")
+        #expect(names.name(for: "lantern") == nil && names.name(for: "a") == nil)
     }
 
     @Test func theServersOwnNameForAServiceComesFirst() {

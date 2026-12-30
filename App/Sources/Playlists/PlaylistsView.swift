@@ -9,7 +9,7 @@ struct PlaylistsView: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(BrowseRouter.self) private var router
     @Environment(PinnedPlaylists.self) private var pins
-    @AppStorage("library.playlists.sort") private var sortValue = PlaylistSort.recentlyAdded.rawValue
+    @AppStorage("library.playlists.sort") private var sort = PlaylistSort.recentlyAdded
     @State private var playlists: [PlaylistSummary] = []
     @State private var isLoading = true
     @State private var isCreating = false
@@ -23,8 +23,6 @@ struct PlaylistsView: View {
     @State private var sorted = SortedPlaylists()
     @State private var downloads = DownloadManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var sort: PlaylistSort { PlaylistSort(rawValue: sortValue) ?? .recentlyAdded }
 
     /// A playlist hidden from its menu leaves at once, before the list reloads.
     private var sortedPlaylists: [PlaylistSummary] {
@@ -54,13 +52,7 @@ struct PlaylistsView: View {
         .tint(SongbirdColor.accent)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                LibrarySortMenu("Sort playlists", currentChoice: sort.title) {
-                    Picker("Sort playlists", selection: $sortValue) {
-                        ForEach(PlaylistSort.allCases, id: \.self) { option in
-                            Text(option.title).tag(option.rawValue)
-                        }
-                    }
-                }
+                PlaylistsLayoutMenu(sort: $sort)
                 if accounts.musicFeatures.showsPlaylistEditing {
                     Button {
                         showsNewPlaylist = true
@@ -198,6 +190,19 @@ struct PlaylistsView: View {
     }
 }
 
+/// Playlists' button: how the covers are laid out and in what order.
+private struct PlaylistsLayoutMenu: View {
+    @Binding var sort: PlaylistSort
+    @AppStorage(CoverLayout.playlistsKey) private var layout = CoverLayout.list
+
+    var body: some View {
+        CoverLayoutMenu("View and sort playlists", layout: $layout, currentChoice: sort.title) {
+            CoverMenuChoices(
+                title: "Sort by", selection: $sort, choices: Array(PlaylistSort.allCases), name: \.title)
+        }
+    }
+}
+
 /// What the page loads for: its source, and whether the server may be asked. A change of either loads again.
 private struct PlaylistsLoad: Hashable {
     let source: LibrarySourceID
@@ -243,12 +248,19 @@ private struct PlaylistsContent: View {
     let newPlaylist: () -> Void
     let retry: @MainActor @Sendable () async -> Void
     var supportsEditing = true
+    @AppStorage(CoverLayout.playlistsKey) private var chosenLayout = CoverLayout.list
+    @State private var place = CoverPlace()
     @Environment(PinnedPlaylists.self) private var pins
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.readingContentWidth) private var readingContentWidth
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
 
+    private var layout: CoverLayout {
+        chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+    }
     /// The listener's own playlists, and everything on plain Jellyfin. A pinned playlist shows only in the pinned
     /// grid, never a second time in the list under it.
     private var playlists: [PlaylistSummary] { unpinned.filter { $0.source == nil } }
@@ -257,36 +269,44 @@ private struct PlaylistsContent: View {
     private var unpinned: [PlaylistSummary] { allPlaylists.filter { !pins.isPinned($0.id) } }
 
     var body: some View {
-        GeometryReader { page(height: $0.size.height) }
-            .background(Color(.systemBackground))
+        GeometryReader { geometry in
+            ScrollViewReader { scroll in
+                page(size: geometry.size)
+                    .keepsCoverPlace(
+                        place, layout: layout, ids: { (playlists + feeds + followed).map(\.id) }, scroll: scroll)
+            }
+        }
+        .background(Color(.systemBackground))
     }
 
-    private func page(height: CGFloat) -> some View {
-        ScrollView {
+    private func page(size: CGSize) -> some View {
+        let width = min(size.width, readingContentWidth) - 2 * pageMargin
+        let header = LibraryPageHeader(
+            // No count over empty places: offline with nothing saved, "0" said the listener had none.
+            title: String(localized: "Playlists"),
+            count: (isLoading || hasNothingSaved) && allPlaylists.isEmpty ? nil : allPlaylists.count,
+            spokenCount: PlaylistFormatting.playlists(allPlaylists.count))
+        return ScrollView {
             VStack(spacing: 0) {
-                LibraryPageHeader(
-                    // No count over empty places: offline with nothing saved, "0" said the listener had none.
-                    title: String(localized: "Playlists"),
-                    count: (isLoading || hasNothingSaved) && allPlaylists.isEmpty ? nil : allPlaylists.count,
-                    spokenCount: PlaylistFormatting.playlists(allPlaylists.count)
-                )
+                header
                 PinnedPlaylistsGrid()
                 if !pins.pins.isEmpty, !playlists.isEmpty {
                     sectionTitle(String(localized: "All playlists"))
                 }
                 PlaceholderReveal(isPlaceholder: isLoading && allPlaylists.isEmpty, spacing: 0) {
-                    playlistRows(playlists)
+                    grid(playlists, width: width)
                     if !feeds.isEmpty {
                         section(
                             String(
                                 localized: "Feeds", comment: "Library playlists made by a service for the listener."),
-                            feeds)
+                            feeds, width: width)
                     }
                     if !followed.isEmpty {
                         section(
                             String(
                                 localized: "Followed",
-                                comment: "Library playlists by other people that the listener follows."), followed)
+                                comment: "Library playlists by other people that the listener follows."), followed,
+                            width: width)
                     }
                     if hasError {
                         // A failed refresh leaves the list up, with a quiet line under it.
@@ -304,67 +324,101 @@ private struct PlaylistsContent: View {
                         .revealSlot(0)
                         .transition(.opacity)
                     } else if hasNothingSaved, allPlaylists.isEmpty, !isLoading {
-                        SavedPagePlaceholder(artworkSize: 48)
+                        savedPlaceholder(width: width)
                             .padding(.horizontal, pageMargin)
                             .revealSlot(0)
                             .transition(.opacity)
                     } else if allPlaylists.isEmpty, !isLoading {
                         // In the middle of the page, as on Songs, Artists and Albums.
                         emptyState
-                            .frame(maxWidth: .infinity, minHeight: max(0, height - 60))
+                            .fillsLibraryPage(height: size.height)
                             .revealSlot(0)
                             .transition(.opacity)
                     }
                 } placeholder: {
-                    ShimmerSkeleton(
-                        showsTitle: false, artworkSize: 48, rowVerticalPadding: 8, wideCount: 24, opensPages: true
-                    )
-                    .padding(.horizontal, pageMargin)
-                    .accessibilityLabel("Loading playlists")
+                    loadingPlaceholder(width: width)
+                        .padding(.horizontal, pageMargin)
+                        .accessibilityLabel("Loading playlists")
                 }
             }
             // Pinning or unpinning from a playlist's menu moves the shelf and the list along smoothly.
             .animation(reduceMotion ? nil : SongbirdMotion.large, value: pins.pins)
+            // On everything under each other, so the later sections move with the covers above them.
+            .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
             .padding(.bottom, 20)
             .phoneLandscapeReadingWidth()
             .frame(maxWidth: .infinity)
         }
+        .libraryTitleInBar(header)
     }
 
-    private func section(_ title: String, _ playlists: [PlaylistSummary]) -> some View {
+    private func section(_ title: String, _ playlists: [PlaylistSummary], width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle(title)
-            playlistRows(playlists)
+            grid(playlists, width: width)
         }
     }
 
-    /// Section titles get 28 pt above and 6 pt below on every Library page.
+    /// Section titles get 28 pt above and 6 pt below on every Library page. Rows bring as much room of their own, and
+    /// covers none, so over those the title has it too.
     private func sectionTitle(_ title: String) -> some View {
         SectionHeading(title: title)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, pageMargin)
             .padding(.top, 28)
-            .padding(.bottom, 6)
+            .padding(.bottom, layout == .list ? 6 : 12)
     }
 
-    private func playlistRows(_ playlists: [PlaylistSummary]) -> some View {
+    private func grid(_ playlists: [PlaylistSummary], width: CGFloat) -> some View {
         let slots = PlaceholderRevealTiming.standard.slots(for: allPlaylists.prefix(12).map(\.id))
-        return OpeningRows {
+        return CoverGrid(layout: layout, width: width) {
             ForEach(playlists) { playlist in
-                NavigationLink(value: AnyHashable(playlist)) {
-                    PlaylistSummaryRow(summary: playlist, showsDivider: true)
-                }
-                .buttonStyle(.plain)
-                .hoverEffect(.highlight, isEnabled: usesTabletLayout)
-                .accessibilityLabel("\(playlist.name), \(PlaylistFormatting.metadata(playlist))")
-                .playlistContextMenu(playlist)
-                .offlineDimmed(
-                    onPhone.map { !$0.holds(playlistID: playlist.id) } ?? false, opening: AnyHashable(playlist)
-                )
-                .revealSlot(slots[playlist.id])
+                NavigationLink(value: AnyHashable(playlist)) { tile(playlist) }
+                    .buttonStyle(.plain)
+                    .hoverEffect(layout == .list ? .highlight : .lift, isEnabled: usesTabletLayout)
+                    .accessibilityLabel("\(playlist.name), \(PlaylistFormatting.metadata(playlist))")
+                    .playlistContextMenu(playlist)
+                    .offlineDimmed(
+                        onPhone.map { !$0.holds(playlistID: playlist.id) } ?? false, opening: AnyHashable(playlist)
+                    )
+                    .revealSlot(slots[playlist.id])
             }
         }
         .padding(.horizontal, pageMargin)
+    }
+
+    private func tile(_ playlist: PlaylistSummary) -> some View {
+        let songs = PlaylistFormatting.songs(playlist.songCount)
+        // Three across has room for the length beside a small count only, and a page with it under half of its covers
+        // looks uneven.
+        return CoverTile(
+            title: playlist.name, subtitle: layout == .medium ? songs : PlaylistFormatting.metadata(playlist),
+            shortSubtitle: songs, layout: layout
+        ) { corner in
+            PlaylistMosaic(urls: [playlist.artworkURL].compactMap(\.self))
+                .clipShape(.rect(cornerRadius: corner))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func loadingPlaceholder(width: CGFloat) -> some View {
+        if layout == .list {
+            ShimmerSkeleton(
+                showsTitle: false, artworkSize: 48, rowVerticalPadding: 8, wideCount: 24, opensPages: true)
+        } else {
+            ShimmerSkeleton(covers: layout, width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        }
+    }
+
+    @ViewBuilder
+    private func savedPlaceholder(width: CGFloat) -> some View {
+        if layout == .list {
+            SavedPagePlaceholder(artworkSize: 48)
+        } else {
+            SavedPagePlaceholder(
+                covers: layout, width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        }
     }
 
     private var errorState: some View {

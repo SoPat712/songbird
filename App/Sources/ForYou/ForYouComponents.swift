@@ -47,14 +47,15 @@ struct ForYouDailyMixCard: View {
         .buttonStyle(.plain)
         .disabled(!mix.isReady || isLoading)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(mix.summary.name), \(mix.subtitle)")
         .accessibilityValue(isLoading ? String(localized: "Loading") : "")
         .accessibilityHint(mix.isReady ? String(localized: "Open mix") : "")
     }
 }
 
-/// An even Made for you tile: the cover runs down the tile's left edge, the title gets two
-/// lines and the subtitle one short one, so every row lines up.
+/// An even Made for you tile: the cover runs down the tile's left edge, and the title and subtitle share three lines, so
+/// every row lines up.
 struct ForYouMixTile: View {
     static let baseHeight: CGFloat = 60
 
@@ -72,7 +73,7 @@ struct ForYouMixTile: View {
                 // Large text wraps freely, so the tile grows instead of cutting titles short.
                 HStack(spacing: 10) {
                     ForYouMixArtwork(mix: mix, size: 44, cornerRadius: SongbirdRadius.coverRow, isLoading: isLoading)
-                    labels
+                    labels(subtitleLines: nil)
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -81,7 +82,11 @@ struct ForYouMixTile: View {
             } else {
                 HStack(spacing: 10) {
                     ForYouMixArtwork(mix: mix, size: height, cornerRadius: 0, isLoading: isLoading)
-                    labels
+                    // Three lines fit: a name of one line leaves two to the line under it.
+                    ViewThatFits(in: .vertical) {
+                        labels(subtitleLines: 2)
+                        labels(subtitleLines: 1)
+                    }
                 }
                 .padding(.trailing, 8)
                 .frame(
@@ -96,6 +101,7 @@ struct ForYouMixTile: View {
         .buttonStyle(.plain)
         .disabled(!mix.isReady || isLoading)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             mix.isFromYourServices ? mix.serviceAccessibilityLabel : "\(mix.summary.name), \(mix.subtitle)"
         )
@@ -103,7 +109,7 @@ struct ForYouMixTile: View {
         .accessibilityHint(mix.isReady ? String(localized: "Open mix") : "")
     }
 
-    private var labels: some View {
+    private func labels(subtitleLines: Int?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(mix.summary.name)
                 .font(.system(size: titleSize, weight: .semibold))
@@ -133,7 +139,7 @@ struct ForYouMixTile: View {
                     Text(subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .lineLimit(subtitleLines)
                 }
             }
         }
@@ -162,15 +168,18 @@ struct ForYouMixPages: View {
         WidePage.cardCount(in: page.contentWidth, narrowest: 240, spacing: 12)
     }
 
-    /// Landscape trades a row for a column, keeping six on screen in the shorter screen.
-    static func shape(isPhoneLandscape: Bool) -> (rows: Int, columns: Int) {
-        isPhoneLandscape ? (2, 3) : (3, 2)
+    /// Landscape trades a row for a column, keeping six on screen in the shorter screen. A few mixes take fewer rows:
+    /// the columns fill one after the other, and four in rows of three left two empty places beside the last one.
+    static func shape(isPhoneLandscape: Bool, count: Int? = nil) -> (rows: Int, columns: Int) {
+        let full = isPhoneLandscape ? (rows: 2, columns: 3) : (rows: 3, columns: 2)
+        guard let count, count > 0 else { return full }
+        return (min(full.rows, (count + full.columns - 1) / full.columns), full.columns)
     }
 
     var body: some View {
         let shape =
             widePage.map { WidePage.stackShape(count: mixes.count, columns: Self.columns(on: $0)) }
-            ?? Self.shape(isPhoneLandscape: isPhoneLandscape)
+            ?? Self.shape(isPhoneLandscape: isPhoneLandscape, count: mixes.count)
         let stacks = ForYouFormatting.pages(mixes, size: shape.rows, isReady: \.isReady)
         let peeks = stacks.count > shape.columns
         if dynamicTypeSize.isAccessibilitySize {
@@ -344,6 +353,7 @@ struct ForYouReleaseCard: View {
         .buttonStyle(.plain)
         .disabled(isLoading)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
             "\(MediaTitleFormatting.album(release.title)), \(MediaTitleFormatting.artist(release.artist.name)), \(ForYouFormatting.kind(release))"
         )

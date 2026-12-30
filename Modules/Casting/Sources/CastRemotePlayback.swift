@@ -7,6 +7,9 @@ import SongbirdModels
 
 @MainActor
 final class CastRemotePlayback: RemotePlaybackTarget {
+    /// What the speaker was sent and what it said back, without its name or the songs' addresses.
+    private static let logger = AppLog("cast")
+
     let deviceName: String
     var onUpdate: (@MainActor (RemotePlaybackState) -> Void)?
     var onDisconnect: (@MainActor () -> Void)?
@@ -23,7 +26,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     /// Every queue the receiver was given; without a connection it plays on with the last one that reached it.
     private var sentRevisions: Set<UUID> = []
     private var loadTask: Task<Void, Never>?
-    private var appendTask: Task<Void, Never>?
+    private var editTask: Task<Void, Never>?
     private var commandTask: Task<Void, Never>?
     private var progressTask: Task<Void, Never>?
     private var statusTask: Task<Void, Never>?
@@ -35,7 +38,9 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     private var deviceVolume: Double?
     private var originalDeviceVolume: Double?
     private var awaitingLoad = false
-    private var appending = false
+    private var editing = false
+    /// Whether the receiver has said which songs its queue holds whenever it was asked.
+    private var editsQueue = true
     private var stopped = false
     private var suspended = false
     private var wantsPlayback = false
@@ -90,7 +95,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
 
     deinit {
         loadTask?.cancel()
-        appendTask?.cancel()
+        editTask?.cancel()
         commandTask?.cancel()
         progressTask?.cancel()
         statusTask?.cancel()
@@ -101,12 +106,12 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     func load(_ queue: RemotePlaybackQueue) {
         guard !stopped else { return }
         let previousLoad = loadTask
-        let previousAppend = appendTask
+        let previousEdit = editTask
         let previousCommand = commandTask
         previousLoad?.cancel()
-        previousAppend?.cancel()
+        previousEdit?.cancel()
         previousCommand?.cancel()
-        appending = false
+        editing = false
         awaitingLoad = true
         endedRevision = nil
         failureReported = false
@@ -126,7 +131,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         let session = session
         loadTask = Task { [weak self] in
             await previousLoad?.value
-            await previousAppend?.value
+            await previousEdit?.value
             await previousCommand?.value
             guard let self else { return }
             do {
@@ -145,6 +150,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                 self.pendingPosition = nil
                 self.loadedEntries = entries.map(\.id)
                 self.sentRevisions.insert(queue.revision)
+                Self.logger.notice("load songs=\(items.count) at=\(Int(start))")
                 try await session.loadQueue(items, startIndex: 0, currentTime: start)
                 try Task.checkCancellation()
                 guard self.queue?.revision == queue.revision, !self.stopped else { return }
@@ -170,44 +176,129 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         }
     }
 
+    /// Brings the songs after the playing one up to date while it plays on. Loaded again for them, the speaker dropped
+    /// the song and buffered it anew each time one was queued.
     func updateQueue(_ queue: RemotePlaybackQueue) {
         guard !stopped, self.queue?.revision == queue.revision else { return }
         self.queue = queue
-        guard !suspended, queue.repeatMode != .one, !awaitingLoad, !appending,
+        guard !suspended, !awaitingLoad, !editing,
             let currentID = lastState?.entryID ?? queue.entries.first?.id,
-            let currentIndex = loadedEntries.firstIndex(of: currentID),
-            loadedEntries.count - currentIndex - 1 < 20,
-            let lastID = loadedEntries.last,
-            let lastIndex = queue.entries.firstIndex(where: { $0.id == lastID })
+            let loadedPlace = loadedEntries.firstIndex(of: currentID),
+            let place = queue.entries.firstIndex(where: { $0.id == currentID })
         else { return }
-        let additions = Array(queue.entries.dropFirst(lastIndex + 1).prefix(10))
-        guard !additions.isEmpty else { return }
-        appending = true
+        let upcoming = queue.repeatMode == .one ? [] : Array(queue.entries.dropFirst(place + 1))
+        guard
+            let edit = CastQueueEdit(
+                ahead: Array(loadedEntries.dropFirst(loadedPlace + 1)), wanted: upcoming.map(\.id))
+        else { return }
+        guard edit.onlyAppends || editsQueue else { return reload() }
+        editing = true
         let session = session
-        appendTask = Task { [weak self] in
+        editTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let items = try await self.makeItems(additions, revision: queue.revision)
-                try Task.checkCancellation()
+                try await self.apply(edit, songs: upcoming, revision: queue.revision, session: session)
                 guard self.queue?.revision == queue.revision, !self.stopped else { return }
-                do {
-                    try await session.insertQueueItems(items)
-                } catch let error where Self.leavesTheSpeakerThere(error) {
-                    // Whether they arrived isn't known. Sent again they could play twice; missing, the queue ends
-                    // where they would have come, and the player loads the next song.
-                }
-                try Task.checkCancellation()
-                guard self.queue?.revision == queue.revision, !self.stopped else { return }
-                self.loadedEntries.append(contentsOf: additions.map(\.id))
-                self.appending = false
+                self.editing = false
                 if let latest = self.queue { self.updateQueue(latest) }
             } catch is CancellationError {
             } catch {
                 guard self.queue?.revision == queue.revision, !Task.isCancelled, !self.suspended else { return }
-                self.appending = false
-                await self.failUnlessEnded(error, revision: queue.revision)
+                self.editing = false
+                if !edit.onlyAppends, Self.leavesTheSpeakerThere(error) {
+                    // How much of it was done isn't known: a queue loaded afresh is the right one again.
+                    Self.logger.notice("queue not changed: \(String(describing: error))")
+                    self.reload()
+                } else {
+                    await self.failUnlessEnded(error, revision: queue.revision)
+                }
             }
         }
+    }
+
+    private func apply(
+        _ edit: CastQueueEdit, songs: [QueueEntry], revision: UUID, session: any CastPlaybackSession
+    ) async throws {
+        // A song that moves is there twice for a moment: the new one is in before the old one goes.
+        var list = loadedEntries.map { (entry: $0, wasThere: true) }
+        let itemIDs = edit.onlyAppends ? [:] : try await receiverItemIDs(session: session)
+        try checkStillCurrent(revision)
+        for insertion in edit.insertions {
+            let wanted = insertion.entries.compactMap { id in songs.first { $0.id == id } }
+            let items = try await makeItems(wanted, revision: revision)
+            try checkStillCurrent(revision)
+            var itemID: Int?
+            if let entry = insertion.before {
+                guard let known = itemIDs[entry] else { throw Self.queueIsAnother }
+                itemID = known
+            }
+            Self.logger.notice("add songs=\(items.count) \(itemID == nil ? "last" : "ahead")")
+            do {
+                try await session.insertQueueItems(items, before: itemID)
+            } catch let error where edit.onlyAppends && Self.leavesTheSpeakerThere(error) {
+                // Whether they arrived isn't known. Sent again they could play twice; missing, the queue ends
+                // where they would have come, and the player loads the next song.
+            }
+            try checkStillCurrent(revision)
+            let index = list.firstIndex { $0.wasThere && $0.entry == insertion.before } ?? list.endIndex
+            list.insert(contentsOf: insertion.entries.map { (entry: $0, wasThere: false) }, at: index)
+            loadedEntries = list.map(\.entry)
+        }
+        // The receiver can have gone on to one of them by now; taken out, it would be cut off.
+        let playing = reportedEntryID(mediaStatus)
+        let gone = edit.removals.filter { $0 != playing }
+        guard !gone.isEmpty else { return }
+        let goneItems = gone.compactMap { itemIDs[$0] }
+        guard goneItems.count == gone.count else { throw Self.queueIsAnother }
+        Self.logger.notice("remove songs=\(goneItems.count)")
+        try await session.removeQueueItems(goneItems.sorted())
+        try checkStillCurrent(revision)
+        list.removeAll { $0.wasThere && gone.contains($0.entry) }
+        loadedEntries = list.map(\.entry)
+    }
+
+    private func checkStillCurrent(_ revision: UUID) throws {
+        try Task.checkCancellation()
+        guard queue?.revision == revision, !stopped else { throw CancellationError() }
+    }
+
+    /// The receiver's own ids of the songs from the playing one on. It is asked for them: its status names only the
+    /// songs around the playing one.
+    private func receiverItemIDs(session: any CastPlaybackSession) async throws -> [UUID: Int] {
+        let ids: [Int]
+        do {
+            ids = try await session.queueItemIDs()
+        } catch CastError.invalidMessage, CastError.requestFailed, CastError.timedOut {
+            editsQueue = false
+            throw Self.queueIsAnother
+        }
+        guard let status = mediaStatus, let itemID = status.currentItemID, let entryID = reportedEntryID(status),
+            let place = ids.firstIndex(of: itemID), let loadedPlace = loadedEntries.firstIndex(of: entryID),
+            ids.count - place == loadedEntries.count - loadedPlace
+        else { throw Self.queueIsAnother }
+        return Dictionary(zip(loadedEntries[loadedPlace...], ids[place...])) { first, _ in first }
+    }
+
+    /// The receiver's queue isn't the one it was given, or it won't say; only a new load makes it known again.
+    private static let queueIsAnother = CastError.requestFailed("QUEUE_UNKNOWN")
+
+    private func reportedEntryID(_ status: CastMediaStatus?) -> UUID? {
+        guard let status else { return nil }
+        let item = status.currentItemID.flatMap { id in status.items.first { $0.itemID == id } }
+        let data = item?.customData ?? item?.media?.customData ?? status.media?.customData
+        return data?["entryID"].flatMap(UUID.init)
+    }
+
+    /// Loads the queue again where the playing song is, for a speaker whose queue can't be changed as it stands.
+    private func reload() {
+        guard let queue, let last = lastState, last.ending == nil, last.entryID == queue.entries.first?.id else {
+            return
+        }
+        let playing = wantsPlayback
+        load(queue)
+        wantsPlayback = playing
+        pendingPlayIntent = playing
+        pendingPosition = last.position
     }
 
     func play() {
@@ -293,13 +384,13 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         let restore = originalDeviceVolume
         let fade = volumeTask
         let loading = loadTask
-        let appending = appendTask
+        let edit = editTask
         let command = commandTask
         detach()
         Task { [self] in
             await fade?.value
             await loading?.value
-            await appending?.value
+            await edit?.value
             await command?.value
             try? await session.stop()
             if let restore { try? await session.setVolume(restore) }
@@ -310,7 +401,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     func detach() {
         stopped = true
         loadTask?.cancel()
-        appendTask?.cancel()
+        editTask?.cancel()
         commandTask?.cancel()
         progressTask?.cancel()
         statusTask?.cancel()
@@ -341,7 +432,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         statusTask?.cancel()
         receiverTask?.cancel()
         loadTask?.cancel()
-        appendTask?.cancel()
+        editTask?.cancel()
         commandTask?.cancel()
         volumeTask?.cancel()
     }
@@ -349,7 +440,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     func replaceSession(_ session: any CastPlaybackSession) {
         self.session = session
         suspended = false
-        appending = false
+        editing = false
         observeSession()
         // Joining a running receiver preserves its queue and current item.
         if awaitingLoad, let queue {
@@ -478,6 +569,11 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                     if let seek = self.pendingSeek, abs(status.currentTime - seek) < 2 || isAnotherSong == true {
                         self.pendingSeek = nil
                     }
+                }
+                if status?.playerState != self.mediaStatus?.playerState || status?.idleReason != nil {
+                    let state = status.map { String(describing: $0.playerState) } ?? "nothing loaded"
+                    let reason = status?.idleReason ?? "-"
+                    Self.logger.notice("says \(state) reason=\(reason)")
                 }
                 self.mediaStatus = status
                 self.statusTime = .now

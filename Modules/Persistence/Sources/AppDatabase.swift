@@ -101,6 +101,24 @@ public final class AppDatabase: Sendable {
             // Rows saved before don't say whether a song is known on several services; the server is asked again.
             try db.execute(sql: "DELETE FROM itemFacts")
         }
+        migrator.registerMigration("v6-item-facts-single-service") { db in
+            try db.alter(table: "itemFacts") { table in
+                table.add(column: "isOnlyAtProvider", .boolean).notNull().defaults(to: false)
+            }
+        }
+        migrator.registerMigration("v7-song-origins") { db in
+            try db.create(table: "songOrigin") { table in
+                table.column("accountId", .blob).notNull()
+                    .references("account", column: "id", onDelete: .cascade)
+                table.column("id", .text).notNull()
+                table.column("providerId", .text).notNull()
+                table.column("providerName", .text).notNull()
+                table.column("providerIconURL", .text)
+                table.column("providerGlyphURL", .text)
+                table.column("savedAt", .datetime).notNull()
+                table.primaryKey(["accountId", "id"])
+            }
+        }
         return migrator
     }
 }

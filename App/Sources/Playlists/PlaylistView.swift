@@ -120,6 +120,9 @@ struct PlaylistView: View {
                     && downloads.collections.contains { $0.kind == .playlist && $0.itemId == summary.id }
                 showsDeleteConfirmation = true
             },
+            deleteQuestion: PlaylistDeleteQuestion(
+                name: model.detail?.summary.name ?? summary.name, hasDownload: hasDownload,
+                isAsked: $showsDeleteConfirmation, delete: deletePlaylist),
             showsBackButton: showsBackButton,
             isRefreshing: model.isLoading,
             isReloadingInPlace: model.isReloadingInPlace,
@@ -181,30 +184,6 @@ struct PlaylistView: View {
             }
             .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        // Asked first, like every other removal: the playlist is gone from the server for every device.
-        .confirmationDialog(
-            "Delete \(model.detail?.summary.name ?? summary.name)?", isPresented: $showsDeleteConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Delete Playlist", role: .destructive) {
-                Task {
-                    guard await model.deletePlaylist() else { return }
-                    if pins.isPinned(summary.id) { pins.unpin(summary.id) }
-                    dismiss()
-                    // With its page gone, the saved songs could only be found and removed in Settings.
-                    if hasDownload { await DownloadManager.shared.remove(playlistId: summary.id) }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if hasDownload {
-                Text(
-                    "It's removed from your server for every device, and its download from this \(ThisDevice.name). The songs stay in your library."
-                )
-            } else {
-                Text("It's removed from your server for every device. The songs stay in your library.")
-            }
-        }
         .alert("Couldn't delete playlist", isPresented: $model.showsDeleteError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -230,6 +209,14 @@ struct PlaylistView: View {
         } message: {
             Text("Some of its songs couldn't be loaded. Check your connection and try again.")
         }
+    }
+
+    private func deletePlaylist() async {
+        guard await model.deletePlaylist() else { return }
+        if pins.isPinned(summary.id) { pins.unpin(summary.id) }
+        dismiss()
+        // With its page gone, the saved songs could only be found and removed in Settings.
+        if hasDownload { await DownloadManager.shared.remove(playlistId: summary.id) }
     }
 
     private func startPlayback(
@@ -421,6 +408,7 @@ private struct PlaylistContent: View {
     let delete: (IndexSet) -> Void
     var rename: () -> Void = {}
     var deletePlaylist: () -> Void = {}
+    var deleteQuestion: PlaylistDeleteQuestion?
     var showsBackButton = true
     var isRefreshing = false
     /// A reload behind the rows leaves Sort usable: choosing an order replaces the reload.
@@ -438,11 +426,12 @@ private struct PlaylistContent: View {
     @State private var headerScroll = PlaylistHeaderScroll()
     @State private var palette: ArtworkPalette?
     @State private var coverIsUnderStatusBar = true
+    /// What the phone's top buttons stand on.
+    @State private var headerUnderBar = HeaderUnderBar.picture(eighth: 1)
 
-    /// The cover's colors, from the shared cache when the cover was sampled before, so a wide page's header opens in
-    /// them.
+    /// The cover's colors, at once when the cover was on screen before, so a wide page's header opens in them.
     private var shownPalette: ArtworkPalette? {
-        palette ?? (widePage == nil ? nil : ArtworkPalette.cached(for: coverURLs.first))
+        palette ?? (widePage == nil ? nil : ArtworkPalette.known(for: coverURLs.first))
     }
 
     /// The phone's cover reaches under the bar, whose buttons then take their color from it. A wide page's header is as
@@ -450,8 +439,11 @@ private struct PlaylistContent: View {
     private var coverIsUnderBar: Bool { coverIsUnderStatusBar && widePage == nil && !isPhoneLandscape }
 
     private var navigationColorScheme: ColorScheme? {
-        guard coverIsUnderBar, let palette else { return nil }
-        return palette.isDark ? .dark : .light
+        // The cover fades into the page's own color.
+        guard widePage == nil, !isPhoneLandscape, case .picture(let eighth) = headerUnderBar, let palette else {
+            return nil
+        }
+        return palette.isDark(inEighth: eighth) ? .dark : .light
     }
 
     var body: some View {
@@ -475,11 +467,21 @@ private struct PlaylistContent: View {
                         return !isPhoneLandscape
                             && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
                     } action: { _, isUnderStatusBar in
-                        // The buttons over the cover change from its colors to the page's: eased, they turned black
-                        // in one frame.
                         withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
                             coverIsUnderStatusBar = isUnderStatusBar
                         }
+                    }
+                    .onScrollGeometryChange(for: HeaderUnderBar.self) {
+                        [isPhonePage = widePage == nil && !isPhoneLandscape] scrollGeometry in
+                        guard isPhonePage else { return .picture(eighth: 1) }
+                        return HeaderUnderBar(
+                            scrolled: scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top,
+                            topInset: geometry.safeAreaInsets.top,
+                            height: PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width),
+                            pictureEnds: PlaylistCoverHeader.pictureEnds)
+                    } action: { _, part in
+                        // Eased: the buttons turned black in one frame.
+                        withAnimation(reduceMotion ? nil : SongbirdMotion.quick) { headerUnderBar = part }
                     }
                     .onScrollGeometryChange(for: CGFloat.self) { geometry in
                         max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
@@ -503,9 +505,8 @@ private struct PlaylistContent: View {
             .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
         }
         .background(Color(.systemBackground))
-        .task(id: coverURLs.first) {
-            palette = nil
-            let loaded = await ArtworkPalette.load(from: coverURLs.first)
+        .task(id: MixPresentation.mosaicCovers(coverURLs)) {
+            let loaded = await PlaylistMosaic.palette(for: coverURLs)
             guard !Task.isCancelled else { return }
             palette = loaded
         }
@@ -545,19 +546,23 @@ private struct PlaylistContent: View {
                     // each update of the page (the tab bar changing size, a reload) built every row of a long
                     // playlist, and froze for as long as that took.
                     ZStack {
-                        PlaylistSongRow(row: row, source: source) { play(row.index, false) }
+                        PlaylistSongRow(row: row, source: source) { if !isEditing { play(row.index, false) } }
                             .equatable()
                             // The skeleton row can't outlive the list's diff, so each song covers its own placeholder row.
                             .revealSlot(row.index, over: row.index < 6 ? ShimmerSkeletonRow(index: row.index) : nil)
-                            // Beside the header the first song's cover starts level with the playlist's.
-                            .padding(.top, row.index > 0 ? 0 : showsSideColumn ? 4 : 6)
-                            .disabled(isEditing || !isOrderReady)
+                            .disabled(!isOrderReady)
+                            // Not disabled while editing: grey names look like songs that can't be played.
+                            .allowsHitTesting(!isEditing)
                             .modifier(LovedSongMark(song: row.entry.song, gutterWidth: pageMargin))
                             // The trailing side is the list's delete only while editing; otherwise the row swipes
                             // both ways, as an album's rows do.
                             .songContextMenu(
                                 row.entry.song, swipes: isEditing ? [.leading] : [.leading, .trailing],
-                                swipeGutter: pageMargin, moreInset: 0)
+                                swipeGutter: pageMargin, moreInset: 0
+                            )
+                            // Outside the star and the … button, which stand in the middle of what they are given.
+                            // Beside the header the first song's cover starts level with the playlist's.
+                            .padding(.top, row.index > 0 ? 0 : showsSideColumn ? 4 : 6)
                     }
                     .deleteDisabled(!canEditEntries)
                     .moveDisabled(!canEditEntries)
@@ -568,6 +573,15 @@ private struct PlaylistContent: View {
                 }
                 .onMove(perform: canEditEntries ? move : nil)
                 .onDelete(perform: canEditEntries ? delete : nil)
+                if rows.isEmpty, !isRefreshing, !isPreparingSort, !hasError {
+                    ContentUnavailableView(
+                        "No songs yet", systemImage: "music.note",
+                        description: Text("Add songs to this playlist to play it.")
+                    )
+                    .padding(.top, 24)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
                 if hasError {
                     InlineLoadError(
                         message: String(localized: "Couldn't load playlist"),
@@ -582,14 +596,14 @@ private struct PlaylistContent: View {
                 }
             } else if isLoading {
                 ShimmerSkeleton(showsTitle: false, wideCount: 12)
-                    .padding(.top, 6)
+                    .padding(.top, showsSideColumn ? 4 : 6)
                     .accessibilityLabel("Loading playlist")
                     .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(.systemBackground))
             } else if hasError, isOffline {
                 SavedPagePlaceholder()
-                    .padding(.top, 6)
+                    .padding(.top, showsSideColumn ? 4 : 6)
                     .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(.systemBackground))
@@ -609,6 +623,7 @@ private struct PlaylistContent: View {
         .frame(maxWidth: .infinity)
         .contentMargins(.top, 0, for: .scrollContent)
         .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+        .environment(\.songListIsEdited, isEditing)
         .scrollContentBackground(.hidden)
         .refreshesItself(automatically: !isEditing && !isSaving) {
             guard !isSaving else { return }
@@ -625,33 +640,16 @@ private struct PlaylistContent: View {
     @ToolbarContentBuilder
     private var navigationControls: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            // Sort in the top bar, where every list page keeps it; it was inside the menu beside it.
-            Menu {
-                Picker(
-                    "Sort by",
-                    selection: Binding(
-                        get: { sort.option },
-                        set: { sort = PlaylistSortPreference(option: $0, isReversed: sort.isReversed) }
-                    )
-                ) {
-                    ForEach(PlaylistSortOption.allCases, id: \.self) { option in
-                        Text(option.title).tag(option)
-                    }
+            if isEditing {
+                // In the sort button's place: songs can only be moved in the playlist's own order.
+                Button(action: edit) {
+                    navigationIcon("checkmark")
                 }
-                .pickerStyle(.inline)
-                Toggle(
-                    "Reverse Order",
-                    isOn: Binding(
-                        get: { sort.isReversed },
-                        set: { sort = PlaylistSortPreference(option: sort.option, isReversed: $0) }
-                    ))
-            } label: {
-                navigationIcon("arrow.up.arrow.down")
+                .tint(nil)
+                .accessibilityLabel("Done editing playlist")
+            } else {
+                sortMenu
             }
-            .tint(nil)
-            .disabled(isSaving || (isRefreshing && !isReloadingInPlace))
-            .accessibilityLabel("Sort playlist")
-            .accessibilityValue(sort.option.title)
             // In the order of the menu a touch and hold on the playlist opens, with what only its own page can do.
             Menu {
                 let canQueue = isOrderReady && !rows.isEmpty && !isSaving && hasPlayableSongs
@@ -665,15 +663,11 @@ private struct PlaylistContent: View {
                     Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
                         .disabled(!canQueue)
                     if supportsEditing, detail?.canEdit == true {
-                        Button(
-                            isEditing ? String(localized: "Done Editing") : String(localized: "Edit Playlist"),
-                            systemImage: isEditing ? "checkmark" : "pencil"
-                        ) {
-                            edit()
+                        if !isEditing {
+                            Button("Edit Playlist", systemImage: "pencil", action: edit)
+                                .disabled(isSaving || isRefreshing || isPreparingSort)
+                                .accessibilityLabel("Edit playlist")
                         }
-                        .disabled(isSaving || isRefreshing || isPreparingSort)
-                        .accessibilityLabel(
-                            isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
                         Button("Rename…", systemImage: "character.cursor.ibeam", action: rename)
                             .disabled(isSaving || isRefreshing || isPreparingSort)
                     }
@@ -700,7 +694,38 @@ private struct PlaylistContent: View {
             }
             .tint(nil)
             .accessibilityLabel("More playlist actions")
+            .modifier(PlaylistDeleteQuestionPlace(question: deleteQuestion))
         }
+    }
+
+    /// In the top bar, where every list page keeps it; it was inside the menu beside it.
+    private var sortMenu: some View {
+        Menu {
+            Picker(
+                "Sort by",
+                selection: Binding(
+                    get: { sort.option },
+                    set: { sort = PlaylistSortPreference(option: $0, isReversed: sort.isReversed) }
+                )
+            ) {
+                ForEach(PlaylistSortOption.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+            Toggle(
+                "Reverse Order",
+                isOn: Binding(
+                    get: { sort.isReversed },
+                    set: { sort = PlaylistSortPreference(option: sort.option, isReversed: $0) }
+                ))
+        } label: {
+            navigationIcon("arrow.up.arrow.down")
+        }
+        .tint(nil)
+        .disabled(isSaving || (isRefreshing && !isReloadingInPlace))
+        .accessibilityLabel("Sort playlist")
+        .accessibilityValue(sort.option.title)
     }
 
     private func navigationIcon(_ name: String) -> some View {
@@ -895,6 +920,10 @@ struct PlaylistCoverHeader: View {
         (max(1, width) * 1.15).rounded()
     }
 
+    /// Where, from 0 to 1, more of the page's color shows than of the cover: its fade begins at 0.68, and the shade under
+    /// the name covers it about there.
+    static let pictureEnds: CGFloat = 0.74
+
     private var secondaryText: Color {
         let text = Color.secondary.resolve(in: environment)
         let page = background.resolve(in: environment)
@@ -1081,7 +1110,10 @@ struct PlaylistPlaybackButtons: View {
                     .font(.system(size: icon == "shuffle" ? buttonSize * 1.125 : buttonSize, weight: weight))
                     .accessibilityHidden(true)
             }
+            // Side by side the buttons share the page's width, and "Shuffle" ended in dots at the largest ordinary size.
             Text(text)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.7)
         }
         .font(.system(size: buttonSize, weight: weight))
         .frame(maxWidth: .infinity)
@@ -1128,6 +1160,7 @@ private struct PlaylistSongRow: View, Equatable {
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .foregroundStyle(.primary)
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(row.accessibilityLabel)
         .saysWhilePlaying(song.track)
         .accessibilityHint("Play from this song")
@@ -1219,3 +1252,34 @@ private struct PlaylistPreviewContent: View {
         .environment(\.usesTabletLayout, true)
 }
 #endif
+
+/// Asked before a playlist is deleted, like every other removal: it is gone from the server for every device.
+struct PlaylistDeleteQuestion {
+    let name: String
+    let hasDownload: Bool
+    @Binding var isAsked: Bool
+    let delete: @MainActor () async -> Void
+}
+
+/// Puts the question at the button whose menu asked it. On the whole page, an iPad pointed at the page's edge.
+private struct PlaylistDeleteQuestionPlace: ViewModifier {
+    let question: PlaylistDeleteQuestion?
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            "Delete \(question?.name ?? "")?", isPresented: question?.$isAsked ?? .constant(false),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Playlist", role: .destructive) { Task { await question?.delete() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if question?.hasDownload == true {
+                Text(
+                    "It's removed from your server for every device, and its download from this \(ThisDevice.name). The songs stay in your library."
+                )
+            } else {
+                Text("It's removed from your server for every device. The songs stay in your library.")
+            }
+        }
+    }
+}

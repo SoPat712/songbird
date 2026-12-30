@@ -4,8 +4,8 @@ import ServerKit
 import SongbirdModels
 import UIKit
 
-/// For You (allstarr only): the phone tab's daily mixes, Made for you and New releases, from its own model
-/// and snapshots. The tab exists only while the account offers mixes or releases.
+/// For You (allstarr only): the phone tab's daily mixes, Made for you and New releases as rows of covers, from its own
+/// model and snapshots. The tab exists only while the account offers mixes or releases.
 @MainActor
 final class CarPlayForYouTab: CarPlayTabContent {
     private struct Display: Equatable {
@@ -120,38 +120,40 @@ final class CarPlayForYouTab: CarPlayTabContent {
         retry.stop()
         let version: AnyHashable = [AnyHashable(daily), AnyHashable(personal), AnyHashable(releases)]
         guard !list.isShowing(version) else { return }
-        let counts = CarPlayPaging.fit(
-            [daily.count, personal.count, releases.count],
-            maximumItemCount: context.maximumItemCount, maximumSectionCount: context.maximumSectionCount
-        )
-        let releaseRows = releases.prefix(counts[2]).map { release in
-            context.row(
-                MediaTitleFormatting.album(release.title), detail: MediaTitleFormatting.artist(release.artist.name),
-                image: .artwork([release.coverURL].compactMap { $0 }), key: .collection(.album, release.albumId),
-                opens: true
-            ) { [weak context] done in
-                guard let context else { return done() }
-                context.openAlbum(id: release.albumId, title: release.title, then: done)
-            }
+        var shelves: [CarPlayRow] = []
+        if !daily.isEmpty {
+            shelves.append(
+                context.shelf(String(localized: "Your daily mixes"), daily) { [weak self] _, mix in
+                    self?.entry(for: mix, detail: mix.subtitle) ?? CarPlayEntry(title: mix.summary.name) { $0() }
+                })
         }
-        list.show(
-            [
-                CarPlayListSection(
-                    header: String(localized: "Your daily mixes").carPlayHeader,
-                    rows: daily.prefix(counts[0]).map { mixRow($0, detail: $0.subtitle, context: context) }
-                ),
-                CarPlayListSection(
-                    header: String(localized: "Made for you").carPlayHeader,
-                    rows: personal.prefix(counts[1]).map { mixRow($0, detail: $0.tileSubtitle, context: context) }
-                ),
-                CarPlayListSection(header: String(localized: "New releases").carPlayHeader, rows: releaseRows),
-            ], version: version, ifEmpty: CarPlayMessage(.loading))
+        if !personal.isEmpty {
+            shelves.append(
+                context.shelf(String(localized: "Made for you"), personal) { [weak self] _, mix in
+                    self?.entry(for: mix, detail: mix.tileSubtitle) ?? CarPlayEntry(title: mix.summary.name) { $0() }
+                })
+        }
+        if !releases.isEmpty {
+            shelves.append(
+                context.shelf(String(localized: "New releases"), releases) { context, release in
+                    CarPlayEntry(
+                        title: MediaTitleFormatting.album(release.title),
+                        detail: MediaTitleFormatting.artist(release.artist.name),
+                        image: .artwork([release.coverURL].compactMap { $0 }),
+                        key: .collection(.album, release.albumId), opens: true
+                    ) { [weak context] done in
+                        guard let context else { return done() }
+                        context.openAlbum(id: release.albumId, title: release.title, then: done)
+                    }
+                })
+        }
+        list.show([CarPlayListSection(rows: shelves)], version: version, ifEmpty: CarPlayMessage(.loading))
     }
 
     /// A stored mix; one still being made shows why and can't be opened yet.
-    private func mixRow(_ mix: ForYouStoredMix, detail: String, context: CarPlayContext) -> CarPlayRow {
-        context.row(
-            mix.summary.name, detail: detail, image: .mix(mix.summary),
+    private func entry(for mix: ForYouStoredMix, detail: String) -> CarPlayEntry {
+        CarPlayEntry(
+            title: mix.summary.name, detail: detail, image: .mix(mix.summary),
             key: .collection(.mix, mix.id), opens: true, isEnabled: mix.isReady
         ) { [weak self] done in
             guard let self else { return done() }
