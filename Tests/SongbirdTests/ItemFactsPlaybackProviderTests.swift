@@ -173,7 +173,11 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem("song")
         #expect(store.source(for: facts, itemId: "song").provider == provider("serving"))
 
+        // What sounds now still comes from there; only the next play can come from elsewhere.
         store.forgetOrigin(of: "song")
+        #expect(store.source(for: facts, itemId: "song").provider == provider("serving"))
+        store.setCurrentItem("other")
+        store.setCurrentItem("song")
         #expect(store.source(for: facts, itemId: "song").provider == provider("catalog"))
         await store.finishPersistence()
         #expect(try await database.songOrigins(accountId: account.id).isEmpty)
@@ -248,6 +252,42 @@ struct ItemFactsPlaybackProviderTests {
         let playback = try #require(store.playback(for: "song"))
         #expect(playback.provider == provider("serving") && playback.delivered != nil)
         #expect(await transport.playbackCount == 5)
+        store.setCurrentItem(nil)
+    }
+
+    /// While the picked service opens, the mark stays on the one that still sounds instead of showing where the song was
+    /// found. A new stream whose service the server never names takes it away.
+    @Test func theMarkStaysUntilAnotherServiceDelivers() async throws {
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(
+                    itemId: "song", provider: request.number == 1 ? "first" : nil, delivered: request.number != 2)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let store = ItemFactsStore(service: service(transport))
+        store.playbackSession = transport.server.session
+        store.playbackWaits = [0]
+        var stream = "one"
+        store.streamRequestID = { _ in stream }
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+        try await waitForState { store.facts(for: "song") != nil }
+        let facts = try #require(store.facts(for: "song"))
+        func mark() -> AllstarrProvider? {
+            store.source(for: facts, playback: store.playback(for: "song"), itemId: "song").provider
+        }
+        #expect(mark() == provider("first"))
+
+        store.forgetOrigin(of: "song")
+        #expect(mark() == provider("first"))
+        // Too early: the server hasn't written down where the new stream went.
+        store.playbackWaits = [0, 1, 1]
+        stream = "two"
+        store.streamAnswered(for: "song")
+        #expect(mark() == provider("first"))
+        await store.playbackCompletion?.value
+        #expect(store.playback(for: "song")?.delivered != nil && store.playback(for: "song")?.provider == nil)
+        #expect(store.currentOrigin == nil && mark() == nil)
         store.setCurrentItem(nil)
     }
 

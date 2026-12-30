@@ -533,12 +533,11 @@ public final class ItemFactsStore {
     }
 
     /// The listener changed a song's recording, or which service it plays from: where it came from before says nothing
-    /// any more.
+    /// about its next play. If it plays now, its sound still comes from there until a new stream has answered.
     public func forgetOrigin(of itemId: String) {
         readAhead = nil
         arrivals[itemId] = nil
         if arriving == itemId { arriving = nil }
-        if itemId == currentItemId { currentOrigin = nil }
         guard origins.removeValue(forKey: itemId) != nil else { return }
         persistOrigin(nil, for: itemId)
     }
@@ -1518,7 +1517,14 @@ public final class ItemFactsStore {
                     self.reconcilePlaybackProvider()
                 }
             }
-            self?.playbackTask = nil
+            guard let self, self.generation == version, self.playbackRequest == request,
+                self.currentItemId == itemId
+            else { return }
+            self.playbackTask = nil
+            // Delivered by a service nobody names: what is known from before a change of source isn't true of it.
+            if self.currentPlayback?.delivered != nil, self.currentPlayback?.provider == nil {
+                self.currentOrigin = self.origins[itemId]
+            }
         }
     }
 }

@@ -52,13 +52,14 @@ public struct AllstarrPlaybackAttempts: Equatable, Sendable {
         self.isSettled = isSettled
     }
 
-    /// Reads the attempts from a playback's answer; nil when it carries none (a server without the feature).
+    /// Reads the attempts from a playback's answer; nil when it can carry none (a server without the feature). One that
+    /// says how the playback went and lists no attempts had no service fail.
     public init?(status data: Data) throws {
         let body = try JSONDecoder().decode(Body.self, from: data)
-        guard let attempts = body.attempts else { return nil }
+        guard body.attempts != nil || body.outcome != nil else { return nil }
         self.init(
             failed: body.outcome == "failed", retryAfterSeconds: body.retryAfterSeconds.map { Int($0.rounded(.up)) },
-            attempts: attempts.compactMap { attempt in
+            attempts: (body.attempts ?? []).compactMap { attempt in
                 guard let id = attempt.providerId else { return nil }
                 return Attempt(
                     providerId: id, providerName: attempt.providerName ?? id,
