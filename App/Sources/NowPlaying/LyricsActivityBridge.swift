@@ -19,8 +19,6 @@ import UniformTypeIdentifiers
 /// seek), at the moment the line changes on the player's own lyrics clock, so it costs nothing between lines.
 @MainActor
 final class LyricsActivityBridge {
-    /// Settings › Lyrics on the Lock Screen, off until the listener turns it on.
-    nonisolated static let settingKey = "nowPlaying.lyricsOnLockScreen"
     /// The running session's bridge, which Settings turns on and off.
     private(set) static weak var current: LyricsActivityBridge?
 
@@ -53,6 +51,7 @@ final class LyricsActivityBridge {
     private var coverFailures: [String: ContinuousClock.Instant] = [:]
     /// Why the last start didn't happen, logged once until it changes.
     private var lastHeldStart: String?
+    private var car: CarPresence?
     /// The song iOS refused to start one for: asked again with the next song or once Songbird is opened, not at every
     /// line.
     private var refusedSongID: String?
@@ -64,6 +63,7 @@ final class LyricsActivityBridge {
         Self.current = self
         lyrics.needs.append { [weak self] in self?.isOn == true }
         adoptRunningActivity()
+        car = CarPresence { [weak self] in self?.carChanged() }
         follow()
         // The car's screen opens as a scene of its own, with the phone locked.
         activeObservers = [UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification].map { name in
@@ -92,10 +92,16 @@ final class LyricsActivityBridge {
         refresh()
     }
 
-    private var isOn: Bool {
-        // Also reads a launch argument's "YES" or "NO"; unset is off.
-        UserDefaults.standard.bool(forKey: Self.settingKey)
+    /// CarPlay was connected or left. Each drive starts anew: a lyric swiped away on the last one comes back.
+    private func carChanged() {
+        Self.diag("event=car connected=\(car?.isConnected == true)")
+        guard LyricsCardSetting.saved() == .inCar else { return }
+        refusedSongID = nil
+        dismissedByListener = false
+        refresh()
     }
+
+    private var isOn: Bool { LyricsCardSetting.saved().shows(isInCar: car?.isConnected == true) }
 
     // MARK: What it shows
 
