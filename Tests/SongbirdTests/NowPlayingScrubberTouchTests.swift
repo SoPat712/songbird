@@ -9,7 +9,7 @@ struct NowPlayingScrubberTouchTests {
         touch.update(translation: CGSize(width: 2, height: 1))
 
         #expect(!touch.isScrubbing)
-        #expect(touch.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 102, y: 41)))
+        #expect(touch.pressesLabel(in: sourceBounds, endLocation: CGPoint(x: 102, y: 41)))
     }
 
     @Test(arguments: [CGFloat(0), 16, 22, 34])
@@ -18,7 +18,7 @@ struct NowPlayingScrubberTouchTests {
         let touch = NowPlayingScrubberTouch(startLocation: point)
 
         #expect(touch.isScrubbing)
-        #expect(!touch.opensDetails(in: sourceBounds, endLocation: point))
+        #expect(!touch.pressesLabel(in: sourceBounds, endLocation: point))
     }
 
     @Test func touchStartingOnBarAndEndingOnSourceNeverOpensDetails() {
@@ -26,7 +26,7 @@ struct NowPlayingScrubberTouchTests {
         touch.update(translation: CGSize(width: 0, height: 20))
 
         #expect(!touch.isScrubbing)
-        #expect(!touch.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 100, y: 40)))
+        #expect(!touch.pressesLabel(in: sourceBounds, endLocation: CGPoint(x: 100, y: 40)))
     }
 
     @Test func downwardSwipeOnTheBarBelongsToThePanelAndNeverSeeks() {
@@ -82,7 +82,7 @@ struct NowPlayingScrubberTouchTests {
         touch.update(translation: .zero)
 
         #expect(touch.isScrubbing)
-        #expect(!touch.opensDetails(in: sourceBounds, endLocation: start))
+        #expect(!touch.pressesLabel(in: sourceBounds, endLocation: start))
     }
 
     @Test(arguments: [CGSize(width: 0, height: 4), CGSize(width: 0, height: -12), CGSize(width: 3, height: 3)])
@@ -93,27 +93,27 @@ struct NowPlayingScrubberTouchTests {
         touch.update(translation: .zero)
 
         #expect(!touch.isScrubbing)
-        #expect(!touch.opensDetails(in: sourceBounds, endLocation: start))
+        #expect(!touch.pressesLabel(in: sourceBounds, endLocation: start))
     }
 
     @Test func tapMustStartAndEndInsideSource() {
         var entering = NowPlayingScrubberTouch(startLocation: CGPoint(x: 39, y: 40))
         entering.update(translation: CGSize(width: 2, height: 0))
-        #expect(!entering.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 41, y: 40)))
+        #expect(!entering.pressesLabel(in: sourceBounds, endLocation: CGPoint(x: 41, y: 40)))
 
         var leaving = NowPlayingScrubberTouch(startLocation: CGPoint(x: 41, y: 40))
         leaving.update(translation: CGSize(width: -2, height: 0))
-        #expect(!leaving.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 39, y: 40)))
+        #expect(!leaving.pressesLabel(in: sourceBounds, endLocation: CGPoint(x: 39, y: 40)))
     }
 
     @Test func aNewCleanTapWorksAfterScrubbing() {
         let start = CGPoint(x: 100, y: 40)
         var touch = NowPlayingScrubberTouch(startLocation: start)
         touch.update(translation: CGSize(width: 20, height: 0))
-        #expect(!touch.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 120, y: 40)))
+        #expect(!touch.pressesLabel(in: sourceBounds, endLocation: CGPoint(x: 120, y: 40)))
 
         touch = NowPlayingScrubberTouch(startLocation: start)
-        #expect(touch.opensDetails(in: sourceBounds, endLocation: start))
-        #expect(!touch.opensDetails(in: .zero, endLocation: start))
+        #expect(touch.pressesLabel(in: sourceBounds, endLocation: start))
+        #expect(!touch.pressesLabel(in: .zero, endLocation: start))
     }
 }

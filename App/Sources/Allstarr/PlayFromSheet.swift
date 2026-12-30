@@ -4,108 +4,36 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// Which service a song plays from, for a song the server knows in several places: one row for each, and one that
-/// leaves it to the server. Every version of a song, other recordings too, is in `WrongSongSheet`.
+/// The places a song can play from as a page of its own, for VoiceOver: its list of a song's actions has no submenus.
+/// Every version of a song, other recordings too, is in `WrongSongSheet`.
 struct PlayFromSheet: View {
     let track: PlayableTrack
-    let service: AllstarrService
-    let source: ItemFactsConnectionID
     @Environment(AccountManager.self) private var accounts
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var review: AllstarrMatch?
-    @State private var isLoading = true
-    @State private var hasLoadError = false
-    /// The row that was tapped, while its choice is on its way and once the server has it.
-    @State private var saving: PlayFromChoice?
-    @State private var saved: PlayFromChoice?
-    @State private var feedback: AllstarrFeedback?
-    @State private var writeTask: Task<Void, Never>?
+    private let picker = SourcePicker.shared
+
+    private var context: SourcePicker.Context {
+        SourcePicker.Context(accounts: accounts, player: player, factsStore: factsStore)
+    }
 
     var body: some View {
+        let offer = picker.offers[track.id]
+        let choices = offer?.choices
         PlayFromContent(
-            track: track, choices: review.map(PlayFromChoices.init), isLoading: isLoading, hasLoadError: hasLoadError,
-            saving: saving, saved: saved, cancel: { dismiss() }, choose: choose, retry: { Task { await load() } }
+            track: track, choices: choices, isLoading: choices == nil && offer?.isLoading ?? true,
+            hasLoadError: offer?.hasFailed == true, cancel: { dismiss() },
+            choose: {
+                picker.choose($0, for: track, startsSong: true, in: context)
+                dismiss()
+            }, retry: { picker.load(track.id, in: context) }
         )
         #if DEBUG
-        .debugRouteLoaded("play-from", when: !isLoading && !hasLoadError)
+        .debugRouteLoaded("play-from", when: choices != nil)
         #endif
-        .task { await load() }
-        .allstarrFeedback($feedback)
-        .onDisappear { writeTask?.cancel() }
+        .task { picker.load(track.id, in: context) }
         .allstarrSheetTheme(artworkURL: track.artworkURL)
-    }
-
-    private func load() async {
-        guard allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-        isLoading = true
-        hasLoadError = false
-        defer { if !Task.isCancelled { isLoading = false } }
-        do {
-            let loaded = try await service.match(itemId: track.id)
-            try Task.checkCancellation()
-            guard allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-            review = loaded
-        } catch {
-            guard !Task.isCancelled, allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-            hasLoadError = true
-        }
-    }
-
-    private func choose(_ choice: PlayFromChoice) {
-        guard saving == nil, saved == nil, let review, allstarrRequestIsCurrent(source, accounts: accounts) else {
-            return
-        }
-        guard choice != PlayFromChoices(review).chosen else { return dismiss() }
-        saving = choice
-        // A task of its own, so closing the sheet doesn't stop it: the choice was made.
-        let save = Task {
-            let result: AllstarrMatch? =
-                switch choice {
-                case .automatic:
-                    try await service.clearMatch(itemId: track.id, revision: review.revision)
-                case .candidate(let id):
-                    try await service.setMatch(itemId: track.id, candidateId: id, revision: review.revision)
-                }
-            guard result != nil else { throw AllstarrServiceError.unavailable }
-            factsStore?.forgetOrigin(of: track.id)
-            player.sourceChosen(forTrackID: track.id)
-            Task { await factsStore?.refresh([track.id]) }
-        }
-        writeTask = Task {
-            defer { saving = nil }
-            do {
-                try await save.value
-                try Task.checkCancellation()
-                guard allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-                saved = choice
-                AccessibilityNotification.Announcement(
-                    choice == .automatic
-                        ? String(localized: "allstarr will choose the version for you.")
-                        : String(localized: "Your choice is saved.")
-                ).post()
-                // The tick has moved to the row; it rests there a moment.
-                try await Task.sleep(for: .milliseconds(reduceMotion ? 450 : 650))
-                guard !Task.isCancelled else { return }
-                dismiss()
-            } catch is CancellationError {
-                return
-            } catch AllstarrServiceError.conflict {
-                guard !Task.isCancelled else { return }
-                await load()
-                guard !Task.isCancelled else { return }
-                feedback = AllstarrFeedback(
-                    title: String(localized: "The versions changed"),
-                    message: String(localized: "Pick again from the new list."))
-            } catch {
-                guard !Task.isCancelled, allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-                feedback = AllstarrFeedback(
-                    title: String(localized: "Couldn't change the song"),
-                    message: String(localized: "Your choice wasn't saved. Try again."))
-            }
-        }
     }
 }
 
@@ -115,8 +43,6 @@ private struct PlayFromContent: View {
     let choices: PlayFromChoices?
     let isLoading: Bool
     let hasLoadError: Bool
-    var saving: PlayFromChoice?
-    var saved: PlayFromChoice?
     let cancel: @MainActor () -> Void
     let choose: @MainActor (PlayFromChoice) -> Void
     let retry: @MainActor () -> Void
@@ -207,7 +133,7 @@ private struct PlayFromContent: View {
         _ choice: PlayFromChoice, name: String, detail: String?, length: String? = nil, in choices: PlayFromChoices,
         @ViewBuilder mark: () -> some View
     ) -> some View {
-        let isChosen = (saved ?? choices.chosen) == choice
+        let isChosen = choices.chosen == choice
         let detail = [detail, length].compactMap(\.self).filter { !$0.isEmpty }
         return Button {
             choose(choice)
@@ -228,12 +154,9 @@ private struct PlayFromContent: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if saving == choice {
-                    LoadingDots(size: .small, color: palette.primaryText)
-                } else if isChosen {
+                if isChosen {
                     Image(systemName: "checkmark")
                         .font(.body.weight(.bold))
-                        .transition(.opacity)
                 }
             }
             .foregroundStyle(palette.primaryText)
@@ -243,9 +166,6 @@ private struct PlayFromContent: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .animation(SongbirdMotion.quick, value: isChosen)
-        // Not disabled while saving, which dimmed every row; another tap is ignored instead.
-        .allowsHitTesting(saving == nil && saved == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: ([name] + detail).joined(separator: ", ")))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)

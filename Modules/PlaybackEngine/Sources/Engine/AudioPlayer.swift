@@ -10,6 +10,8 @@ import SongbirdModels
 public final class AudioPlayer {
     /// The current transport state.
     public private(set) var status: PlaybackStatus = .idle
+    /// Another source for the playing song is opening while the song plays on.
+    public private(set) var isChangingSource = false
     /// The incoming song becomes current at the start of a crossfade.
     public private(set) var currentTrack: PlayableTrack?
     /// Position in the current song's original timeline, in seconds.
@@ -111,7 +113,7 @@ public final class AudioPlayer {
     }
     /// The playing song from the source the listener chose, opening while it plays on from the one it has: a service
     /// can take many seconds to answer, and the song was silent for all of them.
-    @ObservationIgnored private var successor: EngineSong?
+    @ObservationIgnored private var successor: EngineSong? { didSet { isChangingSource = successor != nil } }
     @ObservationIgnored private var successorTimeout: Task<Void, Never>?
     /// Corrections learned after their songs were queued, by song id.
     @ObservationIgnored private var measuredGains: [String: Float] = [:]

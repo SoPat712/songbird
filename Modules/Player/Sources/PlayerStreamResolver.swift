@@ -401,6 +401,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         discardOutdatedCopies()
     }
 
+    /// The song's next play streams, also when its old copies haven't left this iPhone by then.
+    func streamsNext(itemId: String) {
+        streamsOnly.insert(itemId)
+    }
+
     private func discardOutdatedCopies() {
         let ids = outdated.filter { $0 != current?.track.id }
         guard !ids.isEmpty else { return }

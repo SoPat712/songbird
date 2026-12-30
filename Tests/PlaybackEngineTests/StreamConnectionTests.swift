@@ -367,9 +367,11 @@ struct StreamConnectionTests {
         player.openAgain(trackID: "song")
         rendered += try Self.render(player, frames: 40 * step)
         #expect(player.status == .playing)
+        #expect(player.isChangingSource)
         resolver.gate.open()
         try await player.prepareForRendering()
         rendered += try Self.render(player, frames: 40 * step)
+        #expect(!player.isChangingSource)
 
         #expect(resolver.discarded == ["song"])
         // Both sources hold the same song, whose samples count up: no gap, no repeat and no jump.
@@ -397,6 +399,7 @@ struct StreamConnectionTests {
 
         #expect(errors.isEmpty)
         #expect(player.status == .playing)
+        #expect(!player.isChangingSource)
         #expect(abs(rendered[8_191] - Float(Double(4_096 + 8_191) / 1_000_000)) < 1e-5)
     }
 

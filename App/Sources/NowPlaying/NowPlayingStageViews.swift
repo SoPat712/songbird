@@ -335,14 +335,14 @@ private struct NowPlayingSmallButtonRow: Layout {
     }
 }
 
-/// The mark of the service that the playing song comes from. A tap opens the song's details.
+/// The mark of the service that the playing song comes from. A tap lists the others it can play from.
 private struct SongPlaybackMark: View {
     let track: PlayableTrack
     let quality: AudioQuality?
     let color: Color
     /// Kept by the row, so the mark can change from one song to the next.
     let pill: SongPlaybackPillState
-    @State private var showsDetails = false
+    @State private var isPressed = false
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(PlayerController.self) private var player: PlayerController?
 
@@ -350,22 +350,22 @@ private struct SongPlaybackMark: View {
         let sound = NowPlayingSound(track: track, quality: quality, factsStore: factsStore, player: player)
         if sound.showsSource || pill.shown != nil {
             SongPlaybackSourceLine(
-                track: track, showsDetails: $showsDetails, quality: sound.played, color: color, state: pill,
+                track: track, isPressed: $isPressed, quality: sound.played, color: color, state: pill,
                 part: .mark
             )
-            .onTapGesture { showsDetails = true }
+            .onTapGesture { isPressed = true }
         }
     }
 }
 
-/// Where the playing song's sound comes from, or its quality. A tap opens the song's details.
+/// Where the playing song's sound comes from, or its quality. A tap lists the places it can play from.
 private struct NowPlayingStageSoundLabel: View {
     let track: PlayableTrack?
     let quality: AudioQuality?
     let color: Color
     /// Kept by the row, so the label can change from one song to the next.
     let pill: SongPlaybackPillState
-    @State private var showsDetails = false
+    @State private var isPressed = false
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(PlayerController.self) private var player: PlayerController?
 
@@ -374,9 +374,9 @@ private struct NowPlayingStageSoundLabel: View {
         Group {
             if sound.showsSource || pill.shown != nil, let track {
                 SongPlaybackSourceLine(
-                    track: track, showsDetails: $showsDetails, quality: sound.played, color: color, state: pill
+                    track: track, isPressed: $isPressed, quality: sound.played, color: color, state: pill
                 )
-                .onTapGesture { showsDetails = true }
+                .onTapGesture { isPressed = true }
             } else if let text = sound.text {
                 // The playing position says it to VoiceOver.
                 Text(text)
