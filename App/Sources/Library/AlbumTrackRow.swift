@@ -64,6 +64,8 @@ struct AlbumTrackRow: View {
         marksCurrent || CurrentSong.isCurrent(track.track, player: player, facts: factsStore)
     }
 
+    private var explicitMark: some View { SongTitleExplicitMark(itemId: track.id, isExplicit: track.isExplicit) }
+
     private var button: some View {
         let isCurrent = isCurrent
         let isPlaying = isCurrent && (self.isPlaying ?? player?.isPlaying ?? false)
@@ -95,9 +97,11 @@ struct AlbumTrackRow: View {
                             .foregroundStyle(isCurrent ? SongbirdColor.accent : Color.primary)
                             // A wrapped title's second line centered under the first on a test phone.
                             .multilineTextAlignment(.leading)
-                        SongTitleExplicitMark(itemId: track.id, isExplicit: track.isExplicit)
+                        if !dynamicTypeSize.isAccessibilitySize { explicitMark }
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        // Beside a title in the largest sizes it left too little room for a long word, which broke.
+                        if dynamicTypeSize.isAccessibilitySize { explicitMark }
                         Text(
                             SongRowFormatting.subtitle(
                                 AlbumFormatting.trackSubtitle(
