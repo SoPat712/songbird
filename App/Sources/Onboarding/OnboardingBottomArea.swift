@@ -52,7 +52,7 @@ private struct OnboardingFoot<Foot: View>: ViewModifier {
                 }
             }
             .onScrollGeometryChange(for: Bool.self) {
-                $0.contentSize.height - ($0.contentOffset.y + $0.containerSize.height - $0.contentInsets.bottom) > 2
+                $0.contentSize.height - ($0.visibleRect.maxY - $0.contentInsets.bottom) > 2
             } action: { _, isOver in
                 isOverWords = isOver
             }
