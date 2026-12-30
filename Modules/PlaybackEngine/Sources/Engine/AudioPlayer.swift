@@ -10,8 +10,11 @@ import SongbirdModels
 public final class AudioPlayer {
     /// The current transport state.
     public private(set) var status: PlaybackStatus = .idle
+    /// How it went with the last source the listener chose for this play of the song; nil without one, and where the
+    /// song had to start over from it instead of playing on meanwhile.
+    public private(set) var sourceChange: SourceChange?
     /// Another source for the playing song is opening while the song plays on.
-    public private(set) var isChangingSource = false
+    public var isChangingSource: Bool { sourceChange == .opening }
     /// The incoming song becomes current at the start of a crossfade.
     public private(set) var currentTrack: PlayableTrack?
     /// Position in the current song's original timeline, in seconds.
@@ -109,11 +112,15 @@ public final class AudioPlayer {
     // Ordering tests supply a graph whose realtime node operations can be held pending.
     @ObservationIgnored var makeGraph: @MainActor (Rendering) throws -> AudioGraph
     @ObservationIgnored private var current: EngineSong? {
-        didSet { if current !== oldValue, successor != nil { dropSuccessor() } }
+        didSet {
+            guard current !== oldValue else { return }
+            settleSuccessor(isTaken: false)
+            if current?.play != oldValue?.play, sourceChange != nil { sourceChange = nil }
+        }
     }
     /// The playing song from the source the listener chose, opening while it plays on from the one it has: a service
     /// can take many seconds to answer, and the song was silent for all of them.
-    @ObservationIgnored private var successor: EngineSong? { didSet { isChangingSource = successor != nil } }
+    @ObservationIgnored private var successor: EngineSong?
     @ObservationIgnored private var successorTimeout: Task<Void, Never>?
     /// Corrections learned after their songs were queued, by song id.
     @ObservationIgnored private var measuredGains: [String: Float] = [:]
@@ -417,12 +424,16 @@ public final class AudioPlayer {
     /// Seeks in the original song's timeline, cancelling any overlap while retaining the next preload.
     public func seek(to seconds: TimeInterval) {
         guard let song = current else { return }
-        let target = boundedPosition(seconds, duration: song.duration)
+        move(song, to: boundedPosition(seconds, duration: song.duration))
+        service()
+    }
+
+    /// Goes on from another place in the song, with the source that is opening for it, if there is one.
+    private func move(_ song: EngineSong, to seconds: TimeInterval) {
         let opening = successor
         successor = nil
-        replaceCurrent(song, at: target, rebuildGraph: false)
-        if let opening { openSuccessor(movedFrom: opening, at: target) }
-        service()
+        replaceCurrent(song, at: seconds, rebuildGraph: false)
+        if let opening { openSuccessor(movedFrom: opening, at: seconds) }
     }
 
     /// Another file stands for the song from now on, so nothing made from the old one is used again.
@@ -441,17 +452,23 @@ public final class AudioPlayer {
         guard let song = current, song.track.id == id, resolver is any LocalCopyDiscarding else { return }
         guard let graph, !audioSystemSuspended, karaokeSettings == nil, song.failure == nil, song.startFrame != nil,
             song.scheduledThrough > song.played(at: graph.frame)
-        else { return openAgain(song) }
+        else {
+            openAgain(song)
+            sourceChange = nil
+            return
+        }
         openSuccessor(of: song, at: song.position(at: graph.frame, rate: graph.format.sampleRate))
         service()
     }
 
     private func openSuccessor(of song: EngineSong, at seconds: TimeInterval) {
-        dropSuccessor()
-        let opening = EngineSong(track: song.track, startAt: seconds)
+        // One chosen after another takes its place, with nothing to settle in between.
+        successor?.cancel()
+        let opening = EngineSong(track: song.track, startAt: seconds, play: song.play)
+        opening.standIn = StreamStandIn()
         opening.albumGain = song.albumGain
         opening.didResolveAlbumGain = song.didResolveAlbumGain
-        opening.discardsLocalCopy = true
+        opening.isChosenSource = true
         opening.retriedLocalCopy = true
         waitForSuccessor(opening)
     }
@@ -463,10 +480,12 @@ public final class AudioPlayer {
             if let current { openSuccessor(of: current, at: seconds) }
             return
         }
-        let moved = EngineSong(track: opening.track, startAt: seconds)
+        let moved = EngineSong(track: opening.track, startAt: seconds, play: opening.play)
+        moved.standIn = opening.standIn
         moved.albumGain = opening.albumGain
         moved.didResolveAlbumGain = opening.didResolveAlbumGain
         moved.stream = opening.stream
+        moved.isChosenSource = true
         moved.retriedLocalCopy = true
         opening.feeder = nil
         feeder.seek(to: seconds)
@@ -478,24 +497,31 @@ public final class AudioPlayer {
     private func waitForSuccessor(_ opening: EngineSong) {
         opening.startFrame = graph?.frame ?? 0
         successor = opening
+        sourceChange = .opening
         successorTimeout?.cancel()
         successorTimeout = Task { [weak self, weak opening] in
             do { try await Task.sleep(for: Self.successorPatience) } catch { return }
             guard let self, let opening, self.successor === opening else { return }
             self.logGlitch("source-given-up", "of=\(opening.track.id) reason=no-audio")
-            self.dropSuccessor()
+            self.settleSuccessor(isTaken: false)
         }
     }
 
-    /// A server tries the chosen service first and then others, each for some seconds.
-    private static let successorPatience: Duration = .seconds(60)
+    private static let successorPatience: Duration = .seconds(StreamStandIn.patience)
 
-    private func dropSuccessor() {
+    /// Ends the wait for the chosen source: the song goes on from it, or keeps the one it has. Returns that source,
+    /// which is the caller's to play or to cancel.
+    @discardableResult
+    private func settleSuccessor(isTaken: Bool) -> EngineSong? {
+        guard let settled = successor else { return nil }
         successorTimeout?.cancel()
         successorTimeout = nil
-        let dropped = successor
         successor = nil
-        dropped?.cancel()
+        settled.standIn?.end(isReplaced: isTaken)
+        if !isTaken { settled.cancel() }
+        sourceChange = isTaken ? .changed : .failed
+        (resolver as? any LocalCopyDiscarding)?.chosenSourceSettled(for: settled.track, isTaken: isTaken)
+        return settled
     }
 
     /// Feeds the source that is opening, and lets the song go on from it once two seconds of it are ready. Returns true
@@ -509,7 +535,7 @@ public final class AudioPlayer {
             // What plays goes on: it is the same song, only not from where the listener wanted it.
             let cause = error as NSError
             logGlitch("source-failed", "of=\(successor.track.id) error=\(cause.domain) \(cause.code)")
-            dropSuccessor()
+            settleSuccessor(isTaken: false)
             return false
         }
         successor.discardPlayed(at: now)
@@ -520,9 +546,7 @@ public final class AudioPlayer {
         guard isNeeded || isReady, outgoing == nil, transition?.began != true else { return false }
         logGlitch("source-changed", "of=\(successor.track.id) ready=\(isReady)")
         // Taken out first, or the change of songs would end it.
-        self.successor = nil
-        successorTimeout?.cancel()
-        successorTimeout = nil
+        settleSuccessor(isTaken: true)
         transition?.incoming.startFrame = nil
         transition = nil
         successor.deck = song.deck
@@ -705,13 +729,19 @@ public final class AudioPlayer {
         let resolver = resolver
         let track = song.track
         let existingStream = song.stream
-        let discarding = song.discardsLocalCopy ? resolver as? any LocalCopyDiscarding : nil
+        let copies = resolver as? any LocalCopyDiscarding
+        let discarding = song.discardsLocalCopy ? copies : nil
+        let choosing = song.isChosenSource ? copies : nil
         song.discardsLocalCopy = false
         song.resolution = Task { [weak self, weak song] in
             do {
                 let stream: StreamSource
                 if let existingStream {
                     stream = existingStream
+                } else if let choosing {
+                    // A song skipped at once keeps its copies.
+                    try Task.checkCancellation()
+                    stream = try await choosing.chosenSource(for: track)
                 } else {
                     // The copy on this iPhone goes first, so the song streams.
                     await discarding?.discardLocalCopy(of: track)
@@ -746,10 +776,11 @@ public final class AudioPlayer {
         if song.feeder == nil, let stream = song.stream {
             let track = song.track
             let factory = sources
+            let standIn = song.standIn
             song.feeder = EngineFeeder(
                 stream: stream, startTime: song.basePosition, format: graph.format,
                 factory: PCMSourceFactory { source, startTime in
-                    try StreamCache.withPlaybackContext(track: track) {
+                    try StreamCache.withPlaybackContext(track: track, standIn: standIn) {
                         try factory.open(source, startTime)
                     }
                 }, offline: rendering.isOffline
@@ -884,7 +915,7 @@ public final class AudioPlayer {
                     )
                     onUnreadable?(song.track, gap)
                     guard current === song else { continue }
-                    replaceCurrent(song, at: gap.end, rebuildGraph: false)
+                    move(song, to: gap.end)
                     continue
                 }
                 // A song that ends having played almost none of its known length (an empty or broken file) failed:
@@ -1456,7 +1487,9 @@ public final class AudioPlayer {
         KaraokeTrace.log("seek to \(seconds) rebuild=\(rebuildGraph) playing=\(graph?.playing ?? false)")
         #endif
         karaokePlayback.cancelStreams(clearReservations: true)
-        let replacement = EngineSong(track: song.track, startAt: seconds)
+        // The song is opened anew, and the resolver then gives it the chosen source.
+        settleSuccessor(isTaken: true)?.cancel()
+        let replacement = EngineSong(track: song.track, startAt: seconds, play: song.play)
         replacement.albumGain = song.albumGain
         replacement.didResolveAlbumGain = song.didResolveAlbumGain
         // A rebuilt graph opens the song anew. By then it may have finished downloading, and the resolver knows of the

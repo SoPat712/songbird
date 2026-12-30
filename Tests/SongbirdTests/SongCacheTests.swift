@@ -665,6 +665,31 @@ struct SongCacheResolverTests {
     }
 
     /// A better copy in the library keeps the song's id. The old file played on under the new one's details.
+    /// A song given up before it was asked for again, by a skip or a pause, stayed marked to stream. Its new download was
+    /// passed over then, and without a connection the song didn't play.
+    @Test(arguments: [true, false])
+    func aNewDownloadPlaysAfterItsOldCopyWasGivenUp(byThePlayer: Bool) async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        let song = songTrack("given-up")
+        let other = songTrack("other")
+        await fixture.downloads.download(song)
+        await fixture.transport.complete(await fixture.transport.firstStart(), in: fixture.files.root)
+        fixture.resolver.prepare(byThePlayer ? song : other, next: byThePlayer ? nil : song)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+
+        if byThePlayer {
+            await fixture.resolver.discardLocalCopy(of: song)
+        } else {
+            fixture.resolver.recordingChanged(itemId: song.id)
+            await fixture.resolver.cacheChanges?.value
+        }
+        await fixture.transport.complete(await fixture.transport.start(at: 1), in: fixture.files.root)
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+    }
+
     @Test func aFileReplacedOnTheServerPlaysInPlaceOfTheKeptOne() async throws {
         let fixture = try SongCacheResolverFixture()
         defer { fixture.cleanUp() }
@@ -1044,6 +1069,124 @@ struct SongCacheResolverTests {
         #expect(prefetching)
         await fixture.resolver.songPrefetch?.value
         #expect(TranscodeFixtureServer.requests(for: playing.id) == 1)
+    }
+
+    /// A service picked for the playing song can fail to open, and the song plays on from the one it had. The player had
+    /// already forgotten that one: the song counted as not loaded for the rest of its play, so the next one wasn't loaded
+    /// ahead, and a new output opened the address that had just failed.
+    @Test(arguments: [true, false])
+    func aChosenSourceThatFailsLeavesTheSongWithItsOwn(arrivesMeanwhile: Bool) async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        fixture.resolver.enablePlaybackFailureTracking()
+        fixture.resolver.update(settings: StreamingQualitySettings(onWiFi: .low))
+        let playing = toneTrack("own-source-\(arrivesMeanwhile)")
+        let following = toneTrack("ext-provider-after-pick-\(arrivesMeanwhile)")
+        fixture.resolver.prepare(playing, next: following)
+        let source = try await fixture.resolver.source(for: playing)
+        let key = fixture.files.key(playing.id, SongCacheVariant(source: source))
+        let own = try #require(fixture.resolver.current)
+        var told: [ObjectIdentifier] = []
+        fixture.resolver.onResolved = { told.append(ObjectIdentifier($0)) }
+
+        #expect(try await fixture.resolver.chosenSource(for: playing) != source)
+        #expect(fixture.resolver.current === own)
+        #expect(told.isEmpty)
+        let factory = try fixture.transcodeFactory()
+        let playToItsEnd = {
+            try await Task.detached {
+                let decoder = try StreamCache.withPlaybackContext(track: playing) { try factory.open(source, 0) }
+                while try decoder.read(maxFrames: 8192) != nil {}
+            }.value
+        }
+        if arrivesMeanwhile {
+            try await playToItsEnd()
+            #expect(await fixture.waitFor { own.isFullyLoaded })
+            // The source that is opening has the line to itself.
+            #expect(fixture.network.requests.isEmpty)
+        }
+        fixture.resolver.chosenSourceSettled(for: playing, isTaken: false)
+        #expect(fixture.resolver.current === own)
+        #expect(own.cacheKey == key)
+        #expect(own.format != nil)
+        if !arrivesMeanwhile {
+            #expect(try await fixture.resolver.source(for: playing) == source)
+            try await playToItsEnd()
+        }
+
+        #expect(await fixture.waitFor { fixture.network.requests == [following.id] })
+        await fixture.resolver.songPrefetch?.value
+        #expect(told.allSatisfy { $0 == ObjectIdentifier(own) })
+        // Kept, the file would undo the listener's choice the next time the song plays.
+        if arrivesMeanwhile { #expect(await !fixture.files.cache.contains(key)) }
+    }
+
+    /// The song that goes over to the chosen source is loaded once that one has arrived, not when the old one has.
+    @Test func aChosenSourceTakesTheSongOverWithinItsPlay() async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        fixture.resolver.enablePlaybackFailureTracking()
+        fixture.resolver.update(settings: StreamingQualitySettings(onWiFi: .low))
+        let playing = toneTrack("chosen-source")
+        let following = toneTrack("ext-provider-after-chosen")
+        fixture.resolver.prepare(playing, next: following)
+        let source = try await fixture.resolver.source(for: playing)
+        let key = fixture.files.key(playing.id, SongCacheVariant(source: source))
+        let play = try #require(fixture.resolver.current?.playSessionId)
+        var told: [PlayerStreamSession] = []
+        fixture.resolver.onResolved = { told.append($0) }
+
+        let chosen = try await fixture.resolver.chosenSource(for: playing)
+        fixture.resolver.chosenSourceSettled(for: playing, isTaken: true)
+        let session = try #require(fixture.resolver.current)
+        #expect(told.count == 1 && told.first === session)
+        #expect(session.playSessionId == play)
+
+        let factory = try fixture.transcodeFactory()
+        for opened in [source, chosen] {
+            #expect(await !fixture.files.cache.contains(key))
+            #expect(!session.isFullyLoaded)
+            try await Task.detached {
+                let decoder = try StreamCache.withPlaybackContext(track: playing) { try factory.open(opened, 0) }
+                while try decoder.read(maxFrames: 8192) != nil {}
+            }.value
+        }
+        #expect(await fixture.waitFor { session.isFullyLoaded })
+        #expect(await fixture.waitFor { await fixture.files.cache.contains(key) })
+        #expect(await fixture.waitFor { fixture.network.requests == [following.id] })
+    }
+
+    /// With Repeat One the song that plays is also the one that comes next. The source chosen for it went to that one, or
+    /// to neither, and the play had no source, no quality and no way to tell that it was loaded.
+    @Test(arguments: [true, false])
+    func aSourceChosenUnderRepeatOneIsThePlayingSongs(playsOn: Bool) async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        fixture.resolver.enablePlaybackFailureTracking()
+        let song = songTrack("repeated")
+        fixture.resolver.prepare(song, next: song)
+        _ = try await fixture.resolver.source(for: song)
+        let prepared = try await fixture.resolver.source(for: song)
+        let next = try #require(fixture.resolver.next)
+        #expect(prepared.url.fragment(percentEncoded: false)?.contains(next.id) == true)
+
+        let chosen: StreamSource
+        if playsOn {
+            chosen = try await fixture.resolver.chosenSource(for: song)
+            fixture.resolver.chosenSourceSettled(for: song, isTaken: true)
+        } else {
+            await fixture.resolver.discardLocalCopy(of: song)
+            chosen = try await fixture.resolver.source(for: song)
+        }
+        let session = try #require(fixture.resolver.current)
+        #expect(chosen.url.fragment(percentEncoded: false)?.contains(session.id) == true)
+        #expect(session.source != nil)
+        #expect(session.format != nil)
+        #expect(fixture.resolver.next === next)
+        #expect(next.source != nil)
     }
 
     @Test func aTranscodeResumedPartWayJoinsTheCacheWholeOnceItsStartHasDownloaded() async throws {

@@ -5,6 +5,8 @@ import SongbirdModels
 @MainActor
 final class EngineSong {
     let track: PlayableTrack
+    /// One play of the song, which a seek, a new output or another source goes on with.
+    let play: UUID
     let basePosition: TimeInterval
     var albumGain: Float?
     var didResolveAlbumGain = false
@@ -24,6 +26,10 @@ final class EngineSong {
     var measuredThrough: AVAudioFramePosition = 0
     /// The song's copy on this iPhone failed, so this play gives it up and streams the song.
     var discardsLocalCopy = false
+    /// The source the listener chose for the song, opening beside the one it plays from.
+    var isChosenSource = false
+    /// What is heard while this one opens.
+    var standIn: StreamStandIn?
     /// The damaged stretch the decoded audio ends at, which the song is about to skip.
     var unreadable: UnreadableAudio?
     /// Already streaming after a failed copy on this iPhone; a failure now is the song's own.
@@ -31,8 +37,9 @@ final class EngineSong {
     /// A fresh start after its preload failed on the connection or the server; a failure now is reported.
     var retriedPreload = false
 
-    init(track: PlayableTrack, startAt: TimeInterval = 0) {
+    init(track: PlayableTrack, startAt: TimeInterval = 0, play: UUID = UUID()) {
         self.track = track
+        self.play = play
         basePosition = startAt
         albumGain = track.albumGain
     }

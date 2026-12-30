@@ -99,6 +99,8 @@ public final class ItemFactsStore {
     @ObservationIgnored private var persistenceTask: Task<Void, Never>?
     @ObservationIgnored private let database: AppDatabase?
     @ObservationIgnored private var restorationInvalidated: Set<String> = []
+    /// Songs whose saved service isn't true any more, forgotten while it was being read.
+    @ObservationIgnored private var restorationForgotten: Set<String> = []
     @ObservationIgnored private var playbackTask: Task<Void, Never>?
     @ObservationIgnored private var providerRefreshTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var supplementalTasks: [String: Task<Void, Never>] = [:]
@@ -127,6 +129,17 @@ public final class ItemFactsStore {
     @ObservationIgnored private var playbackRequest = UUID()
     /// The stream request the current playback was read by.
     @ObservationIgnored private var playbackStream: String?
+    /// What was known of the current song when it became current. It plays from its file if that came last, and from
+    /// a stream that answers later as soon as one does. A file whose service the server named with its link has no
+    /// request to ask about.
+    @ObservationIgnored private var beginning: (stream: String?, file: String?, isNamed: Bool) = (nil, nil, false)
+    /// Whether another file of the current song has come since. Its next play is from that one, so the service noted for
+    /// it stays the file's, whatever the stream that is heard says of its own.
+    @ObservationIgnored private var hasNewFile = false
+    @ObservationIgnored private var fileOrigins: (any NSObjectProtocol)?
+    /// Songs whose last file came with its service's name, with the stream each had before: that one says nothing about
+    /// a play from the file.
+    @ObservationIgnored private var namedFiles: [String: String?] = [:]
     /// The service each song's sound last came from, kept in the database.
     @ObservationIgnored private var origins: [String: AllstarrProvider] = [:]
     /// Files that arrived whole, loaded ahead or downloaded, by song, with the stream request to ask about each.
@@ -138,7 +151,11 @@ public final class ItemFactsStore {
     @ObservationIgnored private var readAhead: (stream: String, playback: PlaybackFacts)?
     /// The id allstarr gave a song's stream (`X-Allstarr-Playback-Request`), when the player has opened one.
     @ObservationIgnored var streamRequestID: @MainActor (String) -> String? = {
-        AllstarrPlaybackRequests.latest(for: $0)
+        AllstarrPlaybackRequests.latestStream(for: $0)
+    }
+    /// The id a song's whole file came with, loaded ahead or downloaded, when that has come since its last stream.
+    @ObservationIgnored var fileRequestID: @MainActor (String) -> String? = {
+        AllstarrPlaybackRequests.latestFile(for: $0)
     }
     /// Where each streaming song or album stands with the library. Readers use `libraryState(for:)`,
     /// which observes that one item, so an add's progress events redraw only that item's menus.
@@ -250,9 +267,16 @@ public final class ItemFactsStore {
         needed = ItemFactsRecency(limit: min(cacheLimit, 256))
         entryLimit = max(4_096, cacheLimit * 2)
         install(service)
+        fileOrigins = NotificationCenter.default.addObserver(
+            forName: SongFileOrigin.didArrive, object: nil, queue: nil
+        ) { [weak self] notification in
+            guard let origin = notification.object as? SongFileOrigin else { return }
+            MainActor.assumeIsolated { self?.fileArrived(origin) }
+        }
     }
 
     isolated deinit {
+        if let fileOrigins { NotificationCenter.default.removeObserver(fileOrigins) }
         events?.stop()
         eventTask?.cancel()
         eventsStopTask?.cancel()
@@ -512,6 +536,12 @@ public final class ItemFactsStore {
         currentItemId = itemId
         currentPlayback = nil
         currentOrigin = itemId.flatMap { origins[$0] }
+        let stream = itemId.flatMap { streamRequestID($0) }
+        beginning = (
+            stream, itemId.flatMap { fileRequestID($0) },
+            itemId.flatMap { namedFiles[$0] }.map { $0 == stream } ?? false
+        )
+        hasNewFile = false
         playbackStream = nil
         playbackTask?.cancel()
         playbackTask = nil
@@ -527,9 +557,21 @@ public final class ItemFactsStore {
             fileArrived(for: itemId)
             return
         }
+        if let file = fileRequestID(itemId), file != beginning.file {
+            hasNewFile = true
+            fileArrived(for: itemId)
+        }
         let isKnown = currentPlayback?.delivered != nil && currentPlayback?.provider != nil
-        guard !isKnown || playbackStream != streamRequestID(itemId) else { return }
+        guard !isKnown || playbackStream != playingRequestID(itemId) else { return }
         refreshPlayback()
+    }
+
+    /// The request that brought what is heard of the current song. A download of it can end meanwhile, from another
+    /// service: that file is for its next play, and says nothing about this one.
+    private func playingRequestID(_ itemId: String) -> String? {
+        let stream = streamRequestID(itemId)
+        guard stream == beginning.stream else { return stream }
+        return beginning.isNamed ? nil : beginning.file ?? stream
     }
 
     /// The listener changed a song's recording, or which service it plays from: where it came from before says nothing
@@ -538,17 +580,22 @@ public final class ItemFactsStore {
         readAhead = nil
         arrivals[itemId] = nil
         if arriving == itemId { arriving = nil }
-        guard origins.removeValue(forKey: itemId) != nil else { return }
+        if itemId == currentItemId { hasNewFile = false }
+        namedFiles[itemId] = nil
+        origins[itemId] = nil
+        // The saved one may not have been read yet.
+        if restorationTask != nil { restorationForgotten.insert(itemId) }
         persistOrigin(nil, for: itemId)
     }
 
-    /// A song that isn't playing has its whole file here, loaded ahead or downloaded, and the server knows by now which
-    /// service it took it from. Asked at once: the file can play much later, or without a connection. One question at a
-    /// time, as a downloaded playlist brings many.
+    /// A song has its whole file here, loaded ahead or downloaded, and the server knows by now which service it took it
+    /// from. Asked at once: the file can play much later, or without a connection. One question at a time, as a
+    /// downloaded playlist brings many.
     private func fileArrived(for itemId: String) {
-        guard let service, service.supports(.playbackRequestStatus), let stream = streamRequestID(itemId) else {
-            return
-        }
+        guard let service, service.supports(.playbackRequestStatus),
+            let stream = fileRequestID(itemId) ?? streamRequestID(itemId)
+        else { return }
+        namedFiles[itemId] = nil
         arrivals[itemId] = stream
         guard arrivalsTask == nil else { return }
         let version = generation
@@ -561,15 +608,24 @@ public final class ItemFactsStore {
                 guard self.arriving == itemId, var served, let provider = served.provider else { continue }
                 served.itemId = itemId
                 self.readAhead = (stream, served)
-                self.remember(provider, for: itemId)
+                self.remember(provider, for: itemId, by: stream)
             }
             self?.arrivalsTask = nil
         }
     }
 
-    private func remember(_ provider: AllstarrProvider, for itemId: String) {
-        if itemId == currentItemId, currentOrigin != provider { currentOrigin = provider }
-        guard origins[itemId] != provider else { return }
+    /// A download has ended whose service the server named with its link. It is saved already.
+    private func fileArrived(_ origin: SongFileOrigin) {
+        guard origin.accountId == accountId else { return }
+        if origin.itemId == currentItemId { hasNewFile = true }
+        namedFiles[origin.itemId] = .some(streamRequestID(origin.itemId))
+        origins[origin.itemId] = origin.provider
+    }
+
+    private func remember(_ provider: AllstarrProvider, for itemId: String, by request: String) {
+        let isHeard = itemId == currentItemId && request == playingRequestID(itemId)
+        if isHeard, currentOrigin != provider { currentOrigin = provider }
+        guard !isHeard || !hasNewFile, origins[itemId] != provider else { return }
         origins[itemId] = provider
         persistOrigin(provider, for: itemId)
     }
@@ -927,10 +983,12 @@ public final class ItemFactsStore {
         arrivalsTask = nil
         arrivals = [:]
         readAhead = nil
+        namedFiles = [:]
         origins = [:]
         items = [:]
         restoredRows = [:]
         restorationInvalidated = []
+        restorationForgotten = []
         favorites = [:]
         joinedSongs = []
         matches = [:]
@@ -1311,6 +1369,7 @@ public final class ItemFactsStore {
                 if let self, self.generation == version {
                     self.restorationTask = nil
                     self.restorationInvalidated = []
+                    self.restorationForgotten = []
                 }
             }
             await previous?.value
@@ -1320,8 +1379,8 @@ public final class ItemFactsStore {
             else { return }
             let saved = (try? await database.songOrigins(accountId: accountId)) ?? [:]
             guard let self, self.generation == version, !Task.isCancelled else { return }
-            self.origins.merge(saved) { latest, _ in latest }
-            self.currentOrigin = self.currentItemId.flatMap { self.origins[$0] }
+            self.origins.merge(saved.filter { !self.restorationForgotten.contains($0.key) }) { latest, _ in latest }
+            if !self.hasNewFile { self.currentOrigin = self.currentItemId.flatMap { self.origins[$0] } }
             var corrected: [ItemFacts] = []
             self.restoredRows = Dictionary(
                 uniqueKeysWithValues: rows.compactMap { facts in
@@ -1459,7 +1518,7 @@ public final class ItemFactsStore {
         playbackRequest = request
         guard let service, service.supports(.playbackRequestStatus), let itemId = currentItemId else { return }
         if let readAhead, readAhead.playback.itemId == itemId, readAhead.playback.delivered != nil,
-            readAhead.stream == streamRequestID(itemId)
+            readAhead.stream == playingRequestID(itemId)
         {
             currentPlayback = readAhead.playback
             playbackStream = readAhead.stream
@@ -1487,7 +1546,7 @@ public final class ItemFactsStore {
                     self.playbackRequest == request, self.currentItemId == itemId
                 else { return }
                 var playback: PlaybackFacts?
-                let stream = self.streamRequestID(itemId)
+                let stream = self.playingRequestID(itemId)
                 if let stream,
                     var served = try? await service.playback(requestId: stream, session: session)
                 {
@@ -1505,7 +1564,7 @@ public final class ItemFactsStore {
                         if self.currentPlayback != playback { self.currentPlayback = playback }
                         self.playbackStream = stream
                     }
-                    if let provider = playback.provider { self.remember(provider, for: itemId) }
+                    if let provider = playback.provider, let stream { self.remember(provider, for: itemId, by: stream) }
                     self.reconcilePlaybackProvider()
                     guard playback.provider == nil else {
                         self.playbackTask = nil
@@ -1523,9 +1582,31 @@ public final class ItemFactsStore {
             self.playbackTask = nil
             // Delivered by a service nobody names: what is known from before a change of source isn't true of it.
             if self.currentPlayback?.delivered != nil, self.currentPlayback?.provider == nil {
-                self.currentOrigin = self.origins[itemId]
+                self.currentOrigin = self.hasNewFile ? nil : self.origins[itemId]
             }
         }
+    }
+}
+
+// MARK: - Files of songs
+
+/// The service a song's whole file came from, as the server named it with the link to that file.
+public struct SongFileOrigin: Sendable {
+    fileprivate static let didArrive = Notification.Name("SongFileOrigin.didArrive")
+
+    let itemId: String
+    let accountId: UUID
+    let provider: AllstarrProvider
+
+    public init(itemId: String, accountId: UUID, provider: AllstarrProvider) {
+        self.itemId = itemId
+        self.accountId = accountId
+        self.provider = provider
+    }
+
+    /// Tells the songs' facts in memory, so that the next play from the file shows where it came from.
+    @MainActor public func announce() {
+        NotificationCenter.default.post(name: Self.didArrive, object: self)
     }
 }
 

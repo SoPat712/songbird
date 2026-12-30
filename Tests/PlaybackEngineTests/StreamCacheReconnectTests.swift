@@ -122,6 +122,26 @@ struct StreamCacheReconnectTests {
         #expect(fixture.offsets == [0, 0])
     }
 
+    /// While the song plays from another source, nobody waits for this one, and its server may take longer to answer.
+    @Test func aServerHasLongerWhileTheSongPlaysFromElsewhere() async throws {
+        let clock = ReconnectTestClock()
+        let fixture = try CacheReconnectFixture(
+            replies: [.init(delaysHeaders: true)], songID: "ext-chosen", clock: clock.clock, standIn: StreamStandIn())
+        defer { fixture.close() }
+        let failed = Mutex(false)
+        let reading = Task.detached {
+            defer { failed.withLock { $0 = true } }
+            return try cacheReconnectRead(fixture.cache, count: fixture.body.count)
+        }
+        let waiting = await waitFor { clock.hasScheduled(after: 60) }
+        try #require(waiting)
+        clock.advance(by: 30)
+        #expect(!failed.withLock { $0 })
+        clock.advance(by: 30)
+        await #expect(throws: StreamCache.Failure.self) { try await reading.value }
+        #expect(fixture.offsets == [0])
+    }
+
     @Test(arguments: [CacheReconnectCompletion.finish, .reset])
     func interruptedKnownLengthResumesAtTheLastWrittenByte(completion: CacheReconnectCompletion) async throws {
         let fixture = try CacheReconnectFixture(replies: [
@@ -505,7 +525,8 @@ private struct CacheReconnectFixture: Sendable {
         songID: String = "ext-cache-song",
         openingTimeout: TimeInterval? = nil,
         body: Data? = nil,
-        clock: StreamClock = ReconnectTestClock.frozen
+        clock: StreamClock = ReconnectTestClock.frozen,
+        standIn: StreamStandIn? = nil
     ) throws {
         self.body = body ?? Data((0..<(32 * 1024)).map { UInt8(truncatingIfNeeded: ($0 * 31) ^ ($0 >> 8)) })
         let directory = FileManager.default.temporaryDirectory.appending(path: "stream reconnect \(UUID().uuidString)")
@@ -514,7 +535,7 @@ private struct CacheReconnectFixture: Sendable {
         path = "/\(UUID().uuidString)/Audio/\(songID)/stream"
         let url = CacheReconnectServer.register(self.body, replies: replies, path: path)
         let track = PlayableTrack(id: songID, title: "Song", artist: "Artist")
-        cache = try StreamCache.withPlaybackContext(track: track) {
+        cache = try StreamCache.withPlaybackContext(track: track, standIn: standIn) {
             try StreamCache(
                 url: url, directory: directory, configuration: CacheReconnectServer.configuration,
                 reconnectPolicy: policy, openingTimeout: openingTimeout, clock: clock
