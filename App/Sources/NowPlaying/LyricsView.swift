@@ -136,6 +136,9 @@ struct LyricsPaneStyle: Equatable, Sendable {
     var centerShift: CGFloat = 0
     /// The pane can show the lyrics at less than half their own layout's size.
     var mayBeSmall = false
+    /// The pane on screen, and how large the lyrics' own layout is drawn in it.
+    var size = CGSize.zero
+    var scale: CGFloat = 1
 }
 
 #if DEBUG

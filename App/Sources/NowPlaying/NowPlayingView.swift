@@ -482,7 +482,7 @@ struct NowPlayingView: View {
                         crossfadePalette: crossfadePalette,
                         crossfade: ambientCrossfade,
                         levels: colorsMoveWithMusic ? NowPlayingBeatLevels.following(player) : nil,
-                        place: .shared, cardInFront: showsQueue ? .upNext : upNextCardShows ? .lyrics : nil,
+                        place: .shared, cardInFront: cardInFront,
                         song: player.queue.current?.id, nextSong: player.queue.nextEntry?.id
                     )
                 }
@@ -733,7 +733,7 @@ struct NowPlayingView: View {
             state: NowPlayingStageState(
                 geometry: geometry, size: stageSize, showsQueue: showsQueue, isTurned: showsNotes,
                 reduceMotion: reduceMotion, isArranging: isArranging, barIsAway: barIsAway,
-                frameColor: palette.primaryText
+                paneFades: showsQueue || stageLyricsResolution != .none, frameColor: palette.primaryText
             ),
             look: stageLook,
             actions: NowPlayingStageActions(
@@ -958,9 +958,12 @@ struct NowPlayingView: View {
         let style = LyricsPaneStyle(
             textScale: NowPlayingStageGeometry.lyricsTextScale,
             fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
-            centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
+            centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways,
+            size: placement.pane.size, scale: placement.lyricsScale)
         // Read out here: read inside the piece, the player and the loader redrew it by themselves in the middle of a skip.
-        let words = lyricsWords(overlayHeight: overlayHeight, topInset: topInset, scale: placement.lyricsScale)
+        let words = lyricsWords(
+            overlayHeight: overlayHeight, topInset: topInset, scale: placement.lyricsScale,
+            withoutLyrics: withoutLyrics(showsFacts: geometry.isSideways || geometry.isTablet))
         let (playbackID, canAdjustTiming) = (player.playbackID, canAdjustTiming)
         return NowPlayingStagePiece(
             key: StageLyricsKey(
@@ -974,6 +977,22 @@ struct NowPlayingView: View {
                     .environment(\.lyricsPaneButtons, stagePaneButtons)
             }
         }
+    }
+
+    /// Nil for a song that has lyrics, or may have: the queue's changes then leave the lyrics alone.
+    private func withoutLyrics(showsFacts: Bool) -> SongWithoutLyrics? {
+        guard stageLyricsResolution == .none, let track = player.currentTrack else { return nil }
+        return SongWithoutLyrics(
+            track: track, detail: detail?.song.track.id == track.id ? detail : nil, next: player.queue.nextEntry,
+            following: player.queue.peekUpcoming(2).dropFirst().first,
+            waitsForSkip: player.queue.repeatMode == .one, showsFacts: showsFacts)
+    }
+
+    /// The page's card for the coming song, which that song's colors grow out of.
+    private var cardInFront: AmbientPlace.Page? {
+        if showsQueue { return .upNext }
+        let standsForLyrics = usesStage && showsLyrics && songLacksLyrics && player.queue.nextEntry != nil
+        return upNextCardShows || standsForLyrics ? .lyrics : nil
     }
 
     private struct StageQueueKey: Equatable {
@@ -994,7 +1013,8 @@ struct NowPlayingView: View {
     private func stageUpNextCard(_ pane: CGRect) -> some View {
         let width = pane.width + 48
         return LyricsUpNextCard(
-            isActive: showsLyrics && player.queue.repeatMode != .one,
+            // Without lyrics the next song's card stands on the page already.
+            isActive: showsLyrics && !songLacksLyrics && player.queue.repeatMode != .one,
             // For a line of two rows, as the lyrics place it. Those without times stay where they were scrolled to.
             sungLineTop: lyrics?.timing == .plain ? .infinity : (pane.height - 90) * 0.3,
             onOpenQueue: { selectMode(.queue) },
@@ -1152,7 +1172,7 @@ struct NowPlayingView: View {
     /// `overlayHeight`: how much of the lyrics' lower part is covered or out of sight, in their own layout, which is
     /// shown `scale` times as large.
     private func lyricsWords(
-        overlayHeight: CGFloat, topInset: CGFloat, scale: CGFloat = 1
+        overlayHeight: CGFloat, topInset: CGFloat, scale: CGFloat = 1, withoutLyrics: SongWithoutLyrics? = nil
     ) -> NowPlayingLyricsContent {
         NowPlayingLyricsContent(
             lyrics: lyrics, isLoading: lyricsAreLoading, color: foreground,
@@ -1179,6 +1199,7 @@ struct NowPlayingView: View {
             controlsOverlayHeight: overlayHeight + (showsTimingPill ? (timingBarHeight + 8) / scale : 0),
             reveal: lyricsReveal,
             topInset: topInset,
+            withoutLyrics: withoutLyrics, onSkip: { player.next() },
             actionsKey: (isPhoneLandscape ? 1 : 0) + (scenePhase == .active ? 2 : 0) + (voiceOverIsRunning ? 4 : 0)
         )
     }
@@ -3015,6 +3036,9 @@ struct NowPlayingLyricsContent: View, Equatable {
     var trailingInset: CGFloat = 0
     /// Extra room above the first line, for the up-next card.
     var topInset: CGFloat = 0
+    /// What a song without lyrics has in their place, where the page has a pane for it.
+    var withoutLyrics: SongWithoutLyrics? = nil
+    var onSkip: @MainActor () -> Void = {}
     /// What the actions read from Now Playing besides its state (phone landscape, whether the app is active,
     /// VoiceOver), so a skipped redraw never keeps actions made for another moment.
     var actionsKey: Int = 0
@@ -3026,6 +3050,7 @@ struct NowPlayingLyricsContent: View, Equatable {
             && lhs.isWaitingForConnection == rhs.isWaitingForConnection && lhs.writtenBy == rhs.writtenBy
             && lhs.controlsOverlayHeight == rhs.controlsOverlayHeight
             && lhs.reveal == rhs.reveal && lhs.trailingInset == rhs.trailingInset && lhs.topInset == rhs.topInset
+            && lhs.withoutLyrics == rhs.withoutLyrics
     }
 
     @Environment(PlayerController.self) private var player: PlayerController?
@@ -3086,6 +3111,13 @@ struct NowPlayingLyricsContent: View, Equatable {
     private var placeholder: some View {
         if isLoading {
             Color.clear
+        } else if let withoutLyrics, !withoutLyrics.isEmpty, let paneStyle, paneStyle.size.width > 0 {
+            SongWithoutLyricsView(
+                content: withoutLyrics, color: color, onSkip: onSkip,
+                sampleRemaining: player == nil ? 156 : nil
+            )
+            .modifier(SongWithoutLyricsPlace(pane: paneStyle))
+            .opacity(messageOpacity)
         } else {
             Text(
                 isWaitingForConnection

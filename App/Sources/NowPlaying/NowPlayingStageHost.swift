@@ -67,6 +67,8 @@ struct NowPlayingStageState: Equatable {
     var isArranging = false
     /// Upright, the bar with the buttons was put away.
     var barIsAway = false
+    /// The pane's last lines fade out. What stands there for a song without lyrics ends in full above the edge.
+    var paneFades = true
     /// The color of the frame around the smaller page, and of the bar's tint and handle.
     var frameColor = Color.white
 }
@@ -564,6 +566,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     func update(_ new: NowPlayingStageState) {
         look.isSideways = new.geometry.isSideways
+        paneMask.fades = new.paneFades
         guard let old = state else {
             state = new
             look.turn = new.isTurned ? 180 : 0
@@ -580,10 +583,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         guard old != new else { return }
         state = new
-        // A song's colors come when its picture has loaded, which can be in the middle of a motion or a drag. They
-        // move nothing, so neither is touched.
+        // A song's colors come when its picture has loaded, which can be in the middle of a motion or a drag, as can
+        // the word that it has no lyrics. They move nothing, so neither is touched.
         var recolored = old
         recolored.frameColor = new.frameColor
+        recolored.paneFades = new.paneFades
         if recolored == new {
             colorPageFrame(new)
             return
@@ -2059,6 +2063,9 @@ private final class NowPlayingStageDividerView: UIView {
 private final class NowPlayingPaneMask: UIView {
     private let solid = UIView()
     private let fade = NowPlayingFadeView()
+    var fades = true {
+        didSet { if fades != oldValue { fade.fades = fades } }
+    }
 
     init() {
         super.init(frame: .zero)
@@ -2096,7 +2103,17 @@ private final class NowPlayingFadeView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        (layer as? CAGradientLayer)?.colors = [UIColor.black.cgColor, UIColor.clear.cgColor]
+        show()
+    }
+
+    var fades = true {
+        didSet { show() }
+    }
+
+    private func show() {
+        (layer as? CAGradientLayer)?.colors = [
+            UIColor.black.cgColor, (fades ? UIColor.clear : UIColor.black).cgColor,
+        ]
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

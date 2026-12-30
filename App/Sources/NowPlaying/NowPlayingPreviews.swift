@@ -1171,11 +1171,18 @@ private struct DebugStageScreen: View {
             showsQueue ? .queue : .lyrics, isSideways: geometry.isSideways, isFull: size == .full, hasLyrics: true)
         let words = NowPlayingLyricsContent(
             lyrics: lyrics, position: 96, isLoading: false, color: palette.primaryText,
-            onSeek: { _ in }, onEmptySpaceTap: {}, controlsOverlayHeight: geometry.hiddenLyricsHeight(size))
+            onSeek: { _ in }, onEmptySpaceTap: {}, controlsOverlayHeight: geometry.hiddenLyricsHeight(size),
+            withoutLyrics: lyrics == nil
+                ? SongWithoutLyrics(
+                    track: song.track, detail: NowPlayingPreviewData.detail,
+                    next: options.contains("last") ? nil : queue.nextEntry,
+                    showsFacts: geometry.isSideways || geometry.isTablet) : nil,
+            onSkip: { queue.advance(userInitiated: true) })
         let style = LyricsPaneStyle(
             textScale: NowPlayingStageGeometry.lyricsTextScale,
             fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
-            centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
+            centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways,
+            size: placement.pane.size, scale: placement.lyricsScale)
         var onNameWidth: (@MainActor (CGFloat) -> Void)?
         if geometry.isTablet, !geometry.isStacked { onNameWidth = { nameWidth = $0 } }
         return NowPlayingStageHost(
@@ -1183,6 +1190,7 @@ private struct DebugStageScreen: View {
             state: NowPlayingStageState(
                 geometry: geometry, size: page.size, showsQueue: showsQueue, isTurned: showsNotes,
                 reduceMotion: reduceMotion, isArranging: isArranging, barIsAway: barIsAway && !showsQueue,
+                paneFades: showsQueue || lyrics != nil,
                 frameColor: palette.primaryText),
             look: look,
             actions: NowPlayingStageActions(
