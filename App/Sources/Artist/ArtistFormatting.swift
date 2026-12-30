@@ -17,12 +17,17 @@ enum ArtistFormatting {
         .joined(separator: " · ")
     }
 
+    /// - Parameter shownAlbums: What the page lists under Albums once allstarr's page is complete. The server's own
+    ///   count has the singles and the releases of others in it, which stand on shelves of their own.
     /// - Parameter showsPlays: False when allstarr counts the plays: it has no total for an artist, and the media
     ///   server's leaves out imported listens, so it said less than one of the artist's own songs.
-    static func subtitle(summary: ArtistSummary, detail: ArtistDetail?, showsPlays: Bool) -> String {
+    static func subtitle(
+        summary: ArtistSummary, detail: ArtistDetail?, shownAlbums: Int? = nil, showsPlays: Bool
+    ) -> String {
         var parts: [String] = []
         if let genre = MediaTitleFormatting.shownGenre(detail?.genres.first) { parts.append(genre) }
-        if let count = detail?.summary.albumCount ?? summary.albumCount ?? detail?.albums.count {
+        let count = shownAlbums ?? detail?.summary.albumCount ?? summary.albumCount ?? detail?.albums.count
+        if let count, shownAlbums == nil || count > 0 {
             parts.append(AlbumFormatting.albumCount(count))
         }
         if showsPlays, let playCount = detail?.playCount, playCount > 0 {
