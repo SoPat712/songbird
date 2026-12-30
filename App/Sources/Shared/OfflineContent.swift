@@ -122,18 +122,20 @@ private struct OfflineContentModifier: ViewModifier {
             .scrollDisabled(!dynamicTypeSize.isAccessibilitySize)
             .scrollBounceBehavior(.basedOnSize)
         } else {
-            OnDeviceView(offlineRetry: isPhoneLandscape ? { retry() } : nil, offlineIsRetrying: isRetrying)
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if !isPhoneLandscape {
-                        OfflineBanner(
-                            songCount: downloads.downloadedItems.count, isRetrying: isRetrying,
-                            isChosen: offlineModeIsOn, retry: retry, turnOff: turnOffOfflineMode
-                        )
-                        .padding(.horizontal, pageMargin)
-                        .padding(.bottom, 18)
-                        .background(Color(.systemBackground))
-                    }
+            OnDeviceView(
+                offlineRetry: isPhoneLandscape ? { @MainActor in retry() } : nil, offlineIsRetrying: isRetrying
+            )
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !isPhoneLandscape {
+                    OfflineBanner(
+                        songCount: downloads.downloadedItems.count, isRetrying: isRetrying,
+                        isChosen: offlineModeIsOn, retry: retry, turnOff: turnOffOfflineMode
+                    )
+                    .padding(.horizontal, pageMargin)
+                    .padding(.bottom, 18)
+                    .background(Color(.systemBackground))
                 }
+            }
         }
     }
 

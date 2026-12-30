@@ -173,8 +173,11 @@ struct NowPlayingStageControls: View, Equatable {
 
     @ViewBuilder private var lyricsButton: some View {
         if supportsLyrics {
+            // A song without lyrics has none to make larger.
             let label =
-                showsLyrics ? String(localized: "Lyrics on, change their size") : String(localized: "Show Lyrics")
+                !showsLyrics
+                ? String(localized: "Show Lyrics")
+                : hasLyrics ? String(localized: "Lyrics on, change their size") : String(localized: "Lyrics")
             modeButton(systemImage: "quote.bubble", selected: showsLyrics, label: label, action: onLyrics)
                 .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
                 .disabled(!hasLyrics)

@@ -511,8 +511,7 @@ private final class LyricsLayerPartView: UIView {
     private nonisolated static let blurStep: CGFloat = 1.25
     private nonisolated static let levels = 4
     private static let spareRoom: CGFloat = 4_000
-    // CIContext is documented as safe to use from any thread; only the blur work below touches it.
-    private nonisolated(unsafe) static let context = CIContext(options: [.cacheIntermediates: false])
+    private nonisolated static let context = CIContext(options: [.cacheIntermediates: false])
     private let host: UIHostingController<AnyView>
     /// The renderer must never include the live wrapper's fallback blur.
     private var snapshotContent: AnyView
@@ -958,7 +957,7 @@ enum LyricsBlurDump {
         }
         let folder = FileManager.default.temporaryDirectory.appending(path: "LyricBlur", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for (name, image) in [("source", source)] + copies.enumerated().map { ("blur\($0.offset + 1)", $0.element) } {
+        for (name, image) in [("source", source)] + copies.enumerated().map({ ("blur\($0.offset + 1)", $0.element) }) {
             let url = folder.appending(path: String(format: "%03d-%@.png", index, name))
             guard
                 let destination = CGImageDestinationCreateWithURL(

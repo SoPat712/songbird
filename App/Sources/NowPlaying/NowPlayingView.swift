@@ -2531,7 +2531,8 @@ struct NowPlayingView: View {
         try await pause(1500)
         for ready in NowPlayingReadyLayout.allCases + [.balanced] {
             DebugHitchProbe.mark("arrange: \(ready)")
-            sideways.use(ready, on: stageGeometry(size: UIScreen.main.bounds.size, bottomInset: 0))
+            let screen = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen
+            sideways.use(ready, on: stageGeometry(size: screen?.bounds.size ?? .zero, bottomInset: 0))
             try await pause(1400)
         }
         DebugHitchProbe.mark("arrange: larger lyrics")

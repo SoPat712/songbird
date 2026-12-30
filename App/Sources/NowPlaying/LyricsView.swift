@@ -2459,7 +2459,6 @@ private struct LyricsLineText: View {
             }
     }
 
-    @ViewBuilder
     private func sweepContent(at date: Date, layout: Text.Layout, origin: CGPoint) -> some View {
         // Under the Core Animation sweep a line stands still whatever the time is. Asking for the time all the same
         // built every line of the song again each time the player renewed its clock, twice a second.
@@ -3471,7 +3470,8 @@ struct LyricsPresentation {
         if let current = timeline.currentLineIndex(at: position) { return current }
         // A short silent gap keeps its outgoing lead until the next handoff.
         guard firstUpcomingLead(at: position) != nil else { return nil }
-        return groups.last { ($0.lead.line.start ?? .infinity) <= position }?.lead.index
+        return timeline.lastLeadIndex(at: position)
+            ?? groups.last { ($0.lead.line.start ?? .infinity) <= position }?.lead.index
     }
 
     func scrollID(at position: TimeInterval) -> LyricsScrollID? {

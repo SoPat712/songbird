@@ -487,7 +487,7 @@ struct AlbumContent: View {
             openTwin: openTwin,
             libraryChoice: libraryChoice,
             moreSearch: moreSearch,
-            reviewMatches: matching?.subject.isLibrary == true ? { isReviewingMatches = true } : nil
+            reviewMatches: matching?.subject.isLibrary == true ? { @MainActor in isReviewingMatches = true } : nil
         )
     }
 

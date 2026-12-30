@@ -585,7 +585,7 @@ struct QueueSongRow: View, Equatable {
                     let subtitle = Text(
                         SongRowFormatting.subtitle(
                             MediaTitleFormatting.artist(entry.track.artist), duration: entry.track.duration))
-                    (chosenByAutoplay ? Text("\(Image(systemName: "infinity")) ") + subtitle : subtitle)
+                    (chosenByAutoplay ? Text("\(Image(systemName: "infinity")) \(subtitle)") : subtitle)
                         .font(.footnote)
                         .foregroundStyle(color.dimmed(0.65))
                         .lineLimit(1)

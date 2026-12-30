@@ -47,8 +47,8 @@ final class PlaybackLog {
         guard let player else { return }
         let state = withObservationTracking {
             Self.describe(player)
-        } onChange: {
-            Task { @MainActor [weak self] in self?.watch() }
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.watch() }
         }
         guard state != lastState else { return }
         lastState = state

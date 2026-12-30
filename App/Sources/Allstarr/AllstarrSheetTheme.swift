@@ -20,13 +20,17 @@ struct SongTintedTheme: ViewModifier {
         primaryText: .white, secondaryText: .white.opacity(0.6), isDark: true
     ).nowPlaying
 
+    /// How strong gray text is on these sheets. On glass over a cover's brightest colors 65 percent white had a contrast
+    /// of 3.9; small text needs 4.5.
+    static let grayText = 0.76
+
     let artworkURL: URL?
     var previewPalette: ArtworkPalette? = nil
     var fallbackPalette = ArtworkPalette.nowPlayingFallback
     var isPlaying = true
     var usesPresentationBackground = true
     var controlTint: Color? = nil
-    var secondaryOpacity = 0.65
+    var secondaryOpacity = Self.grayText
     var tertiaryOpacity = 0.5
     @State private var loadedPalette: ArtworkPalette?
     @State private var loadedURL: URL?

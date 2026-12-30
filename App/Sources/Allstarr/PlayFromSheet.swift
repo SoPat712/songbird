@@ -58,7 +58,7 @@ private struct PlayFromContent: View {
                         "Pick where “\(MediaTitleFormatting.song(track.title))” plays from. This only changes it for you."
                     )
                     .font(.subheadline)
-                    .foregroundStyle(palette.primaryText.dimmed(0.65))
+                    .foregroundStyle(palette.primaryText.dimmed(SongTintedTheme.grayText))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 20)
                     .padding(.top, 6)
@@ -124,7 +124,7 @@ private struct PlayFromContent: View {
         } else {
             Text("Your server has no other versions of this song yet.")
                 .font(.subheadline)
-                .foregroundStyle(palette.primaryText.dimmed(0.65))
+                .foregroundStyle(palette.primaryText.dimmed(SongTintedTheme.grayText))
                 .padding(.horizontal, 20)
         }
     }
@@ -148,7 +148,7 @@ private struct PlayFromContent: View {
                     if !detail.isEmpty {
                         detailLine(detail)
                             .font(.footnote)
-                            .foregroundStyle(palette.primaryText.dimmed(0.65))
+                            .foregroundStyle(palette.primaryText.dimmed(SongTintedTheme.grayText))
                     }
                 }
                 .multilineTextAlignment(.leading)
