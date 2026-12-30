@@ -147,7 +147,8 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     /// The songs after the playing one, whose first seconds `heads` fetches.
     private var upcoming: [PlayableTrack] = []
     private var cacheActivity: Task<Void, Never>?
-    /// Songs whose copy on this iPhone just failed to play, so their next resolution streams.
+    /// Songs whose copies on this iPhone are on their way out, which stream until those have gone. One that comes later
+    /// is a new one.
     private var streamsOnly: Set<String> = []
     /// Songs that have another recording on the server now, whose copies on this iPhone still have to go.
     private var outdated: Set<String> = []
@@ -439,7 +440,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             session.isResolving = false
         }
         streamsOnly.insert(track.id)
-        return discardCopies(of: track.id, played: source, cacheKey: cacheKey)
+        let discarded = discardCopies(of: track.id, played: source, cacheKey: cacheKey)
+        return Task {
+            await discarded.value
+            streamsOnly.remove(track.id)
+        }
     }
 
     /// Removes the copy a song played from: the cached file, or the download, which comes again. Of a file the server has
@@ -489,6 +494,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         }
         let previous = cacheActivity
         cacheActivity = Task { [downloads, connection] in
+            defer { streamsOnly.subtract(ids) }
             await previous?.value
             guard let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) else {
                 return
@@ -552,8 +558,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         let settings = settingsForTheLine()
         let network = networkKind()
         var cacheAccount: UUID?
-        // A copy on this iPhone that just failed to play has gone; this play streams.
-        let streams = streamsOnly.remove(track.id) != nil || streams
+        let streams = streams || streamsOnly.contains(track.id)
         if let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) {
             if !streams, let source = await downloads.localSource(accountId: accountId, itemId: track.id) {
                 let copy = await Self.inspect(source, duration: track.duration)

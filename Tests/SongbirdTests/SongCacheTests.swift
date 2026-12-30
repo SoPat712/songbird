@@ -665,6 +665,31 @@ struct SongCacheResolverTests {
     }
 
     /// A better copy in the library keeps the song's id. The old file played on under the new one's details.
+    /// A song given up before it was asked for again, by a skip or a pause, stayed marked to stream. Its new download was
+    /// passed over then, and without a connection the song didn't play.
+    @Test(arguments: [true, false])
+    func aNewDownloadPlaysAfterItsOldCopyWasGivenUp(byThePlayer: Bool) async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        let song = songTrack("given-up")
+        let other = songTrack("other")
+        await fixture.downloads.download(song)
+        await fixture.transport.complete(await fixture.transport.firstStart(), in: fixture.files.root)
+        fixture.resolver.prepare(byThePlayer ? song : other, next: byThePlayer ? nil : song)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+
+        if byThePlayer {
+            await fixture.resolver.discardLocalCopy(of: song)
+        } else {
+            fixture.resolver.recordingChanged(itemId: song.id)
+            await fixture.resolver.cacheChanges?.value
+        }
+        await fixture.transport.complete(await fixture.transport.start(at: 1), in: fixture.files.root)
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+    }
+
     @Test func aFileReplacedOnTheServerPlaysInPlaceOfTheKeptOne() async throws {
         let fixture = try SongCacheResolverFixture()
         defer { fixture.cleanUp() }
