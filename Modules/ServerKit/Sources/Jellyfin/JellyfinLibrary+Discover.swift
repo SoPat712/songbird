@@ -541,7 +541,7 @@ extension JellyfinLibrary {
         if heavy.count >= 8 {
             mixes.append(
                 try discoverMix(
-                    id: "heavy-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days",
+                    id: "heavy-rotation", title: "Heavy Rotation", reason: "Songs you keep coming back to",
                     plays: heavy))
         }
         if lost.count >= 8, let latest = lost.map(\.playedAt).max() {

@@ -173,6 +173,21 @@ struct PlayerControllerTests {
         #expect(Set(events.map(\.sessionId)).count == 1)
     }
 
+    @Test func secondsLeftAreTheWholeOnesTheTimeLeftShows() async throws {
+        let song = track("song", seconds: 10)
+        let harness = PlayerTestHarness(specifications: specifications([song]), database: try .makeInMemory())
+        defer { harness.audio.stop() }
+        #expect(harness.controller.secondsLeft == nil)
+        harness.controller.play([song])
+        try await harness.audio.prepareForRendering()
+        #expect(harness.controller.secondsLeft == 10)
+
+        harness.controller.seek(to: 2.75)
+        let duration = try #require(harness.controller.duration)
+        #expect(harness.controller.secondsLeft == Int((duration - 2.75).rounded(.down)))
+        #expect(harness.controller.secondsLeft == 7)
+    }
+
     @Test func seekingAfterCompletionResumesTheRetainedOccurrenceAtTheSelectedPosition() async throws {
         let tracks = [track("first", seconds: 1), track("last", seconds: 1)]
         let harness = PlayerTestHarness(specifications: specifications(tracks), database: try .makeInMemory())

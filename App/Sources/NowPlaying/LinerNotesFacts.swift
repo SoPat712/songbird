@@ -19,6 +19,12 @@ struct LinerNotesFacts: Sendable {
         let value: String
     }
 
+    /// One line of the short table a song without lyrics has in their place.
+    struct Fact: Hashable, Sendable {
+        let label: String
+        let value: String
+    }
+
     struct CreditLine: Sendable {
         let role: String
         let names: String
@@ -121,6 +127,23 @@ struct LinerNotesFacts: Sendable {
             let names = credit.names.compactMap(Self.nonEmpty).joined(separator: ", ")
             return names.isEmpty ? nil : CreditLine(role: credit.role, names: names)
         }
+    }
+
+    /// The few that say most about a song, the most telling first: its album and release, who made it, and its genre.
+    func mainFacts(locale: Locale) -> [Fact] {
+        var facts: [Fact] = []
+        if let album {
+            facts.append(
+                Fact(label: String(localized: "Album", locale: locale), value: MediaTitleFormatting.album(album)))
+        }
+        func add(_ kind: Item.Kind) {
+            guard let item = items.first(where: { $0.id == kind }) else { return }
+            facts.append(Fact(label: item.label, value: item.value))
+        }
+        add(.released)
+        facts += credits.prefix(3).map { Fact(label: $0.role, value: $0.names) }
+        add(.genre)
+        return facts
     }
 
     private static func nonEmpty(_ value: String) -> String? {
