@@ -16,10 +16,11 @@ public struct ItemFactsSource: Hashable, Sendable {
     /// The song plays and the server didn't say which service delivers it. `provider` is then the one it was found on.
     public let isDeliveryUnknown: Bool
 
-    /// Resolves a source without treating a provider as evidence that a song is streamed.
+    /// Resolves a source without treating a provider as evidence that a song is streamed. `origin` is the service the
+    /// song's sound last came from, for one that plays from a copy: nobody reports such a play's service.
     public init(
         facts: ItemFacts?, playback: PlaybackFacts? = nil, isAllstarr: Bool,
-        libraryProvider: AllstarrProvider? = nil, itemId: String? = nil
+        libraryProvider: AllstarrProvider? = nil, itemId: String? = nil, origin: AllstarrProvider? = nil
     ) {
         isExternal = facts?.isExternal == true
         keep = isExternal ? facts?.keep : nil
@@ -37,9 +38,9 @@ public struct ItemFactsSource: Hashable, Sendable {
             // delivered by a service the server doesn't know, which makes it no song of the library.
             isDeliveryUnknown = playback != nil && playback?.provider == nil && facts.keep.state != .kept
             if let playback, !isDeliveryUnknown {
-                provider = playback.provider
+                provider = playback.provider ?? origin
             } else {
-                provider = facts.provider
+                provider = origin ?? facts.provider
             }
             showsPlaybackSource =
                 playback != nil

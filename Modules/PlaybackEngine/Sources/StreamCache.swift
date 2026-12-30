@@ -104,6 +104,12 @@ public enum AllstarrPlaybackRequests {
     /// Posted, with the song's id as its object, when a song's stream answers with a request id it didn't have.
     public static let didRecord = Notification.Name("AllstarrPlaybackRequests.didRecord")
 
+    /// Notes the id a whole file came with that wasn't played as a stream: a song loaded ahead, or a download.
+    public static func note(_ response: URLResponse?) {
+        guard let response = response as? HTTPURLResponse else { return }
+        StreamDiagnostics.recordPlaybackRequest(response)
+    }
+
     static func record(_ value: String, songID: String) {
         let id = value.trimmingCharacters(in: .whitespaces).lowercased()
         guard id.count == 32, id.allSatisfy(\.isHexDigit) else { return }

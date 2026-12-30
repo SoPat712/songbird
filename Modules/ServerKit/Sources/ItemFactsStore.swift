@@ -45,6 +45,9 @@ public final class ItemFactsStore {
     /// new ones yet (see `recordLibraryItem`).
     public private(set) var libraryItemIds: [String: String] = [:]
     private(set) var currentPlayback: PlaybackFacts?
+    /// The service the playing song's sound last came from. A song that plays from a copy on this device has no stream
+    /// whose service the server could name.
+    private(set) var currentOrigin: AllstarrProvider?
     /// Increases when the server says the listener's choice of music libraries changed somewhere.
     public private(set) var librariesPreferenceRevision: UInt64 = 0
     /// Corrections allstarr measured for streamed songs while the app was open, by every id each song answers to,
@@ -124,6 +127,15 @@ public final class ItemFactsStore {
     @ObservationIgnored private var playbackRequest = UUID()
     /// The stream request the current playback was read by.
     @ObservationIgnored private var playbackStream: String?
+    /// The service each song's sound last came from, kept in the database.
+    @ObservationIgnored private var origins: [String: AllstarrProvider] = [:]
+    /// Files that arrived whole, loaded ahead or downloaded, by song, with the stream request to ask about each.
+    @ObservationIgnored private var arrivals: [String: String] = [:]
+    @ObservationIgnored private var arrivalsTask: Task<Void, Never>?
+    /// The song whose file is being asked about; nil once the listener changed its source meanwhile.
+    @ObservationIgnored private var arriving: String?
+    /// What was delivered for the song that arrived last, most often the next one to play.
+    @ObservationIgnored private var readAhead: (stream: String, playback: PlaybackFacts)?
     /// The id allstarr gave a song's stream (`X-Allstarr-Playback-Request`), when the player has opened one.
     @ObservationIgnored var streamRequestID: @MainActor (String) -> String? = {
         AllstarrPlaybackRequests.latest(for: $0)
@@ -369,7 +381,8 @@ public final class ItemFactsStore {
         _ = generation
         return ItemFactsSource(
             facts: facts, playback: playback, isAllstarr: isEnabled,
-            libraryProvider: service?.capabilities?.library?.provider, itemId: itemId
+            libraryProvider: service?.capabilities?.library?.provider, itemId: itemId,
+            origin: (itemId ?? facts?.id) == currentItemId ? currentOrigin : nil
         )
     }
 
@@ -498,6 +511,7 @@ public final class ItemFactsStore {
     public func setCurrentItem(_ itemId: String?) {
         currentItemId = itemId
         currentPlayback = nil
+        currentOrigin = itemId.flatMap { origins[$0] }
         playbackStream = nil
         playbackTask?.cancel()
         playbackTask = nil
@@ -509,16 +523,74 @@ public final class ItemFactsStore {
     /// what is delivered is still unknown, and when the song was opened anew: another service can bring it then, as
     /// after the listener picked one while it played.
     public func streamAnswered(for itemId: String) {
-        guard itemId == currentItemId else { return }
+        guard itemId == currentItemId else {
+            fileArrived(for: itemId)
+            return
+        }
         let isKnown = currentPlayback?.delivered != nil && currentPlayback?.provider != nil
         guard !isKnown || playbackStream != streamRequestID(itemId) else { return }
         refreshPlayback()
+    }
+
+    /// The listener changed a song's recording, or which service it plays from: where it came from before says nothing
+    /// any more.
+    public func forgetOrigin(of itemId: String) {
+        readAhead = nil
+        arrivals[itemId] = nil
+        if arriving == itemId { arriving = nil }
+        if itemId == currentItemId { currentOrigin = nil }
+        guard origins.removeValue(forKey: itemId) != nil else { return }
+        persistOrigin(nil, for: itemId)
+    }
+
+    /// A song that isn't playing has its whole file here, loaded ahead or downloaded, and the server knows by now which
+    /// service it took it from. Asked at once: the file can play much later, or without a connection. One question at a
+    /// time, as a downloaded playlist brings many.
+    private func fileArrived(for itemId: String) {
+        guard let service, service.supports(.playbackRequestStatus), let stream = streamRequestID(itemId) else {
+            return
+        }
+        arrivals[itemId] = stream
+        guard arrivalsTask == nil else { return }
+        let version = generation
+        let session = playbackSession
+        arrivalsTask = Task { [weak self] in
+            while let (itemId, stream) = self?.arrivals.popFirst() {
+                self?.arriving = itemId
+                let served = try? await service.playback(requestId: stream, session: session)
+                guard !Task.isCancelled, let self, self.generation == version else { return }
+                guard self.arriving == itemId, var served, let provider = served.provider else { continue }
+                served.itemId = itemId
+                self.readAhead = (stream, served)
+                self.remember(provider, for: itemId)
+            }
+            self?.arrivalsTask = nil
+        }
+    }
+
+    private func remember(_ provider: AllstarrProvider, for itemId: String) {
+        if itemId == currentItemId, currentOrigin != provider { currentOrigin = provider }
+        guard origins[itemId] != provider else { return }
+        origins[itemId] = provider
+        persistOrigin(provider, for: itemId)
+    }
+
+    private func persistOrigin(_ provider: AllstarrProvider?, for itemId: String) {
+        guard let accountId else { return }
+        let previous = persistenceTask
+        let supplied = database
+        persistenceTask = Task {
+            await previous?.value
+            let database: AppDatabase? = if let supplied { supplied } else { await Self.sharedDatabase.value }
+            try? await database?.saveSongOrigin(provider, for: itemId, accountId: accountId)
+        }
     }
 
     // Internal completion barriers let tests await the work they triggered, including
     // requests queued by provider reconciliation, without relying on elapsed time.
     var detailsCompletion: Task<Void, Never>? { detailsTask }
     var playbackCompletion: Task<Void, Never>? { playbackTask }
+    var arrivalsCompletion: Task<Void, Never>? { arrivalsTask }
 
     func finishDetails() async {
         while detailsTask != nil || !providerRefreshTasks.isEmpty {
@@ -852,6 +924,11 @@ public final class ItemFactsStore {
         iconCacheKeys = [:]
         unavailableIcons = [:]
         revalidatedIcons = []
+        arrivalsTask?.cancel()
+        arrivalsTask = nil
+        arrivals = [:]
+        readAhead = nil
+        origins = [:]
         items = [:]
         restoredRows = [:]
         restorationInvalidated = []
@@ -898,6 +975,7 @@ public final class ItemFactsStore {
         matchesLoaded = []
         sourcesLoaded = []
         currentPlayback = nil
+        currentOrigin = nil
         generation = UUID()
         libraryRevision.news += 1
         self.service = service?.connection.isAllstarr == true && service?.capabilities != nil ? service : nil
@@ -1239,9 +1317,12 @@ public final class ItemFactsStore {
             await previous?.value
             let database: AppDatabase? = if let supplied { supplied } else { await Self.sharedDatabase.value }
             guard !Task.isCancelled, let database,
-                let rows = try? await database.itemFacts(accountId: accountId),
-                let self, self.generation == version, !Task.isCancelled
+                let rows = try? await database.itemFacts(accountId: accountId)
             else { return }
+            let saved = (try? await database.songOrigins(accountId: accountId)) ?? [:]
+            guard let self, self.generation == version, !Task.isCancelled else { return }
+            self.origins.merge(saved) { latest, _ in latest }
+            self.currentOrigin = self.currentItemId.flatMap { self.origins[$0] }
             var corrected: [ItemFacts] = []
             self.restoredRows = Dictionary(
                 uniqueKeysWithValues: rows.compactMap { facts in
@@ -1378,6 +1459,14 @@ public final class ItemFactsStore {
         let request = UUID()
         playbackRequest = request
         guard let service, service.supports(.playbackRequestStatus), let itemId = currentItemId else { return }
+        if let readAhead, readAhead.playback.itemId == itemId, readAhead.playback.delivered != nil,
+            readAhead.stream == streamRequestID(itemId)
+        {
+            currentPlayback = readAhead.playback
+            playbackStream = readAhead.stream
+            reconcilePlaybackProvider()
+            return
+        }
         let version = generation
         let session = playbackSession
         let waits = playbackWaits
@@ -1417,6 +1506,7 @@ public final class ItemFactsStore {
                         if self.currentPlayback != playback { self.currentPlayback = playback }
                         self.playbackStream = stream
                     }
+                    if let provider = playback.provider { self.remember(provider, for: itemId) }
                     self.reconcilePlaybackProvider()
                     guard playback.provider == nil else {
                         self.playbackTask = nil
