@@ -102,6 +102,8 @@ FIXTURE_ROUTES = (
     "fixture-stage:full",
     "fixture-stage:queue",
     "fixture-stage:none",
+    "fixture-stage:none-cover",
+    "fixture-stage:none-last-cover",
     "fixture-stage:karaoke",
     "fixture-stage:karaoke-under",
     "fixture-stage:karaoke-panel",

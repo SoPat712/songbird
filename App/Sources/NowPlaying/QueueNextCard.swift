@@ -24,6 +24,8 @@ struct QueueNextCard: View {
     let color: Color
     /// With Repeat One the playing song starts again by itself, and this one comes only with Skip.
     var waitsForSkip = false
+    /// The page it is on, for the field that grows out of it.
+    var page = AmbientPlace.Page.upNext
     let onJump: @MainActor () -> Void
     var moveActions = QueueRowMoveActions()
     var showsSongMenu = false
@@ -162,7 +164,7 @@ struct QueueNextCard: View {
             }
             .onDisappear {
                 // Only its own word: the card for the song after may already have said where it is.
-                AmbientPlace.shared.removeCard(of: entry.id, on: .upNext)
+                AmbientPlace.shared.removeCard(of: entry.id, on: page)
             }
             .task(id: followingCover) { await prepareFollowing(followingCover) }
         }
@@ -175,7 +177,7 @@ struct QueueNextCard: View {
 
     private func sayPlace(_ frame: CGRect) {
         AmbientPlace.shared.setCard(
-            AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: frame), on: .upNext)
+            AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: frame), on: page)
     }
 
     private var countdownLabel: String {

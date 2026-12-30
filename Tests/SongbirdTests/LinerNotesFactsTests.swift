@@ -34,6 +34,30 @@ struct LinerNotesFactsTests {
             facts.credits.map(\.names) == ["Calvin Harris, Pharrell Williams, Katy Perry, Big Sean", "Calvin Harris"])
     }
 
+    @Test func theShortTableNamesTheAlbumFirstAndTheGenreLast() throws {
+        var detail = makeDetail()
+        detail.albumTitle = "Funk Wav Bounces Vol. 1"
+        detail.year = 2017
+        detail.genres = ["Funk", "Pop"]
+        detail.credits = [
+            Credit(role: "Written by", names: ["Calvin Harris", "Katy Perry"]),
+            Credit(role: "Produced by", names: ["Calvin Harris"]),
+        ]
+
+        let facts = try makeFacts(detail).mainFacts(locale: locale)
+
+        #expect(facts.map(\.label) == ["Album", "Released", "Written by", "Produced by", "Genre"])
+        #expect(
+            facts.map(\.value) == [
+                "Funk Wav Bounces Vol. 1", "2017", "Calvin Harris, Katy Perry", "Calvin Harris", "Funk · Pop",
+            ])
+        detail.albumTitle = nil
+        detail.year = nil
+        detail.genres = []
+        detail.credits = []
+        #expect(try makeFacts(detail).mainFacts(locale: locale).isEmpty)
+    }
+
     @Test func playsStillOnTheirWayShowADashInsteadOfANumber() throws {
         var detail = makeDetail()
         detail.song.playCount = 5
