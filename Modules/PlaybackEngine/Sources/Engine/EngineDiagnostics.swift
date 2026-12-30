@@ -9,6 +9,7 @@ enum EngineDiagnostics {
     private static let logger = AppLog("engine")
 
     static func record(_ event: String, songID: String?, position: TimeInterval, _ detail: String) {
+        SourceChanges.note(event, songID: songID)
         logger.notice(
             "song=\(songID ?? "none") event=\(event) position=\(AppLog.fixed(position, 2)) \(detail)"
         )
