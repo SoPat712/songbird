@@ -38,6 +38,12 @@ enum AlbumFormatting {
         .joined(separator: " · ")
     }
 
+    /// What stands under an album on a shelf. With allstarr only its year: the media server counts the songs it has of
+    /// an album, and the page behind the cover has the services' songs of it too, so "5 songs" opened a page of 15.
+    static func shelfLine(_ album: AlbumSummary, isAllstarr: Bool) -> String {
+        isAllstarr ? album.year.map { $0.formatted(.number.grouping(.never)) } ?? "" : yearAndSongs(album)
+    }
+
     /// How much of the album a playlist holds: "3 songs from this album".
     static func songsFromAlbum(_ count: Int) -> String {
         String(AttributedString(localized: "^[\(count) song](inflect: true) from this album").characters)

@@ -28,19 +28,19 @@ struct AlbumShelf<Content: View>: View {
     }
 }
 
-/// An album on an album page shelf: its cover, title, then "year · N songs". Albums from a music service show
-/// the service's mark before the caption.
+/// An album on an album page shelf: its cover, title, then "year · N songs". With allstarr the mark of where it
+/// comes from stands before the caption, the library's as well as a service's.
 struct AlbumShelfAlbumTile: View {
     let album: AlbumSummary
+    /// The service as the server names it, for an album whose id doesn't say.
     var provider: AllstarrProvider? = nil
-    /// An album in the listener's own library: with allstarr it shows the library's mark like the services' albums
-    /// beside it show theirs.
-    var isFromLibrary = false
     @Environment(AccountManager.self) private var accounts: AccountManager?
 
     var body: some View {
-        let caption = AlbumFormatting.yearAndSongs(album)
-        let mark = isFromLibrary ? accounts?.currentCapabilities?.library?.provider : provider
+        let caption = AlbumFormatting.shelfLine(album, isAllstarr: accounts?.currentMusicConnection?.isAllstarr == true)
+        let mark =
+            provider ?? DetailServicesRow.albumProvider(itemID: album.id, accounts: accounts, searchOrigin: nil)
+        let service = mark?.id == accounts?.currentCapabilities?.library?.provider.id ? nil : mark
         NavigationLink(value: AnyHashable(album)) {
             AlbumShelfTile(title: MediaTitleFormatting.album(album.title), caption: caption, provider: mark) {
                 ArtworkImage(
@@ -54,7 +54,7 @@ struct AlbumShelfAlbumTile: View {
         .accessibilityLabel(
             [
                 MediaTitleFormatting.album(album.title), MediaTitleFormatting.artist(album.artist), caption,
-                provider.map { String(localized: "from \($0.name)", comment: "The music service an album comes from.") }
+                service.map { String(localized: "from \($0.name)", comment: "The music service an album comes from.") }
                     ?? "",
             ]
             .filter { !$0.isEmpty }

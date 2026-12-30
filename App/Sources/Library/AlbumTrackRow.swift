@@ -11,13 +11,8 @@ struct AlbumTrackRow: View {
     let marksCurrent: Bool
     /// Nil follows the player; only the current row reads it.
     var isPlaying: Bool? = nil
-    /// The album mixes the listener's songs with streamed ones, so the listener's carry the server's mark.
-    var marksOwnSongs = false
     /// The service whose own album this is.
     var service: AllstarrProvider? = nil
-    /// Some songs of the album carry a mark. On a wide page the others keep its place, so the lengths stand under
-    /// each other.
-    var keepsMarkPlace = false
     /// The server can't be asked. What the phone keeps of a downloaded song says nothing of its plays.
     var isOffline = false
     /// The line to the next song; the last one has none under it.
@@ -126,12 +121,12 @@ struct AlbumTrackRow: View {
                 if hasLengthColumn {
                     SongRowLength(duration: track.track.duration)
                 }
-                SongRowAccessories(
-                    itemId: track.id, song: track, marksOwnSongs: marksOwnSongs, albumService: service
-                )
-                .frame(
-                    minWidth: hasLengthColumn && keepsMarkPlace && factsStore?.isEnabled == true ? 26 : nil,
-                    alignment: .trailing)
+                // The listener's own songs carry their server's mark on every album, not only beside streamed ones:
+                // of two album pages one had marks and the other none, which read as something missing.
+                SongRowAccessories(itemId: track.id, song: track, marksOwnSongs: true, albumService: service)
+                    // On a wide page a song whose mark isn't known yet keeps its place, so the lengths stay in line.
+                    .frame(
+                        minWidth: hasLengthColumn && factsStore?.isEnabled == true ? 26 : nil, alignment: .trailing)
             }
             .padding(.vertical, 8)
             .frame(minHeight: 60)
