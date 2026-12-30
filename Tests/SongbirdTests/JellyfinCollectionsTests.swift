@@ -347,7 +347,7 @@ struct JellyfinCollectionsTests {
         let expected: [String]
         switch sort {
         case .title: expected = ["Name", "Album", "SortName"]
-        case .artist: expected = ["Artist", "Album", "ParentIndexNumber", "IndexNumber"]
+        case .artist: expected = ["AlbumArtist", "Album", "ParentIndexNumber", "IndexNumber"]
         case .album: expected = ["Album", "ParentIndexNumber", "IndexNumber"]
         case .recentlyAdded: expected = ["DateCreated"]
         case .mostPlayed: expected = ["PlayCount"]
