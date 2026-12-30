@@ -118,6 +118,10 @@ final class SourcePicker {
             }
             guard !Task.isCancelled, self.source == source else { return }
             saving = nil
+            // The answer to a pick can name a service the list didn't have before.
+            if let places = offers[id]?.choices?.places {
+                Task { await loadMarks(places.map(\.provider), in: context) }
+            }
             let earlier = AllstarrPlaybackRequests.latest(for: id)
             guard player.currentTrack?.id == id else {
                 context.factsStore?.forgetOrigin(of: id)
