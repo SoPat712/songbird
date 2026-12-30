@@ -193,6 +193,38 @@ struct LyricsTests {
         #expect(timeline.lineProgress(lineIndex: 1, at: 3.25) == 0.5)
     }
 
+    /// The first singer's line went dark the moment the second one came in.
+    @Test func bothVoicesOfADuetAreSungAtOnce() {
+        let timeline = LyricsTimeline(
+            lyrics: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 0, start: 1, end: 5, text: "First voice", singer: "Juno"),
+                    LyricLine(id: 1, start: 3, end: 8, text: "Second voice", singer: "Ada"),
+                    LyricLine(id: 2, start: 8, end: 10, text: "Alone"),
+                ]))
+        #expect(timeline.linesSungAlong(at: 2).isEmpty)
+        #expect(timeline.currentLineIndex(at: 3) == 1)
+        #expect(timeline.linesSungAlong(at: 3) == [0])
+        #expect(timeline.linesSungAlong(at: 5).isEmpty)
+        #expect(timeline.linesSungAlong(at: 9).isEmpty)
+    }
+
+    /// Many files let a line end a little into the next one, or long after its last word. That is no second voice.
+    @Test func looseLineEndsAreNoSecondVoice() {
+        let timeline = LyricsTimeline(
+            lyrics: Lyrics(
+                timing: .word,
+                lines: [
+                    LyricLine(id: 0, start: 1, end: 3.3, text: "Loose"),
+                    LyricLine(
+                        id: 1, start: 3, end: 9, text: "Held", words: [LyricWord(start: 3, end: 4.9, text: "Held")]),
+                    LyricLine(id: 2, start: 5, end: 8, text: "Next"),
+                ]))
+        #expect(timeline.linesSungAlong(at: 3.1).isEmpty)
+        #expect(timeline.linesSungAlong(at: 5.5).isEmpty)
+    }
+
     @Test func richRouteWinsAndUsesTheConnectionAuthentication() async throws {
         let transport = LyricsTestTransport(replies: [.init(json: richLyricsFixture)])
         let connection = lyricsConnection()

@@ -1143,7 +1143,9 @@ struct LyricsView: View {
     ) -> some View {
         let isCurrent = row.index == currentIndex
         // Background vocals sweep word by word while they are sung, like the lead line.
-        let isSinging = isCurrent || backgroundIsLit(row, currentIndex: currentIndex)
+        let isSinging =
+            isCurrent || isSungAlong(row, currentIndex: currentIndex)
+            || backgroundIsLit(row, currentIndex: currentIndex)
         let opacity = opacity(for: row, currentIndex: currentIndex)
         let translation = presentation?.translations[row.index]
         let seek: @MainActor (TimeInterval) -> Void = { time in
@@ -1417,12 +1419,19 @@ struct LyricsView: View {
     private func opacity(for row: LyricsRow, currentIndex: Int?) -> Double {
         let isBackground = row.line.part == .background
         if lyrics.timing == .plain { return isBackground ? contrast.lineOpacity(0.5) : 0.85 }
-        let isActive = row.index == currentIndex || backgroundIsLit(row, currentIndex: currentIndex)
+        let isActive =
+            row.index == currentIndex || isSungAlong(row, currentIndex: currentIndex)
+            || backgroundIsLit(row, currentIndex: currentIndex)
         if LyricsStyle.current == .soft {
             return contrast.lineOpacity(isActive ? LyricsStyle.softActiveOpacity : LyricsStyle.softInactiveOpacity)
         }
         return contrast.lineOpacity(
             isActive ? (isBackground ? 0.8 : 1) : (isBackground ? 0.3 : LyricsStyle.inactiveOpacity))
+    }
+
+    private func isSungAlong(_ row: LyricsRow, currentIndex: Int?) -> Bool {
+        currentIndex != nil
+            && presentation?.timeline.isSungAlong(lineIndex: row.index, at: selectionPosition) == true
     }
 
     /// A background vocal lights while it is sung and then stays lit, like its lead line, until another group
@@ -3343,6 +3352,8 @@ struct LyricsLineSelection: Equatable {
     let upcomingIndex: Int?
     let interludeID: Int?
     let activeBackgrounds: [Int]
+    /// The other voice's line in a duet.
+    var sungAlong: [Int] = []
     let timelineID: UUID
     var scrub = NowPlayingScrubState.Selection()
 }
@@ -3502,6 +3513,7 @@ struct LyricsPresentation {
             activeBackgrounds: groups.flatMap(\.backgrounds).compactMap { row in
                 timeline.isLineActive(lineIndex: row.index, at: position) ? row.index : nil
             },
+            sungAlong: timeline.linesSungAlong(at: position),
             timelineID: timelineID, scrub: scrub
         )
     }
