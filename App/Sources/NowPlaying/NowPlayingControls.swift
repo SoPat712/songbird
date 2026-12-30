@@ -1041,7 +1041,7 @@ struct NowPlayingScrubber: View {
             .onEnded { value in
                 var completedTouch = touch ?? NowPlayingScrubberTouch(startLocation: value.startLocation)
                 completedTouch.update(translation: value.translation)
-                let pressesSource = completedTouch.pressesLabel(in: sourceBounds, endLocation: value.location)
+                let pressesSource = completedTouch.pressesLabel(sourceBounds, endLocation: value.location)
                 let start = dragStartPosition
                 let target = target(for: value.translation.width)
                 let seeks =
@@ -1123,7 +1123,7 @@ struct NowPlayingScrubber: View {
             .frame(maxWidth: .infinity)
             .multilineTextAlignment(.center)
             .onGeometryChange(for: CGRect.self) { geometry in
-                geometry.frame(in: .named(touchSpace)).insetBy(dx: 0, dy: -15)
+                geometry.frame(in: .named(touchSpace))
             } action: {
                 sourceBounds = $0
             }
