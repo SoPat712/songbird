@@ -184,6 +184,41 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem(nil)
     }
 
+    /// The listener picks another service right after a launch, while the saved ones are being read.
+    @Test func aServiceForgottenDuringTheRestoreStaysForgotten() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let account = try await insertAccount(in: database)
+        for id in ["song", "other"] {
+            try await database.saveSongOrigin(provider("before"), for: id, accountId: account.id)
+        }
+        let releaseRead = DispatchSemaphore(value: 0)
+        let readStarted = AsyncStream<Void>.makeStream()
+        let blockedRead = Task.detached {
+            try await database.writer.read { _ in
+                readStarted.continuation.yield(())
+                releaseRead.wait()
+            }
+        }
+        defer { releaseRead.signal() }
+        var readStarts = readStarted.stream.makeAsyncIterator()
+        await readStarts.next()
+        readStarted.continuation.finish()
+        let transport = PlaybackProviderTransport { try detailsResponse($0.ids, provider: "catalog") }
+        let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.streamRequestID = { _ in nil }
+
+        store.forgetOrigin(of: "song")
+        releaseRead.signal()
+        try await blockedRead.value
+        store.setCurrentItem("other")
+        try await waitForState { store.currentOrigin != nil }
+        store.setCurrentItem("song")
+        #expect(store.currentOrigin == nil)
+        await store.finishPersistence()
+        #expect(try await database.songOrigins(accountId: account.id) == ["other": provider("before")])
+        store.setCurrentItem(nil)
+    }
+
     /// The next song is loaded while this one plays, and its service is known before it starts, with one question.
     @Test func aSongLoadedAheadIsReadBeforeItPlays() async throws {
         let transport = PlaybackProviderTransport { request in

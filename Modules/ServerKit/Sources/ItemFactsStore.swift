@@ -99,6 +99,8 @@ public final class ItemFactsStore {
     @ObservationIgnored private var persistenceTask: Task<Void, Never>?
     @ObservationIgnored private let database: AppDatabase?
     @ObservationIgnored private var restorationInvalidated: Set<String> = []
+    /// Songs whose saved service isn't true any more, forgotten while it was being read.
+    @ObservationIgnored private var restorationForgotten: Set<String> = []
     @ObservationIgnored private var playbackTask: Task<Void, Never>?
     @ObservationIgnored private var providerRefreshTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var supplementalTasks: [String: Task<Void, Never>] = [:]
@@ -562,7 +564,9 @@ public final class ItemFactsStore {
         arrivals[itemId] = nil
         if arriving == itemId { arriving = nil }
         if itemId == currentItemId { hasNewFile = false }
-        guard origins.removeValue(forKey: itemId) != nil else { return }
+        origins[itemId] = nil
+        // The saved one may not have been read yet.
+        if restorationTask != nil { restorationForgotten.insert(itemId) }
         persistOrigin(nil, for: itemId)
     }
 
@@ -956,6 +960,7 @@ public final class ItemFactsStore {
         items = [:]
         restoredRows = [:]
         restorationInvalidated = []
+        restorationForgotten = []
         favorites = [:]
         joinedSongs = []
         matches = [:]
@@ -1336,6 +1341,7 @@ public final class ItemFactsStore {
                 if let self, self.generation == version {
                     self.restorationTask = nil
                     self.restorationInvalidated = []
+                    self.restorationForgotten = []
                 }
             }
             await previous?.value
@@ -1345,7 +1351,7 @@ public final class ItemFactsStore {
             else { return }
             let saved = (try? await database.songOrigins(accountId: accountId)) ?? [:]
             guard let self, self.generation == version, !Task.isCancelled else { return }
-            self.origins.merge(saved) { latest, _ in latest }
+            self.origins.merge(saved.filter { !self.restorationForgotten.contains($0.key) }) { latest, _ in latest }
             if !self.hasNewFile { self.currentOrigin = self.currentItemId.flatMap { self.origins[$0] } }
             var corrected: [ItemFacts] = []
             self.restoredRows = Dictionary(
