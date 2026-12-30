@@ -102,6 +102,9 @@ FIXTURE_ROUTES = (
     "fixture-stage:full",
     "fixture-stage:queue",
     "fixture-stage:none",
+    "fixture-stage:karaoke",
+    "fixture-stage:karaoke-under",
+    "fixture-stage:karaoke-panel",
 )
 SIGNED_OUT_ROUTES = ONBOARDING_ROUTES + FIXTURE_ROUTES
 ROUTES = SIGNED_OUT_ROUTES + (

@@ -219,6 +219,8 @@ private struct ReportProblemContent: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: send) {
                         AllstarrSavingLabel(title: String(localized: "Send"), isSaving: isSending, isSaved: isSent)
+                            // The top bar draws a button's words the same when it can't be used.
+                            .opacity(noteIsValid || isSending || isSent ? 1 : 0.4)
                     }
                     .disabled(!noteIsValid)
                     .allowsHitTesting(!isSending && !isSent)

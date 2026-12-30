@@ -115,7 +115,7 @@ struct AccountServerView: View {
                 SettingsRowText(text: Self.shortLabel(for: address))
                 Text(Self.reach(of: address))
                     .font(.footnote)
-                    .foregroundStyle(Color.white.dimmed(0.6))
+                    .foregroundStyle(.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if isInUse {
@@ -298,7 +298,7 @@ private struct AddServerAddressSheet: View {
                         LoadingDots(size: .small)
                             .accessibilityLabel("Checking address")
                     } else {
-                        Button("Add", action: add)
+                        Button(action: add) { BarButtonLabel("Add") }
                             .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }

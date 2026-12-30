@@ -521,7 +521,7 @@ private struct DownloadsSettingsContent: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(qualityTitle(quality))
-                                .foregroundStyle(Color.white.dimmed(0.6))
+                                .foregroundStyle(.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                             Image(systemName: "chevron.down")
                                 .font(.caption2.weight(.semibold))

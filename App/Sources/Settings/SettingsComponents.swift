@@ -32,12 +32,24 @@ private struct SettingsTheme: ViewModifier {
                         isPlaying: player?.isPlaying ?? true,
                         usesPresentationBackground: isSheet,
                         controlTint: SongbirdColor.accent,
-                        secondaryOpacity: 0.6, tertiaryOpacity: 0.35
+                        // Less than this falls under a contrast of 4.5 on the cards.
+                        secondaryOpacity: 0.7, tertiaryOpacity: 0.35
                     )
                 )
                 .environment(\.settingsThemeIsShared, isSheet)
         }
     }
+}
+
+/// The words of a button in the top bar of a page in its own colors. The system draws those the same whether the button
+/// can be used or not, since the page sets their color.
+struct BarButtonLabel: View {
+    let title: LocalizedStringKey
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ title: LocalizedStringKey) { self.title = title }
+
+    var body: some View { Text(title).opacity(isEnabled ? 1 : 0.4) }
 }
 
 private struct SettingsSurface: ViewModifier {
@@ -233,7 +245,7 @@ struct SettingsValueRow: View {
                 HStack(spacing: 4) {
                     Text(value)
                         .font(.subheadline)
-                        .foregroundStyle(Color.white.dimmed(0.6))
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     if opensMenu {
                         Image(systemName: "chevron.down")
@@ -290,7 +302,7 @@ struct SettingsDestructiveRow: View {
                 if !value.isEmpty {
                     Text(value)
                         .font(.subheadline)
-                        .foregroundStyle(Color.white.dimmed(0.6))
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

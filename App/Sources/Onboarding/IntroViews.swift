@@ -36,7 +36,8 @@ struct WelcomeView: View {
         .background {
             if !standsUpright { WelcomeWall(shape: .around).ignoresSafeArea() }
         }
-        .overlay(alignment: .top) { WelcomeShade() }
+        // A phone on its side has no clock, and its words begin right there: the shade turned the name gray.
+        .overlay(alignment: .top) { if !isPhoneLandscape { WelcomeShade() } }
         // The clock stands on dark covers in light mode too.
         .toolbarColorScheme(.dark, for: .navigationBar)
         .onboardingPage()
@@ -227,7 +228,7 @@ struct AllstarrIntroView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: ThisDevice.isPad ? .center : .leading, spacing: SongbirdSpacing.l) {
-                if !ThisDevice.isPad { AllstarrChip() }
+                if !ThisDevice.isPad { AllstarrChip().environment(\.secondaryTextOpacity, 0.72) }
                 OnboardingHeading(
                     title: "Even better with allstarr",
                     detail:

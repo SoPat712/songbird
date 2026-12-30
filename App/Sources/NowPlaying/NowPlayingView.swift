@@ -650,13 +650,10 @@ struct NowPlayingView: View {
         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         .overlay(alignment: .top) {
             if let karaokeControls, karaokeControls.isOffered {
-                // Over the lower edge of the lyrics, with the button that opened it still in reach below.
-                KaraokeMixerCard(controls: karaokeControls, foreground: foreground)
-                    .frame(maxWidth: 420)
-                    .modifier(KaraokePanelControls(foreground: foreground))
-                    .frame(width: pane.width + 16, height: max(1, pane.maxY - 8), alignment: .bottom)
-                    .offset(x: pane.midX - geometry.size.width / 2)
-                    .modifier(NowPlayingShrinksWithPage(isOn: isArranging, geometry: geometry))
+                NowPlayingStageMixer(
+                    controls: karaokeControls, foreground: foreground, pane: pane, geometry: geometry
+                )
+                .modifier(NowPlayingShrinksWithPage(isOn: isArranging, geometry: geometry))
             }
         }
         .overlay(alignment: .top) { stageTimingBar(pane, geometry: geometry) }

@@ -1005,7 +1005,8 @@ final class DebugBeatLevels: AmbientLevelSource {
 /// name, `timer` a running sleep timer, and `silent` a server without lyrics.
 /// `away` has the bar with the buttons put away. `long` queues forty more songs, and `moves` goes to the next song every four seconds. `plain` has lyrics without
 /// times, `none` has no lyrics, and `tiny` has them at their smallest sideways. `translate` has lyrics in another
-/// language. `cover` and `pale` give the song a picture, and the page its colors.
+/// language. `cover` and `pale` give the song a picture, and the page its colors. `karaoke` has its mixer, open with
+/// `-SongbirdDebugKaraokeUIOpen`.
 private struct DebugStageScreen: View {
     let options: Set<String>
     @State private var size: NowPlayingStageSize
@@ -1024,6 +1025,7 @@ private struct DebugStageScreen: View {
     @State private var nameHeight: CGFloat = 51
     @State private var nameWidth: CGFloat?
     @State private var controlsHeight: CGFloat = 104
+    @Environment(\.lyricsKaraokeControls) private var karaokeControls
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1100,6 +1102,11 @@ private struct DebugStageScreen: View {
                     )
                     .onChange(of: sideways.hidesCover) { size = sideways.hidesCover ? .full : .half }
                     .onChange(of: size) { if size == .full { showsNotes = false } }
+                if let karaokeControls {
+                    NowPlayingStageMixer(
+                        controls: karaokeControls, foreground: palette.primaryText,
+                        pane: geometry.placement(size).pane, geometry: geometry)
+                }
                 NowPlayingGrabber(color: palette.primaryText, dismiss: {})
                     .padding(.top, -5)
                     .offset(y: isSideways ? -8 : -NowPlayingGrabber.portraitRaise)
@@ -1307,7 +1314,12 @@ struct DebugFixtureScreen: View {
             switch route.name {
             case "fixture-artwork": NowPlayingPreview(mode: .artwork, position: position)
             case "fixture-queue": NowPlayingPreview(mode: .queue, position: position)
-            case "fixture-stage": DebugStageScreen(query: route.query)
+            case "fixture-stage":
+                if route.query.contains("karaoke") {
+                    DebugKaraokeUIScreen { DebugStageScreen(query: route.query) }
+                } else {
+                    DebugStageScreen(query: route.query)
+                }
             case "fixture-short-song": DebugShortSongScreen(length: max(1, TimeInterval(route.query) ?? 7))
             case "fixture-covers":
                 if route.query == "jump" { DebugJumpBackInScreen() } else { DebugAlbumsScreen() }

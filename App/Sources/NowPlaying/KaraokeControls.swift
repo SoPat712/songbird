@@ -270,6 +270,23 @@ struct KaraokeMixerCard: View {
     }
 }
 
+/// The mixer on the player's page: over the lower edge of the lyrics, with the button that opened it still in reach
+/// below.
+struct NowPlayingStageMixer: View {
+    let controls: KaraokeControlsState
+    let foreground: Color
+    let pane: CGRect
+    let geometry: NowPlayingStageGeometry
+
+    var body: some View {
+        KaraokeMixerCard(controls: controls, foreground: foreground)
+            .frame(maxWidth: 420)
+            .modifier(KaraokePanelControls(foreground: foreground))
+            .frame(width: pane.width + 16, height: max(1, pane.maxY - 8), alignment: .bottom)
+            .offset(x: pane.midX - geometry.size.width / 2)
+    }
+}
+
 /// After a song change, the mic flashes a light color four times to offer the previous song's mix again.
 private struct KaraokeOfferFlash: View {
     let isOffering: Bool
