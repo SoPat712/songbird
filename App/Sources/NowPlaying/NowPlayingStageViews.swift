@@ -871,7 +871,8 @@ struct NowPlayingLargeTextPage<Content: View, Controls: View>: View {
             if controlsStay { controls }
         }
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            max(0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
+            // Not the container's size, which leaves the insets out already.
+            max(0, geometry.visibleRect.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
         } action: { _, height in
             visibleHeight = height
         }
