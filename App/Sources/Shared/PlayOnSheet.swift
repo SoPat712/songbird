@@ -374,9 +374,10 @@ struct PlayOnSheet: View {
                 .font(.body.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle, !subtitle.isEmpty {
+                // A row's fill is lighter than the sheet, so its gray has to be stronger to stay readable.
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
+                    .foregroundStyle(foreground.dimmed(0.84))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
