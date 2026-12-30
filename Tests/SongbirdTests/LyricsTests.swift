@@ -225,6 +225,51 @@ struct LyricsTests {
         #expect(timeline.linesSungAlong(at: 5.5).isEmpty)
     }
 
+    /// Short answers inside a held line took the page down, back up and down again, up to a second too early.
+    @Test func thePageStaysWithAnAnswerInsideAHeldLine() {
+        let lyrics = Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 0, start: 14, end: 22, text: "Held", singer: "Juno"),
+                LyricLine(id: 1, start: 15.5, end: 17.5, text: "Answer", singer: "Ada"),
+                LyricLine(id: 2, start: 19, end: 20.5, text: "Second answer", singer: "Ada"),
+                LyricLine(id: 3, start: 22.4, end: 25, text: "Next", singer: "Ada"),
+            ])
+        let timeline = LyricsTimeline(lyrics: lyrics)
+        let transition = LyricsLineTransition(lyrics: lyrics)
+        func current(_ position: TimeInterval) -> Int? {
+            let led = transition.selectionPosition(at: position)
+            return timeline.currentLineIndex(at: led) ?? timeline.lastLeadIndex(at: led)
+        }
+        let seen = stride(from: 14.0, to: 25, by: 0.05).compactMap(current)
+        #expect(seen == seen.sorted())
+        #expect(current(18.9) == 1)
+        #expect(current(19) == 2)
+        #expect(current(21.9) == 2)
+        #expect(current(22) == 3)
+        #expect(timeline.linesSungAlong(at: 18) == [0])
+        #expect(timeline.linesSungAlong(at: 21) == [0])
+    }
+
+    @Test func thePageGoesBackToAVoiceThatSingsOnAlone() {
+        let lyrics = Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 0, start: 1, end: 9, text: "Held"),
+                LyricLine(id: 1, start: 2, end: 4, text: "Answer"),
+                LyricLine(id: 2, start: 9.5, end: 12, text: "Next"),
+            ])
+        let timeline = LyricsTimeline(lyrics: lyrics)
+        let transition = LyricsLineTransition(lyrics: lyrics)
+        #expect(timeline.currentLineIndex(at: transition.selectionPosition(at: 2)) == 1)
+        #expect(timeline.currentLineIndex(at: transition.selectionPosition(at: 3.9)) == 1)
+        #expect(timeline.currentLineIndex(at: transition.selectionPosition(at: 4)) == 0)
+        #expect(timeline.currentLineIndex(at: transition.selectionPosition(at: 8.4)) == 0)
+        // Between the two lines the held one stays, not the answer that began last.
+        #expect(timeline.currentLineIndex(at: 9.2) == nil)
+        #expect(timeline.lastLeadIndex(at: 9.2) == 0)
+    }
+
     @Test func richRouteWinsAndUsesTheConnectionAuthentication() async throws {
         let transport = LyricsTestTransport(replies: [.init(json: richLyricsFixture)])
         let connection = lyricsConnection()

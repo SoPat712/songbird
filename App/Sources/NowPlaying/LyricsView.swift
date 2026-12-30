@@ -3471,7 +3471,8 @@ struct LyricsPresentation {
         if let current = timeline.currentLineIndex(at: position) { return current }
         // A short silent gap keeps its outgoing lead until the next handoff.
         guard firstUpcomingLead(at: position) != nil else { return nil }
-        return groups.last { ($0.lead.line.start ?? .infinity) <= position }?.lead.index
+        return timeline.lastLeadIndex(at: position)
+            ?? groups.last { ($0.lead.line.start ?? .infinity) <= position }?.lead.index
     }
 
     func scrollID(at position: TimeInterval) -> LyricsScrollID? {
