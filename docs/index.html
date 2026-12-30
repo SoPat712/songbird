@@ -6,11 +6,12 @@ description: "Songbird is a native iPhone and iPad player for the music on your 
 ---
 {%- assign home = site.data.home -%}
 <main id="main">
-<section class="hero" data-song="paper-moons">
+{%- assign songs = site.data.songs.upright %}
+<section class="hero" style="{% include art.html cover=songs.first.cover %}">
   <div class="field" aria-hidden="true">
-    <div class="clouds paper-moons"><i></i><i></i><i></i></div>
-    <div class="clouds northern-lights"><i></i><i></i><i></i></div>
-    <div class="clouds ember-season"><i></i><i></i><i></i></div>
+    {%- for song in songs %}
+    <div class="clouds{% if forloop.first %} on{% endif %}" style="{% include art.html cover=song.cover %}"><i></i><i></i><i></i></div>
+    {%- endfor %}
   </div>
   <div class="wide">
     <div class="pitch">
@@ -23,34 +24,32 @@ description: "Songbird is a native iPhone and iPad player for the music on your 
   </div>
 </section>
 
-<section class="wide split" aria-labelledby="lyrics">
+<section class="wide lyrics" aria-labelledby="lyrics">
   <div>
     <h2 id="lyrics">{{ home.lyrics.heading | smartify }}</h2>
     {% include text.html t=home.lyrics.text %}
     {% include text.html t=home.lyrics.more %}
   </div>
-  <figure class="out">
-    {% include shot.html device="ipad-side" name="ipad-player" shows="Now Playing on iPad, sideways, with the cover and the lyrics" alt=home.lyrics.picture %}
-  </figure>
+  <div class="trio">
+    {%- for picture in home.lyrics.pictures %}
+    {%- capture name %}lyrics-{{ forloop.index }}{% endcapture %}
+    {% include shot.html device="iphone" name=name shows="Lyrics on iPhone" alt=picture %}
+    {%- endfor %}
+  </div>
 </section>
 
-<section class="band" aria-labelledby="player">
-  <div class="field" aria-hidden="true"><div class="clouds northern-lights"><i></i><i></i><i></i></div></div>
-  <div class="wide pair">
-    <div class="pair-head">
+<section class="band" aria-labelledby="player" style="{% include art.html cover=site.data.songs.sideways.cover %}">
+  <div class="field" aria-hidden="true"><div class="clouds on"><i></i><i></i><i></i></div></div>
+  <div class="wide">
+    <div class="band-head">
       <h2 id="player">{{ home.player.heading | smartify }}</h2>
       <p class="lede">{% include text.html t=home.player.text inline=true %}</p>
     </div>
-    <figure class="pair-upright">
-      {% include shot.html device="iphone" name="player-upright" shows="Now Playing on iPhone, upright, with the big cover" alt=home.player.upright_picture %}
-      <figcaption>{% include text.html t=home.player.upright inline=true %}</figcaption>
-    </figure>
-    <div class="pair-side">
-      <figure>
-        {% include shot.html device="iphone-side" name="player-sideways" shows="Now Playing on iPhone, sideways" alt=home.player.sideways_picture %}
-        <figcaption>{% include text.html t=home.player.sideways inline=true %}</figcaption>
-      </figure>
-      <p class="aside">{% include text.html t=home.player.behind inline=true %}</p>
+    {% include sideways.html %}
+    <div class="ways">
+      <p>{% include text.html t=home.player.sideways inline=true %}</p>
+      <p>{% include text.html t=home.player.upright inline=true %}</p>
+      <p>{% include text.html t=home.player.behind inline=true %}</p>
     </div>
   </div>
 </section>
@@ -73,17 +72,20 @@ description: "Songbird is a native iPhone and iPad player for the music on your 
   </div>
 </section>
 
-<section class="wide" aria-labelledby="everywhere">
-  <h2 id="everywhere">{{ home.everywhere.heading | smartify }}</h2>
-  <div class="shelf">
-    <figure>
-      {% include shot.html device="carplay" name="carplay" shows="CarPlay, Home" alt=home.everywhere.carplay_picture %}
-      <figcaption>{% include text.html t=home.everywhere.carplay inline=true %}</figcaption>
-    </figure>
-    <figure>
-      {% include shot.html device="watch" name="watch" shows="Apple Watch, lyrics" alt=home.everywhere.watch_picture %}
-      <figcaption>{% include text.html t=home.everywhere.watch inline=true %}</figcaption>
-    </figure>
+<section class="band" aria-labelledby="everywhere" style="{% include art.html cover=home.everywhere.cover %}">
+  <div class="field" aria-hidden="true"><div class="clouds on"><i></i><i></i><i></i></div></div>
+  <div class="wide">
+    <h2 id="everywhere">{{ home.everywhere.heading | smartify }}</h2>
+    <div class="shelf">
+      <figure>
+        {% include shot.html device="carplay" name="carplay" shows="CarPlay, Home" alt=home.everywhere.carplay_picture %}
+        <figcaption>{% include text.html t=home.everywhere.carplay inline=true %}</figcaption>
+      </figure>
+      <figure>
+        {% include shot.html device="watch" name="watch" shows="Apple Watch, lyrics" alt=home.everywhere.watch_picture %}
+        <figcaption>{% include text.html t=home.everywhere.watch inline=true %}</figcaption>
+      </figure>
+    </div>
     <ul class="also">
       {%- for item in home.everywhere.also %}
       <li>{{ item | smartify }}</li>

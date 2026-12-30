@@ -1,35 +1,41 @@
-# The made-up songs in the front page's drawing of the player. `from` and `to` are the seconds a line is sung;
-# player.js shares that time among its words. `side: right` is the second singer, `side: back` a background vocal.
-- cover: paper-moons
-  title: "Two Moons Over Ohio"
-  artist: "Juno Reyes & Ada Mirren"
-  length: 25.5
-  lines:
-    - { from: 0.8, to: 4.2, text: "Drove all night with the windows down" }
-    - { from: 4.6, to: 9.2, text: "Two moons over Ohio" }
-    - { from: 6.6, to: 9.2, text: "(one for you, one for me)", side: back }
-    - { from: 9.7, to: 13, text: "I never learned the names of stars", side: right }
-    - { from: 13.3, to: 16.2, text: "but I learned yours", side: right }
-    - { from: 16.7, to: 20, text: "Every streetlight knows your name" }
-    - { from: 20.4, to: 24.2, text: "I know you never were afraid of the dark", side: right }
-- cover: northern-lights
-  title: "Northern Lights"
-  artist: "Ada Mirren"
-  length: 20
-  lines:
-    - { from: 0.8, to: 3.4, text: "Streetlights hum a minor key" }
-    - { from: 3.7, to: 6.2, text: "Paper boats along the curb" }
-    - { from: 6.5, to: 9.2, text: "Every window holds a moon" }
-    - { from: 9.5, to: 12.2, text: "We were louder than the rain" }
-    - { from: 12.5, to: 15.4, text: "Count the bridges back to you" }
-    - { from: 15.8, to: 18.8, text: "All the stars forgot our names" }
-- cover: ember-season
-  title: "Ember Season"
-  artist: "The Lantern Choir"
-  length: 19
-  lines:
-    - { from: 0.8, to: 3.8, text: "The lanterns settle down" }
-    - { from: 4.2, to: 7.4, text: "Ohhhhh" }
-    - { from: 7.8, to: 10.4, text: "We carry home the dawn" }
-    - { from: 10.8, to: 14, text: "We'll meet where the lanterns end" }
-    - { from: 14.4, to: 17.6, text: "Ohhhhh" }
+# The songs in the front page's drawing of the player, from the albums in albums.yml whose licenses let this page show
+# them. `from` and `to` are the seconds a line is sung in the drawing; player.js shares that time among its words.
+upright:
+  - cover: the-joke-isnt-funny
+    title: "This Dream I Had"
+    artist: "Pierce Murphy"
+    length: 24
+    lines:
+      - { from: 0.8, to: 3, text: "I had a dream" }
+      - { from: 3.5, to: 6.1, text: "The sun was shining" }
+      - { from: 6.6, to: 9, text: "All on your face" }
+      - { from: 9.5, to: 11.9, text: "And on mine, too" }
+      - { from: 12.4, to: 15.4, text: "In our favorite place" }
+      - { from: 15.9, to: 19, text: "Something tall and frosty" }
+      - { from: 19.5, to: 22.6, text: "On a bistro table" }
+  - cover: through-the-olive-branches
+    title: "Among The Stars"
+    artist: "Pierce Murphy"
+    length: 24
+    lines:
+      - { from: 0.8, to: 3.9, text: "In the shadow of the bluff," }
+      - { from: 4.4, to: 7.4, text: "I was holding on your hand." }
+      - { from: 7.9, to: 11, text: "You were searching for the sun," }
+      - { from: 11.5, to: 14.4, text: "Hover golden over us," }
+      - { from: 14.9, to: 18.2, text: "Give me reason, give me right," }
+      - { from: 18.7, to: 22.2, text: "Tell me we are coming up." }
+  - cover: quiet-music
+    title: "oraison."
+    artist: "oji"
+    length: 23
+    lines:
+      - { from: 0.8, to: 3.8, text: "hearing these words" }
+      - { from: 4.3, to: 7.8, text: "coming from you feels so nice" }
+      - { from: 8.3, to: 11.2, text: "though I am lost still" }
+      - { from: 11.7, to: 15, text: "i can wallow in your light" }
+      - { from: 16, to: 21.4, text: "rejoice, rejoice" }
+sideways:
+  cover: quiet-music
+  title: "oraison."
+  artist: "oji"
+  lines: ["hearing these words", "coming from you feels so nice", "though I am lost still", "i can wallow in your light", "rejoice, rejoice", "for there is light at the end of the line"]

@@ -1,0 +1,147 @@
+# The albums whose covers, songs and lyrics are shown on this site, with the licenses that allow it. `page` is where the
+# musician states the license. `words` names a song whose lyrics are shown; `translated` one shown with a translation.
+- album: "Hengestesieg EP"
+  artist: "Axletree"
+  year: 2017
+  cover: hengestesieg
+  page: https://axletree.bandcamp.com/album/hengestesieg-ep
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "Cylinders"
+  artist: "Chris Zabriskie"
+  year: 2014
+  cover: cylinders
+  artwork: "Patrick Scott Bell"
+  page: https://chriszabriskie.bandcamp.com/album/cylinders
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "Let Yourself Be Huge"
+  artist: "Cloudkicker"
+  year: 2011
+  cover: let-yourself-be-huge
+  artwork: "Three Bears Design"
+  page: https://cloudkicker.bandcamp.com/album/let-yourself-be-huge
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "Little Histories"
+  artist: "Cloudkicker"
+  year: 2014
+  cover: little-histories
+  artwork: "Charlie Wagers"
+  page: https://cloudkicker.bandcamp.com/album/little-histories
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "Woum"
+  artist: "Cloudkicker"
+  year: 2015
+  cover: woum
+  artwork: "Alyssa and Ben Sharp"
+  page: https://cloudkicker.bandcamp.com/album/woum
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "Unending"
+  artist: "Cloudkicker"
+  year: 2019
+  cover: unending
+  artwork: "Suruchi and Charlie Wagers"
+  page: https://cloudkicker.bandcamp.com/album/unending
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "The Wake"
+  artist: "Josh Woodward"
+  year: 2012
+  cover: the-wake
+  page: https://joshwoodward.bandcamp.com/album/the-wake
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "The Shade from Our Trees"
+  artist: "Josh Woodward"
+  year: 2019
+  cover: the-shade-from-our-trees
+  page: https://joshwoodward.bandcamp.com/album/the-shade-from-our-trees
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+  words: "The Maze"
+  translated: Spanish
+- album: "CHILL FOR REAL !"
+  artist: "Loyalty Freak Music"
+  year: 2023
+  cover: chill-for-real
+  page: https://loyaltyfreakmusic.com/music/chill-for-real/
+  license: "CC0 1.0"
+  license_page: https://creativecommons.org/publicdomain/zero/1.0/
+- album: "Interplanetary Forest"
+  artist: "Meydän"
+  year: 2019
+  cover: interplanetary-forest
+  page: https://meydan.bandcamp.com/album/interplanetary-forest
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "EAU"
+  artist: "Nctrnm"
+  year: 2017
+  cover: eau
+  page: https://nctrnm.bandcamp.com/album/eau
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "quiet music."
+  artist: "oji"
+  year: 2025
+  cover: quiet-music
+  page: https://xx-oji-xx.bandcamp.com/album/quiet-music
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+  words: "oraison."
+- album: "Through The Olive Branches"
+  artist: "Pierce Murphy"
+  year: 2021
+  cover: through-the-olive-branches
+  page: https://piercemurphy.bandcamp.com/album/through-the-olive-branches
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+  words: "Among The Stars"
+- album: "The Joke Isn't Funny But It Goes Like This"
+  artist: "Pierce Murphy"
+  year: 2022
+  cover: the-joke-isnt-funny
+  page: https://piercemurphy.bandcamp.com/album/the-joke-isnt-funny-but-it-goes-like-this
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+  words: "This Dream I Had"
+- album: "Fellow Traveler"
+  artist: "Pierce Murphy"
+  year: 2024
+  cover: fellow-traveler
+  page: https://piercemurphy.bandcamp.com/album/fellow-traveler
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "Monomyth"
+  artist: "Scott Buckley"
+  year: 2019
+  cover: monomyth
+  page: https://scottbuckley.bandcamp.com/album/monomyth
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "Light Years"
+  artist: "Stellardrone"
+  year: 2013
+  cover: light-years
+  artwork: "Evaldas Arlauskas"
+  page: https://stellardrone.bandcamp.com/album/light-years
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "Between The Rings"
+  artist: "Stellardrone"
+  year: 2017
+  cover: between-the-rings
+  artwork: "Aaron Marshall"
+  page: https://stellardrone.bandcamp.com/album/between-the-rings
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/
+- album: "Songs From An Unmade World 2"
+  artist: "Visager"
+  year: 2016
+  cover: songs-from-an-unmade-world-2
+  page: https://visager.bandcamp.com/album/songs-from-an-unmade-world-2
+  license: "CC BY 4.0"
+  license_page: https://creativecommons.org/licenses/by/4.0/

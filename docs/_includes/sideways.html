@@ -1,0 +1,28 @@
+{%- comment -%}
+The player on its side, drawn in HTML so that the line beside the cover can be dragged. sideways.js moves the lyrics
+along and sizes the cover; without scripts it stands still and the line is left out.
+{%- endcomment -%}
+{%- assign song = site.data.songs.sideways -%}
+<div class="turned device iphone-side" data-turned role="group" aria-label="{{ site.data.home.player.sideways_picture | smartify }}">
+  <div class="turned-screen">
+    <div class="field" aria-hidden="true"><div class="clouds on"><i></i><i></i><i></i></div></div>
+    <i class="grabber" aria-hidden="true"></i>
+    <img class="art" src="{{ '/images/covers/' | append: song.cover | append: '.webp' | relative_url }}" width="720" height="720" alt="" loading="lazy" decoding="async">
+    <input type="range" min="150" max="341" step="1" value="341" aria-label="{{ site.data.home.player.line | smartify }}" hidden>
+    <div class="beside" aria-hidden="true">
+      <header><p><b>{{ song.title | smartify }}</b><span>{{ song.artist | smartify }}</span></p>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12.0 2.8L14.8 9.0L21.5 9.7L16.5 14.3L17.9 20.9L12.0 17.5L6.1 20.9L7.5 14.3L2.5 9.7L9.2 9.0z"/></svg>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="3.6" cy="12" r="2.4"/><circle cx="12" cy="12" r="2.4"/><circle cx="20.4" cy="12" r="2.4"/></svg></header>
+      <div class="verse"><div>
+        {%- for line in song.lines %}
+        <p{% if forloop.first %} class="on"{% endif %}>{{ line | smartify }}</p>
+        {%- endfor %}
+      </div></div>
+      <div class="smalls">
+        <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M5.6 18.1a9.5 9.5 0 1 1 12.8 0M7.8 15.2a6 6 0 1 1 8.4 0M10 12.6a2.7 2.7 0 1 1 4 0"/><path fill="currentColor" d="M12 14.5l6 7.3H6z"/></svg>
+        <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M9 10.2v3.6a3 3 0 0 0 6 0v-7.6a3 3 0 0 0-6 0zM5.5 12.5v1a6.5 6.5 0 0 0 13 0v-1M12 20v2.6"/></svg>
+        <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M21 14.3A9.2 9.2 0 1 1 9.7 3a7.4 7.4 0 0 0 11.3 11.3z"/></svg>
+      </div>
+    </div>
+  </div>
+</div>

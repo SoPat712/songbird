@@ -17,20 +17,21 @@ Jellyfin · OpenSubsonic (Navidrome and friends) · [allstarr](https://github.co
 </div>
 
 <p align="center">
-  <img src="docs/images/now-playing-lyrics.png" width="23%" alt="Word-by-word synced lyrics, with duets">
+  <img src="docs/images/now-playing-lyrics.png" width="23%" alt="Word-by-word synced lyrics">
   <img src="docs/images/queue.png" width="23%" alt="Playing Next and Autoplay">
   <img src="docs/images/for-you.png" width="23%" alt="For You, with allstarr">
   <img src="docs/images/lyrics.png" width="23%" alt="Synced lyrics on Now Playing">
 </p>
 
+<p align="center"><sub>The albums in the pictures are real: <a href="https://projects.joshpatra.me/songbird/credits/">who made them</a>.</sub></p>
 
 I wanted a music app for my own server that felt like it actually belonged on the iPhone, so I built one. Songbird
 uses Apple's own frameworks for everything: Liquid Glass, Dynamic Type, VoiceOver, the Lock Screen and Dynamic Island,
 widgets, Siri, CarPlay and the Watch. It only talks to the server you sign in to. There's no account to make, no
 analytics and no tracking.
 
-> **Status:** still in active development, and not on the App Store yet. You can build it from source today, just
-> expect some rough edges!
+> **Get it:** Songbird is free on the [App Store](https://apps.apple.com/app/id0000000000), with no ads and nothing to
+> unlock.
 
 ## Features
 

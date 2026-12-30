@@ -1,8 +1,9 @@
-// Plays the drawing of the player on the front page: the lyrics of three made-up songs, without sound.
+// Plays the drawing of the player on the front page: the lyrics of a few songs, without sound.
 (() => {
   const demo = document.querySelector("[data-demo]");
   if (!demo) return;
   const hero = demo.closest(".hero");
+  const clouds = [...hero.querySelectorAll(".clouds")];
   const bar = demo.querySelector("input");
   const play = demo.querySelector("[data-play]");
   const elapsed = demo.querySelector("[data-elapsed]");
@@ -93,7 +94,8 @@
     song.element.hidden = true;
     song = songs[(index + songs.length) % songs.length];
     song.element.hidden = false;
-    hero.dataset.song = song.element.dataset.song;
+    clouds.forEach((cloud, at) => cloud.classList.toggle("on", at === songs.indexOf(song)));
+    hero.style.setProperty("--art", clouds[songs.indexOf(song)].style.getPropertyValue("--art"));
     bar.max = song.length;
     time = 0;
     snap(() => draw(true));
@@ -106,7 +108,7 @@
     if (time >= song.length) {
       playedOut += 1;
       open(songs.indexOf(song) + 1);
-      // Once through all three songs is enough to show it; after that it waits to be asked.
+      // Once through all the songs is enough to show it; after that it waits to be asked.
       if (playedOut >= songs.length) setPlaying(false);
     } else {
       draw();

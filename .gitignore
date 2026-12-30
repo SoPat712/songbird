@@ -32,9 +32,11 @@ __pycache__/
 !/docs/_data/
 !/docs/_includes/
 !/docs/_layouts/
+!/docs/credits/
 !/docs/guides/
 !/docs/index.html
 !/docs/player.js
 !/docs/privacy/
+!/docs/sideways.js
 !/docs/site.css
 !/docs/support/

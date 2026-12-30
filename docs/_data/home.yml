@@ -6,13 +6,16 @@ hero:
   button: "Get it on the App Store"
   second_button: "Connect your server"
   state: "Free and open source, for iPhone, iPad, Apple Watch and CarPlay."
-  drawing: "Drawn on this page with made-up songs, and silent."
+  drawing: "Drawn on this page, without sound."
 
 lyrics:
   heading: "Lyrics that keep time with the singer"
   text: "Each word fills in as it's sung. In a duet the singers take opposite sides, background vocals sit under the line they belong to, and a tap on any line takes the song there."
   more: "Lyrics timed by the line go line by line. Your iPhone can translate them, and the line being sung can also show on the Lock Screen, in the Dynamic Island and on your Apple Watch."
-  picture: "Now Playing on an iPad on its side: a large cover on the left, word-by-word lyrics on the right, over a background in the cover's colors."
+  pictures:
+    - "Lyrics on an iPhone, the words filling in as they are sung."
+    - "Another song's lyrics on an iPhone, in the colors of its cover."
+    - "Lyrics on an iPhone with their translation under each line."
 
 player:
   heading: "A player you can take apart"
@@ -20,8 +23,8 @@ player:
   upright: "**Upright.** Pull up on the cover and the lyrics fill the screen. Swipe down, and the controls leave too."
   sideways: "**Sideways.** Drag the line beside the cover to size it, pinch the lyrics, or pick one of two layouts."
   behind: "**Behind the cover.** Drag the big cover sideways and it turns over. On the back are the liner notes: who wrote and produced the song, when it came out, its sound quality and how often you've played it."
-  upright_picture: "Now Playing on an iPhone held upright: the big cover, the song's name and the first lines of the lyrics under it."
-  sideways_picture: "Now Playing on an iPhone on its side: the cover with the controls on it, a line to drag, and the lyrics."
+  sideways_picture: "The player on its side: the cover, a line to drag, and the lyrics."
+  line: "Size of the cover"
 
 offline:
   heading: "Take it where there's no signal"
@@ -42,6 +45,7 @@ sound:
 
 everywhere:
   heading: "In the car, on your wrist, across the room"
+  cover: "unending"
   carplay: "**CarPlay** has your Home, Library, Search and the queue."
   watch: "**Apple Watch** has the controls, the lyrics, the queue and your library. The music plays from your iPhone."
   also:

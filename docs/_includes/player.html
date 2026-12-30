@@ -1,15 +1,15 @@
 {%- comment -%}
-A drawing of the player in HTML, with the app's own made-up sample songs. player.js plays it; without scripts the first
-song's page stands still.
+A drawing of the player in HTML. player.js plays it, without sound; without scripts the first song's page stands still.
+The songs and their lyrics are in songs.yml, with the licenses that let this page show them.
 {%- endcomment -%}
 <div class="demo" data-demo role="group" aria-label="A drawing of the player">
 <div class="phone"><div class="screen">
   <div class="status" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 68 14" fill="currentColor"><path d="M0 9h3v4H0zM5 7h3v6H5zM10 4h3v9h-3zM15 1h3v12h-3z"/><path d="M32 2.2a11 11 0 0 1 7.8 3.2l1.3-1.3a13 13 0 0 0-18.2 0l1.3 1.3A11 11 0 0 1 32 2.2zm0 4a7 7 0 0 1 4.9 2l1.3-1.3a9 9 0 0 0-12.4 0l1.3 1.3a7 7 0 0 1 4.9-2zm0 4a3 3 0 0 1 2.1.9L32 13.2 29.9 11.1a3 3 0 0 1 2.1-.9z"/><rect x="44" y="1" width="21" height="12" rx="3.6"/><path d="M66 5v4a2.2 2.2 0 0 0 0-4z"/></svg></div>
   <i class="grabber" aria-hidden="true"></i>
 
-  {% for song in site.data.songs %}
-  <article class="song" data-song="{{ song.cover }}" data-length="{{ song.length }}"{% unless forloop.first %} hidden{% endunless %}>
-    <header><img src="{{ '/images/covers/' | append: song.cover | append: '.svg' | relative_url }}" width="64" height="64" alt=""{% unless forloop.first %} loading="lazy"{% endunless %}><p><b>{{ song.title | smartify }}</b><span>{{ song.artist | smartify }}</span></p>
+  {% for song in site.data.songs.upright %}
+  <article class="song" data-length="{{ song.length }}"{% unless forloop.first %} hidden{% endunless %}>
+    <header><img src="{{ '/images/covers/' | append: song.cover | append: '.webp' | relative_url }}" width="64" height="64" alt=""{% unless forloop.first %} loading="lazy"{% endunless %}><p><b>{{ song.title | smartify }}</b><span>{{ song.artist | smartify }}</span></p>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12.0 2.8L14.8 9.0L21.5 9.7L16.5 14.3L17.9 20.9L12.0 17.5L6.1 20.9L7.5 14.3L2.5 9.7L9.2 9.0z"/></svg>
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="3.6" cy="12" r="2.4"/><circle cx="12" cy="12" r="2.4"/><circle cx="20.4" cy="12" r="2.4"/></svg></header>
     <div class="lines" aria-hidden="true">
@@ -21,8 +21,8 @@ song's page stands still.
   {% endfor %}
 
   <div class="panel" hidden>
-    <input type="range" min="0" max="25.5" step=".1" value="0" aria-label="Position in the song">
-    <p class="times" aria-hidden="true"><span data-elapsed>0:00</span><span data-left>-0:25</span></p>
+    <input type="range" min="0" max="24" step=".1" value="0" aria-label="Position in the song">
+    <p class="times" aria-hidden="true"><span data-elapsed>0:00</span><span data-left>-0:24</span></p>
     <div class="buttons">
       <svg class="lit" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v7.5a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5v-3.5H5.5A2.5 2.5 0 0 1 3 14.5V7a2.5 2.5 0 0 1 2.5-2.5z"/><path fill="currentColor" d="M8 8.5h3v3l-1.5 2.2H8l1-2.2H8zM13 8.5h3v3l-1.5 2.2H13l1-2.2h-1z"/></svg>
       <button type="button" data-skip="-1" aria-label="Previous song"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M16 1.5v17L1.5 10zM32 1.5v17L17.5 10z"/></svg></button>
