@@ -108,7 +108,8 @@ otherwise. Navidrome and other OpenSubsonic servers send the timing of whole lin
 
 ### Can I see lyrics on the Lock Screen?
 
-Yes. Turn on Lyrics on the Lock Screen in Settings. They show in the Dynamic Island too.
+Yes. In Settings, set Lyrics on the Lock Screen to Always, or to With CarPlay to see them only while you're in the car.
+They show in the Dynamic Island too.
 
 ### Can lyrics be translated?
 
