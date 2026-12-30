@@ -230,7 +230,9 @@ struct AudioPlayerTests {
         #expect(peakError(samples[(10 * Self.framesPerSecond + 4_096)...], from: 0) < 1e-6)
     }
 
-    @Test func consecutiveAlbumTracksStayGaplessWhenAlbumCrossfadesAreDisabled() async throws {
+    /// The second song of an album put together from the library and a service has that service's id for it.
+    @Test(arguments: ["same", "ext-deezer-album-1"])
+    func consecutiveAlbumTracksStayGaplessWhenAlbumCrossfadesAreDisabled(secondAlbum: String) async throws {
         let length = 6 * Self.framesPerSecond
         var configuration = settings(crossfade: 2)
         configuration.crossfadeInsideAlbums = false
@@ -245,7 +247,11 @@ struct AudioPlayerTests {
         var finishes: [Int] = []
         player.onAdvance = { _ in advances.append(cursor) }
         player.onFinished = { finishes.append(cursor) }
-        player.load(track("first", frames: length, album: "same"), next: track("second", frames: length, album: "same"))
+        var first = track("first", frames: length, album: "same")
+        var second = track("second", frames: length, album: secondAlbum)
+        first.album = "Album"
+        second.album = "album"
+        player.load(first, next: second)
         try await player.prepareForRendering()
 
         let total = 2 * length

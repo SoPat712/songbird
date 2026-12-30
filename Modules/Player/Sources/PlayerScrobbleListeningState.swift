@@ -112,7 +112,7 @@ struct PlayerScrobbleListeningState {
         guard wasPlaying, let listen, let previousDuration, previousDuration.isFinite,
             let duration, duration.isFinite, fade.isFinite, fade > 0,
             previousDuration >= 2 * fade, duration >= 2 * fade,
-            insideAlbums || listen.track.albumId == nil || listen.track.albumId != track.albumId,
+            insideAlbums || !listen.track.isOnSameAlbum(as: track),
             position >= 0, position < fade
         else { return nil }
         // The incoming position also measures how much of the outgoing fade has played.

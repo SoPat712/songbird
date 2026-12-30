@@ -58,6 +58,34 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
         self.container = container
         self.bitrate = bitrate
     }
+
+    /// Whether both songs are on one album. An album can be put together from the library and a service, and each song
+    /// keeps the id of the place it comes from: such songs belong together by the album's name and an artist in common.
+    /// Two albums of a library are always two, whatever they are called.
+    public func isOnSameAlbum(as other: PlayableTrack) -> Bool {
+        if let albumId, let otherID = other.albumId {
+            if albumId == otherID { return true }
+            guard Self.isStreamedAlbum(albumId) || Self.isStreamedAlbum(otherID) else { return false }
+        }
+        guard let album, let otherAlbum = other.album, !album.isEmpty, Self.isSameName(album, otherAlbum) else {
+            return false
+        }
+        return isCredited(other.mainArtist) || other.isCredited(mainArtist)
+    }
+
+    private var mainArtist: String { artists?.first?.name ?? artist }
+
+    private func isCredited(_ name: String) -> Bool {
+        guard !name.isEmpty else { return artist.isEmpty }
+        return artist.range(of: name, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            || artists?.contains { Self.isSameName($0.name, name) } == true
+    }
+
+    private static func isStreamedAlbum(_ id: String) -> Bool { id.hasPrefix("ext-") || id.hasPrefix("alb_") }
+
+    private static func isSameName(_ first: String, _ second: String) -> Bool {
+        first.compare(second, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) == .orderedSame
+    }
 }
 
 /// One of a song's artists, with the id their page opens by.

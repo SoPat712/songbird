@@ -176,8 +176,7 @@ private final class PlayerSleepTimerState {
 
     private func belongs(_ entry: QueueEntry) -> Bool {
         guard let album else { return entry.id == entryID }
-        if let albumID = album.albumId { return entry.track.albumId == albumID }
-        return entry.track.album == album.album && entry.track.artist == album.artist
+        return entry.track.isOnSameAlbum(as: album)
     }
 
     /// Read from the queue each time, since shuffling, moving or removing songs changes which one is last.

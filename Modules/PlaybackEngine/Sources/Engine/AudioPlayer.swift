@@ -1075,7 +1075,7 @@ public final class AudioPlayer {
         else { return }
         let rate = graph.format.sampleRate
         let seconds = settings.crossfadeSeconds
-        let sameAlbum = song.track.albumId != nil && song.track.albumId == next.track.albumId
+        let sameAlbum = song.track.isOnSameAlbum(as: next.track)
         let canFade =
             seconds > 0 && (settings.crossfadeInsideAlbums || !sameAlbum)
             && (song.duration ?? 0) >= 2 * seconds && (next.duration ?? 0) >= 2 * seconds
