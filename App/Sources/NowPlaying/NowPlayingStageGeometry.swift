@@ -17,7 +17,8 @@ enum NowPlayingStageSize: Int, CaseIterable, Comparable, Sendable {
 /// What the phone's player shows with its cover, and how large, from what was asked for.
 ///
 /// Upright, Up next always has the page: beside the big cover there was room for two songs. So the big cover has the
-/// lyrics under it, or for a song without any the words that say so.
+/// lyrics under it, or for a song without any the words that say so. Up next shows only when it was asked for: coming by
+/// itself in place of lyrics a song doesn't have, it looked chosen, and its button had nothing to go back to.
 struct NowPlayingStagePage: Equatable, Sendable {
     enum Request: CaseIterable, Sendable {
         case lyrics, queue
@@ -32,10 +33,11 @@ struct NowPlayingStagePage: Equatable, Sendable {
     init(_ request: Request, isSideways: Bool, isFull: Bool, hasLyrics: Bool) {
         let showsLyrics = request == .lyrics && hasLyrics
         if isSideways {
-            showsQueue = !showsLyrics
-            size = isFull ? .full : .half
+            // A server without lyrics has nothing else to put beside the cover.
+            showsQueue = request != .lyrics
+            size = isFull && (showsQueue || showsLyrics) ? .full : .half
         } else {
-            showsQueue = request == .queue || (request == .lyrics && !hasLyrics && isFull)
+            showsQueue = request == .queue
             size = showsQueue || (showsLyrics && isFull) ? .full : .half
         }
     }
@@ -456,8 +458,6 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     var controlsHeight: CGFloat = 104
     /// How many of the small buttons there are; without any, their row takes no room.
     var smallButtonCount = 4
-    /// Room over Up next for a line that says why it shows.
-    var noteHeight: CGFloat = 0
     /// Used while the phone lies sideways.
     var sidewaysLayout = NowPlayingSidewaysLayout()
     /// A wide window on an iPad, whichever way it is held. `isSideways` is set with it: nothing hides there, the line
@@ -650,12 +650,12 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             let name = CGRect(
                 x: cover.maxX + 14, y: cover.midY - nameHeight * Self.smallNameScale / 2,
                 width: max(1, size.width - margin - cover.maxX - 14), height: nameHeight * Self.smallNameScale)
-            let top = max(cover.maxY, name.maxY) + 12 + noteHeight
+            let top = max(cover.maxY, name.maxY) + 12
             return NowPlayingStagePlacement(
                 cover: cover, coverRadius: Self.smallRadius, name: name,
                 // Above the lyrics all the way here from under the big cover.
                 nameBelow: NowPlayingStageNamePlace(
-                    frame: CGRect(x: margin, y: top - noteHeight - 8 - nameHeight, width: width, height: nameHeight),
+                    frame: CGRect(x: margin, y: top - 8 - nameHeight, width: width, height: nameHeight),
                     opacity: 0),
                 nameBeside: NowPlayingStageNamePlace(frame: name, scale: Self.smallNameScale, opacity: 1),
                 pane: CGRect(x: margin, y: top, width: width, height: max(1, paneBottom - top)), lyricsScale: 1,
@@ -665,7 +665,7 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             let side = min(width, max(120, coverRoom - 16 - 18 - nameHeight - 8 - 150))
             let cover = CGRect(x: (size.width - side) / 2, y: 16, width: side, height: side)
             let name = CGRect(x: margin, y: cover.maxY + 18, width: width, height: nameHeight)
-            let top = name.maxY + 8 + noteHeight
+            let top = name.maxY + 8
             return NowPlayingStagePlacement(
                 cover: cover, coverRadius: Self.bigRadius, name: name,
                 nameBelow: NowPlayingStageNamePlace(frame: name, opacity: 1), nameBeside: hiddenNameBeside(cover),
@@ -837,7 +837,6 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
                 height: controlsHeight)
         }
 
-        paneTop += noteHeight
         // Nothing over or under the lyrics: they run on to the screen's edge.
         if paneBottom == bottom { paneBottom = size.height }
         let pane = CGRect(x: textX, y: paneTop, width: textWidth, height: max(1, paneBottom - paneTop))
@@ -1015,7 +1014,7 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         lyricsScale: CGFloat, divider: CGFloat
     ) -> NowPlayingStagePlacement {
         let name = barName(bar, besideCover: besideCover)
-        let top = sidewaysTop + noteHeight
+        let top = sidewaysTop
         let pane = CGRect(
             x: paneX, y: top, width: max(1, paneWidth), height: max(1, bar.controls.frame.minY - top))
         let natural = pane.width / lyricsColumn(size.width - sidewaysMargin * 2)
@@ -1093,9 +1092,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         func sided(_ frame: CGRect) -> CGRect {
             isLeading ? frame : frame.offsetBy(dx: page.minX + page.maxX - frame.minX - frame.maxX, dy: 0)
         }
-        let top = paneTop + noteHeight
         // Nothing is under the lyrics: they run on to the screen's edge.
-        let pane = CGRect(x: page.minX, y: top, width: page.width, height: max(1, size.height - top))
+        let pane = CGRect(x: page.minX, y: paneTop, width: page.width, height: max(1, size.height - paneTop))
         let cover = sided(cover)
         let name = sided(name)
         let natural = pane.width / lyricsColumn(page.width)

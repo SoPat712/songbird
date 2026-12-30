@@ -94,10 +94,19 @@ struct NowPlayingStageGeometryTests {
         #expect(page(.lyrics, isFull: false).size == .half)
         #expect(page(.lyrics, isFull: true).size == .full)
         #expect(!page(.lyrics, isFull: true).showsQueue)
-        // A song without lyrics keeps the big cover if that is what shows, and has Up next where lyrics had the page.
-        #expect(!page(.lyrics, isFull: false, hasLyrics: false).showsQueue)
-        #expect(page(.lyrics, isFull: true, hasLyrics: false).showsQueue)
         #expect(page(.cover, isFull: true, hasLyrics: false).size == .half)
+    }
+
+    /// Up next came by itself where lyrics had the page, and pressing its button did not send it away.
+    @Test(arguments: [false, true])
+    func aSongWithoutLyricsHasTheCoverAndUpNextOnlyWhenAsked(isSideways: Bool) {
+        for isFull in [false, true] {
+            let page = NowPlayingStagePage(.lyrics, isSideways: isSideways, isFull: isFull, hasLyrics: false)
+            #expect(!page.showsQueue && page.size == .half, "\(isFull)")
+            #expect(
+                NowPlayingStagePage(.queue, isSideways: isSideways, isFull: isFull, hasLyrics: false).showsQueue,
+                "\(isFull)")
+        }
     }
 
     @Test func sidewaysUpNextStandsBesideTheCover() {
@@ -107,7 +116,7 @@ struct NowPlayingStageGeometryTests {
             #expect(queue.showsQueue && queue.size == size)
             let lyrics = NowPlayingStagePage(.lyrics, isSideways: true, isFull: isFull, hasLyrics: true)
             #expect(!lyrics.showsQueue && lyrics.size == size)
-            #expect(NowPlayingStagePage(.lyrics, isSideways: true, isFull: isFull, hasLyrics: false).showsQueue)
+            // Beside the cover, a server without lyrics has nothing else to show.
             #expect(NowPlayingStagePage(.cover, isSideways: true, isFull: isFull, hasLyrics: false).showsQueue)
         }
     }

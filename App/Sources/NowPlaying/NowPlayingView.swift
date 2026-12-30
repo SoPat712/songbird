@@ -623,9 +623,8 @@ struct NowPlayingView: View {
             size: CGSize(width: size.width, height: size.height + bottomInset), bottomInset: bottomInset,
             isSideways: stageLiesSideways, nameHeight: stageNameHeight, controlsHeight: stageControlsHeight,
             smallButtonCount: stageSmallButtons(isSideways: stageLiesSideways).count,
-            noteHeight: stageSaysNoLyrics ? 26 : 0, sidewaysLayout: sideways.layout,
-            isTablet: stageIsTablet(width: size.width), nameWidth: stageNameWidth, hasLyricsButton: supportsLyrics,
-            sleepTimerRuns: isPadDevice && player.sleepTimer != nil
+            sidewaysLayout: sideways.layout, isTablet: stageIsTablet(width: size.width), nameWidth: stageNameWidth,
+            hasLyricsButton: supportsLyrics, sleepTimerRuns: isPadDevice && player.sleepTimer != nil
         )
     }
 
@@ -640,19 +639,6 @@ struct NowPlayingView: View {
                 if player.currentTrack != nil {
                     stageUpNextCard(pane)
                         .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
-                    if stageSaysNoLyrics {
-                        Text("No lyrics for this song")
-                            .font(.footnote)
-                            .foregroundStyle(foreground.dimmed(0.6))
-                            .frame(
-                                width: pane.width - geometry.queueInset(pane) * 2, height: geometry.noteHeight,
-                                alignment: .topLeading
-                            )
-                            .offset(x: pane.midX - geometry.size.width / 2, y: pane.minY - geometry.noteHeight)
-                            .allowsHitTesting(false)
-                            .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
-                            .transition(.opacity)
-                    }
                 }
                 NowPlayingGrabber(color: foreground, dismiss: { dismiss() })
                     .padding(.top, -5)
@@ -674,7 +660,6 @@ struct NowPlayingView: View {
             }
         }
         .overlay(alignment: .top) { stageTimingBar(pane, geometry: geometry) }
-        .animation(NowPlayingTransition.fade, value: stageSaysNoLyrics)
         .modifier(
             NowPlayingArranging(
                 isOn: isArranging, settings: $sideways, geometry: geometry,
@@ -696,6 +681,8 @@ struct NowPlayingView: View {
         .onChange(of: stageSize) { _, size in
             // The small cover has no room for the notes, also when the next song brings its lyrics by itself.
             if size == .full { showsNotes = false }
+            // The big cover comes with its controls, also for a song without lyrics after some that filled the page.
+            if size == .half { showControls() }
         }
         .onChange(of: stageLyricsResolution, initial: true) { _, resolution in
             // The page keeps its shape while the next song's lyrics are looked up.
@@ -706,9 +693,6 @@ struct NowPlayingView: View {
             }
         }
     }
-
-    /// The lyrics were asked for and there are none, so Up next shows in their place and says why.
-    private var stageSaysNoLyrics: Bool { showsQueue && mode == .lyrics && supportsLyrics && songLacksLyrics }
 
     private enum StageLyricsResolution { case loading, none, some }
 
@@ -1043,12 +1027,24 @@ struct NowPlayingView: View {
     /// A pull, the lit button or a tap on the small cover changed how much of the page the lyrics or Up next take.
     private func resizeStage(_ size: NowPlayingStageSize) {
         if size == .full { showsNotes = false }
+        let showedQueue = stagePageNow.showsQueue
+        // The size chosen for lyrics is kept for the next song that has some.
+        let lacksLyrics = supportsLyrics && songLacksLyrics
+        if lacksLyrics, !showedQueue, size == .full {
+            // There are none to fill the page with.
+            selectMode(.queue)
+            if stageLook.isSideways { sideways.hidesCover = true }
+            return
+        }
         guard !stageLook.isSideways else {
             sideways.hidesCover = size == .full
             stageLook.coverIsClear = false
             return
         }
-        let showedQueue = stagePageNow.showsQueue
+        if lacksLyrics, showedQueue, size == .half {
+            selectMode(.cover)
+            return
+        }
         paneIsFull = size == .full
         // Upright, the big cover has the lyrics with it, never Up next.
         if size == .half, showedQueue { selectMode(.cover) }
@@ -1060,8 +1056,9 @@ struct NowPlayingView: View {
     private func pressStageButton(_ pane: NowPlayingMode) {
         let page = stagePageNow
         guard page.showsQueue == (pane == .queue) else { return selectMode(pane) }
-        if page.showsQueue, !stageLook.isSideways, supportsLyrics, !songLacksLyrics {
-            // Upright, Up next has only one size: the lit button goes back to the lyrics, in the size they had.
+        if page.showsQueue, supportsLyrics, !stageLook.isSideways || songLacksLyrics {
+            // Upright, Up next has only one size: the lit button goes back to the lyrics, in the size they had. So it
+            // does sideways for a song without any, whose cover then has the page.
             selectMode(.lyrics)
         } else {
             resizeStage(page.size == .full ? .half : .full)
