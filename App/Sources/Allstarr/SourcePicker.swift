@@ -36,15 +36,6 @@ final class SourcePicker {
         }
     }
 
-    /// The playing song before it was to go over to another source, and where it came from then.
-    private struct Origin {
-        let songId: String
-        let entryId: UUID?
-        let provider: AllstarrProvider?
-        /// How often a source had been given up for it by then.
-        let timesGivenUp: Int
-    }
-
     private(set) var offers: [String: PlayFromOffer] = [:]
     /// The song whose pick is on its way to the server.
     var saving: String? { picks.saving }
@@ -53,7 +44,6 @@ final class SourcePicker {
     @ObservationIgnored private var source: ItemFactsConnectionID?
     private let picks = SourcePicks()
     @ObservationIgnored private var lastSave: Task<Void, any Error>?
-    @ObservationIgnored private var origin: Origin?
 
     /// Whether the listener can choose where the song plays from. A song of their own plays from its file.
     static func isOffered(for itemId: String, factsStore: ItemFactsStore?, accounts: AccountManager?) -> Bool {
@@ -145,13 +135,7 @@ final class SourcePicker {
             return nil
         }
         let earlier = AllstarrPlaybackRequests.latest(for: id)
-        var before: Origin?
-        if case .changeOver = step {
-            before = Origin(
-                songId: id, entryId: player.queue.current?.id, provider: provider(of: id, in: context),
-                timesGivenUp: SourceChanges.timesGivenUp(for: id))
-            origin = before
-        }
+        let playing = player.currentTrack?.id == id ? provider(of: id, in: context) : nil
         context.factsStore?.forgetOrigin(of: id)
         switch step {
         case .remember: player.recordingChanged(forTrackID: id)
@@ -162,7 +146,7 @@ final class SourcePicker {
         }
         Task { await context.factsStore?.refresh([id]) }
         guard step != .remember, let wanted else { return nil }
-        return { [self] in await follow(wanted, of: id, after: earlier, before: before, in: context) }
+        return { [self] in await follow(wanted, of: id, after: earlier, playing: playing, in: context) }
     }
 
     /// Whether the playing song comes from the chosen service already, and isn't on its way to another. What the server
@@ -174,14 +158,8 @@ final class SourcePicker {
         return PlayFromChoices.service(provider.id) == PlayFromChoices.service(wanted.id)
     }
 
-    /// The service the playing song is heard from. While another source opens, and after that one was given up, the
-    /// server already speaks of the new stream, which nobody hears.
+    /// The service the playing song is heard from.
     private func provider(of itemId: String, in context: Context) -> AllstarrProvider? {
-        if let origin, origin.songId == itemId, origin.entryId == context.player.queue.current?.id,
-            context.player.isChangingSource || SourceChanges.timesGivenUp(for: itemId) != origin.timesGivenUp
-        {
-            return origin.provider
-        }
         guard let store = context.factsStore else { return nil }
         let now = store.source(
             for: store.facts(for: itemId), playback: store.playback(for: itemId), itemId: itemId)
@@ -244,7 +222,8 @@ final class SourcePicker {
     /// Waits until the song has gone over to its new source, or a started one has it, and says so if that isn't the
     /// service that was chosen, or if the song plays on from the old one: the pick seemed to do nothing.
     private func follow(
-        _ wanted: AllstarrProvider, of itemId: String, after earlier: String?, before: Origin?, in context: Context
+        _ wanted: AllstarrProvider, of itemId: String, after earlier: String?, playing: AllstarrProvider?,
+        in context: Context
     ) async {
         let account = context.source.accountId
         var tries = 0
@@ -255,7 +234,7 @@ final class SourcePicker {
             // Until then what the server says isn't what is heard. The player gives a source up by itself.
             guard !context.player.isChangingSource else { continue }
             tries += 1
-            let isGivenUp = before.map { SourceChanges.timesGivenUp(for: itemId) != $0.timesGivenUp } ?? false
+            let isGivenUp = context.player.sourceChange == .failed
             var attempts: AllstarrPlaybackAttempts?
             if let request = AllstarrPlaybackRequests.latest(for: itemId), request != earlier {
                 attempts = try? await context.service?.playbackAttempts(requestId: request)
@@ -263,7 +242,7 @@ final class SourcePicker {
             guard !Task.isCancelled else { return }
             let notice: String?
             if isGivenUp {
-                notice = SourcePickNotice.text(wanted: wanted, givenUpAfter: attempts, playing: before?.provider)
+                notice = SourcePickNotice.text(wanted: wanted, givenUpAfter: attempts, playing: playing)
             } else if let attempts, attempts.isSettled {
                 notice = SourcePickNotice.text(wanted: wanted, attempts: attempts)
             } else {
