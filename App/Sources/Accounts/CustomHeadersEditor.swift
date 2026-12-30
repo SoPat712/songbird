@@ -123,7 +123,7 @@ struct CustomHeadersEditor: View {
                         LoadingDots(size: .small)
                             .accessibilityLabel("Saving headers")
                     } else {
-                        Button("Done", action: done)
+                        Button(action: done) { BarButtonLabel("Done") }
                             .disabled(rows.contains { problem(with: $0) != nil })
                     }
                 }

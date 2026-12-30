@@ -41,6 +41,17 @@ private struct SettingsTheme: ViewModifier {
     }
 }
 
+/// The words of a button in the top bar of a page in its own colors. The system draws those the same whether the button
+/// can be used or not, since the page sets their color.
+struct BarButtonLabel: View {
+    let title: LocalizedStringKey
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ title: LocalizedStringKey) { self.title = title }
+
+    var body: some View { Text(title).opacity(isEnabled ? 1 : 0.4) }
+}
+
 private struct SettingsSurface: ViewModifier {
     var cornerRadius: CGFloat
     var usesGlass: Bool

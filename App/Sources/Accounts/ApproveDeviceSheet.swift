@@ -101,7 +101,7 @@ struct ApproveDeviceSheet: View {
                     if hasButtonOnTop {
                         ToolbarItem(placement: .confirmationAction) {
                             if sentCode == nil {
-                                Button("Approve", action: send)
+                                Button(action: send) { BarButtonLabel("Approve") }
                                     .disabled(!QuickConnectCode.isComplete(typed))
                             } else {
                                 LoadingDots(size: .small)
