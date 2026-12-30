@@ -22,12 +22,33 @@ struct StreamClock: Sendable {
 final class StreamStandIn: Sendable {
     static let patience: TimeInterval = 60
 
-    private let isPlaying = Mutex(true)
+    private struct State {
+        var isPlaying = true
+        var request: (id: String, songID: String)?
+    }
 
-    func end() { isPlaying.withLock { $0 = false } }
+    private let state = Mutex(State())
+
+    /// The song went over to the source that was opening, or that one was given up.
+    func end(isReplaced: Bool) {
+        let request = state.withLock { state in
+            defer { state = State(isPlaying: false) }
+            return state.request
+        }
+        if isReplaced, let request { AllstarrPlaybackRequests.record(request.id, songID: request.songID) }
+    }
+
+    /// Holds the request of the stream that is opening, which isn't the song's until it is heard. Returns false for one
+    /// that is.
+    func holdsRequest(_ id: String, songID: String) -> Bool {
+        state.withLock { state in
+            if state.isPlaying { state.request = (id, songID) }
+            return state.isPlaying
+        }
+    }
 
     func startupTimeout(insteadOf ordinary: TimeInterval) -> TimeInterval {
-        isPlaying.withLock { $0 } ? max(ordinary, Self.patience) : ordinary
+        state.withLock { $0.isPlaying } ? max(ordinary, Self.patience) : ordinary
     }
 }
 
@@ -83,10 +104,14 @@ enum StreamDiagnostics {
     }
 
     /// Keeps allstarr's playback request id from a stream response, error answers included, for problem reports.
-    static func recordPlaybackRequest(_ response: HTTPURLResponse, ofFile isFile: Bool = false) {
+    static func recordPlaybackRequest(
+        _ response: HTTPURLResponse, ofFile isFile: Bool = false, standIn: StreamStandIn? = nil
+    ) {
         guard let value = response.value(forHTTPHeaderField: "X-Allstarr-Playback-Request"), let url = response.url
         else { return }
-        AllstarrPlaybackRequests.record(value, songID: songID(from: url), ofFile: isFile)
+        let songID = songID(from: url)
+        let isOpening = standIn?.holdsRequest(value, songID: songID) == true
+        AllstarrPlaybackRequests.record(value, songID: songID, as: isFile ? .file : isOpening ? .opening : .stream)
     }
 
     static func record(
@@ -117,11 +142,16 @@ enum StreamDiagnostics {
 /// The latest allstarr playback request per song (from `X-Allstarr-Playback-Request` on stream responses), so a problem
 /// report about a song can carry the server's trace of how it was played.
 public enum AllstarrPlaybackRequests {
+    /// What a request brought: the stream that is heard, the song's whole file, or a stream that opens while the song
+    /// plays from another one.
+    enum Kind { case stream, file, opening }
+
     /// The song's last stream, and the whole file that has come since then, if one has. A download can end while its
     /// song streams, from another service than the one that is heard.
     private struct Requests {
         var stream: String?
         var file: String?
+        var latest: String?
     }
 
     private static let requests = Mutex<[String: Requests]>([:])
@@ -135,22 +165,30 @@ public enum AllstarrPlaybackRequests {
         StreamDiagnostics.recordPlaybackRequest(response, ofFile: true)
     }
 
-    static func record(_ value: String, songID: String, ofFile isFile: Bool = false) {
+    static func record(_ value: String, songID: String, as kind: Kind = .stream) {
         let id = value.trimmingCharacters(in: .whitespaces).lowercased()
         guard id.count == 32, id.allSatisfy(\.isHexDigit) else { return }
         let isNew = requests.withLock { requests in
             if requests.count > 200 { requests.removeAll() }
-            let earlier = requests[songID]
-            guard id != (isFile ? earlier?.file : earlier?.stream) else { return false }
-            requests[songID] = isFile ? Requests(stream: earlier?.stream, file: id) : Requests(stream: id)
+            var song = requests[songID] ?? Requests()
+            defer { requests[songID] = song }
+            song.latest = id
+            switch kind {
+            case .stream where song.stream != id:
+                song.stream = id
+                song.file = nil
+            case .file where song.file != id:
+                song.file = id
+            default: return false
+            }
             return true
         }
         if isNew { NotificationCenter.default.post(name: didRecord, object: songID) }
     }
 
-    /// The song's latest request id, hyphenated as the report contract's GUID (8-4-4-4-12).
+    /// The song's latest request id, whatever it brought, hyphenated as the report contract's GUID (8-4-4-4-12).
     public static func latest(for songID: String) -> String? {
-        requests.withLock { $0[songID] }.flatMap { $0.file ?? $0.stream }.map(hyphenated)
+        requests.withLock { $0[songID]?.latest }.map(hyphenated)
     }
 
     /// The request id of the song's last stream, whatever file has come since.
@@ -1151,7 +1189,7 @@ extension StreamCache: StreamSessionClient {
             completionHandler(.cancel)
             return
         }
-        StreamDiagnostics.recordPlaybackRequest(http)
+        StreamDiagnostics.recordPlaybackRequest(http, standIn: standIn)
         message = nil
         do {
             guard let url = response.url else { throw URLError(.badURL) }

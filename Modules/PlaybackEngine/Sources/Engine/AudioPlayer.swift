@@ -517,7 +517,7 @@ public final class AudioPlayer {
         successorTimeout?.cancel()
         successorTimeout = nil
         successor = nil
-        settled.standIn?.end()
+        settled.standIn?.end(isReplaced: isTaken)
         if !isTaken { settled.cancel() }
         sourceChange = isTaken ? .changed : .failed
         (resolver as? any LocalCopyDiscarding)?.chosenSourceSettled(for: settled.track, isTaken: isTaken)

@@ -2002,7 +2002,7 @@ extension ProgressiveStream: URLSessionDataDelegate {
             completionHandler(.cancel)
             return
         }
-        StreamDiagnostics.recordPlaybackRequest(http)
+        StreamDiagnostics.recordPlaybackRequest(http, standIn: standIn)
         message = nil
         if StreamResponse.isWebPage(http) {
             log(event: "status", reason: "page")
