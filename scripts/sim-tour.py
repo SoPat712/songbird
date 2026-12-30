@@ -143,6 +143,7 @@ ROUTES = SIGNED_OUT_ROUTES + (
     "settings-playback:tuning",
     "settings-eq",
     "settings-swipes",
+    "settings-server",
     "settings-downloads",
     "settings-storage",
     "settings-scrobbling",
