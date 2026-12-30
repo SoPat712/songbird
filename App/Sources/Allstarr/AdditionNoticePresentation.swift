@@ -150,6 +150,20 @@ struct AdditionNotice: Equatable {
     }
 }
 
+extension AllstarrAdditionUpdate {
+    /// How long a library that was told of a new file may take to show it.
+    static let patienceWithTheLibrary: Duration = .seconds(600)
+
+    /// The end of an add whose file is in place, for a library that never says that it shows it: one that isn't scanned,
+    /// or passes the file over. Its notice stood on every page for good. Nil for an add that is still being made.
+    var endedUnseen: AllstarrAdditionUpdate? {
+        guard state == .added, isOnItsWay else { return nil }
+        var ended = self
+        ended.steps.step = nil
+        return ended
+    }
+}
+
 /// Which notice is on screen, and which wait behind it when several adds run at once: a result is never replaced
 /// by another add's word before it was seen. A tap puts a notice away, not its add: the add's next step, and its
 /// result, show again. Hearing the same word twice changes nothing.

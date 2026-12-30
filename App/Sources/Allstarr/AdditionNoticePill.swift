@@ -139,6 +139,11 @@ struct AdditionNoticeOverlay: ViewModifier {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
                 center.setSmall(true)
             }
+            .task(id: center.board.shown?.update.endedUnseen) {
+                guard let ended = center.board.shown?.update.endedUnseen else { return }
+                do { try await Task.sleep(for: AllstarrAdditionUpdate.patienceWithTheLibrary) } catch { return }
+                center.show(ended)
+            }
             .sheet(item: $details) { SongDetailsSheet(song: $0) }
             #if DEBUG
         .task {

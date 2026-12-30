@@ -171,11 +171,3 @@ enum SongFormatting {
             .formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
     }
 }
-
-extension AllstarrAudioFacts {
-    /// What a copy on this iPhone holds, told like a stream.
-    init(sound: AudioQuality) {
-        self.init(
-            codec: sound.codec, bitDepth: sound.bitDepth, sampleRate: sound.sampleRate, bitrate: sound.bitrate)
-    }
-}
