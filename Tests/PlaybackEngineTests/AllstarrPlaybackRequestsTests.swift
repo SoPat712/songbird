@@ -76,6 +76,19 @@ struct AllstarrPlaybackRequestsTests {
         #expect(AllstarrPlaybackRequests.latest(for: songID) == chosen)
     }
 
+    /// A signed link to a song's audio ends in its token, which is no song and isn't kept as one.
+    @Test func aSignedLinksRequestIsNotKeptUnderItsToken() throws {
+        let url = try #require(URL(string: "http://server/allstarr/v1/stream/signed-token"))
+        let response = try #require(
+            HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: nil,
+                headerFields: ["X-Allstarr-Playback-Request": "44444444444444444444444444444444"]
+            ))
+        AllstarrPlaybackRequests.note(response)
+        StreamDiagnostics.recordPlaybackRequest(response)
+        #expect(AllstarrPlaybackRequests.latest(for: "signed-token") == nil)
+    }
+
     @Test func malformedValuesAreIgnored() throws {
         let url = try #require(URL(string: "http://server/Audio/song-3/stream"))
         let response = try #require(

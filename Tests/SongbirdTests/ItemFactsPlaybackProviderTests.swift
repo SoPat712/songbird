@@ -281,6 +281,41 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem(nil)
     }
 
+    /// A download through a signed link has no request to ask about: the server names its service with the link. The
+    /// stream from before it says nothing about a play from the file.
+    @Test func aFileThatCameWithItsServiceIsNotAskedAbout() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let account = try await insertAccount(in: database)
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(itemId: "song", provider: "heard", delivered: true)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+        let asked = await transport.playbackCount
+
+        SongFileOrigin(itemId: "song", accountId: UUID(), provider: provider("another account's")).announce()
+        SongFileOrigin(itemId: "song", accountId: account.id, provider: provider("downloaded")).announce()
+        #expect(store.currentOrigin == provider("heard"))
+        #expect(store.playback(for: "song")?.provider == provider("heard"))
+
+        store.setCurrentItem("song")
+        #expect(store.currentOrigin == provider("downloaded"))
+        #expect(store.playback(for: "song") == nil)
+        for _ in 0..<8 { await Task.yield() }
+        #expect(await transport.playbackCount == asked)
+
+        // Streamed again, it is the stream's.
+        store.streamRequestID = { _ in "again" }
+        store.streamAnswered(for: "song")
+        await store.playbackCompletion?.value
+        #expect(store.currentOrigin == provider("heard"))
+        store.setCurrentItem(nil)
+    }
+
     /// The listener picks another service while the server is asked about the file that came before.
     @Test func anAnswerAboutAFileFromBeforeThePickIsDropped() async throws {
         let gate = PlaybackProviderGate()

@@ -90,6 +90,8 @@ actor DownloadEngine {
         let container: String?
         /// The address the link was asked at, which is the one it points to.
         let server: URL
+        /// The service the server takes the song from.
+        let provider: AllstarrProvider?
     }
     private var links: [Key: ResolvedLink] = [:]
     private let resolveSession: URLSession
@@ -1073,8 +1075,17 @@ actor DownloadEngine {
             url: answer.url, cacheKey: answer.cacheKey,
             // The server signs a link for twelve hours; an answer without the time is taken at that.
             expiresAt: answer.expiresAt ?? Date().addingTimeInterval(12 * 3_600),
-            quality: record.quality, container: container == "adts" ? "aac" : container, server: server.baseURL
+            quality: record.quality, container: container == "adts" ? "aac" : container, server: server.baseURL,
+            provider: answer.provider
         )
+    }
+
+    /// Notes which service a finished song came from, for its plays from this iPhone: a link's answer doesn't name its
+    /// song, so nobody could ask the server afterwards. A song of the library has no service to show.
+    private func note(_ provider: AllstarrProvider?, of key: Key) async {
+        guard let provider, key.itemId.hasPrefix("ext-") else { return }
+        try? await database?.saveSongOrigin(provider, for: key.itemId, accountId: key.accountId)
+        await SongFileOrigin(itemId: key.itemId, accountId: key.accountId, provider: provider).announce()
     }
 
     /// Remembers the link a try fetches. A new link that names another copy than the one before can't continue the
@@ -1193,6 +1204,7 @@ actor DownloadEngine {
                 try database?.saveDownload(record)
                 records[key] = record
                 errorMessage = nil
+                await note(link?.provider, of: key)
             } catch {
                 try? FileManager.default.removeItem(at: file)
                 record.state = "failed"

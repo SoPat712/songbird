@@ -93,6 +93,12 @@ enum StreamDiagnostics {
     private static let logger = AppLog("stream")
 
     static func songID(from url: URL) -> String {
+        namedSongID(in: url) ?? url.lastPathComponent
+    }
+
+    /// The song an address names, or nil for one that names none, as a signed link to a song's audio: that ends in the
+    /// link's token.
+    private static func namedSongID(in url: URL) -> String? {
         let path =
             URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath
             .split(separator: "/").map(String.init) ?? []
@@ -100,16 +106,16 @@ enum StreamDiagnostics {
         if let marker = path.lastIndex(where: { $0 == "Audio" || $0 == "Items" }), path.indices.contains(marker + 1) {
             return path[marker + 1].removingPercentEncoding ?? path[marker + 1]
         }
-        return url.lastPathComponent
+        return nil
     }
 
     /// Keeps allstarr's playback request id from a stream response, error answers included, for problem reports.
     static func recordPlaybackRequest(
         _ response: HTTPURLResponse, ofFile isFile: Bool = false, standIn: StreamStandIn? = nil
     ) {
-        guard let value = response.value(forHTTPHeaderField: "X-Allstarr-Playback-Request"), let url = response.url
+        guard let value = response.value(forHTTPHeaderField: "X-Allstarr-Playback-Request"),
+            let songID = response.url.flatMap(namedSongID)
         else { return }
-        let songID = songID(from: url)
         let isOpening = standIn?.holdsRequest(value, songID: songID) == true
         AllstarrPlaybackRequests.record(value, songID: songID, as: isFile ? .file : isOpening ? .opening : .stream)
     }
