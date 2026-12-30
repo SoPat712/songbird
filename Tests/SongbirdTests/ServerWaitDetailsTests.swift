@@ -72,6 +72,15 @@ struct ServerWaitDetailsTests {
         #expect(attempts.provider == nil)
     }
 
+    /// The server leaves the attempts out where no service failed, which is an answer too.
+    @Test func aPlaybackNoServiceFailedForIsSettled() throws {
+        let json = Data(#"{"outcome": "played", "provider": {"id": "deezer", "name": "Deezer"}}"#.utf8)
+        let attempts = try #require(try AllstarrPlaybackAttempts(status: json))
+        #expect(attempts.isSettled && !attempts.failed && attempts.attempts.isEmpty)
+        #expect(attempts.provider?.id == "deezer")
+        #expect(ServerWaitSummary.text(attempts) == nil)
+    }
+
     /// A playback answer without attempts (a server before the feature) has none to show.
     @Test func anAnswerWithoutAttemptsHasNone() throws {
         #expect(try AllstarrPlaybackAttempts(status: Data(#"{"provider": {"id": "deezer"}}"#.utf8)) == nil)
