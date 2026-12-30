@@ -122,6 +122,8 @@ public final class ItemFactsStore {
     @ObservationIgnored private var active = false
     @ObservationIgnored private var currentItemId: String?
     @ObservationIgnored private var playbackRequest = UUID()
+    /// The stream request the current playback was read by.
+    @ObservationIgnored private var playbackStream: String?
     /// The id allstarr gave a song's stream (`X-Allstarr-Playback-Request`), when the player has opened one.
     @ObservationIgnored var streamRequestID: @MainActor (String) -> String? = {
         AllstarrPlaybackRequests.latest(for: $0)
@@ -496,6 +498,7 @@ public final class ItemFactsStore {
     public func setCurrentItem(_ itemId: String?) {
         currentItemId = itemId
         currentPlayback = nil
+        playbackStream = nil
         playbackTask?.cancel()
         playbackTask = nil
         if let itemId { request([itemId]) }
@@ -503,11 +506,12 @@ public final class ItemFactsStore {
     }
 
     /// The current song's stream has answered (its request id is known now): asks for the playback again while
-    /// what is delivered is still unknown.
+    /// what is delivered is still unknown, and when the song was opened anew: another service can bring it then, as
+    /// after the listener picked one while it played.
     public func streamAnswered(for itemId: String) {
-        guard itemId == currentItemId, currentPlayback?.delivered == nil || currentPlayback?.provider == nil else {
-            return
-        }
+        guard itemId == currentItemId else { return }
+        let isKnown = currentPlayback?.delivered != nil && currentPlayback?.provider != nil
+        guard !isKnown || playbackStream != streamRequestID(itemId) else { return }
         refreshPlayback()
     }
 
@@ -1395,7 +1399,8 @@ public final class ItemFactsStore {
                     self.playbackRequest == request, self.currentItemId == itemId
                 else { return }
                 var playback: PlaybackFacts?
-                if let stream = self.streamRequestID(itemId),
+                let stream = self.streamRequestID(itemId)
+                if let stream,
                     var served = try? await service.playback(requestId: stream, session: session)
                 {
                     guard !Task.isCancelled, self.generation == version,
@@ -1406,14 +1411,19 @@ public final class ItemFactsStore {
                 }
                 if let playback {
                     hasAnswer = true
-                    if self.currentPlayback != playback { self.currentPlayback = playback }
+                    // What the song's last stream was stays for the first tries, so that a jump in the song doesn't
+                    // take its mark away until the server has written down the new one.
+                    if playback.provider != nil || self.currentPlayback?.provider == nil || attempt >= 2 {
+                        if self.currentPlayback != playback { self.currentPlayback = playback }
+                        self.playbackStream = stream
+                    }
                     self.reconcilePlaybackProvider()
                     guard playback.provider == nil else {
                         self.playbackTask = nil
                         return
                     }
                 }
-                if attempt == 2, !hasAnswer {
+                if attempt == 2, !hasAnswer, self.playbackStream == nil {
                     self.currentPlayback = nil
                     self.reconcilePlaybackProvider()
                 }
