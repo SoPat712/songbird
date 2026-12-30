@@ -354,6 +354,110 @@ struct StreamConnectionTests {
         #expect(rendered.suffix(1024).allSatisfy { abs($0 - 0.3) < 1e-6 })
     }
 
+    // MARK: Another source for the playing song
+
+    /// The service the listener chose took fifteen seconds to answer, and the song was silent for all of them. It plays
+    /// on from the source it has, and goes over at the same place in the song once the new one has audio.
+    @Test @MainActor func aSongPlaysOnUntilTheChosenSourceIsReady() async throws {
+        let (player, resolver) = Self.playerWithTwoSources(second: .init(frames: Self.minute, signal: .ramp))
+        defer { player.stop() }
+        try await player.prepareForRendering()
+        let step = 1_024
+        var rendered = try Self.render(player, frames: 40 * step)
+        player.openAgain(trackID: "song")
+        rendered += try Self.render(player, frames: 40 * step)
+        #expect(player.status == .playing)
+        resolver.gate.open()
+        try await player.prepareForRendering()
+        rendered += try Self.render(player, frames: 40 * step)
+
+        #expect(resolver.discarded == ["song"])
+        // Both sources hold the same song, whose samples count up: no gap, no repeat and no jump.
+        for index in rendered.indices {
+            let expected = Float(Double(index) / 1_000_000)
+            guard abs(rendered[index] - expected) > 1e-5 else { continue }
+            Issue.record("sample \(index) is \(rendered[index]), not \(expected)")
+            return
+        }
+        #expect(resolver.opened.last == "second")
+    }
+
+    @Test @MainActor func aChosenSourceThatFailsLeavesTheSongPlaying() async throws {
+        let (player, resolver) = Self.playerWithTwoSources(
+            second: .init(frames: Self.minute, signal: .constant(0.9), failsToOpen: true))
+        defer { player.stop() }
+        var errors: [String] = []
+        player.onError = { track, _ in errors.append(track.id) }
+        try await player.prepareForRendering()
+        _ = try Self.render(player, frames: 4_096)
+        player.openAgain(trackID: "song")
+        resolver.gate.open()
+        try await player.prepareForRendering()
+        let rendered = try Self.render(player, frames: 8_192)
+
+        #expect(errors.isEmpty)
+        #expect(player.status == .playing)
+        #expect(abs(rendered[8_191] - Float(Double(4_096 + 8_191) / 1_000_000)) < 1e-5)
+    }
+
+    @Test @MainActor func aSeekTakesTheOpeningSourceAlong() async throws {
+        let (player, resolver) = Self.playerWithTwoSources(second: .init(frames: Self.minute, signal: .constant(0.9)))
+        defer { player.stop() }
+        try await player.prepareForRendering()
+        _ = try Self.render(player, frames: 4_096)
+        player.openAgain(trackID: "song")
+        player.seek(to: 20)
+        resolver.gate.open()
+        try await player.prepareForRendering()
+        let rendered = try Self.render(player, frames: 8_192)
+
+        #expect(abs(rendered[8_191] - 0.9) < 1e-5)
+        #expect(abs(player.position - (20 + 8_192 / Self.sampleRate)) < 0.01)
+    }
+
+    @Test @MainActor func theNextSongEndsTheWaitForAChosenSource() async throws {
+        let (player, resolver) = Self.playerWithTwoSources(second: .init(frames: Self.minute, signal: .constant(0.9)))
+        defer { player.stop() }
+        try await player.prepareForRendering()
+        _ = try Self.render(player, frames: 4_096)
+        player.openAgain(trackID: "song")
+        player.load(PlayableTrack(id: "other", title: "Other", artist: "Test", duration: 60), next: nil)
+        resolver.gate.open()
+        try await player.prepareForRendering()
+        let rendered = try Self.render(player, frames: 4_096)
+
+        #expect(player.currentTrack?.id == "other")
+        #expect(abs(rendered[4_095] - 0.3) < 1e-5)
+    }
+
+    private static var minute: AVAudioFramePosition { AVAudioFramePosition(sampleRate * 60) }
+
+    @MainActor private static func playerWithTwoSources(
+        second: EngineTestSourceSpec
+    ) -> (AudioPlayer, TwoSourcesResolver) {
+        let resolver = TwoSourcesResolver()
+        let player = AudioPlayer(
+            resolver: resolver, settings: settings(),
+            sources: engineTestSources([
+                "first": .init(frames: minute, signal: .ramp), "second": second,
+                "other": .init(frames: minute, signal: .constant(0.3)),
+            ]),
+            rendering: .offline(sampleRate: sampleRate)
+        )
+        player.load(PlayableTrack(id: "song", title: "Song", artist: "Test", duration: 60), next: nil)
+        return (player, resolver)
+    }
+
+    @MainActor private static func render(_ player: AudioPlayer, frames: Int) throws -> [Float] {
+        var rendered: [Float] = []
+        while rendered.count < frames {
+            let buffer = try player.render(frames: AVAudioFrameCount(min(1_024, frames - rendered.count)))
+            let samples = try #require(buffer.floatChannelData)
+            rendered.append(contentsOf: UnsafeBufferPointer(start: samples[0], count: Int(buffer.frameLength)))
+        }
+        return rendered
+    }
+
     // MARK: Helpers
 
     /// A FLAC decoded as it streams, with no length to trim it by, ends within its last block.
@@ -461,6 +565,28 @@ private final class CopyThenStreamResolver: StreamResolving, LocalCopyDiscarding
 
     func discardLocalCopy(of track: PlayableTrack) async {
         state.withLock { $0.append(track.id) }
+    }
+}
+
+/// Plays a song from one source until its copy is thrown away, then from another that takes its time to answer.
+private final class TwoSourcesResolver: StreamResolving, LocalCopyDiscarding {
+    let gate = EngineResolveGate()
+    private let state = Mutex<(discarded: [String], opened: [String])>(([], []))
+
+    var discarded: [String] { state.withLock { $0.discarded } }
+    var opened: [String] { state.withLock { $0.opened } }
+
+    func playsLocalCopy(of track: PlayableTrack) -> Bool { false }
+
+    func source(for track: PlayableTrack) async throws -> StreamSource {
+        let name = track.id != "song" ? "other" : discarded.contains(track.id) ? "second" : "first"
+        if name == "second" { await gate.wait() }
+        state.withLock { $0.opened.append(name) }
+        return .file(url: URL(filePath: "/engine-tests/\(name)"), headers: [:], container: "pcm")
+    }
+
+    func discardLocalCopy(of track: PlayableTrack) async {
+        state.withLock { $0.discarded.append(track.id) }
     }
 }
 
