@@ -41,6 +41,7 @@ struct SongTintedTheme: ViewModifier {
         let themed =
             content
             .environment(\.allstarrSheetPalette, palette)
+            .environment(\.secondaryTextOpacity, secondaryOpacity)
             .foregroundStyle(
                 palette.primaryText, palette.primaryText.opacity(secondaryOpacity),
                 palette.primaryText.opacity(tertiaryOpacity)

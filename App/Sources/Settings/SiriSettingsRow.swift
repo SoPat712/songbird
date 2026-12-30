@@ -18,13 +18,13 @@ struct SiriSettingsRow: View {
                     SettingsRowText(text: String(localized: "Siri"))
                     Text("Ask Siri to play your music in Songbird")
                         .font(.footnote)
-                        .foregroundStyle(Color.white.dimmed(0.6))
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text(value)
                     .font(.subheadline)
-                    .foregroundStyle(Color.white.dimmed(0.6))
+                    .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 if status != .restricted {
                     Image(systemName: "chevron.right")

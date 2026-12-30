@@ -68,12 +68,22 @@ extension Color {
     public func dimmed(_ opacity: Double) -> DimmedColor { DimmedColor(color: self, opacity: opacity) }
 }
 
+extension EnvironmentValues {
+    /// How strong `secondaryText` is on a page in colors of its own; nil leaves it to the system.
+    @Entry public var secondaryTextOpacity: Double?
+}
+
 /// `.secondary` for text inside a view with a color of its own. There it is that color made see-through, which stays as
-/// faint with Increase Contrast; over the system's own text color it doesn't.
+/// faint with Increase Contrast; over the system's own text color it doesn't. On a page that sets
+/// `secondaryTextOpacity` it is the page's own color at that strength: set as the second of three foreground styles
+/// alone, 0.6 came out as 0.5 on a text that asks for it itself.
 public struct SecondaryText: ShapeStyle {
     public func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
-        environment.colorSchemeContrast == .increased
-            ? AnyShapeStyle(.primary.opacity(DimmedColor.increased(0.6))) : AnyShapeStyle(.secondary)
+        let isIncreased = environment.colorSchemeContrast == .increased
+        guard let opacity = environment.secondaryTextOpacity ?? (isIncreased ? 0.6 : nil) else {
+            return AnyShapeStyle(.secondary)
+        }
+        return AnyShapeStyle(.primary.opacity(isIncreased ? DimmedColor.increased(opacity) : opacity))
     }
 }
 

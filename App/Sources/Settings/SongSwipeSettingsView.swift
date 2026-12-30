@@ -295,7 +295,7 @@ private struct SongSwipeSampleRow: View {
                 .frame(width: 44, height: 44)
                 .overlay {
                     Image(systemName: "music.note")
-                        .foregroundStyle(Color.white.dimmed(0.6))
+                        .foregroundStyle(.secondaryText)
                 }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

@@ -231,7 +231,7 @@ struct TipJarView: View {
                     if !product.description.isEmpty {
                         Text(product.description)
                             .font(.footnote)
-                            .foregroundStyle(Color.white.dimmed(0.6))
+                            .foregroundStyle(.secondaryText)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

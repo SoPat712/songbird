@@ -45,7 +45,7 @@ struct AccountsView: View {
                             "Connections to \(host) aren't encrypted. Sign in again with https:// once your server supports it."
                         )
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 16)
                     }
@@ -355,7 +355,7 @@ private struct AccountRow: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Text(addressDescription)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                         if account.isAllstarr {
                             AllstarrBrandChip()
@@ -383,14 +383,14 @@ private struct AccountRow: View {
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                 }
                 Spacer()
             }
             if isSigningOut {
                 Text("Signing out…")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             } else if isCurrent {
                 Image(systemName: "checkmark")
