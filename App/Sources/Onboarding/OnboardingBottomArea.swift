@@ -4,16 +4,7 @@ import SwiftUI
 extension View {
     /// Buttons at the foot of a phone's page, under the thumb. What scrolls under them fades into the page's colors.
     func onboardingFoot(isShown: Bool, @ViewBuilder content: @escaping () -> some View) -> some View {
-        scrollEdgeEffectStyle(.soft, for: .bottom)
-            .safeAreaBar(edge: .bottom, spacing: 0) {
-                if isShown {
-                    content()
-                        .padding(.horizontal, SongbirdSpacing.xxl)
-                        .padding(.top, SongbirdSpacing.m)
-                        .padding(.bottom, SongbirdSpacing.s)
-                        .onboardingWidth()
-                }
-            }
+        modifier(OnboardingFoot(isShown: isShown, foot: content))
     }
 
     /// Keeps the setup's fields and buttons at a comfortable width in the middle of an iPad or a phone on its side.
@@ -40,6 +31,37 @@ enum OnboardingButtons {
     static func followContent(_ dynamicTypeSize: DynamicTypeSize, isPhoneLandscape: Bool) -> Bool {
         dynamicTypeSize.isAccessibilitySize || isPhoneLandscape || ThisDevice.isPad
     }
+}
+
+private struct OnboardingFoot<Foot: View>: ViewModifier {
+    let isShown: Bool
+    @ViewBuilder let foot: () -> Foot
+    @State private var isOverWords = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                if isShown {
+                    foot()
+                        .environment(\.isOverOnboardingWords, isOverWords)
+                        .padding(.horizontal, SongbirdSpacing.xxl)
+                        .padding(.top, SongbirdSpacing.m)
+                        .padding(.bottom, SongbirdSpacing.s)
+                        .onboardingWidth()
+                }
+            }
+            .onScrollGeometryChange(for: Bool.self) {
+                $0.contentSize.height - ($0.visibleRect.maxY - $0.contentInsets.bottom) > 2
+            } action: { _, isOver in
+                isOverWords = isOver
+            }
+    }
+}
+
+extension EnvironmentValues {
+    /// More of the page's words are under the buttons at its foot: larger text or a small phone.
+    @Entry var isOverOnboardingWords = false
 }
 
 private struct OnboardingWidth: ViewModifier {
