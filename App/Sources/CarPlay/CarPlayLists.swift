@@ -55,7 +55,7 @@ extension CarPlayContext {
     func openFavorites(_ opening: Opening, then done: @escaping () -> Void) {
         guard let library else { return done() }
         let source = source
-        Task {
+        Task { [self] in
             let kept = await ScreenResponseCache.loadPage(
                 SearchHit.self, accountID: source.accountID, key: "saved-songs")
             var songs = Self.ordered(kept?.items.compactMap(Self.song) ?? [])

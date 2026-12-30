@@ -2459,7 +2459,6 @@ private struct LyricsLineText: View {
             }
     }
 
-    @ViewBuilder
     private func sweepContent(at date: Date, layout: Text.Layout, origin: CGPoint) -> some View {
         // Under the Core Animation sweep a line stands still whatever the time is. Asking for the time all the same
         // built every line of the song again each time the player renewed its clock, twice a second.

@@ -95,7 +95,9 @@ struct ArtistsContent: View {
         let header = LibraryPageHeader(
             title: String(localized: "Artists"), count: total, spokenCount: spokenCount, isBesideLetters: sort == .name)
         let headerHeight = LibraryPageHeader.height(titleStandsInBar: titleStandsInBar)
-        GeometryReader { geometry in
+        GeometryReader { page in
+            // SwiftUI measures on the main thread; the proxy only isn't marked for it.
+            nonisolated(unsafe) let geometry = page
             let width = min(geometry.size.width, readingContentWidth) - pageMargin - edgeRoom
             ScrollViewReader { proxy in
                 ScrollView {

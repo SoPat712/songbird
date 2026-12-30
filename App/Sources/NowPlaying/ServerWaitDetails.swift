@@ -23,8 +23,8 @@ final class ServerWaitDetails {
     private func watch() {
         let (waiting, song) = withObservationTracking {
             (player.isWaitingForServer, player.currentTrack?.id)
-        } onChange: {
-            Task { @MainActor [weak self] in self?.watch() }
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.watch() }
         }
         let wanted = waiting ? song : nil
         guard wanted != watchedSong else { return }

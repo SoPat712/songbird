@@ -134,7 +134,9 @@ private struct OnDeviceContent<Row: View>: View {
             spokenCount: HomeFormatting.songCount(tracks.count), isBesideLetters: showsIndex)
         let headerHeight = LibraryPageHeader.height(titleStandsInBar: titleStandsInBar)
 
-        GeometryReader { geometry in
+        GeometryReader { page in
+            // SwiftUI measures on the main thread; the proxy only isn't marked for it.
+            nonisolated(unsafe) let geometry = page
             ScrollViewReader { proxy in
                 List {
                     header.standsIn(coasting).onGeometryChange(for: CGFloat.self) { header in

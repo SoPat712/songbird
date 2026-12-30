@@ -372,7 +372,7 @@ struct ForYouContent: View {
             HStack(spacing: 8) {
                 sectionTitle(
                     String(localized: "Your daily mixes"),
-                    opens: daily.isEmpty ? nil : { title in seeAllMixes(title, daily) }
+                    opens: daily.isEmpty ? nil : { @MainActor title in seeAllMixes(title, daily) }
                 )
                 if marksDailyMixes {
                     Spacer(minLength: 0)
@@ -432,7 +432,7 @@ struct ForYouContent: View {
         return VStack(alignment: .leading, spacing: 12) {
             sectionTitle(
                 String(localized: "Made for you"),
-                opens: personal.isEmpty ? nil : { title in seeAllMixes(title, personal) }
+                opens: personal.isEmpty ? nil : { @MainActor title in seeAllMixes(title, personal) }
             )
             .padding(.horizontal, pageMargin)
             if personal.isEmpty, unsavedSections.contains(.mixes) {
@@ -478,7 +478,7 @@ struct ForYouContent: View {
         return VStack(alignment: .leading, spacing: 12) {
             sectionTitle(
                 String(localized: "From your services"),
-                opens: feeds.isEmpty ? nil : { title in seeAllMixes(title, feeds) }
+                opens: feeds.isEmpty ? nil : { @MainActor title in seeAllMixes(title, feeds) }
             )
             .padding(.horizontal, pageMargin)
             if !feeds.isEmpty || (isLoadingMixes ?? isLoading) {
@@ -524,8 +524,10 @@ struct ForYouContent: View {
 
     private var newReleases: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(String(localized: "New releases"), opens: releases.isEmpty ? nil : { _ in seeAllReleases() })
-                .padding(.horizontal, pageMargin)
+            sectionTitle(
+                String(localized: "New releases"), opens: releases.isEmpty ? nil : { @MainActor _ in seeAllReleases() }
+            )
+            .padding(.horizontal, pageMargin)
             if releases.isEmpty, unsavedSections.contains(.releases) {
                 ForYouCarouselSkeleton(cover: .regular, cornerRadius: SongbirdRadius.cover, isStill: true)
             } else if !releases.isEmpty || (isLoadingReleases ?? isLoading) || !releasesFailed {

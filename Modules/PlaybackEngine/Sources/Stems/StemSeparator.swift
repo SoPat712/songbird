@@ -7,7 +7,7 @@ public actor StemSeparator {
 
     /// Loads a compiled `.mlmodelc`; GPU and CPU are the default because the Neural Engine changes this model's output.
     public init(compiledModelURL: URL, computeUnits: MLComputeUnits = .cpuAndGPU) async throws {
-        try await prepare(compiledModelURL: compiledModelURL, computeUnits: computeUnits)
+        try prepare(compiledModelURL: compiledModelURL, computeUnits: computeUnits)
     }
 
     /// Separates raw 44.1 kHz stereo samples with Demucs's unshifted overlap scheme.

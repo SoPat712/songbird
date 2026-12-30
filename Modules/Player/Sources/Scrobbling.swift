@@ -36,7 +36,7 @@ public final class ScrobblingManager {
     @ObservationIgnored private var operations: [UUID: [ScrobblingService: UUID]] = [:]
 
     private init() {
-        Task { [delivery] in
+        Task { [delivery, weak self] in
             await delivery.onSignInAnswer { [weak self] service, accountID, isAccepted in
                 await self?.signInAnswered(service, accountID: accountID, isAccepted: isAccepted)
             }

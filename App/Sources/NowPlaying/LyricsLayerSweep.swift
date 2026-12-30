@@ -351,9 +351,8 @@ final class LyricsLayerSweep {
     }
 }
 
-/// Core Image is documented as safe to use from any thread.
 enum LyricsLayerSweepContext {
-    nonisolated(unsafe) static let shared = CIContext(options: [.cacheIntermediates: false])
+    static let shared = CIContext(options: [.cacheIntermediates: false])
 }
 
 #if DEBUG

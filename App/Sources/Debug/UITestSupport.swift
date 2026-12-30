@@ -392,7 +392,7 @@ enum UITestSupport {
                             say(
                                 "lengths \(withLength) of \(songs.count); first: "
                                     + songs.prefix(5).map {
-                                        "\($0.title)|\($0.artist ?? "-")|\($0.album ?? "-")|\(Int($0.duration ?? 0))"
+                                        "\($0.title)|\($0.artist)|\($0.album ?? "-")|\(Int($0.duration ?? 0))"
                                     }.joined(separator: "; "))
                         } catch {
                             FileHandle.standardError.write(Data("MIXPROBE failed \(error)\n".utf8))
@@ -529,7 +529,7 @@ enum UITestSupport {
                                 let featuring = songs.filter { !$0.featuring.isEmpty }.count
                                 say(
                                     "\(way): \(songs.count) songs, \(albums) with an album, \(featuring) with featured artists; first: "
-                                        + songs.prefix(3).map { "\($0.track.artist ?? "-")|\($0.track.album ?? "-")" }
+                                        + songs.prefix(3).map { "\($0.track.artist)|\($0.track.album ?? "-")" }
                                         .joined(separator: "; "))
                             }
                             do {

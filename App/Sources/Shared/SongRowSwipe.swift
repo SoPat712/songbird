@@ -321,7 +321,7 @@ struct SongRowSwipe: ViewModifier {
                         } action: {
                             rowWidth = $0
                         }
-                        .onGeometryChange(for: SongRowSwipeMargins.self) { proxy in
+                        .onGeometryChange(for: SongRowSwipeMargins.self) { [layoutDirection] proxy in
                             // Outside a list there is no edge to keep away from.
                             guard let list = proxy.bounds(of: .scrollView) else { return SongRowSwipeMargins() }
                             let left = max(0, -list.minX)
