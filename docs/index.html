@@ -125,7 +125,7 @@ description: "Songbird is a native iPhone and iPad player for the music on your 
     {%- for step in home.get.steps %}
     <li>{% include text.html t=step inline=true %}
       {%- if forloop.first %}
-<pre tabindex="0"><code>git clone https://github.com/SoPat712/songbird.git
+<pre tabindex="0"><code>git clone --branch dev https://github.com/SoPat712/songbird.git
 cd songbird
 mise install
 mise exec -- tuist install
