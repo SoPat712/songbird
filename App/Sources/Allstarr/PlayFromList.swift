@@ -63,7 +63,7 @@ struct PlayFromList: View {
     private func waiting(_ offer: PlayFromOffer?) -> some View {
         if offer?.hasFailed == true {
             MarkedChoiceRow(name: String(localized: "Try Again")) {
-                picker.load(track.id, in: context)
+                picker.load(track.id, isRetry: true, in: context)
             } mark: {
                 MarkedChoice.symbol("arrow.clockwise")
             }
