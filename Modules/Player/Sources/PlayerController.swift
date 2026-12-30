@@ -1130,6 +1130,14 @@ public final class PlayerController {
         if preloadedNext?.id == id { invalidatePreload(reason: "recording") }
     }
 
+    /// The listener chose which service this song plays from. The one that is playing changes over at once: they chose
+    /// because of what they heard.
+    public func sourceChosen(forTrackID id: String) {
+        recordingChanged(forTrackID: id)
+        guard engineLoaded, remoteTarget == nil, queue.current?.track.id == id else { return }
+        audio.openAgain(trackID: id)
+    }
+
     /// The server has another file for a song than the copy on this iPhone, which was opened to play or to come next.
     /// The one playing changes over at once: the old recording was heard to its end under the new one's name.
     private func copyWasReplaced(forTrackID id: String, justOpened: Bool) {

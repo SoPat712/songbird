@@ -438,6 +438,8 @@ struct NowPlayingView: View {
                 case .details:
                     SongDetailsSheet(song: presentation.song, style: .nowPlaying)
                         .environment(songDetailsRouter)
+                case .playFrom:
+                    AllstarrFixSheet(track: presentation.song.track, destination: .playFrom)
                 case .wrongSong:
                     AllstarrFixSheet(track: presentation.song.track, destination: .wrongSong)
                 case .wrongLyrics:
