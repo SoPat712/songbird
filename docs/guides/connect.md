@@ -31,20 +31,20 @@ Private addresses such as `192.168.1.20`, names that end in `.local` and names w
 
 **With your password.** It goes to your own server and nowhere else.
 
-**With Quick Connect,** on a Jellyfin server that has it turned on. Tap Use Quick Connect and Songbird shows a code.
-In Jellyfin, on a device where you're already signed in, open your profile, then Quick Connect, and enter the code.
+**With Quick Connect,** on a Jellyfin server that has it turned on. Tap Use Quick Connect and Songbird shows a code. In
+Jellyfin, on a device where you're already signed in, open your profile, then Quick Connect, and enter the code.
 Songbird signs in by itself. It works the other way round too: to approve another device from Songbird, open your
-account and choose Approve Another Device.
+account and tap Quick Connect.
 
 **With an API key,** on an OpenSubsonic server that takes them. Turn on Use API key and paste the key.
 
 ## Add a second address
 
 Many servers have one address at home and another that works from anywhere. Give Songbird both, and it uses whichever
-answers first. Tap your picture at the top of the screen, then your account, then Add Address.
+answers first. Tap your picture at the top of the screen, then your account, then Server, then Add Address.
 
-More servers and more people go on the same page, under Add Account. Downloads and recent searches stay with the account
-they belong to.
+More servers and more people go on the page before it, under Add Account. Downloads and recent searches stay with the
+account they belong to.
 
 ## Special cases
 
@@ -58,8 +58,8 @@ server's first. If the certificate changes later, Songbird asks again.
 
 Some servers sit behind a service such as Cloudflare Access, which turns apps away. Tap Advanced under the address and
 add the headers that service asks for, such as `CF-Access-Client-Id` and `CF-Access-Client-Secret`. Songbird keeps them
-in the Keychain and sends them with every request to that server. You can change them later under Custom Headers in your
-account.
+in the Keychain and sends them with every request to that server. You can change them later in your account, under
+Server, then Custom Headers.
 
 ## If it doesn't connect
 {: #if-it-doesnt-connect}
