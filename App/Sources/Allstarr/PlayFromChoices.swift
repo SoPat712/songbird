@@ -32,8 +32,9 @@ struct PlayFromChoices: Equatable {
         self.places = places
     }
 
+    /// By the name that is shown: a server can reach one service in two ways, each with an id of its own.
     private static func place(_ candidate: AllstarrMatchCandidate) -> String {
-        candidate.isExternal ? candidate.provider.id.lowercased() : "library"
+        candidate.isExternal ? candidate.provider.name.lowercased() : "library"
     }
 
     var chosen: PlayFromChoice { isPersonal ? current.map { .candidate($0.id) } ?? .automatic : .automatic }

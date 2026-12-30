@@ -3,13 +3,14 @@ import Testing
 
 struct PlayFromChoicesTests {
     private func candidate(
-        _ id: String, _ provider: String, reasons: [String] = [], isExternal: Bool = true
+        _ id: String, _ provider: String, name: String? = nil, reasons: [String] = [], isExternal: Bool = true
     )
         -> AllstarrMatchCandidate
     {
         AllstarrMatchCandidate(
             id: id, title: "Paper Moons", artist: "Juno Reyes", album: "Paper Moons", duration: 200, isrc: nil,
-            provider: AllstarrProvider(id: provider, name: provider.capitalized, iconURL: nil), isExternal: isExternal,
+            provider: AllstarrProvider(id: provider, name: name ?? provider.capitalized, iconURL: nil),
+            isExternal: isExternal,
             confidence: 0.9, reasons: reasons)
     }
 
@@ -28,6 +29,14 @@ struct PlayFromChoicesTests {
                 [candidate("a", "tide"), candidate("b1", "orbit"), playing, candidate("c", "wave")], current: playing))
         #expect(choices.places.map(\.id) == ["a", "b2", "c"])
         #expect(choices.chosen == .automatic)
+    }
+
+    @Test func aServiceReachedInTwoWaysIsOnePlace() {
+        let ways = [
+            candidate("a", "tide", name: "Tide"), candidate("b", "orbit"), candidate("c", "tide-2", name: "Tide"),
+        ]
+        #expect(PlayFromChoices(match(ways, current: nil)).places.map(\.id) == ["a", "b"])
+        #expect(PlayFromChoices(match(ways, current: ways[2])).places.map(\.id) == ["c", "b"])
     }
 
     @Test func anotherRecordingIsNoPlaceToPlayFromUnlessItPlays() {
