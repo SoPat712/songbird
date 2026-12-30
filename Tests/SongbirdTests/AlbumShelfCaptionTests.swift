@@ -8,6 +8,13 @@ struct AlbumShelfCaptionTests {
         #expect(AlbumFormatting.yearAndSongs(album(year: 2019, songs: 12)) == "2019 · 12 songs")
     }
 
+    /// With allstarr an album's page also has the songs the library lacks, so the library's count would be wrong.
+    @Test func withAllstarrAShelfNamesTheYearAlone() {
+        #expect(AlbumFormatting.shelfLine(album(year: 2025, songs: 5), isAllstarr: true) == "2025")
+        #expect(AlbumFormatting.shelfLine(album(year: nil, songs: 5), isAllstarr: true).isEmpty)
+        #expect(AlbumFormatting.shelfLine(album(year: 2025, songs: 5), isAllstarr: false) == "2025 · 5 songs")
+    }
+
     /// A self-released album's tags carry MusicBrainz's "[no label]", which the page printed as a label.
     @Test func theReleaseLineLeavesOutTheNoLabelPlaceholder() {
         #expect(AlbumFormatting.releaseLine(date: nil, label: "[no label]") == nil)

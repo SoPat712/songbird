@@ -708,10 +708,10 @@ struct AlbumContent: View {
                     AlbumShelf(title: String(localized: "You may also like")) {
                         ForEach(suggestions) { suggestion in
                             switch suggestion {
-                            case .library(let album): AlbumShelfAlbumTile(album: album, isFromLibrary: true)
+                            case .library(let album): AlbumShelfAlbumTile(album: album)
                             case .allstarr(let pick):
                                 AlbumShelfAlbumTile(
-                                    album: pick.album, provider: pick.provider, isFromLibrary: pick.isFromLibrary)
+                                    album: pick.album, provider: pick.isFromLibrary ? nil : pick.provider)
                             }
                         }
                     }
