@@ -7,8 +7,9 @@ import SongbirdModels
 import SwiftUI
 import os
 
-/// What the Search tab saves to its recent searches, and taps it turns away, so a missing recent can be traced.
-private let searchLog = AppLog("search")
+/// What the Search tab saves to its recent searches, the taps it turns away and which services answered, so a missing
+/// recent or service can be traced.
+let searchLog = AppLog("search")
 
 /// The Search tab's start page and merged library results.
 struct SearchView: View {
