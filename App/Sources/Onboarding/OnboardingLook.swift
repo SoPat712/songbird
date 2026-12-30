@@ -387,6 +387,7 @@ struct OnboardingDots: View {
     let current: Int
     private let count = 3
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isOverOnboardingWords) private var isOverWords
 
     var body: some View {
         let look = OnboardingLook(colorScheme)
@@ -397,6 +398,9 @@ struct OnboardingDots: View {
                     .frame(width: index == current ? 18 : 7, height: 7)
             }
         }
+        // They have no ground of their own, and stood on a line of the text there.
+        .opacity(isOverWords ? 0 : 1)
+        .animation(SongbirdMotion.quick, value: isOverWords)
         .accessibilityElement()
         .accessibilityLabel("Page \(current + 1) of \(count)")
     }
