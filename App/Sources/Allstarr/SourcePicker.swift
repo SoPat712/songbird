@@ -136,12 +136,12 @@ final class SourcePicker {
         }
     }
 
-    /// Whether the playing song comes from the chosen service already. What the server would pick can be another one
-    /// than was chosen before, so leaving it to the server always asks anew.
+    /// Whether the playing song comes from the chosen service already, and isn't on its way to another. What the server
+    /// would pick can be another one than was chosen before, so leaving it to the server always asks anew.
     private func plays(from choice: PlayFromChoice, itemId: String, in context: Context) -> Bool {
-        guard let store = context.factsStore, let place = offers[itemId]?.choices?.place(of: choice) else {
-            return false
-        }
+        guard !context.player.isChangingSource, let store = context.factsStore,
+            let place = offers[itemId]?.choices?.place(of: choice)
+        else { return false }
         let now = store.source(
             for: store.facts(for: itemId), playback: store.playback(for: itemId), itemId: itemId)
         guard !now.isDeliveryUnknown, let provider = now.provider else { return false }
