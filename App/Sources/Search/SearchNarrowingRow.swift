@@ -118,6 +118,8 @@ private struct SearchPlaceMenu: View {
 
     var body: some View {
         Button {
+            // Says which services a list left out, when someone misses one in it.
+            searchLog.notice("sources listed: \(choices.map(\.name).joined(separator: ", "))")
             opens()
             isOpen = true
         } label: {
