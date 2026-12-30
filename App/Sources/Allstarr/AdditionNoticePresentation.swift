@@ -51,6 +51,10 @@ struct AdditionNotice: Equatable {
                 kind = .working(progress: Self.progress(steps))
                 title = String(localized: "Adding \(name)")
                 detail = Self.words(for: .scanning)
+            } else if update.libraryItemId == nil, update.reason == AllstarrAdditionUpdate.unseenReason {
+                kind = .done
+                title = String(localized: "\(name) was added")
+                detail = update.reason
             } else {
                 kind = .done
                 title = String(localized: "\(name) is in your library")
@@ -153,6 +157,8 @@ struct AdditionNotice: Equatable {
 extension AllstarrAdditionUpdate {
     /// How long a library that was told of a new file may take to show it.
     static let patienceWithTheLibrary: Duration = .seconds(600)
+    /// The app's own word for it: "in your library" would not be true yet.
+    static let unseenReason = String(localized: "Your library doesn't show it yet")
 
     /// The end of an add whose file is in place, for a library that never says that it shows it: one that isn't scanned,
     /// or passes the file over. Its notice stood on every page for good. Nil for an add that is still being made.
@@ -160,6 +166,7 @@ extension AllstarrAdditionUpdate {
         guard state == .added, isOnItsWay else { return nil }
         var ended = self
         ended.steps.step = nil
+        ended.reason = Self.unseenReason
         return ended
     }
 }

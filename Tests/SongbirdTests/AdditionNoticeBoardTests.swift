@@ -148,11 +148,14 @@ struct AdditionNoticeBoardTests {
         let end = try #require(scanning.endedUnseen)
         board.receive(end)
         let done = try #require(board.shown)
-        #expect(done.notice.kind == .done && done.notice.title == "A is in your library")
+        #expect(done.notice.kind == .done && done.notice.title == "A was added")
+        #expect(done.notice.detail == "Your library doesn't show it yet")
         board.leave(done)
-        // Should the library show it after all, the listener knows already.
-        board.receive(ended("A", .added))
+        // Hearing the same again changes nothing, but that the library shows it after all is news.
+        board.receive(end)
         #expect(board.shown == nil)
+        board.receive(ended("A", .added))
+        #expect(board.shown?.notice.title == "A is in your library")
 
         #expect(working("A").endedUnseen == nil && ended("A", .added).endedUnseen == nil && end.endedUnseen == nil)
     }
