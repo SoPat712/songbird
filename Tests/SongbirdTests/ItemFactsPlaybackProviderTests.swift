@@ -111,6 +111,37 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem(nil)
     }
 
+    /// The listener picks another service while the song plays: it is opened anew, and the mark goes over to it.
+    @Test func aSongOpenedAnewIsReadByItsNewStream() async throws {
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(
+                    itemId: "song", provider: request.number == 1 ? "first" : request.number == 2 ? nil : "picked",
+                    delivered: true)
+                : try detailsResponse(request.ids, provider: "first")
+        }
+        let store = ItemFactsStore(service: service(transport))
+        store.playbackSession = transport.server.session
+        store.playbackWaits = [0, 1, 1, 1]
+        var stream = "one"
+        store.streamRequestID = { _ in stream }
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+        #expect(store.playback(for: "song")?.provider == provider("first"))
+
+        stream = "two"
+        store.streamAnswered(for: "song")
+        #expect(store.playback(for: "song")?.provider == provider("first"))
+        await store.playbackCompletion?.value
+        #expect(store.playback(for: "song")?.provider == provider("picked"))
+        let asked = await transport.playbackCount
+
+        store.streamAnswered(for: "song")
+        #expect(store.playbackCompletion == nil)
+        #expect(await transport.playbackCount == asked)
+        store.setCurrentItem(nil)
+    }
+
     /// The server writes down which service delivers a stream only after its first bytes; the id to ask by comes before.
     @Test func anAnswerWithoutAServiceIsAskedForAgain() async throws {
         let transport = PlaybackProviderTransport { request in
