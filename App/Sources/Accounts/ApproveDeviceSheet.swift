@@ -90,7 +90,7 @@ struct ApproveDeviceSheet: View {
             .navigationTitle("Quick Connect")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
             .toolbar(removing: hasButtonOnTop ? nil : .title)
             .toolbar {
                 if !isApproved {
