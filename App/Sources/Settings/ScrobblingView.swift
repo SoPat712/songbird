@@ -235,7 +235,7 @@ private struct ListenBrainzConnectionView: View {
                 }
                 if ThisDevice.isPad {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(isConnecting ? "Connecting…" : "Connect", action: connect)
+                        Button(action: connect) { BarButtonLabel(isConnecting ? "Connecting…" : "Connect") }
                             .disabled(!canConnect)
                             .accessibilityLabel("Connect to ListenBrainz")
                     }

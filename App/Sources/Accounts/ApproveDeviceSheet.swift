@@ -90,7 +90,7 @@ struct ApproveDeviceSheet: View {
             .navigationTitle("Quick Connect")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
             .toolbar(removing: hasButtonOnTop ? nil : .title)
             .toolbar {
                 if !isApproved {
@@ -101,7 +101,7 @@ struct ApproveDeviceSheet: View {
                     if hasButtonOnTop {
                         ToolbarItem(placement: .confirmationAction) {
                             if sentCode == nil {
-                                Button("Approve", action: send)
+                                Button(action: send) { BarButtonLabel("Approve") }
                                     .disabled(!QuickConnectCode.isComplete(typed))
                             } else {
                                 LoadingDots(size: .small)

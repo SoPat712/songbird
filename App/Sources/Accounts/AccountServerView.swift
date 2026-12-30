@@ -298,7 +298,7 @@ private struct AddServerAddressSheet: View {
                         LoadingDots(size: .small)
                             .accessibilityLabel("Checking address")
                     } else {
-                        Button("Add", action: add)
+                        Button(action: add) { BarButtonLabel("Add") }
                             .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
