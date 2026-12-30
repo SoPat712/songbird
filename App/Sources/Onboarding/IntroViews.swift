@@ -36,7 +36,8 @@ struct WelcomeView: View {
         .background {
             if !standsUpright { WelcomeWall(shape: .around).ignoresSafeArea() }
         }
-        .overlay(alignment: .top) { WelcomeShade() }
+        // A phone on its side has no clock, and its words begin right there: the shade turned the name gray.
+        .overlay(alignment: .top) { if !isPhoneLandscape { WelcomeShade() } }
         // The clock stands on dark covers in light mode too.
         .toolbarColorScheme(.dark, for: .navigationBar)
         .onboardingPage()
