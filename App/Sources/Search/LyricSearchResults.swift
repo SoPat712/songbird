@@ -694,26 +694,34 @@ enum LyricSearchFormatting {
         )
     }
 
+    /// Between two lines of a song that are quoted in one row, as in print.
+    static let lineBreak = " / "
+
     static func quote(
         _ hit: LyricSearchHit, font: Font, highlightForeground: Color
     ) -> AttributedString {
         let before = hit.before.flatMap { $0.isEmpty ? nil : $0 }
         let after = hit.after.flatMap { $0.isEmpty ? nil : $0 }
-        let prefix = "“" + (before.map { "\($0) " } ?? "")
-        let text = prefix + hit.text + (after.map { " \($0)" } ?? "") + "”"
+        let prefix = "“" + (before.map { $0 + lineBreak } ?? "")
+        let text = prefix + hit.text + (after.map { lineBreak + $0 } ?? "") + "”"
         var result = AttributedString(text)
-        let lineLength = hit.text.utf16.count
-        for highlight in hit.highlights {
-            guard highlight.location >= 0, highlight.length > 0,
-                highlight.location <= lineLength, highlight.length <= lineLength - highlight.location,
-                let range = Range(
-                    NSRange(location: prefix.utf16.count + highlight.location, length: highlight.length), in: text),
-                let lower = AttributedString.Index(range.lowerBound, within: result),
-                let upper = AttributedString.Index(range.upperBound, within: result)
-            else { continue }
-            result[lower..<upper].font = font
-            result[lower..<upper].foregroundColor = highlightForeground
+        func light(_ highlights: [NSRange], in line: String, at start: Int) {
+            let lineLength = line.utf16.count
+            for highlight in highlights {
+                guard highlight.location >= 0, highlight.length > 0,
+                    highlight.location <= lineLength, highlight.length <= lineLength - highlight.location,
+                    let range = Range(
+                        NSRange(location: start + highlight.location, length: highlight.length), in: text),
+                    let lower = AttributedString.Index(range.lowerBound, within: result),
+                    let upper = AttributedString.Index(range.upperBound, within: result)
+                else { continue }
+                result[lower..<upper].font = font
+                result[lower..<upper].foregroundColor = highlightForeground
+            }
         }
+        if let before { light(hit.highlightsBefore, in: before, at: 1) }
+        light(hit.highlights, in: hit.text, at: prefix.utf16.count)
+        if let after { light(hit.highlightsAfter, in: after, at: (prefix + hit.text + lineBreak).utf16.count) }
         return result
     }
 }

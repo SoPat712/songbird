@@ -602,7 +602,7 @@ public actor AllstarrService {
         guard response.statusCode == 200 else {
             throw AllstarrServiceError.response(status: response.statusCode, data: data)
         }
-        return try AllstarrLyricsSearch.hits(from: data, connection: connection)
+        return try AllstarrLyricsSearch.hits(from: data, query: q, connection: connection)
     }
 
     /// Reads go through the shared flights, so an identical read already on its way is asked for only once.
