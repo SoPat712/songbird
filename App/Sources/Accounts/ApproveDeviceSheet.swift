@@ -50,10 +50,10 @@ struct ApproveDeviceSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: SongbirdSpacing.xl) {
+                VStack(spacing: SongbirdSpacing.l) {
                     heading
                     if !isApproved {
-                        VStack(spacing: SongbirdSpacing.m) {
+                        VStack(spacing: SongbirdSpacing.s) {
                             codeField
                             if let failure { failureText(failure) }
                             pasteButton
@@ -66,14 +66,15 @@ struct ApproveDeviceSheet: View {
                         .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     }
-                    if !keepsButtonInReach { button }
+                    if !keepsButtonInReach, !hasButtonOnTop { button }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, SongbirdSpacing.page)
                 .padding(.bottom, SongbirdSpacing.xl)
             }
-            // Above the number pad, which has no key of its own to send the code with.
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Above the number pad, which has no key of its own to send the code with. A bar, so that words which scroll
+            // under the button fade out there instead of being cut off.
+            .safeAreaBar(edge: .bottom, spacing: 0) {
                 if keepsButtonInReach {
                     button
                         .padButtonWidth()
@@ -87,12 +88,26 @@ struct ApproveDeviceSheet: View {
             .phoneLandscapeReadingWidth()
             .settingsTheme()
             .navigationTitle("Quick Connect")
-            .hiddenNavigationTitle()
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .toolbar(removing: hasButtonOnTop ? nil : .title)
             .toolbar {
                 if !isApproved {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { dismiss() }
                             .disabled(sentCode != nil)
+                    }
+                    if hasButtonOnTop {
+                        ToolbarItem(placement: .confirmationAction) {
+                            if sentCode == nil {
+                                Button("Approve", action: send)
+                                    .disabled(!QuickConnectCode.isComplete(typed))
+                            } else {
+                                LoadingDots(size: .small)
+                                    .accessibilityLabel("Approving…")
+                            }
+                        }
                     }
                 }
             }
@@ -109,18 +124,20 @@ struct ApproveDeviceSheet: View {
     /// The sign, what the page is for and what to do; once the code is approved, that it is.
     private var heading: some View {
         VStack(spacing: SongbirdSpacing.s) {
-            Image(systemName: isApproved ? "checkmark" : QuickConnectSign.symbol)
-                .font(.system(size: signSize, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(SongbirdColor.onAccent)
-                .frame(width: signSize * 2.2, height: signSize * 2.2)
-                .background(SongbirdColor.accent, in: .circle)
-                .padding(.bottom, SongbirdSpacing.xs)
-                .accessibilityHidden(true)
-            Text(isApproved ? "Device Approved" : "Quick Connect")
-                .font(.title.bold())
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityFocused($successIsFocused)
+            if !hasButtonOnTop {
+                Image(systemName: isApproved ? "checkmark" : QuickConnectSign.symbol)
+                    .font(.system(size: signSize, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(SongbirdColor.onAccent)
+                    .frame(width: signSize * 2.2, height: signSize * 2.2)
+                    .background(SongbirdColor.accent, in: .circle)
+                    .padding(.bottom, SongbirdSpacing.xs)
+                    .accessibilityHidden(true)
+                Text(isApproved ? "Device Approved" : "Quick Connect")
+                    .font(.title.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($successIsFocused)
+            }
             Text(
                 isApproved
                     ? "The other device is signing in as \(userName)."
@@ -242,6 +259,10 @@ struct ApproveDeviceSheet: View {
 
     /// The button stays at the bottom while the page is read, except where it would take the room the words need.
     private var keepsButtonInReach: Bool { !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape }
+
+    /// With the phone on its side the number pad leaves room for little more than the code: the page's name and Approve
+    /// are in the top bar there, and the sign is left out. Without the code there is room for all of it again.
+    private var hasButtonOnTop: Bool { isPhoneLandscape && !isApproved }
 
     /// Leaves only a code's digits in the field, and takes the reason of the last failure away once they change.
     private func tidy(_ before: String) {
