@@ -202,22 +202,41 @@ private struct WaitingRing<Rest: View>: ViewModifier {
     }
 }
 
-/// A faint full track with a bright arc going round it once a second; with Reduce Motion the arc holds still.
-private struct WaitingArc: View {
-    let lineWidth: CGFloat
+/// A bright arc going round once a second, over a faint full track where one is asked for; with Reduce Motion the arc
+/// holds still.
+///
+/// Track and arc are one drawing. As a shape of its own that turned with every frame, the arc stayed behind when its
+/// surroundings moved: beside its track, in the small player as that shrank into the row of tabs.
+public struct WaitingArc: View {
+    private let lineWidth: CGFloat
+    private let hasTrack: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    public init(lineWidth: CGFloat = 2, hasTrack: Bool = true) {
+        self.lineWidth = lineWidth
+        self.hasTrack = hasTrack
+    }
+
+    public var body: some View {
         FrameTimeline(paused: reduceMotion) { date in
             let turn = reduceMotion ? 0 : date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-            ZStack {
-                Circle()
-                    .stroke(.primary.opacity(0.2), lineWidth: lineWidth)
-                Circle()
-                    .trim(from: 0, to: 0.28)
-                    .stroke(.primary, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(turn * 360 - 90))
+            Canvas { context, size in
+                let circle = CGRect(origin: .zero, size: size).insetBy(dx: lineWidth, dy: lineWidth)
+                if hasTrack {
+                    context.stroke(
+                        Path(ellipseIn: circle), with: .style(.primary.opacity(0.2)), lineWidth: lineWidth)
+                }
+                let start = Angle.degrees(turn * 360 - 90)
+                let arc = Path {
+                    $0.addArc(
+                        center: CGPoint(x: circle.midX, y: circle.midY), radius: min(circle.width, circle.height) / 2,
+                        startAngle: start, endAngle: start + .degrees(0.28 * 360), clockwise: false)
+                }
+                context.stroke(
+                    arc, with: .style(.primary), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
             }
+            // The line is drawn half outside the circle, which a canvas cuts off at its edge.
+            .padding(-lineWidth)
         }
         .accessibilityHidden(true)
     }
