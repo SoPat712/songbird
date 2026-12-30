@@ -36,9 +36,12 @@ struct LyricPhrase: Equatable {
         let range: NSRange
     }
 
+    /// "Uh-huh" is as often typed as two words, and a dash can stand between two words without a space.
+    private static let joiners: Set<Character> = ["-", "\u{2010}", "\u{2011}", "\u{2013}", "\u{2014}", "/"]
+
     /// The words without case, accents and punctuation: "Don’t" is typed as "dont" as often as with its apostrophe.
     private static func words(in text: String) -> [Word] {
-        text.split(whereSeparator: \.isWhitespace).compactMap { piece in
+        text.split { $0.isWhitespace || joiners.contains($0) }.compactMap { piece in
             guard let first = piece.firstIndex(where: { $0.isLetter || $0.isNumber }),
                 let last = piece.lastIndex(where: { $0.isLetter || $0.isNumber })
             else { return nil }
