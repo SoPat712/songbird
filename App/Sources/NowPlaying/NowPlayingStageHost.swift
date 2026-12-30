@@ -106,7 +106,8 @@ struct NowPlayingStageActions {
 /// made again several times while the phone turns, or lyrics and Up next change places, mostly for reasons that don't
 /// concern the pieces.
 struct NowPlayingStagePiece<Key: Equatable, Content: View>: View, Equatable {
-    let key: Key
+    /// SwiftUI compares views on the main thread, and so does the stage.
+    nonisolated(unsafe) let key: Key
     @ViewBuilder let content: @MainActor () -> Content
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }

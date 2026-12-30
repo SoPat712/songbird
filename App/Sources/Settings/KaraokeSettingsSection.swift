@@ -144,7 +144,8 @@ private struct KaraokeModelSettingsContent: View {
                     question: String(localized: "Remove the karaoke model?"),
                     message: String(localized: "Karaoke stops working until the model is downloaded again."),
                     isDisabled: isChanging,
-                    spokenLabel: String(localized: "Remove karaoke model, \(bytes(removableBytes))"), action: delete
+                    spokenLabel: String(localized: "Remove karaoke model, \(bytes(removableBytes))"),
+                    action: { delete() }
                 )
             }
             if offersDownload {

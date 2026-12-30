@@ -301,7 +301,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         let pageStart = Int.random(in: 0..<total) / pageSize * pageSize
         let opening = startOpening()
         let request = player.playbackRequestToken
-        Task {
+        Task { [self] in
             let page =
                 pageStart < nextStart
                 ? nil : try? await library.playlistEntries(id: id, startIndex: pageStart, limit: pageSize)

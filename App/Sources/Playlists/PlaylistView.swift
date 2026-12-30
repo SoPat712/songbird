@@ -396,7 +396,7 @@ private struct PlaylistContent: View {
     let isSaving: Bool
     let isPinned: Bool
     @Binding var isEditing: Bool
-    let play: (Int?, Bool) -> Void
+    let play: @MainActor (Int?, Bool) -> Void
     /// Play Next when true, Play Last when false.
     let addToQueue: (_ next: Bool) -> Void
     let togglePin: () -> Void

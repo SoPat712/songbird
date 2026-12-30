@@ -495,7 +495,7 @@ struct SongDetailsContent: View {
     ) -> some View {
         if action != nil || !choices.isEmpty {
             let reach = EdgeInsets(top: reachesUp ? 27 : 1, leading: 0, bottom: reachesUp ? 1 : 27, trailing: 0)
-            let line = (Text(text) + Text(" ›"))
+            let line = Text(verbatim: "\(text) ›")
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minWidth: 44, alignment: .leading)

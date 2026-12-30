@@ -1124,7 +1124,7 @@ struct NowPlayingScrubber: View {
             )
             .frame(maxWidth: .infinity)
             .multilineTextAlignment(.center)
-            .onGeometryChange(for: CGRect.self) { geometry in
+            .onGeometryChange(for: CGRect.self) { [touchSpace] geometry in
                 geometry.frame(in: .named(touchSpace))
             } action: {
                 sourceBounds = $0

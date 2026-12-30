@@ -72,7 +72,8 @@ struct KeptUnderPlayer<Value: Equatable, Content: View>: View {
 }
 
 private struct KeptPiece<Value: Equatable, Content: View>: View, Equatable {
-    let value: Value
+    /// SwiftUI compares views on the main thread.
+    nonisolated(unsafe) let value: Value
     @ViewBuilder let content: @MainActor (Value) -> Content
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.value == rhs.value }

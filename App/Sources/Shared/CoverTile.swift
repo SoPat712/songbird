@@ -188,7 +188,7 @@ struct CoverLayoutMenu<Choices: View>: View {
 extension CoverLayout {
     /// The symbol, drawn as a plain picture under the layout's name. A row of symbols in a menu is read out by the
     /// system's names for them and not by the labels': "Small Grid" was the layout in between.
-    fileprivate var namedSymbol: UIImage {
+    @MainActor fileprivate var namedSymbol: UIImage {
         let look = UIImage.SymbolConfiguration(textStyle: .body)
         guard let symbol = UIImage(systemName: symbol, withConfiguration: look) else { return UIImage() }
         let image = UIGraphicsImageRenderer(size: symbol.size).image { _ in symbol.draw(at: .zero) }
