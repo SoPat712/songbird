@@ -1,13 +1,13 @@
 # Every sentence on the front page. index.html holds the layout; change the words here.
 # **Bold** and [links][name] work in the longer texts; the names are in links.yml.
 hero:
-  headline: "Your music server, beautifully."
-  opening: "Songbird is a native iPhone and iPad player for the music on your own Jellyfin, Navidrome or other OpenSubsonic server."
+  headline: "Your music server, at home on your iPhone"
+  opening: "Songbird is a native iPhone and iPad app for the music on your own Jellyfin, Navidrome or other OpenSubsonic server."
   button: "Get it on the App Store"
-  soon: "Coming to the App Store"
+  soon: "Coming soon to the App Store"
   second_button: "Connect your server"
-  state: "Free and open source, for iPhone, iPad, Apple Watch and CarPlay."
-  drawing: "Drawn on this page, without sound."
+  state: "FOSS, for iPhone, iPad, Apple Watch and CarPlay."
+  drawing: "This phone is just a drawing, so it won't play any sound."
 
 lyrics:
   heading: "Lyrics that keep time with the singer"
