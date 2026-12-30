@@ -16,10 +16,28 @@ struct StreamClock: Sendable {
     )
 }
 
+/// The source a song plays from while another one opens for it. Nobody waits in silence then, and a server tries the
+/// chosen service first and then others, each for some seconds: the one that opens has a minute, until the song goes on
+/// from it.
+final class StreamStandIn: Sendable {
+    static let patience: TimeInterval = 60
+
+    private let isPlaying = Mutex(true)
+
+    func end() { isPlaying.withLock { $0 = false } }
+
+    func startupTimeout(insteadOf ordinary: TimeInterval) -> TimeInterval {
+        isPlaying.withLock { $0 } ? max(ordinary, Self.patience) : ordinary
+    }
+}
+
 struct StreamPlaybackContext: Sendable {
     let songID: String
     let duration: TimeInterval?
+    /// What is heard while this stream opens, if anything is.
+    var standIn: StreamStandIn? = nil
 
+    /// How long a song that is waited for may take to start.
     var startupTimeout: TimeInterval { songID.hasPrefix("ext-") ? 20 : 15 }
 }
 
@@ -246,11 +264,13 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         (Thread.current.threadDictionary[playbackContextKey] as? PlaybackContext)?.value
     }
 
-    static func withPlaybackContext<Value>(track: PlayableTrack, operation: () throws -> Value) rethrows -> Value {
+    static func withPlaybackContext<Value>(
+        track: PlayableTrack, standIn: StreamStandIn? = nil, operation: () throws -> Value
+    ) rethrows -> Value {
         let dictionary = Thread.current.threadDictionary
         let previous = dictionary[playbackContextKey]
         dictionary[playbackContextKey] = PlaybackContext(
-            StreamPlaybackContext(songID: track.id, duration: track.duration))
+            StreamPlaybackContext(songID: track.id, duration: track.duration, standIn: standIn))
         defer {
             if let previous {
                 dictionary[playbackContextKey] = previous
@@ -347,7 +367,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     private let reconnectRequest: (@Sendable (URLRequest) throws -> URLRequest)?
     private let completion: (@Sendable (URL?) -> Void)?
     private let songID: String
-    private let startupTimeout: TimeInterval
+    private let ordinaryStartupTimeout: TimeInterval
+    private let standIn: StreamStandIn?
     private let clock: StreamClock
     private let networkChanges: StreamNetworkChangeRegistry
     private let condition = NSCondition()
@@ -460,7 +481,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         reconnectRequest = Self.currentReconnectRequest
         completion = Self.currentCompletion
         self.songID = songID
-        startupTimeout =
+        standIn = context?.standIn
+        ordinaryStartupTimeout =
             openingTimeout ?? context?.startupTimeout
             ?? StreamPlaybackContext(songID: songID, duration: nil).startupTimeout
         self.reconnectPolicy = reconnectPolicy
@@ -884,6 +906,10 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         }
         watchdogWork = work
         clock.schedule(max(0, deadline - now), schedulingQueue, work)
+    }
+
+    private var startupTimeout: TimeInterval {
+        standIn?.startupTimeout(insteadOf: ordinaryStartupTimeout) ?? ordinaryStartupTimeout
     }
 
     private func watchdogDeadline(now: TimeInterval) -> TimeInterval {

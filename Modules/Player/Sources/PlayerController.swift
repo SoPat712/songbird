@@ -1145,6 +1145,10 @@ public final class PlayerController {
         audio.openAgain(trackID: id)
     }
 
+    /// How it went with the last source chosen for this play of the song. It is told from here whether the song went over
+    /// to it or kept the one it had, which sound the same to a listener who was promised the change.
+    public var sourceChange: SourceChange? { audio.sourceChange }
+
     /// The song that plays goes on, while the source chosen for it opens.
     public var isChangingSource: Bool { audio.isChangingSource }
 

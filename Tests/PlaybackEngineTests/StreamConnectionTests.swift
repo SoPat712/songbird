@@ -368,10 +368,12 @@ struct StreamConnectionTests {
         rendered += try Self.render(player, frames: 40 * step)
         #expect(player.status == .playing)
         #expect(player.isChangingSource)
+        #expect(player.sourceChange == .opening)
         resolver.gate.open()
         try await player.prepareForRendering()
         rendered += try Self.render(player, frames: 40 * step)
         #expect(!player.isChangingSource)
+        #expect(player.sourceChange == .changed)
         #expect(resolver.settled == [true])
 
         #expect(resolver.discarded == ["song"])
@@ -401,6 +403,7 @@ struct StreamConnectionTests {
         #expect(errors.isEmpty)
         #expect(player.status == .playing)
         #expect(!player.isChangingSource)
+        #expect(player.sourceChange == .failed)
         #expect(resolver.settled == [false])
         #expect(abs(rendered[8_191] - Float(Double(4_096 + 8_191) / 1_000_000)) < 1e-5)
     }
@@ -456,22 +459,53 @@ struct StreamConnectionTests {
         let rendered = try Self.render(player, frames: 4_096)
 
         #expect(player.currentTrack?.id == "other")
+        #expect(player.sourceChange == nil)
         #expect(resolver.settled == [false])
         #expect(abs(rendered[4_095] - 0.3) < 1e-5)
+    }
+
+    /// A server that tries the chosen service first and then others needs longer than a song that is waited for may take,
+    /// and the stream gave up after fifteen seconds of the minute the player waits. Once the song has gone over to it,
+    /// the ordinary time counts again.
+    @Test @MainActor func aSourceThatOpensWhileTheSongPlaysHasAMinute() async throws {
+        let limit: @Sendable (StreamPlaybackContext) -> TimeInterval = {
+            $0.standIn?.startupTimeout(insteadOf: $0.startupTimeout) ?? $0.startupTimeout
+        }
+        let opened = Mutex<[(name: String, limit: TimeInterval, context: StreamPlaybackContext)]>([])
+        let (player, resolver) = Self.playerWithTwoSources(second: .init(frames: Self.minute, signal: .ramp)) { name in
+            guard let context = StreamCache.currentPlaybackContext else { return }
+            opened.withLock { $0.append((name, limit(context), context)) }
+        }
+        defer { player.stop() }
+        resolver.gate.open()
+        try await player.prepareForRendering()
+        _ = try Self.render(player, frames: 4_096)
+        player.openAgain(trackID: "song")
+        try await player.prepareForRendering()
+        _ = try Self.render(player, frames: 4_096)
+
+        #expect(player.sourceChange == .changed)
+        #expect(opened.withLock { $0.map(\.name) } == ["first", "second"])
+        #expect(opened.withLock { $0.map(\.limit) } == [15, 60])
+        #expect(opened.withLock { $0.map { limit($0.context) } } == [15, 15])
     }
 
     private static var minute: AVAudioFramePosition { AVAudioFramePosition(sampleRate * 60) }
 
     @MainActor private static func playerWithTwoSources(
-        first: EngineTestSourceSpec = .init(frames: minute, signal: .ramp), second: EngineTestSourceSpec
+        first: EngineTestSourceSpec = .init(frames: minute, signal: .ramp), second: EngineTestSourceSpec,
+        opening: @escaping @Sendable (String) -> Void = { _ in }
     ) -> (AudioPlayer, TwoSourcesResolver) {
         let resolver = TwoSourcesResolver()
+        let sources = engineTestSources([
+            "first": first, "second": second, "other": .init(frames: minute, signal: .constant(0.3)),
+        ])
         let player = AudioPlayer(
             resolver: resolver, settings: settings(),
-            sources: engineTestSources([
-                "first": first, "second": second,
-                "other": .init(frames: minute, signal: .constant(0.3)),
-            ]),
+            sources: PCMSourceFactory { source, startTime in
+                if case .file(let url, _, _) = source { opening(url.lastPathComponent) }
+                return try sources.open(source, startTime)
+            },
             rendering: .offline(sampleRate: sampleRate)
         )
         player.load(PlayableTrack(id: "song", title: "Song", artist: "Test", duration: 60), next: nil)

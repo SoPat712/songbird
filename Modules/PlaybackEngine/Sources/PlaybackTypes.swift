@@ -52,6 +52,16 @@ extension LocalCopyDiscarding {
     @MainActor public func chosenSourceSettled(for track: PlayableTrack, isTaken: Bool) {}
 }
 
+/// What became of the source a listener chose for the playing song. The song plays on from the one it has meanwhile.
+public enum SourceChange: Sendable, Equatable {
+    /// It is opening.
+    case opening
+    /// The song goes on from it.
+    case changed
+    /// It brought no audio, or not in time, and the song keeps the source it had.
+    case failed
+}
+
 /// Decoded float PCM, pulled from a decoding thread (reads may block on the network).
 public protocol PCMSource: AnyObject, Sendable {
     var processingFormat: AVAudioFormat { get }
