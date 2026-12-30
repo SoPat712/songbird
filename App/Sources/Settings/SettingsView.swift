@@ -769,7 +769,7 @@ private struct SettingsContent: View {
                 if isAllstarrConnected {
                     Text("allstarr")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.white.dimmed(0.6))
+                        .foregroundStyle(.secondaryText)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .settingsSurface(cornerRadius: SongbirdRadius.card, usesGlass: false)
@@ -778,7 +778,7 @@ private struct SettingsContent: View {
             }
             Text(account.displayAddress)
                 .font(.footnote)
-                .foregroundStyle(Color.white.dimmed(0.6))
+                .foregroundStyle(.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if isInsecure {
                 InsecureAccountBadge()
@@ -802,7 +802,7 @@ private struct AccountStatusLine: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.footnote)
-        .foregroundStyle(Color.white.dimmed(0.6))
+        .foregroundStyle(.secondaryText)
     }
 
     private var color: Color {
