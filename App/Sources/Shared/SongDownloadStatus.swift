@@ -26,10 +26,12 @@ struct SongDownloadStatus: ViewModifier {
                 }
             }
             .accessibilityValue(isDownloaded ? String(localized: "Downloaded") : "")
-            .alert("Song isn't downloaded", isPresented: $showsExplanation) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Connect to your server to play this song, or download it before going offline.")
+            .rarely(showsExplanation) {
+                $0.alert("Song isn't downloaded", isPresented: $showsExplanation) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("Connect to your server to play this song, or download it before going offline.")
+                }
             }
     }
 }
