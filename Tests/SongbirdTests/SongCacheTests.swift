@@ -1133,6 +1133,37 @@ struct SongCacheResolverTests {
         #expect(await fixture.waitFor { fixture.network.requests == [following.id] })
     }
 
+    /// With Repeat One the song that plays is also the one that comes next. The source chosen for it went to that one, or
+    /// to neither, and the play had no source, no quality and no way to tell that it was loaded.
+    @Test(arguments: [true, false])
+    func aSourceChosenUnderRepeatOneIsThePlayingSongs(playsOn: Bool) async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        fixture.resolver.enablePlaybackFailureTracking()
+        let song = songTrack("repeated")
+        fixture.resolver.prepare(song, next: song)
+        _ = try await fixture.resolver.source(for: song)
+        let prepared = try await fixture.resolver.source(for: song)
+        let next = try #require(fixture.resolver.next)
+        #expect(prepared.url.fragment(percentEncoded: false)?.contains(next.id) == true)
+
+        let chosen: StreamSource
+        if playsOn {
+            chosen = try await fixture.resolver.chosenSource(for: song)
+            fixture.resolver.chosenSourceSettled(for: song, isTaken: true)
+        } else {
+            await fixture.resolver.discardLocalCopy(of: song)
+            chosen = try await fixture.resolver.source(for: song)
+        }
+        let session = try #require(fixture.resolver.current)
+        #expect(chosen.url.fragment(percentEncoded: false)?.contains(session.id) == true)
+        #expect(session.source != nil)
+        #expect(session.format != nil)
+        #expect(fixture.resolver.next === next)
+        #expect(next.source != nil)
+    }
+
     @Test func aTranscodeResumedPartWayJoinsTheCacheWholeOnceItsStartHasDownloaded() async throws {
         let fixture = try SongCacheResolverFixture()
         defer { fixture.cleanUp() }

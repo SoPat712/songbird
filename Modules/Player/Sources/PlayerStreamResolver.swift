@@ -435,6 +435,8 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             session.isFullyLoaded = false
             supersede(session)
             session.caching = nil
+            // The song's next address is this play's, also while the same song waits to be repeated after it.
+            session.isResolving = false
         }
         streamsOnly.insert(track.id)
         return discardCopies(of: track.id, played: source, cacheKey: cacheKey)
