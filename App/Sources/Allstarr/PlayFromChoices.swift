@@ -7,6 +7,34 @@ enum PlayFromChoice: Hashable {
     case candidate(String)
 }
 
+/// What the server has said of a song's places, and whether it is being asked.
+struct PlayFromOffer {
+    private(set) var match: AllstarrMatch?
+    /// The question on its way to the server.
+    private(set) var request: UUID?
+    private(set) var hasFailed = false
+
+    var choices: PlayFromChoices? { match.map(PlayFromChoices.init) }
+    var isLoading: Bool { request != nil }
+
+    mutating func ask(_ request: UUID) {
+        self.request = request
+        hasFailed = false
+    }
+
+    /// Nil for a song the server knows nowhere else.
+    mutating func answer(_ match: AllstarrMatch?) {
+        request = nil
+        self.match = match
+    }
+
+    /// The places it named before stay.
+    mutating func fail() {
+        request = nil
+        hasFailed = match == nil
+    }
+}
+
 /// The places a song can play from: of each service, and of the library, the copy the server puts first. Another
 /// recording of the song is no choice of a place, unless it is the one the song is matched to.
 struct PlayFromChoices: Equatable {
