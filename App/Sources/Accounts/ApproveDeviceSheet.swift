@@ -185,7 +185,7 @@ struct ApproveDeviceSheet: View {
     }
 
     /// The system's own button: it reads the clipboard at the tap, without a question. It only fills in the code, and
-    /// makes way once that is whole, for the button that sends it.
+    /// makes way once that is whole, for the button that sends it. After a code that failed it is there for another.
     private var pasteButton: some View {
         PasteButton(payloadType: String.self) { texts in
             Task { @MainActor in paste(texts.first ?? "") }
@@ -199,7 +199,7 @@ struct ApproveDeviceSheet: View {
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: canPaste)
     }
 
-    private var canPaste: Bool { sentCode == nil && !QuickConnectCode.isComplete(typed) }
+    private var canPaste: Bool { sentCode == nil && (failure != nil || !QuickConnectCode.isComplete(typed)) }
 
     private func paste(_ text: String) {
         guard sentCode == nil else { return }
