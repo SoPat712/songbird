@@ -21,6 +21,7 @@ final class SourcePicker {
     }
 
     /// What a pick is made with; a list and a menu have it in their surroundings.
+    @MainActor
     struct Context {
         let accounts: AccountManager
         let player: PlayerController
