@@ -1141,16 +1141,25 @@ public final class PlayerController {
     /// play: they chose because of what they heard.
     public func sourceChosen(forTrackID id: String) {
         recordingChanged(forTrackID: id)
-        guard engineLoaded, remoteTarget == nil, queue.current?.track.id == id else { return }
-        audio.openAgain(trackID: id)
+        guard queue.current?.track.id == id else { return }
+        if remoteTarget != nil {
+            // The receiver keeps the stream it was given: only a queue loaded anew, at this place in the song, asks the
+            // server for the chosen one. Stopped or played to its end, it gets that the next time it starts.
+            guard !remoteIsEmpty, !queueHasEnded, !isWaitingForContext, pendingAutoplayContinuation == nil else {
+                return
+            }
+            loadCurrent(at: position)
+        } else if engineLoaded {
+            audio.openAgain(trackID: id)
+        }
     }
 
     /// How it went with the last source chosen for this play of the song. It is told from here whether the song went over
     /// to it or kept the one it had, which sound the same to a listener who was promised the change.
-    public var sourceChange: SourceChange? { audio.sourceChange }
+    public var sourceChange: SourceChange? { remoteTarget == nil ? audio.sourceChange : nil }
 
     /// The song that plays goes on, while the source chosen for it opens.
-    public var isChangingSource: Bool { audio.isChangingSource }
+    public var isChangingSource: Bool { remoteTarget == nil && audio.isChangingSource }
 
     /// Plays a song at once from the service the listener chose for it, and keeps the queue.
     public func playFromChosenSource(_ track: PlayableTrack) {
