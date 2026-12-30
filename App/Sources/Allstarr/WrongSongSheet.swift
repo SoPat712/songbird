@@ -93,6 +93,7 @@ struct WrongSongSheet: View {
                     try await service.clearMatch(itemId: track.id, revision: review.revision)
                 }
             guard result != nil else { throw AllstarrServiceError.unavailable }
+            factsStore?.forgetOrigin(of: track.id)
             player.recordingChanged(forTrackID: track.id)
             Task { await factsStore?.refresh([track.id]) }
         }
