@@ -104,6 +104,8 @@ struct SongWithoutLyricsPlace: ViewModifier {
             .scaleEffect(1 / scale, anchor: .topLeading)
             .frame(width: pane.size.width / scale, height: pane.size.height / scale, alignment: .topLeading)
             .padding(.leading, NowPlayingStageGeometry.lyricsLeading)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // At the half size the pane reaches past the lyrics' own layout, and without the zeros it would push that
+            // to the left.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
     }
 }
