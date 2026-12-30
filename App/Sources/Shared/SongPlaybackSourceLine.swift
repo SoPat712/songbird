@@ -26,6 +26,7 @@ struct SongPlaybackSourceLine: View {
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.lyricsArtworkPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reportsControlHold) private var reportsControlHold
     /// The pill as drawn, kept by the panel: the scrubber is rebuilt for every song, which threw the pill away before
     /// it could change. Nil keeps it here, for a scrubber on its own.
     var state: SongPlaybackPillState? = nil
@@ -91,7 +92,10 @@ struct SongPlaybackSourceLine: View {
         .task(id: current) { await present(current) }
         .popover(isPresented: $showsPlaces, arrowEdge: .bottom) {
             PlayFromList(track: track) { detailsFollow = true }
+                // The controls left after a few quiet seconds, and the list hung in the air.
+                .onAppear { reportsControlHold(true) }
                 .onDisappear {
+                    reportsControlHold(false)
                     if detailsFollow { showsDetails = true }
                     detailsFollow = false
                 }
@@ -270,6 +274,7 @@ struct NowPlayingScrubberTouch: Sendable {
     static let touchSlop: CGFloat = 16
     /// Downward travel, before any sideways movement, that hands the touch to the panel's swipe-to-hide.
     static let swipeSlop: CGFloat = 8
+    static let labelReach: CGFloat = 15
     let startLocation: CGPoint
     private(set) var isScrubbing: Bool
     /// A downward swipe that started on the scrubber: it hides the panel and never seeks.
@@ -295,8 +300,11 @@ struct NowPlayingScrubberTouch: Sendable {
         isScrubbing = isScrubbing || hasMovedSideways
     }
 
-    func pressesLabel(in bounds: CGRect, endLocation: CGPoint) -> Bool {
-        !isScrubbing && maximumDistance < 4
-            && bounds.contains(startLocation) && bounds.contains(endLocation)
+    /// The label is a small target, so a tap counts a little above and below it too, except where that is the bar's. On
+    /// the label itself a tap always counts: the bar's band reaches down over its upper half, where nothing happened.
+    func pressesLabel(_ label: CGRect, endLocation: CGPoint) -> Bool {
+        guard !label.isEmpty, maximumDistance < 4, !isScrubbing || label.contains(startLocation) else { return false }
+        let reach = label.insetBy(dx: 0, dy: -Self.labelReach)
+        return reach.contains(startLocation) && reach.contains(endLocation)
     }
 }
