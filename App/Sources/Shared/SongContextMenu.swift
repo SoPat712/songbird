@@ -151,6 +151,10 @@ private struct SongContextMenuModifier: ViewModifier {
         return LibraryAdditionPresentation.libraryStatus(state)?.title
     }
 
+    private var isPresenting: Bool {
+        presentation != nil || showsFavoriteError || showsDownloadError || libraryFailure != nil
+    }
+
     func body(content: Content) -> some View {
         menu(content: content)
             .accessibilityCustomContent(
@@ -160,32 +164,37 @@ private struct SongContextMenuModifier: ViewModifier {
             .accessibilityCustomContent(
                 AccessibilityCustomContentKey("Library"), swipesOnly ? nil : libraryStatus.map { Text($0) }
             )
-            .sheet(item: $presentation) { destination in
-                switch destination {
-                case .playlist:
-                    AddToPlaylistSheet(songs: [currentSong])
-                case .details:
-                    SongDetailsSheet(song: currentSong)
-                case .wrongSong:
-                    AllstarrFixSheet(track: currentSong.track, destination: .wrongSong)
-                case .wrongLyrics:
-                    AllstarrFixSheet(track: currentSong.track, destination: .wrongLyrics)
-                case .report:
-                    AllstarrFixSheet(track: currentSong.track, destination: .report)
-                }
-            }
             .sensoryFeedback(.selection, trigger: favoriteFeedback)
-            .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Your change wasn't saved. Try again.")
+            .rarely(isPresenting) {
+                $0
+                    .sheet(item: $presentation) { destination in
+                        switch destination {
+                        case .playlist:
+                            AddToPlaylistSheet(songs: [currentSong])
+                        case .details:
+                            SongDetailsSheet(song: currentSong)
+                        case .playFrom:
+                            AllstarrFixSheet(track: currentSong.track, destination: .playFrom)
+                        case .wrongSong:
+                            AllstarrFixSheet(track: currentSong.track, destination: .wrongSong)
+                        case .wrongLyrics:
+                            AllstarrFixSheet(track: currentSong.track, destination: .wrongLyrics)
+                        case .report:
+                            AllstarrFixSheet(track: currentSong.track, destination: .report)
+                        }
+                    }
+                    .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Your change wasn't saved. Try again.")
+                    }
+                    .alert("Couldn't download song", isPresented: $showsDownloadError) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text(downloadError ?? String(localized: "Try downloading it again."))
+                    }
+                    .libraryFailureAlert($libraryFailure)
             }
-            .alert("Couldn't download song", isPresented: $showsDownloadError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(downloadError ?? String(localized: "Try downloading it again."))
-            }
-            .libraryFailureAlert($libraryFailure)
             .onAppear { isVisible = true }
             .onDisappear { isVisible = false }
             .onChange(of: song.id) {
@@ -636,6 +645,7 @@ struct SongMenuItems: View {
                 shareButton
             }
             Section {
+                if !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
                 correctionMenu
             }
         }
@@ -657,6 +667,7 @@ struct SongMenuItems: View {
             downloadButton
             detailsButton
             shareButton
+            if !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { playFromButton }
             correctionButtons
         }
     }
@@ -882,6 +893,18 @@ struct SongMenuItems: View {
         }
     }
 
+    /// Which of the services that have the song it plays from.
+    @ViewBuilder
+    private var playFromButton: some View {
+        if canFixSong {
+            menuButton(AllstarrFixDestination.playFrom.title, systemImage: "arrow.triangle.branch") {
+                present(.playFrom)
+            }
+            .accessibilityLabel(
+                String(localized: "Play From", comment: "Title of the sheet for choosing a song's source."))
+        }
+    }
+
     private var canFixSong: Bool {
         supports(.fixesMatch)
             && AllstarrPresentation.canRematch(
@@ -1065,7 +1088,7 @@ private struct SongMenuFactsRequest: Hashable {
 }
 
 enum SongMenuPresentation: String, Identifiable {
-    case playlist, details, wrongSong, wrongLyrics, report
+    case playlist, details, playFrom, wrongSong, wrongLyrics, report
 
     var id: String { rawValue }
 }

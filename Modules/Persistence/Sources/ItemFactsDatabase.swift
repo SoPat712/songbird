@@ -9,6 +9,7 @@ private struct ItemFactsRecord: Codable, FetchableRecord, PersistableRecord {
     var id: String
     var isExternal: Bool
     var canonicalRecordingId: String?
+    var isOnlyAtProvider: Bool
     var providerId: String?
     var providerName: String?
     var providerIconURL: String?
@@ -21,6 +22,7 @@ private struct ItemFactsRecord: Codable, FetchableRecord, PersistableRecord {
         id = facts.id
         isExternal = facts.isExternal
         canonicalRecordingId = facts.canonicalRecordingId
+        isOnlyAtProvider = facts.isOnlyAtProvider
         providerId = facts.provider?.id
         providerName = facts.provider?.name
         providerIconURL = facts.provider?.iconURL?.absoluteString
@@ -40,12 +42,14 @@ private struct ItemFactsRecord: Codable, FetchableRecord, PersistableRecord {
         } else {
             provider = nil
         }
-        return ItemFacts(
+        var facts = ItemFacts(
             id: id, isExternal: isExternal, canonicalRecordingId: canonicalRecordingId, isrc: nil,
             provider: provider, audio: nil, explicit: explicit, saved: false,
             keep: .init(state: .none, progress: nil), match: nil,
             lyrics: .init(available: false, format: nil, source: nil)
         )
+        facts.isOnlyAtProvider = isOnlyAtProvider
+        return facts
     }
 }
 

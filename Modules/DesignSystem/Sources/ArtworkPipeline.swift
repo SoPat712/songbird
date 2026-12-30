@@ -34,8 +34,13 @@ struct ArtworkImageRequest: Hashable, Sendable {
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.url.map(ArtworkCacheIdentity.url(for:)) == rhs.url.map(ArtworkCacheIdentity.url(for:))
-            && lhs.pixelSize == rhs.pixelSize && lhs.authorizationRevision == rhs.authorizationRevision
+        guard lhs.pixelSize == rhs.pixelSize, lhs.authorizationRevision == rhs.authorizationRevision else {
+            return false
+        }
+        // Asked for each cover on a page whenever the page is laid out. Nearly always it is the very same address, which
+        // needn't be taken apart.
+        return lhs.url == rhs.url
+            || lhs.url.map(ArtworkCacheIdentity.url(for:)) == rhs.url.map(ArtworkCacheIdentity.url(for:))
     }
 
     func hash(into hasher: inout Hasher) {

@@ -420,6 +420,17 @@ public final class AudioPlayer {
     /// the same play, and one that has only just begun begins again.
     public func playServersFile(ofTrackID id: String) {
         guard let song = current, song.track.id == id, playsCopyThatCanGo(song) else { return }
+        openAgain(song)
+    }
+
+    /// The listener chose where the song comes from: it goes on from there at once, within the same play, whether it
+    /// was streaming or playing from a copy on this iPhone.
+    public func openAgain(trackID id: String) {
+        guard let song = current, song.track.id == id, resolver is any LocalCopyDiscarding else { return }
+        openAgain(song)
+    }
+
+    private func openAgain(_ song: EngineSong) {
         let start = position - song.basePosition < 3 ? song.basePosition : position
         replaceCurrent(song, at: start, rebuildGraph: false, discardingCopy: true)
         service()

@@ -45,6 +45,7 @@ enum UITestSupport {
             switch name {
             case "wrong-lyrics": .wrongLyrics
             case "wrong-song": .wrongSong
+            case "play-from": .playFrom
             case "report-problem": .report
             default: nil
             }
@@ -571,7 +572,8 @@ enum UITestSupport {
                     showDetails(first)
                 }
             case "play-first-album", "now-playing-lyrics", "now-playing-artwork", "now-playing-notes",
-                "now-playing-queue", "wrong-lyrics", "wrong-song", "report-problem", "sleep-timer", "driving":
+                "now-playing-queue", "wrong-lyrics", "wrong-song", "play-from", "report-problem", "sleep-timer",
+                "driving":
                 selectTab(.home)
                 let library = try await routeLibrary(accounts, session: session)
                 if let destination = route.fixDestination,
@@ -594,9 +596,9 @@ enum UITestSupport {
                     guard !session.isFinished else { return }
                     DebugHitchProbe.startIfRequested()
                     player.play([track], startingAt: 0, context: nil)
-                } else if route.name == "wrong-song", !query.isEmpty {
-                    // `wrong-song:<words>` plays the first streamed song that search finds: a song of the library has
-                    // no match to correct, so the sheet never opens for it.
+                } else if ["wrong-song", "play-from"].contains(route.name), !query.isEmpty {
+                    // `wrong-song:<words>` and `play-from:<words>` play the first streamed song that search finds: a
+                    // song of the library has no match to correct, so the sheet never opens for it.
                     guard let streamed = await streamedSong(for: query, accounts: accounts) else {
                         throw RouteError.empty
                     }
@@ -786,7 +788,7 @@ final class UITestRouteSession {
                 ["now-playing-lyrics", "now-playing-artwork", "play-first-album"].contains(requested.name)
                 && !requested.query.isEmpty
             // The services are searched, the song found is streamed, and then its matches load.
-            let searchesMatch = requested.name == "wrong-song" && !requested.query.isEmpty
+            let searchesMatch = ["wrong-song", "play-from"].contains(requested.name) && !requested.query.isEmpty
             // Lyric search also waits for the lyrics services, which take one to three seconds after a pause.
             let asksServices = requested.name == "search-lyrics"
             let probes = requested.name == "follow-probe"

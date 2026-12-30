@@ -9,7 +9,8 @@ struct ItemFactsPersistenceTests {
     @Test func projectedFieldsRoundTripWithSafeDefaults() async throws {
         let database = try AppDatabase.makeInMemory()
         let accountId = try await insertAccount(in: database)
-        let external = facts("external", provider: provider, explicit: true)
+        var external = facts("external", provider: provider, explicit: true)
+        external.isOnlyAtProvider = true
         let library = facts("library", isExternal: false, explicit: false)
         let unknown = facts("unknown")
         try await database.saveItemFacts([external, library, unknown], accountId: accountId)
@@ -22,6 +23,7 @@ struct ItemFactsPersistenceTests {
         #expect(restoredExternal.provider == provider)
         #expect(restoredExternal.explicit == true)
         #expect(restoredExternal.canonicalRecordingId == "recording")
+        #expect(restoredExternal.isOnlyAtProvider)
         #expect(restoredExternal.isrc == nil)
         #expect(restoredExternal.audio == nil)
         #expect(!restoredExternal.saved)
@@ -30,6 +32,7 @@ struct ItemFactsPersistenceTests {
         #expect(restoredExternal.lyrics == .init(available: false, format: nil, source: nil))
         let restoredLibrary = try #require(restored.first { $0.id == "library" })
         #expect(!restoredLibrary.isExternal)
+        #expect(!restoredLibrary.isOnlyAtProvider)
         #expect(restoredLibrary.provider == nil)
         #expect(restoredLibrary.explicit == false)
         let restoredUnknown = try #require(restored.first { $0.id == "unknown" })

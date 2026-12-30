@@ -26,7 +26,7 @@ final class LyricsStageRowState {
         guard let index else { return }
         let currentRow = index == current
         let active =
-            currentRow
+            currentRow || (current != nil && timeline.isSungAlong(lineIndex: index, at: position))
             || LyricsStageModel.backgroundIsLit(
                 isBackground: isBackground, hasCurrentLine: current != nil,
                 timelineIsActive: timeline.isLineActive(lineIndex: index, at: position),

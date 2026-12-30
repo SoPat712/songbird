@@ -17,13 +17,15 @@ enum AllstarrLyricsSearch {
     }
 
     /// The hits in the server's order (best first). A hit whose track this build can't read is left out alone.
-    static func hits(from data: Data, connection: JellyfinConnection) throws -> [LyricSearchHit] {
+    static func hits(from data: Data, query: String, connection: JellyfinConnection) throws -> [LyricSearchHit] {
         let decoder = JSONDecoder()
         // allstarr's tracks carry ISO-8601 dates, as in the Now Playing batch.
         decoder.dateDecodingStrategy = .custom { decoder in
             try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
         }
-        return try decoder.decode(Response.self, from: data).results.compactMap { $0.hit(connection: connection) }
+        return try decoder.decode(Response.self, from: data).results.compactMap {
+            $0.hit(query: query, connection: connection)
+        }
     }
 
     private struct Response: Decodable {
@@ -62,12 +64,12 @@ enum AllstarrLyricsSearch {
                 source = try container.decode(Source.self, forKey: .source)
             }
 
-            func hit(connection: JellyfinConnection) -> LyricSearchHit? {
+            func hit(query: String, connection: JellyfinConnection) -> LyricSearchHit? {
                 guard let track else { return nil }
                 // The id, artist and album the pages open by, as for every allstarr song (`BatchTrack.playable`).
                 let song = track.playable(connection: connection)
                 let length = line.text.utf16.count
-                return LyricSearchHit(
+                var hit = LyricSearchHit(
                     itemId: song.id, title: track.title, artist: song.artist, album: song.album, albumId: song.albumId,
                     isExternal: track.isExternal, text: line.text, startMs: line.startMs, endMs: line.endMs,
                     before: line.before, after: line.after, synced: line.synced,
@@ -80,6 +82,13 @@ enum AllstarrLyricsSearch {
                     },
                     score: score, source: .init(id: source.id, name: source.name)
                 )
+                // The server's ranges end with the line they are in, also for a phrase that goes on in the next one.
+                if let phrase = LyricPhrase(query, before: line.before, line: line.text, after: line.after) {
+                    hit.highlightsBefore = phrase.before
+                    hit.highlights = phrase.line
+                    hit.highlightsAfter = phrase.after
+                }
+                return hit
             }
         }
 

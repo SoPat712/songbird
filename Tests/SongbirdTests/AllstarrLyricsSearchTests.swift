@@ -8,7 +8,8 @@ struct AllstarrLyricsSearchTests {
     /// The hits read as the retired API's did: a library song by its library id, a service song by its older id, the
     /// line with its timing and the lines around it, and the stored source.
     @Test func hitsNameTheirSongsByTheIdsPagesOpenBy() throws {
-        let hits = try AllstarrLyricsSearch.hits(from: Data(Self.body.utf8), connection: Self.connection())
+        let hits = try AllstarrLyricsSearch.hits(
+            from: Data(Self.body.utf8), query: "make me", connection: Self.connection())
 
         #expect(hits.map(\.itemId) == ["library-song", "ext-deezer-song-1"])
         let library = try #require(hits.first)
@@ -39,8 +40,39 @@ struct AllstarrLyricsSearchTests {
     /// One track this build can't read costs that hit alone.
     @Test func aTrackThatCantBeReadDropsOnlyItsHit() throws {
         let broken = Self.body.replacingOccurrences(of: #""title":"Sweet Thing""#, with: #""title":7"#)
-        let hits = try AllstarrLyricsSearch.hits(from: Data(broken.utf8), connection: Self.connection())
+        let hits = try AllstarrLyricsSearch.hits(
+            from: Data(broken.utf8), query: "make me", connection: Self.connection())
         #expect(hits.map(\.itemId) == ["ext-deezer-song-1"])
+    }
+
+    /// The words of a phrase that goes on in the next line are found on both, whatever their case and punctuation.
+    @Test func aPhraseOverALinesEndIsFoundOnBothLines() throws {
+        let line = "Though it's just a line to you"
+        let after = "For me it's true"
+        let phrase = try #require(LyricPhrase("you for me", before: "The night before", line: line, after: after))
+        #expect(phrase.before.isEmpty)
+        #expect(phrase.line.map { (line as NSString).substring(with: $0) } == ["you"])
+        #expect(phrase.after.map { (after as NSString).substring(with: $0) } == ["For me"])
+        let back = try #require(LyricPhrase("dont go now", before: "Please, don’t", line: "go now!", after: nil))
+        #expect(back.before == [NSRange(location: 8, length: 5)])
+        #expect(back.line == [NSRange(location: 0, length: 6)])
+    }
+
+    @Test func hyphensStandBetweenWords() throws {
+        let line = "Just a line to you"
+        let after = "For me it's true"
+        let phrase = try #require(LyricPhrase("you-for-me", before: nil, line: line, after: after))
+        #expect(phrase.after.map { (after as NSString).substring(with: $0) } == ["For me"])
+        let sung = try #require(LyricPhrase("uh huh honey", before: nil, line: "Uh-huh", after: "Honey"))
+        #expect(sung.line.map { ("Uh-huh" as NSString).substring(with: $0) } == ["Uh-huh"])
+    }
+
+    /// Within one line the server's own ranges stay, as they do when the words don't stand together.
+    @Test func aPhraseWithinItsLineIsLeftToTheServer() {
+        #expect(LyricPhrase("line to you", before: nil, line: "Just a line to you", after: "For me") == nil)
+        #expect(LyricPhrase("you and me", before: nil, line: "Just a line to you", after: "For me") == nil)
+        #expect(LyricPhrase("you", before: "you", line: "you", after: "you") == nil)
+        #expect(LyricPhrase("", before: nil, line: "", after: nil) == nil)
     }
 
     /// The search asks its resource with the line and the limit, signed in as the listener.

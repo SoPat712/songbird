@@ -137,6 +137,7 @@ ROUTES = SIGNED_OUT_ROUTES + (
     "now-playing-queue",
     "wrong-lyrics",
     "wrong-song",
+    "play-from",
     "report-problem",
     "sleep-timer",
     "you",
@@ -444,7 +445,7 @@ class Tour:
             # Account address selection and capability detection precede the
             # destination's own eight-second deadline.
             # An album download is ready when every song of it is on the phone.
-            slow = reset or route.startswith("wrong-song:")
+            slow = reset or route.startswith(("wrong-song:", "play-from:"))
             self.wait_ready(route, 420 if route.startswith(("download-album", "download-playlist")) else 60 if slow else 30)
 
     def appearance(self, appearance, size):
@@ -524,12 +525,14 @@ def parse_arguments():
         # `now-playing-lyrics:<song id>` and `play-first-album:<song id>` play one song by its id, to look at real
         # lyrics in Now Playing or in the mini player; any id is accepted. `search-lyrics:<line>` and
         # `search-results:<text>` search anything. `artist-first:<artist id>` opens that artist's page, and
-        # `wrong-song:<text>` the correction sheet for the first streamed song that search finds.
+        # `wrong-song:<text>` the correction sheet for the first streamed song that search finds; `play-from:<text>`
+        # the choice of its source.
         unknown = {
             route for route in routes - set(ROUTES) - set(PROBE_ROUTES)
             if not route.startswith((
                 "now-playing-lyrics:", "now-playing-artwork:", "play-first-album:", "search-lyrics:", "search-results:",
                 "artist-first:", "album-first:", "download-album:", "download-playlist:", "wrong-song:",
+                "play-from:",
             ))
         }
         if unknown:
