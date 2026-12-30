@@ -148,8 +148,10 @@ struct SongRowAccessories: View {
                 factsStore?.request([itemId])
             }
         }
-        .sheet(isPresented: $showsDetails) {
-            if let song { SongDetailsSheet(song: song) }
+        .rarely(showsDetails) {
+            $0.sheet(isPresented: $showsDetails) {
+                if let song { SongDetailsSheet(song: song) }
+            }
         }
         .onChange(of: factsStore?.generation) { showsDetails = false }
         .onChange(of: itemId) { showsDetails = false }
@@ -204,7 +206,9 @@ struct SongRowFactsAccessibility: ViewModifier {
                     Button("Song Details") { showsDetails = true }
                 }
             }
-            .sheet(isPresented: $showsDetails) { SongDetailsSheet(song: song) }
+            .rarely(showsDetails) {
+                $0.sheet(isPresented: $showsDetails) { SongDetailsSheet(song: song) }
+            }
             .onChange(of: factsStore?.generation) { showsDetails = false }
             .onChange(of: song.id) { showsDetails = false }
     }

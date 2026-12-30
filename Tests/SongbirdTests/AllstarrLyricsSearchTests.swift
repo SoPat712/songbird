@@ -58,6 +58,15 @@ struct AllstarrLyricsSearchTests {
         #expect(back.line == [NSRange(location: 0, length: 6)])
     }
 
+    @Test func hyphensStandBetweenWords() throws {
+        let line = "Just a line to you"
+        let after = "For me it's true"
+        let phrase = try #require(LyricPhrase("you-for-me", before: nil, line: line, after: after))
+        #expect(phrase.after.map { (after as NSString).substring(with: $0) } == ["For me"])
+        let sung = try #require(LyricPhrase("uh huh honey", before: nil, line: "Uh-huh", after: "Honey"))
+        #expect(sung.line.map { ("Uh-huh" as NSString).substring(with: $0) } == ["Uh-huh"])
+    }
+
     /// Within one line the server's own ranges stay, as they do when the words don't stand together.
     @Test func aPhraseWithinItsLineIsLeftToTheServer() {
         #expect(LyricPhrase("line to you", before: nil, line: "Just a line to you", after: "For me") == nil)

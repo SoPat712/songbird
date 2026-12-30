@@ -25,29 +25,36 @@ private struct AlbumContextMenu: ViewModifier {
     @State private var showsFavoriteError = false
     @State private var playlistSongs: AlbumPlaylistSongs?
 
+    private var isPresenting: Bool {
+        showsError || showsNotOnPhone || showsFavoriteError || libraryFailure != nil || playlistSongs != nil
+    }
+
     func body(content: Content) -> some View {
         content
             .contextMenu { menu }
             .accessibilityActions { accessibilityButtons }
-            .alert("Couldn't load album", isPresented: $showsError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Try again.")
+            .rarely(isPresenting) {
+                $0
+                    .alert("Couldn't load album", isPresented: $showsError) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Try again.")
+                    }
+                    .alert("Album isn't downloaded", isPresented: $showsNotOnPhone) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Connect to your server to play this album, or download it before going offline.")
+                    }
+                    // Add to Library from a tile: the failure was only announced to VoiceOver, so a sighted listener saw
+                    // nothing happen.
+                    .libraryFailureAlert($libraryFailure)
+                    .alert("Couldn't update Favorites", isPresented: $showsFavoriteError) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Try again.")
+                    }
+                    .sheet(item: $playlistSongs) { AddToPlaylistSheet(songs: $0.songs) }
             }
-            .alert("Album isn't downloaded", isPresented: $showsNotOnPhone) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Connect to your server to play this album, or download it before going offline.")
-            }
-            // Add to Library from a tile: the failure was only announced to VoiceOver, so a sighted listener saw
-            // nothing happen.
-            .libraryFailureAlert($libraryFailure)
-            .alert("Couldn't update Favorites", isPresented: $showsFavoriteError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Try again.")
-            }
-            .sheet(item: $playlistSongs) { AddToPlaylistSheet(songs: $0.songs) }
     }
 
     @ViewBuilder

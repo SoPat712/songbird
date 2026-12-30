@@ -165,20 +165,23 @@ private struct PlaylistContextMenu: ViewModifier {
         content
             .contextMenu { menu }
             .accessibilityActions { accessibilityButtons }
-            .alert("Couldn't load playlist", isPresented: $showsError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Try again.")
-            }
-            .alert("No songs yet", isPresented: $showsEmpty) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Add songs to this playlist to play it.")
-            }
-            .alert("Playlist isn't downloaded", isPresented: $showsNotOnPhone) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Connect to your server to play this playlist, or download it before going offline.")
+            .rarely(showsError || showsEmpty || showsNotOnPhone) {
+                $0
+                    .alert("Couldn't load playlist", isPresented: $showsError) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Try again.")
+                    }
+                    .alert("No songs yet", isPresented: $showsEmpty) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Add songs to this playlist to play it.")
+                    }
+                    .alert("Playlist isn't downloaded", isPresented: $showsNotOnPhone) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text("Connect to your server to play this playlist, or download it before going offline.")
+                    }
             }
     }
 

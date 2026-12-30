@@ -91,8 +91,9 @@ struct AllstarrFixActions: View {
             }
             #if DEBUG
             .task {
-                // Song Details leaves Wrong Song to the song's menu; a debug run opens it from here all the same.
-                guard let debugDestination, debugDestination == .wrongSong || destinations.contains(debugDestination)
+                // Song Details leaves these two to the song's menu; a debug run opens them from here all the same.
+                guard let debugDestination,
+                    [.wrongSong, .playFrom].contains(debugDestination) || destinations.contains(debugDestination)
                 else { return }
                 // Let Song Details finish presenting before opening its nested sheet.
                 try? await Task.sleep(for: .milliseconds(400))
