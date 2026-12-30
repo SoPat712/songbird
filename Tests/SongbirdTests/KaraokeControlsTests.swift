@@ -83,6 +83,88 @@ struct KaraokeControlsTests {
         #expect(controls.levels == KaraokeSettings(vocals: 0.25, drums: 0.5))
     }
 
+    @Test func karaokeThatStaysOnGoesOnUntilItIsTurnedOff() throws {
+        let defaults = try #require(UserDefaults(suiteName: "karaoke-\(UUID().uuidString)"))
+        let controls = KaraokeControlsState(modelAvailable: true, defaults: defaults)
+        #expect(!controls.staysOn)
+        controls.tapMicrophone()
+        controls.setStaysOn(true)
+        controls.setLevel(0.25, for: .vocals)
+        controls.songDidChange()
+        controls.songDidChange()
+        #expect(controls.isOn)
+        #expect(!controls.offersPreviousMix)
+        #expect(controls.levels == KaraokeSettings(vocals: 0.25))
+
+        controls.holdMicrophone()
+        controls.songDidChange()
+        #expect(!controls.isOn)
+
+        // The choice is remembered, karaoke itself is not.
+        let next = KaraokeControlsState(modelAvailable: true, defaults: defaults)
+        #expect(next.staysOn)
+        next.songDidChange()
+        #expect(!next.isOn)
+        next.tapMicrophone()
+        next.setStaysOn(false)
+        #expect(next.isOn)
+        next.songDidChange()
+        #expect(!next.isOn)
+        #expect(!KaraokeControlsState(modelAvailable: true, defaults: defaults).staysOn)
+    }
+
+    /// One song that can't be split, or that isn't all on the phone while there is no service, doesn't end it.
+    @Test func karaokeThatStaysOnComesBackAfterASongItCouldNotRunFor() throws {
+        let defaults = try #require(UserDefaults(suiteName: "karaoke-\(UUID().uuidString)"))
+        let controls = KaraokeControlsState(modelAvailable: true, defaults: defaults)
+        controls.setStaysOn(true)
+        controls.modelStateOverride = .ready
+        controls.tapMicrophone()
+        controls.modelStateOverride = .failed
+        controls.modelStateDidChange()
+        #expect(!controls.isOn)
+        #expect(controls.showsFailure)
+
+        controls.modelStateOverride = .ready
+        controls.needsConnectionOverride = true
+        controls.songDidChange()
+        #expect(!controls.isOn)
+        controls.needsConnectionOverride = false
+        controls.songDidChange()
+        #expect(controls.isOn)
+        #expect(!controls.showsFailure)
+        // It comes back without opening the mixer over the lyrics.
+        #expect(!controls.showsSliders)
+    }
+
+    /// A page told it about the next song before, and pages aren't updated in the background.
+    @Test(arguments: [false, true])
+    func theNextSongIsNoticedWithoutAPage(staysOn: Bool) async throws {
+        let songs = (0..<2).map {
+            PlayableTrack(id: "sung-\($0)", title: "Song \($0)", artist: "Artist", duration: 30)
+        }
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        await fixture.controller.waitForQueueRestoration()
+        fixture.controller.play(songs)
+        let defaults = try #require(UserDefaults(suiteName: "karaoke-\(UUID().uuidString)"))
+        let controls = KaraokeControlsState(player: fixture.controller, modelAvailable: true, defaults: defaults)
+        controls.followPlayer()
+        controls.setStaysOn(staysOn)
+        controls.tapMicrophone()
+        let first = fixture.controller.currentTrack?.id
+        #expect(controls.isOn)
+
+        fixture.controller.next()
+        for _ in 0..<200 where fixture.controller.currentTrack?.id == first || controls.isOn != staysOn {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(fixture.controller.currentTrack?.id != first)
+        #expect(controls.isOn == staysOn)
+        #expect((fixture.controller.karaoke != nil) == staysOn)
+        #expect(controls.offersPreviousMix == !staysOn)
+    }
+
     /// The sliders once opened over the mic's spinner while the model loaded.
     @Test func whileTheModelLoadsTheMicShowsProgressAndTheSlidersOpenWhenItIsReady() {
         let controls = KaraokeControlsState(modelAvailable: true)
