@@ -674,14 +674,16 @@ struct LyricsStage: View {
         let glides =
             !catchesUp && !finishesScrub && !landsTap && !reduceMotion
             && (cancelsScrub || (resets && old != nil))
+        let targetRow = scene.row(at: value) ?? 0
         let motion: LyricsStageModel.Motion
         if catchesUp || reduceMotion || (resetsFollowing && !glides) {
             motion = .immediate
-        } else if glides {
+        } else if glides || (ripples && targetRow < scene.currentRow ?? 0) {
+            // Going back, the wave would push the upper rows onto the ones below, which move later.
             motion = .jump
         } else if ripples {
             motion = .wave(
-                currentRow: scene.row(at: value) ?? 0, firstVisibleRow: scene.firstVisibleRow, response: response)
+                currentRow: targetRow, firstVisibleRow: scene.firstVisibleRow, response: response)
         } else {
             motion = .follow
         }

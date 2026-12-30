@@ -73,7 +73,7 @@ struct PlayFromList: View {
                 .accessibilityLabel("Loading song versions")
         } else {
             Text("No other sources")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary.opacity(0.85))
                 .frame(maxWidth: .infinity, minHeight: MarkedChoice.rowHeight)
         }
     }

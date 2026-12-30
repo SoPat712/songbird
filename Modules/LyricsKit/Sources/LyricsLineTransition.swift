@@ -33,6 +33,8 @@ public struct LyricsLineTransition: Sendable {
     /// Each line start's handoff time, for lookups by start; the first line at a start wins, as in `handoffs`.
     private let handoffTimesByStart: [TimeInterval: TimeInterval]
     private let interludes: [LyricInterlude]
+    /// The ends of lead lines that are over while an earlier lead line is still sung.
+    private let innerEnds: [TimeInterval]
 
     /// Caches lead-line boundaries; missing ends imply continuous vocals until the next lead.
     public init(lyrics: Lyrics) {
@@ -44,12 +46,23 @@ public struct LyricsLineTransition: Sendable {
         }
         let leads = timed.filter { $0.part == .lead }
         let lines = (leads.isEmpty ? timed : leads).sorted { ($0.start ?? 0) < ($1.start ?? 0) }
+        // Until when the voices up to each line sing: one of them may go on past the end of a later one.
+        var voicesEnd: [TimeInterval] = []
+        for line in lines {
+            let wordEnd = line.words.map(\.end).filter(\.isFinite).max() ?? .infinity
+            let end = line.end.flatMap { $0.isFinite ? min($0, wordEnd) : nil } ?? 0
+            voicesEnd.append(max(voicesEnd.last ?? 0, end))
+        }
+        innerEnds = lines.enumerated().compactMap { index, line -> TimeInterval? in
+            guard index > 0, let end = line.end, end.isFinite, end < voicesEnd[index - 1] else { return nil }
+            return end
+        }.sorted()
         handoffs =
             lyrics.timing == .plain
             ? []
             : lines.enumerated().compactMap { index, line in
                 guard let start = line.start else { return nil }
-                let previousEnd: TimeInterval
+                var previousEnd: TimeInterval
                 var previousStart = start
                 if index > 0 {
                     let previous = lines[index - 1]
@@ -61,6 +74,7 @@ public struct LyricsLineTransition: Sendable {
                     previousEnd =
                         previous.end.flatMap { $0.isFinite && $0 >= (previous.start ?? 0) ? $0 : nil } ?? wordEnd
                         ?? start
+                    if index > 1 { previousEnd = max(previousEnd, voicesEnd[index - 2]) }
                 } else {
                     previousEnd = 0
                 }
@@ -97,6 +111,11 @@ public struct LyricsLineTransition: Sendable {
         // "Ooh" again.
         if let following = handoffs[(nextIndex + 1)...].first(where: { $0.start > next.start }) {
             ledPosition = min(ledPosition, following.start.nextDown)
+        }
+        // Nor past the end of a voice inside a longer one, before the upcoming line's turn: the page left an answer
+        // that was still sung, to go back to the held line around it.
+        if ledPosition < next.start, let end = innerEnds.first(where: { position < $0 && ledPosition >= $0 }) {
+            return end.nextDown
         }
         if let nextGap = interludes.first(where: { position < $0.start && ledPosition >= $0.start }) {
             return nextGap.start.nextDown

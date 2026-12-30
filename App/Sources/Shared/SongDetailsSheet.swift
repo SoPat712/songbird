@@ -199,13 +199,15 @@ struct SongDetailsContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
+    @Environment(\.secondaryTextOpacity) private var tintedTextOpacity
     @ScaledMetric(relativeTo: .title3) private var statisticSize = 19
     @ScaledMetric(relativeTo: .subheadline) private var rowSize = 14
     @ScaledMetric(relativeTo: .body) private var sourceSize = 16
     @ScaledMetric(relativeTo: .caption2) private var explicitSize = 9
     @ScaledMetric(relativeTo: .caption2) private var explicitHeight = 13
 
-    private let secondaryText = Color.primary.dimmed(0.6)
+    /// Over the player as strong as on the other sheets in the cover's colors.
+    private var secondaryText: DimmedColor { Color.primary.dimmed(tintedTextOpacity ?? 0.65) }
     private var isExplicit: Bool { facts?.explicit ?? song.isExplicit ?? false }
     private var provider: AllstarrProvider? {
         factsStore?.source(for: facts, playback: playback).provider
@@ -385,6 +387,8 @@ struct SongDetailsContent: View {
                     : MediaTitleFormatting.song(song.track.title)
             )
             .accessibilityAddTraits(.isHeader)
+            // The artist's link reaches up over the title for the finger, and was read before it.
+            .accessibilitySortPriority(1)
 
             if !song.track.artist.isEmpty {
                 metadataLink(
@@ -551,7 +555,7 @@ struct SongDetailsContent: View {
                 // Opened on any other song, nothing plays from there.
                 Text(isPlayingFromProvider ? String(localized: "Playing from") : String(localized: "Source"))
                     .font(.caption)
-                    .foregroundStyle(Color.primary.dimmed(0.65))
+                    .foregroundStyle(secondaryText)
                 Text(
                     playsKeptCopy
                         ? "allstarr"
@@ -566,7 +570,7 @@ struct SongDetailsContent: View {
                 {
                     Text(caption)
                         .font(.caption)
-                        .foregroundStyle(Color.primary.dimmed(0.65))
+                        .foregroundStyle(secondaryText)
                 }
             }
             // A caption that wraps ("saved on your server · first from Deezer") keeps its lines at the left edge;
@@ -595,7 +599,7 @@ struct SongDetailsContent: View {
                 if !resolution.isEmpty {
                     Text(resolution)
                         .font(.caption)
-                        .foregroundStyle(Color.primary.dimmed(0.65))
+                        .foregroundStyle(secondaryText)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -626,7 +630,7 @@ struct SongDetailsContent: View {
                 if !resolution.isEmpty {
                     Text(resolution)
                         .font(.caption)
-                        .foregroundStyle(Color.primary.dimmed(0.65))
+                        .foregroundStyle(secondaryText)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -651,7 +655,7 @@ struct SongDetailsContent: View {
                     .font(.subheadline.bold())
                 Text(description)
                     .font(.caption)
-                    .foregroundStyle(Color.primary.dimmed(0.65))
+                    .foregroundStyle(secondaryText)
             }
             .multilineTextAlignment(.leading)
         }
@@ -745,7 +749,7 @@ struct SongDetailsContent: View {
                 .minimumScaleFactor(0.7)
             Text(label)
                 .font(.caption)
-                .foregroundStyle(Color.primary.dimmed(0.65))
+                .foregroundStyle(secondaryText)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
