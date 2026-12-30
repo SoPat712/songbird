@@ -11,6 +11,8 @@ public struct AllstarrPlaybackAttempts: Equatable, Sendable {
             case timedOut = "timed-out"
             /// Skipped while it cools down after an earlier refusal.
             case paused
+            /// It sent a file that can't be played.
+            case unplayable
             /// Any other failure, and outcomes a newer server adds.
             case unavailable
         }
