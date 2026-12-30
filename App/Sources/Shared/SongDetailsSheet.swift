@@ -17,6 +17,8 @@ struct SongDetailsSheet: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(BrowseRouter.self) private var router: BrowseRouter?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    // Optional: previews show the sheet with no player.
+    @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.dismiss) private var dismiss
     @State private var detail: SongDetail?
     @State private var isOfflineDetail = false
@@ -26,6 +28,16 @@ struct SongDetailsSheet: View {
     @State private var requestID = UUID()
 
     private var currentSong: LibraryTrack { detail?.song ?? song }
+
+    private var file: SongDetailsFile {
+        let downloads = DownloadManager.shared
+        return SongDetailsFile(
+            copy: phoneCopy,
+            isDownload: downloads.accountId == accounts.currentAccountId && downloads.isDownloaded(song.id),
+            isOffline: isOfflineDetail,
+            playing: player?.currentTrack?.id == song.id ? player?.streamFormat : nil,
+            isStreamed: factsStore?.facts(for: song.id)?.isExternal ?? song.id.hasPrefix("ext-"))
+    }
 
     // Explicitly typed so the body stays cheap to type-check.
     private var showArtistAction: (@MainActor () -> Void)? {
@@ -84,8 +96,7 @@ struct SongDetailsSheet: View {
             match: factsStore?.match(for: song.id),
             lyricsSources: factsStore?.lyricsSources(for: song.id),
             supportsLyrics: accounts.musicFeatures.showsLyrics,
-            isOffline: isOfflineDetail,
-            phoneCopy: phoneCopy
+            file: file
         )
         .additionNoticeInSheet()
         .sheetShape(phone: [.large], cornerRadius: 36, pad: .form)
@@ -191,10 +202,9 @@ struct SongDetailsContent: View {
     var match: AllstarrMatch? = nil
     var lyricsSources: AllstarrLyricsSources? = nil
     var supportsLyrics = true
-    /// Drawn from the phone alone: the format is the kept file's, and plays nobody told are left out.
-    var isOffline = false
-    /// The song's file on this iPhone, which speaks where the server has no file to describe.
-    var phoneCopy: PhoneCopy? = nil
+    /// The song's file on this iPhone, and whether it is the one to describe. Offline the page is drawn from the phone
+    /// alone, and plays nobody told are left out.
+    var file = SongDetailsFile()
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -218,13 +228,7 @@ struct SongDetailsContent: View {
         return facts?.isExternal != true || playback.provider != nil || playsKeptCopy
     }
     private var audio: AllstarrAudioFacts? {
-        let copy = phoneCopy?.sound.map(AllstarrAudioFacts.init(sound:))
-        if isOffline, let codec = detail?.quality.codec {
-            return copy ?? AllstarrAudioFacts(codec: codec, bitDepth: nil, sampleRate: nil, bitrate: nil)
-        }
-        // What is heard: the stream the server sends, or the copy that plays from here. The server's word for the song
-        // names what its service offers, and can say FLAC while an MP3 of it plays.
-        return playback?.delivered ?? copy ?? facts?.audio
+        file.sound(delivered: playback?.delivered, offered: facts?.audio, detail: detail)
     }
     private var hasSource: Bool {
         guard let facts else { return false }
@@ -322,7 +326,7 @@ struct SongDetailsContent: View {
             .animation(sizeAnimation, value: song)
             .animation(sizeAnimation, value: facts)
             .animation(sizeAnimation, value: playback)
-            .animation(sizeAnimation, value: phoneCopy)
+            .animation(sizeAnimation, value: file)
             .animation(sizeAnimation, value: match)
             .animation(sizeAnimation, value: lyricsSources)
         }
@@ -665,7 +669,7 @@ struct SongDetailsContent: View {
     /// Nil where nobody has said. A song read from the phone alone carries a zero for plays it never heard of.
     private var shownPlayCount: Int? {
         let count = song.shownPlayCount(factsStore)
-        return isOffline && count == 0 ? nil : count
+        return file.isOffline && count == 0 ? nil : count
     }
 
     private func lastPlayed(_ detail: SongDetail) -> Date? {
@@ -675,7 +679,7 @@ struct SongDetailsContent: View {
 
     /// Three dashes say nothing.
     private func hasStatistics(_ detail: SongDetail) -> Bool {
-        !isOffline || shownPlayCount != nil || lastPlayed(detail) != nil || detail.dateAdded != nil
+        !file.isOffline || shownPlayCount != nil || lastPlayed(detail) != nil || detail.dateAdded != nil
     }
 
     private func statistics(_ detail: SongDetail) -> some View {
@@ -755,15 +759,6 @@ struct SongDetailsContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The server's own file where it names one: a smaller copy's size beside its bitrate would describe neither.
-    private func withPhoneCopy(_ detail: SongDetail) -> SongDetail {
-        guard let phoneCopy, detail.fileSize == nil, detail.bitrate == nil else { return detail }
-        var filled = detail
-        filled.fileSize = phoneCopy.bytes
-        filled.bitrate = phoneCopy.bitrate(duration: detail.duration ?? song.track.duration)
-        return filled
-    }
-
     private func aboutRows(_ detail: SongDetail) -> [SongDetailsRow] {
         var rows: [SongDetailsRow] = []
         func append(_ label: String, _ value: String?, accessibilityValue: String? = nil) {
@@ -784,7 +779,8 @@ struct SongDetailsContent: View {
         append(
             String(localized: "File"),
             SongDetailsFormatting.file(
-                withPhoneCopy(detail), badge: SongFormatting.format(song: song, quality: detail.quality, audio: audio)))
+                file.filled(detail, duration: detail.duration ?? song.track.duration),
+                badge: SongFormatting.format(song: song, quality: detail.quality, audio: audio)))
         append(String(localized: "Loudness"), detail.loudness.flatMap(SongDetailsFormatting.loudness))
         append(String(localized: "ISRC"), SongDetailsFormatting.nonempty(facts?.isrc) ?? detail.isrc)
         return rows
