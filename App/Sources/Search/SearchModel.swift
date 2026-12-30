@@ -473,6 +473,9 @@ final class SearchModel {
         case .snapshot(let snapshot):
             if snapshotCoalescer?.receive(snapshot) == true, snapshot.done {
                 isSearchingServices = false
+                // Services and numbers only, never the words searched for.
+                let songs = snapshot.matches.map { "\($0.key)=\($0.value.songs ?? 0)" }.sorted()
+                searchLog.notice("answered late=\(snapshot.late) songs: \(songs.joined(separator: " "))")
             }
         case .finished:
             await snapshotCoalescer?.finish()
