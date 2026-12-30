@@ -55,6 +55,14 @@ struct AllstarrPlaybackResolveTests {
                     container: "aac", codec: "aac", bitrate: 96_000, sampleRate: 48_000, bitDepth: nil,
                     isLossless: false
                 ))
+        // The answer has no icons: they are where the server's other answers say they are.
+        let icon = server.address.appending(path: "allstarr/v1/providers/library/icon")
+        #expect(
+            answer.provider
+                == AllstarrProvider(
+                    id: "library", name: "Library", iconURL: icon,
+                    glyphURL: icon.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
+                ))
     }
 
     @Test func onlyTheLinkIsRequired() throws {
@@ -67,6 +75,11 @@ struct AllstarrPlaybackResolveTests {
         #expect(original.contentLength == 38_614_939)
         #expect(!original.transcoded && !original.answersByteRanges)
         #expect(original.expiresAt == nil && original.cacheKey == nil && original.delivered == nil)
+        #expect(original.provider == nil)
+        let unnamed = try JSONDecoder().decode(
+            AllstarrResolvedPlayback.self,
+            from: Data(#"{"url":"https://media.example.test/allstarr/v1/stream/t","provider":{"id":null}}"#.utf8))
+        #expect(unnamed.provider == nil)
         // A link that isn't a whole address can't be fetched as given.
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(
@@ -160,14 +173,16 @@ func playbackResolveResponse(_ request: URLRequest, body: String, status: Int = 
 
 /// A resolve answer for a download at a converted quality, as the server writes one before the copy exists.
 func playbackResolveAnswer(
-    link: String, cacheKey: String = "copy-1", expiresIn seconds: TimeInterval = 12 * 3_600
+    link: String, cacheKey: String = "copy-1", expiresIn seconds: TimeInterval = 12 * 3_600,
+    provider: String? = nil
 ) -> String {
     let expiresAt = Date().addingTimeInterval(seconds).formatted(.iso8601)
+    let service = provider.map { #"{"id":"\#($0)","name":"\#($0)"}"# } ?? "null"
     return #"""
         {"url":"\#(link)","expiresAt":"\#(expiresAt)","playbackId":"playback","cacheKey":"\#(cacheKey)",
          "source":{"container":"flac","codec":"flac","bitrate":2800000,"sampleRate":96000,"bitDepth":24,"isLossless":true},
          "delivered":{"container":"aac","codec":"aac","bitrate":96000,"sampleRate":48000,"bitDepth":null,"isLossless":false},
-         "transcoded":true,"contentLength":null,"seek":"bytes"}
+         "transcoded":true,"contentLength":null,"seek":"bytes","provider":\#(service)}
         """#
 }
 

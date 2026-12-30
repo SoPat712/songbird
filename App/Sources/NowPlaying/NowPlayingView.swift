@@ -130,7 +130,7 @@ struct NowPlayingView: View {
         guard player.playbackSettings.crossfadeSeconds > 0,
             let next = player.queue.peekNext()
         else { return nil }
-        let sameAlbum = player.currentTrack?.albumId != nil && player.currentTrack?.albumId == next.albumId
+        let sameAlbum = player.currentTrack?.isOnSameAlbum(as: next) ?? false
         guard player.playbackSettings.crossfadeInsideAlbums || !sameAlbum else { return nil }
         return next.artworkURL
     }

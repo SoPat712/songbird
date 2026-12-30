@@ -184,6 +184,41 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem(nil)
     }
 
+    /// The listener picks another service right after a launch, while the saved ones are being read.
+    @Test func aServiceForgottenDuringTheRestoreStaysForgotten() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let account = try await insertAccount(in: database)
+        for id in ["song", "other"] {
+            try await database.saveSongOrigin(provider("before"), for: id, accountId: account.id)
+        }
+        let releaseRead = DispatchSemaphore(value: 0)
+        let readStarted = AsyncStream<Void>.makeStream()
+        let blockedRead = Task.detached {
+            try await database.writer.read { _ in
+                readStarted.continuation.yield(())
+                releaseRead.wait()
+            }
+        }
+        defer { releaseRead.signal() }
+        var readStarts = readStarted.stream.makeAsyncIterator()
+        await readStarts.next()
+        readStarted.continuation.finish()
+        let transport = PlaybackProviderTransport { try detailsResponse($0.ids, provider: "catalog") }
+        let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.streamRequestID = { _ in nil }
+
+        store.forgetOrigin(of: "song")
+        releaseRead.signal()
+        try await blockedRead.value
+        store.setCurrentItem("other")
+        try await waitForState { store.currentOrigin != nil }
+        store.setCurrentItem("song")
+        #expect(store.currentOrigin == nil)
+        await store.finishPersistence()
+        #expect(try await database.songOrigins(accountId: account.id) == ["other": provider("before")])
+        store.setCurrentItem(nil)
+    }
+
     /// The next song is loaded while this one plays, and its service is known before it starts, with one question.
     @Test func aSongLoadedAheadIsReadBeforeItPlays() async throws {
         let transport = PlaybackProviderTransport { request in
@@ -205,6 +240,79 @@ struct ItemFactsPlaybackProviderTests {
         #expect(store.playback(for: "next")?.delivered != nil)
         #expect(store.playbackCompletion == nil)
         #expect(await transport.playbackCount == 1)
+        store.setCurrentItem(nil)
+    }
+
+    /// A download can end while its song streams, and come from another service. The mark, the quality and the service of
+    /// what is heard stay as they are, and the file's are shown once the song plays from it.
+    @Test func aDownloadThatEndsWhileItsSongStreamsChangesNothingAboutTheStream() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let account = try await insertAccount(in: database)
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(
+                    itemId: "song", provider: request.number == 1 ? "heard" : "downloaded", delivered: true)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
+        var file: String?
+        store.fileRequestID = { _ in file }
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+        let heard = try #require(store.playback(for: "song"))
+        #expect(heard.provider == provider("heard"))
+
+        file = "file"
+        store.streamAnswered(for: "song")
+        await store.arrivalsCompletion?.value
+        #expect(transport.paths.contains("/allstarr/v1/playback/file"))
+        #expect(store.playbackCompletion == nil)
+        #expect(store.playback(for: "song") == heard)
+        #expect(store.currentOrigin == provider("heard"))
+        await store.finishPersistence()
+        #expect(try await database.songOrigins(accountId: account.id) == ["song": provider("downloaded")])
+
+        let asked = await transport.playbackCount
+        store.setCurrentItem("song")
+        #expect(store.playback(for: "song")?.provider == provider("downloaded"))
+        #expect(store.currentOrigin == provider("downloaded"))
+        #expect(await transport.playbackCount == asked)
+        store.setCurrentItem(nil)
+    }
+
+    /// A download through a signed link has no request to ask about: the server names its service with the link. The
+    /// stream from before it says nothing about a play from the file.
+    @Test func aFileThatCameWithItsServiceIsNotAskedAbout() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let account = try await insertAccount(in: database)
+        let transport = PlaybackProviderTransport { request in
+            request.operationID == "playback"
+                ? playbackResponse(itemId: "song", provider: "heard", delivered: true)
+                : try detailsResponse(request.ids, provider: "catalog")
+        }
+        let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
+        store.setCurrentItem("song")
+        await store.playbackCompletion?.value
+        let asked = await transport.playbackCount
+
+        SongFileOrigin(itemId: "song", accountId: UUID(), provider: provider("another account's")).announce()
+        SongFileOrigin(itemId: "song", accountId: account.id, provider: provider("downloaded")).announce()
+        #expect(store.currentOrigin == provider("heard"))
+        #expect(store.playback(for: "song")?.provider == provider("heard"))
+
+        store.setCurrentItem("song")
+        #expect(store.currentOrigin == provider("downloaded"))
+        #expect(store.playback(for: "song") == nil)
+        for _ in 0..<8 { await Task.yield() }
+        #expect(await transport.playbackCount == asked)
+
+        // Streamed again, it is the stream's.
+        store.streamRequestID = { _ in "again" }
+        store.streamAnswered(for: "song")
+        await store.playbackCompletion?.value
+        #expect(store.currentOrigin == provider("heard"))
         store.setCurrentItem(nil)
     }
 

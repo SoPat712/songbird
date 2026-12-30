@@ -27,7 +27,7 @@ struct PlayFromSheet: View {
             choose: {
                 picker.choose($0, for: track, startsSong: true, in: context)
                 dismiss()
-            }, retry: { picker.load(track.id, in: context) }
+            }, retry: { picker.load(track.id, isRetry: true, in: context) }
         )
         #if DEBUG
         .debugRouteLoaded("play-from", when: choices != nil)

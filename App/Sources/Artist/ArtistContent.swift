@@ -276,8 +276,6 @@ struct ArtistContent: View {
                 .font(.system(size: nameSize, weight: .heavy))
                 .foregroundStyle(headerPalette?.primaryText ?? .primary)
                 .accessibilityAddTraits(.isHeader)
-            let subtitle = ArtistFormatting.subtitle(
-                summary: artist, detail: detail, showsPlays: factsStore?.countsPlays != true)
             if !subtitle.isEmpty {
                 Text(subtitle.breakingAfterDots)
                     .font(.footnote)
@@ -394,13 +392,18 @@ struct ArtistContent: View {
         return max(size.height, size.width / face.aspect)
     }
 
+    private var subtitle: String {
+        var shownAlbums: Int?
+        if let detail, let page, page.complete { shownAlbums = Self.shownAlbums(detail, page: page).count }
+        return ArtistFormatting.subtitle(
+            summary: artist, detail: detail, shownAlbums: shownAlbums, showsPlays: factsStore?.countsPlays != true)
+    }
+
     private var artistInformation: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(MediaTitleFormatting.artist(artist.name))
                 .font(.largeTitle.weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
-            let subtitle = ArtistFormatting.subtitle(
-                summary: artist, detail: detail, showsPlays: factsStore?.countsPlays != true)
             if !subtitle.isEmpty {
                 Text(subtitle.breakingAfterDots)
                     .font(.footnote)

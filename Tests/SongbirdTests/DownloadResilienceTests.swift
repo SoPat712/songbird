@@ -1,11 +1,11 @@
 import Foundation
-import Persistence
-import ServerKit
 import SongbirdModels
 import Synchronization
 import Testing
 
+@testable import Persistence
 @testable import Player
+@testable import ServerKit
 
 @Suite(.patientLimit)
 struct DownloadResilienceTests {
@@ -362,6 +362,40 @@ struct DownloadResilienceTests {
         await fixture.engine.removeAll(accountId: fixture.accountId)
     }
 
+    /// A link's request can't be asked about by its song later, so the service it names is noted when the file is here.
+    @Test func aFinishedFileFromALinkKeepsTheServiceItCameFrom() async throws {
+        let fixture = try ResolvedDownloadFixture { call in
+            (
+                200,
+                playbackResolveAnswer(
+                    link: "https://media.example.test/allstarr/v1/stream/token-\(call)", provider: "chosen")
+            )
+        }
+        defer { fixture.cleanUp() }
+        let account = Account(
+            id: fixture.accountId, serverId: "server", serverName: "Music", userId: "user", userName: "user",
+            addresses: [fixture.server.address], isAllstarr: true)
+        try await fixture.database.writer.write { db in try account.insert(db) }
+        let facts = await ItemFactsStore(database: fixture.database, accountId: fixture.accountId)
+        await facts.setCurrentItem("ext-one-song-1")
+        await fixture.enqueue(quality: .small, ids: ["ext-one-song-1", "library-song"])
+        let requests = await fixture.transport.requests
+        #expect(requests.count == 2)
+        for request in requests {
+            let file = fixture.directory.appending(path: UUID().uuidString)
+            try Data(repeating: 1, count: 32).write(to: file)
+            await fixture.transport.emit(.completed(request.id, file: file, bytes: 32, contentType: "audio/aac"))
+        }
+
+        let noted = try await fixture.database.songOrigins(accountId: fixture.accountId)
+        #expect(noted.mapValues(\.id) == ["ext-one-song-1": "chosen"])
+        // The song that plays is not from that file. Its next play is.
+        #expect(await facts.currentOrigin == nil)
+        await facts.setCurrentItem("ext-one-song-1")
+        #expect(await facts.currentOrigin?.id == "chosen")
+        await fixture.engine.removeAll(accountId: fixture.accountId)
+    }
+
     @Test func aDownloadThatStopsReceivingPartwayIsStoppedAndOfferedForAnotherTry() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "download stall \(UUID().uuidString)", directoryHint: .isDirectory)
@@ -491,14 +525,14 @@ private struct ResolvedDownloadFixture: Sendable {
         )
     }
 
-    func enqueue(quality: DownloadQuality, songs: Int = 1) async {
+    func enqueue(quality: DownloadQuality, songs: Int = 1, ids: [String]? = nil) async {
         let connection = JellyfinConnection(
             baseURL: server.address, authorization: "test-authorization",
             deviceId: "device", userId: "user", isAllstarr: true
         )
         await engine.activate(accountId: accountId, connection: connection)
-        let tracks = (1...songs).map {
-            PlayableTrack(id: "song-\($0)", title: "Song", artist: "Artist", container: "flac")
+        let tracks = (ids ?? (1...songs).map { "song-\($0)" }).map {
+            PlayableTrack(id: $0, title: "Song", artist: "Artist", container: "flac")
         }
         let collection = DownloadCollectionRecord(
             accountId: accountId, id: "songs", kind: "songs", title: "Songs", subtitle: "Artist",

@@ -595,6 +595,56 @@ struct PlayerRemotePlaybackTests {
         #expect(player.queue.upcomingCount == 0)
     }
 
+    /// The receiver holds the stream it was given, so a service chosen for the song that plays there needs the queue
+    /// loaded anew. That interrupts it, and happens once, for that song alone.
+    @Test(arguments: [true, false])
+    func aSourceChosenForTheSongOnTheReceiverLoadsItAgainInPlace(playing: Bool) async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 20, playing: playing)
+        let entries = try #require(target.loads.last).entries.map(\.id)
+        let loads = target.loads.count
+        let updates = target.updates.count
+        let commands = target.commands
+
+        player.sourceChosen(forTrackID: songs[1].id)
+        #expect(target.loads.count == loads)
+
+        player.sourceChosen(forTrackID: songs[0].id)
+        #expect(target.loads.count == loads + 1)
+        let load = try #require(target.loads.last)
+        #expect(load.entries.map(\.id) == entries)
+        #expect(load.position == 20 && load.isPlaying == playing)
+        #expect(player.position == 20 && player.isPlaying == playing)
+        #expect(target.updates.count == updates && target.commands == commands)
+        #expect(player.sourceChange == nil && !player.isChangingSource)
+    }
+
+    /// Stopped at the speaker or played to the end, nothing plays there to be interrupted or started again.
+    @Test(arguments: [RemotePlaybackState.Ending.stopped, .finished])
+    func aSourceChosenAfterTheReceiverStoppedStartsNothing(ending: RemotePlaybackState.Ending) async throws {
+        let songs = tracks(1)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 20, finished: ending == .finished, ending: ending)
+        let loads = target.loads.count
+
+        player.sourceChosen(forTrackID: songs[0].id)
+        #expect(target.loads.count == loads)
+        #expect(!player.isPlaying)
+    }
+
     @Test func completedRemoteQueueCanRestartLocallyAfterDisconnecting() async throws {
         let songs = tracks(1)
         let fixture = try PlayerRegressionFixture(tracks: songs)

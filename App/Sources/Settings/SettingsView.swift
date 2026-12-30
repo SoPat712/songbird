@@ -275,7 +275,8 @@ private struct SettingsContent: View {
     @Environment(\.isPadDevice) private var isPadDevice
     @AppStorage(NowPlayingBeatLevels.settingKey) private var colorsMoveWithMusic = true
     @AppStorage(LyricsUpNextCard.settingKey) private var showsUpNextOverLyrics = true
-    @AppStorage(LyricsActivityBridge.settingKey) private var lyricsOnLockScreen = false
+    @AppStorage(LyricsCardSetting.isOnKey) private var lyricsOnLockScreen = false
+    @AppStorage(LyricsCardSetting.onlyInCarKey) private var lyricsOnlyInCar = false
     /// The same switch as the translate button on the lyrics.
     @AppStorage("lyricsShowsTranslations") private var translatesLyrics = false
     /// An iPad's sheet has room for two columns, each as wide as this page is on a phone. It starts with them, so the
@@ -569,15 +570,7 @@ private struct SettingsContent: View {
             .accessibilityHint("They stay still while Reduce Motion is on.")
             if supportsLyrics {
                 SettingsDivider()
-                settingsToggle(
-                    String(localized: "Lyrics on the Lock Screen"), symbol: "lock.fill", isOn: $lyricsOnLockScreen
-                )
-                .accessibilityHint(
-                    isPadDevice
-                        ? String(localized: "Shows the line being sung.")
-                        : String(localized: "Shows the line being sung, in the Dynamic Island too.")
-                )
-                .onChange(of: lyricsOnLockScreen) { LyricsActivityBridge.current?.settingChanged() }
+                lyricsCardRow
             }
             SettingsDivider()
             pageRow(
@@ -595,6 +588,41 @@ private struct SettingsContent: View {
                 )
                 .accessibilityHint("Fills each line in as it plays.")
             }
+        }
+    }
+
+    /// An iPad has no CarPlay, so a switch says it all there.
+    @ViewBuilder private var lyricsCardRow: some View {
+        let title = String(localized: "Lyrics on the Lock Screen")
+        let setting = Binding {
+            LyricsCardSetting(isOn: lyricsOnLockScreen, onlyInCar: lyricsOnlyInCar)
+        } set: { chosen in
+            lyricsOnLockScreen = chosen.isOn
+            lyricsOnlyInCar = chosen.onlyInCar
+            LyricsActivityBridge.current?.settingChanged()
+        }
+        if isPadDevice {
+            settingsToggle(
+                title, symbol: "lock.fill",
+                isOn: Binding {
+                    setting.wrappedValue.isOn
+                } set: {
+                    setting.wrappedValue = $0 ? .always : .off
+                }
+            )
+            .accessibilityHint("Shows the line being sung.")
+        } else {
+            Menu {
+                Picker(title, selection: setting) {
+                    ForEach(LyricsCardSetting.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+            } label: {
+                SettingsValueRow(title: title, value: setting.wrappedValue.name, opensMenu: true, symbol: "lock.fill")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityValue(setting.wrappedValue.name)
+            .accessibilityHint("Shows the line being sung, in the Dynamic Island and in the car too.")
         }
     }
 

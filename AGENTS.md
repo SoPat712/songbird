@@ -64,8 +64,8 @@ Nothing tied to one machine or person lives in the repository. Scripts read thes
   `docs/_data/albums.yml`, whose licenses allow it (CC BY or CC0, never NC or ND), and made-up accounts. The credits page
   is made from that list.
 - `app_store` in `docs/_data/links.yml` is empty until the app is in the store; the store buttons appear with it.
-- No scripts, fonts or trackers from elsewhere. `/support/` and `/privacy/` are linked from the app and keep their
-  addresses.
+- No scripts, fonts or trackers from elsewhere. `/support/` and `/privacy/` are linked from the app, the front page
+  and `/credits/` from allstarr: all four keep their addresses.
 
 ## Commits and privacy
 
