@@ -20,13 +20,19 @@ public struct AllstarrSearchStream: Sendable {
     private let connection: JellyfinConnection
     private let session: URLSession
     private let streamDuration: Duration
+    private let secondLookPause: Duration
 
     /// Uses the account's authorization and URL permissions. Snapshots stop coming after ten seconds at most;
-    /// leaving the results or changing the term cancels the stream sooner.
-    public init(connection: JellyfinConnection, session: URLSession = .api, streamDuration: Duration = .seconds(10)) {
+    /// leaving the results or changing the term cancels the stream sooner. `secondLookPause` is how long a busy server
+    /// is left alone before it is asked again.
+    public init(
+        connection: JellyfinConnection, session: URLSession = .api, streamDuration: Duration = .seconds(10),
+        secondLookPause: Duration = .seconds(1)
+    ) {
         self.connection = connection
         self.session = session
         self.streamDuration = min(streamDuration, .seconds(10))
+        self.secondLookPause = secondLookPause
     }
 
     /// Whether this term can search services independently. Single characters search only the library.
@@ -34,9 +40,11 @@ public struct AllstarrSearchStream: Sendable {
         supportsStream(capabilities) && JellyfinLibrary.searchableTerm(term).count > 1
     }
 
-    /// Searches the library alone without the feature, otherwise delivers both requests independently.
+    /// Searches the library alone without the feature, otherwise delivers both requests independently. With
+    /// `looksTwice` an answer with hardly a song, given before most services had said anything, is followed by a
+    /// second one.
     public func search(
-        _ term: String, limit: Int = 40, capabilities: AllstarrCapabilities?,
+        _ term: String, limit: Int = 40, capabilities: AllstarrCapabilities?, looksTwice: Bool = false,
         receive: @escaping @Sendable (Update) async -> Void
     ) async {
         let scoped = supportsStream(capabilities)
@@ -53,7 +61,8 @@ public struct AllstarrSearchStream: Sendable {
             }
             if streaming {
                 group.addTask {
-                    try? await read(term, limit: limit, library: librarySource, receive: receive)
+                    try? await read(
+                        term, limit: limit, library: librarySource, looksTwice: looksTwice, receive: receive)
                     guard !Task.isCancelled else { return }
                     await receive(.finished)
                 }
@@ -67,14 +76,15 @@ public struct AllstarrSearchStream: Sendable {
     }
 
     /// Searches these services alone, by the IDs their hits name, and delivers their snapshots until the last one has
-    /// come or the deadline passes. The connected library can be one of them.
+    /// come or the deadline passes. The connected library can be one of them. `looksTwice` as in the search of
+    /// everything.
     public func search(
-        _ term: String, sources: [String], limit: Int, capabilities: AllstarrCapabilities?,
+        _ term: String, sources: [String], limit: Int, capabilities: AllstarrCapabilities?, looksTwice: Bool = false,
         receive: @escaping @Sendable (RankedSearchSnapshot) async -> Void
     ) async throws {
         guard !sources.isEmpty, searchesSources(for: term, capabilities: capabilities) else { return }
         let library = SearchResultSource.library(connection: connection, capabilities: capabilities)
-        try await read(term, limit: limit, sources: sources, library: library) { update in
+        try await read(term, limit: limit, sources: sources, library: library, looksTwice: looksTwice) { update in
             if case .snapshot(let snapshot) = update { await receive(snapshot) }
         }
     }
@@ -110,7 +120,30 @@ public struct AllstarrSearchStream: Sendable {
     }
 
     private func read(
-        _ term: String, limit: Int, sources: [String] = [], library: SearchResultSource?,
+        _ term: String, limit: Int, sources: [String] = [], library: SearchResultSource?, looksTwice: Bool,
+        receive: @escaping @Sendable (Update) async -> Void
+    ) async throws {
+        guard looksTwice else {
+            return try await readOnce(term, limit: limit, sources: sources, library: library, receive: receive)
+        }
+        let answers = SearchSecondLook()
+        try await readOnce(term, limit: limit, sources: sources, library: library) { update in
+            if case .snapshot(let snapshot) = update { await receive(.snapshot(await answers.take(snapshot))) }
+        }
+        guard await answers.isNeeded else { return }
+        try await Task.sleep(for: secondLookPause)
+        // A second answer that fails leaves the first one standing.
+        try? await readOnce(term, limit: limit, sources: sources, library: library) { update in
+            if case .snapshot(let snapshot) = update, let taken = await answers.takeAgain(snapshot) {
+                await receive(.snapshot(taken))
+            }
+        }
+        try Task.checkCancellation()
+        if let end = await answers.end() { await receive(.snapshot(end)) }
+    }
+
+    private func readOnce(
+        _ term: String, limit: Int, sources: [String], library: SearchResultSource?,
         receive: @escaping @Sendable (Update) async -> Void
     ) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in

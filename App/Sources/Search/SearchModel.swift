@@ -80,8 +80,9 @@ final class SearchModel {
         isSearchingPlace = true
         defer { if placeRequest == request { isSearchingPlace = false } }
         // More than the search of everything takes: here nothing else shares the list.
-        try? await search.search(query, sources: place.sourceIDs.sorted(), limit: 100, capabilities: capabilities) {
-            [weak self] snapshot in
+        try? await search.search(
+            query, sources: place.sourceIDs.sorted(), limit: 100, capabilities: capabilities, looksTwice: true
+        ) { [weak self] snapshot in
             await self?.receive(
                 snapshot, of: place, query: query, source: source, request: request,
                 ranksTop: capabilities?.supports(.rankedSearch) == true)
@@ -278,7 +279,10 @@ final class SearchModel {
                     self.isLoading = false
                 }
                 isSearchingServices = search.streamsServices(for: query, capabilities: capabilities)
-                await search.search(query, limit: 40, capabilities: capabilities) { [weak self] update in
+                // A link has one answer, which isn't a thin one.
+                await search.search(
+                    query, limit: 40, capabilities: capabilities, looksTwice: !searchIsLink(query)
+                ) { [weak self] update in
                     await self?.receive(update, request: request, query: query)
                 }
                 try Task.checkCancellation()
