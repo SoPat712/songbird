@@ -79,6 +79,10 @@ final class PlaybackLog {
             parts.append(player.isWaitingForServer ? "waiting-for-server" : "waiting-for-connection")
             if let detail = player.serverWaitDetail { parts.append("server=\"\(detail)\"") }
         }
+        if player.karaoke != nil {
+            parts.append("karaoke=\(player.karaokeModelState)")
+            if player.karaokeIsHolding { parts.append("splitting") }
+        }
         if let error = player.lastError { parts.append("error=\"\(error)\"") }
         if let notice = player.playbackNotice { parts.append("notice=\(notice.kind)") }
         if let device = player.remoteDeviceName { parts.append("on=\"\(device)\"") }
