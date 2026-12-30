@@ -262,9 +262,9 @@ public final class ItemFactsStore {
         return items[itemId] ?? restoredRows[itemId]
     }
 
-    /// The service a streamed song was found on, while the server hasn't matched it to a recording. A matched song can
-    /// play from any service it is linked to, and so can one from an album the server joined from several, so a row that
-    /// named one was wrong as often as not.
+    /// The service a streamed song was found on, while the server hasn't matched it to a recording, or has and knows
+    /// the recording there alone. Any other matched song can play from each service it is linked to, and so can one from
+    /// an album the server joined from several, so a row that named one was wrong as often as not.
     public func unmatchedService(for itemId: String) -> AllstarrProvider? {
         access(itemId)
         guard !entry(for: itemId).isJoined, let facts = facts(for: itemId), facts.isUnmatched else { return nil }
@@ -1986,8 +1986,8 @@ private struct LibrarySnapshot: Codable, Sendable {
 }
 
 extension ItemFacts {
-    /// A service's song the server hasn't matched to a recording, or not yet.
-    var isUnmatched: Bool { isExternal && canonicalRecordingId == nil }
+    /// A service's song the server hasn't matched to a recording, or not yet, or whose recording it knows there alone.
+    var isUnmatched: Bool { isExternal && (canonicalRecordingId == nil || isOnlyAtProvider) }
     /// How long that stays believed.
     static let unmatchedLifetime = Duration.seconds(30)
 }

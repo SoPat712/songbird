@@ -216,6 +216,16 @@ struct RequestHygieneTests {
         #expect(store.detailsCompletion != nil)
     }
 
+    /// Playing a song gives it a recording of its own; one that a single service has went by allstarr's mark from then on.
+    @Test func aRecordingOneServiceHasAloneKeepsThatServicesName() async throws {
+        let store = ItemFactsStore(service: hygieneService(HygieneTransport()))
+        let ids = ["ext-orbit-song-1-linked", "ext-orbit-song-2-only-linked"]
+        store.request(ids)
+        try await waitForFacts(store, ids)
+        #expect(store.unmatchedService(for: ids[0]) == nil)
+        #expect(store.unmatchedService(for: ids[1])?.name == "Orbit")
+    }
+
     /// An album on several services is allstarr's on its own page; Up Next named the service of the same songs.
     @Test func theSongsOfAJoinedAlbumNameNoServiceAnywhere() async throws {
         let store = ItemFactsStore(service: hygieneService(HygieneTransport()))
@@ -527,7 +537,9 @@ private actor HygieneTransport: ClientTransport {
                         id,
                         [
                             "isExternal": true, "explicit": false, "provider": ["id": "orbit", "name": "Orbit"],
-                            "canonicalRecordingId": id.hasPrefix("ext-") ? NSNull() : "recording-\(id)",
+                            "canonicalRecordingId": id.hasPrefix("ext-") && !id.hasSuffix("-linked")
+                                ? NSNull() : "recording-\(id)",
+                            "onlyAtProvider": id.hasSuffix("-only-linked") ? true : NSNull(),
                             "lyrics": ["available": true, "format": "line", "source": "server"],
                         ])
                 }

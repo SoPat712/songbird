@@ -108,6 +108,8 @@ public struct ItemFacts: Identifiable, Hashable, Sendable {
     public var id: String
     public var isExternal: Bool
     public var canonicalRecordingId: String?
+    /// The recording is linked to `provider` alone, so nothing else can deliver the song.
+    public var isOnlyAtProvider = false
     public var isrc: String?
     public var provider: AllstarrProvider?
     public var audio: AllstarrAudioFacts?

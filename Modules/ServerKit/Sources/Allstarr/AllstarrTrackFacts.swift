@@ -87,6 +87,7 @@ enum AllstarrTrackFacts {
         let aliases: [String]
         let libraryItemId: String?
         let canonicalRecordingId: String?
+        let onlyAtProvider: AllstarrFlag?
         let isExternal: Bool
         let provider: BatchTrack.Provider?
         let externalIds: [String: String]?
@@ -101,7 +102,7 @@ enum AllstarrTrackFacts {
         let fileDamage: FileDamage?
 
         func facts(id: String, connection: JellyfinConnection) -> ItemFacts {
-            ItemFacts(
+            var facts = ItemFacts(
                 id: id, isExternal: isExternal, canonicalRecordingId: canonicalRecordingId, isrc: externalIds?["isrc"],
                 provider: provider.map {
                     AllstarrProvider(
@@ -126,8 +127,17 @@ enum AllstarrTrackFacts {
                 playCount: playCount, lastPlayedAt: lastPlayedAt,
                 damagedParts: fileDamage?.parts ?? []
             )
+            facts.isOnlyAtProvider = onlyAtProvider?.isSet == true
+            return facts
         }
     }
+}
+
+/// A field that is true or left out.
+struct AllstarrFlag: Decodable {
+    let isSet: Bool
+
+    init(from decoder: any Decoder) throws { isSet = try decoder.singleValueContainer().decode(Bool.self) }
 }
 
 extension AllstarrService {
