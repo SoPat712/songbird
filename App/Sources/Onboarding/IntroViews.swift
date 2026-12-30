@@ -227,7 +227,7 @@ struct AllstarrIntroView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: ThisDevice.isPad ? .center : .leading, spacing: SongbirdSpacing.l) {
-                if !ThisDevice.isPad { AllstarrChip() }
+                if !ThisDevice.isPad { AllstarrChip().environment(\.secondaryTextOpacity, 0.72) }
                 OnboardingHeading(
                     title: "Even better with allstarr",
                     detail:

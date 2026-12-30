@@ -129,7 +129,7 @@ public struct AllstarrChip: View {
                 .minimumScaleFactor(0.6)
         }
         .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.secondaryText)
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         .background(Color(.secondarySystemFill), in: .capsule)
