@@ -35,8 +35,7 @@ its page on song.link, and your server does the scrobbling.
 
 ## Set it up
 
-1. Install allstarr version 3, which is in public beta. Its
-   [own site](https://projects.joshpatra.me/allstarr/#install) shows how.
+1. Install allstarr version 3. Its [own site](https://projects.joshpatra.me/allstarr/#install) shows how.
 2. In allstarr's dashboard, open Settings, then Apps, and turn on Apps built for Allstarr. It's off to begin with, and
    without it Songbird sees a plain Jellyfin server.
 3. In Songbird, sign in with allstarr's address instead of Jellyfin's, with your usual Jellyfin name and password.

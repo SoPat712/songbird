@@ -94,6 +94,7 @@ th:last-child, td:last-child { padding-right: 0; }
 
 .button { display: inline-block; padding: 13px 22px; border-radius: 99px; font-weight: 600; text-decoration: none; }
 .button.white { background: #fff; color: #2a1458; }
+.button.accent { background: #5b3fe0; color: #fff; }
 .button.clear { background: rgb(255 255 255 / .18); color: #fff; }
 .button:hover { filter: brightness(.92); }
 .button.clear:hover { filter: none; background: rgb(255 255 255 / .28); }
@@ -236,11 +237,8 @@ figcaption { max-width: 34rem; margin-top: 20px; }
 .extra h3 + p { margin-top: 12px; }
 .extra figure { align-self: end; height: 23rem; padding-top: 40px; }
 
-.get { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 88px); }
-.get ol { padding-left: 1.4em; }
-.get li { padding: 0 0 18px 6px; }
-.get li::marker { font-weight: 600; color: var(--soft); }
-pre { margin-top: 12px; padding: 18px 20px; border-radius: 16px; background: var(--raised); overflow-x: auto; }
+.get { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 28px clamp(32px, 6vw, 88px); }
+.get > div { flex: 1 1 24rem; }
 .last { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 88px); }
 .last h2 { margin-bottom: 14px; font-size: 1.75rem; }
 
@@ -260,7 +258,7 @@ pre { margin-top: 12px; padding: 18px 20px; border-radius: 16px; background: var
 .missing strong { font-size: 1.0625em; }
 
 @media (max-width: 860px) {
-  .split, .get, .last { grid-template-columns: minmax(0, 1fr); }
+  .split, .last { grid-template-columns: minmax(0, 1fr); }
   .split.wide-end, .pair { grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 32px 40px; }
   .split .out { margin-right: calc(-1 * var(--side)); }
   .shelf { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); }

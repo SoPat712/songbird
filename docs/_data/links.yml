@@ -1,7 +1,7 @@
 # Where the named links in home.yml go.
 allstarr: https://projects.joshpatra.me/allstarr/
 github: https://github.com/SoPat712/songbird
-mise: https://mise.jdx.dev
+# The number comes with the App Store listing; the site goes online only with the real one.
+app_store: https://apps.apple.com/app/id0000000000
 privacy: /songbird/privacy/
-setup: https://github.com/SoPat712/songbird/blob/dev/CONTRIBUTING.md#setting-up
 support: /songbird/support/

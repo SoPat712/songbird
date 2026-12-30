@@ -16,7 +16,7 @@ description: "Songbird is a native iPhone and iPad player for the music on your 
     <div class="pitch">
       <h1><span>{{ home.hero.headline | smartify }}</span></h1>
       <p class="lede">{{ home.hero.opening | smartify }}</p>
-      <p class="actions"><a class="button white" href="#get-it">{{ home.hero.button | smartify }}</a><a class="button clear" href="{{ '/guides/connect/' | relative_url }}">{{ home.hero.second_button | smartify }}</a></p>
+      <p class="actions"><a class="button white" href="{{ site.data.links.app_store }}">{{ home.hero.button | smartify }}</a><a class="button clear" href="{{ '/guides/connect/' | relative_url }}">{{ home.hero.second_button | smartify }}</a></p>
       <p class="state">{{ home.hero.state | smartify }}</p>
     </div>
     {% include player.html %}
@@ -121,18 +121,7 @@ description: "Songbird is a native iPhone and iPad player for the music on your 
     {% include text.html t=home.get.text %}
     {% include text.html t=home.get.more %}
   </div>
-  <ol>
-    {%- for step in home.get.steps %}
-    <li>{% include text.html t=step inline=true %}
-      {%- if forloop.first %}
-<pre tabindex="0"><code>git clone --branch dev https://github.com/SoPat712/songbird.git
-cd songbird
-mise install
-mise exec -- tuist install
-mise exec -- tuist generate</code></pre>
-      {%- endif %}</li>
-    {%- endfor %}
-  </ol>
+  <p><a class="button accent" href="{{ site.data.links.app_store }}">{{ home.get.button | smartify }}</a></p>
 </section>
 
 <section class="wide last" aria-labelledby="guides">
