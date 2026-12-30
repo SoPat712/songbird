@@ -733,7 +733,7 @@ struct NowPlayingView: View {
             state: NowPlayingStageState(
                 geometry: geometry, size: stageSize, showsQueue: showsQueue, isTurned: showsNotes,
                 reduceMotion: reduceMotion, isArranging: isArranging, barIsAway: barIsAway,
-                paneFades: showsQueue || stageLyricsResolution != .none, frameColor: palette.primaryText
+                paneScrolls: showsQueue || stageLyricsResolution != .none, frameColor: palette.primaryText
             ),
             look: stageLook,
             actions: NowPlayingStageActions(

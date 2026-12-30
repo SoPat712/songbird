@@ -237,7 +237,7 @@ struct AllstarrIntroView: View {
                 OnboardingBox {
                     FeatureRow(
                         symbol: "square.grid.2x2.fill", text: "Mixes made for you",
-                        detail: "Fresh every morning, from what you actually play.")
+                        detail: "Made from what you actually play, and most are new every day.")
                     FeatureRow(
                         symbol: "dot.radiowaves.left.and.right", text: "Your services, one library",
                         detail: "Search and play from the streaming services you've connected.")
@@ -246,7 +246,7 @@ struct AllstarrIntroView: View {
                         detail: "Your server can save the songs you favorite.")
                     FeatureRow(
                         symbol: "wand.and.stars", text: "Fix it yourself",
-                        detail: "Wrong song or wrong lyrics? Pick the right one in two taps.")
+                        detail: "Wrong song or wrong lyrics? Just pick the right one.")
                 }
 
                 if buttonsFollowContent {

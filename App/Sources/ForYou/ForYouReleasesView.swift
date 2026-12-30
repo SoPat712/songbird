@@ -483,7 +483,7 @@ struct ForYouReleaseTile: View {
             .disabled(isLoading)
             .accessibilityLabel("Play \(MediaTitleFormatting.album(release.title))")
             .accessibilityValue(isLoading ? String(localized: "Loading") : "")
-            .accessibilityHint("Play songs available in your library")
+            .accessibilityHint("Plays the whole release")
         }
         .padding(.vertical, 8)
     }

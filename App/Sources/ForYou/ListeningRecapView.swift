@@ -491,7 +491,7 @@ struct ListeningRecapContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if isThisYear {
-                Text("This year is still going, so it's up against part of a year.")
+                Text("This year's still going, so it's not quite a fair fight yet.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -1190,7 +1190,7 @@ private struct DebugStageScreen: View {
             state: NowPlayingStageState(
                 geometry: geometry, size: page.size, showsQueue: showsQueue, isTurned: showsNotes,
                 reduceMotion: reduceMotion, isArranging: isArranging, barIsAway: barIsAway && !showsQueue,
-                paneFades: showsQueue || lyrics != nil,
+                paneScrolls: showsQueue || lyrics != nil,
                 frameColor: palette.primaryText),
             look: look,
             actions: NowPlayingStageActions(
