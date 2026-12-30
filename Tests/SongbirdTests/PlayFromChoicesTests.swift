@@ -31,12 +31,26 @@ struct PlayFromChoicesTests {
         #expect(choices.chosen == .automatic)
     }
 
-    @Test func aServiceReachedInTwoWaysIsOnePlace() {
+    @Test func anExtensionWithABuiltInServicesNameIsAPlaceOfItsOwn() {
         let ways = [
-            candidate("a", "tide", name: "Tide"), candidate("b", "orbit"), candidate("c", "tide-2", name: "Tide"),
+            candidate("a", "blue-tide", name: "Blue Tide"), candidate("b", "orbit"),
+            candidate("c", "helper-tide", name: "Blue Tide"), candidate("d", "helper-tide", name: "Blue Tide"),
         ]
-        #expect(PlayFromChoices(match(ways, current: nil)).places.map(\.id) == ["a", "b"])
-        #expect(PlayFromChoices(match(ways, current: ways[2])).places.map(\.id) == ["c", "b"])
+        let choices = PlayFromChoices(match(ways, current: nil))
+        #expect(choices.places.map(\.id) == ["a", "b", "c"])
+        #expect(choices.places.map(choices.name) == ["Blue Tide", "Orbit", "Blue Tide (extension)"])
+    }
+
+    @Test func extensionsOfOneNameAreToldApartByTheirID() {
+        let ways = [candidate("a", "one", name: "Tide"), candidate("b", "two", name: "Tide")]
+        let choices = PlayFromChoices(match(ways, current: nil))
+        #expect(choices.places.map(choices.name) == ["Tide (one)", "Tide (two)"])
+    }
+
+    @Test func aServiceTheServerToldApartKeepsTheNameItGave() {
+        let ways = [candidate("a", "tide"), candidate("b", "helper", name: "Tide (extension)")]
+        let choices = PlayFromChoices(match(ways, current: nil))
+        #expect(choices.places.map(choices.name) == ["Tide", "Tide (extension)"])
     }
 
     @Test func anotherRecordingIsNoPlaceToPlayFromUnlessItPlays() {

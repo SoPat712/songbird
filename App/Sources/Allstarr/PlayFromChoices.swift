@@ -1,3 +1,4 @@
+import Foundation
 import SongbirdModels
 
 enum PlayFromChoice: Hashable {
@@ -32,9 +33,29 @@ struct PlayFromChoices: Equatable {
         self.places = places
     }
 
-    /// By the name that is shown: a server can reach one service in two ways, each with an id of its own.
+    /// By id and not by name: an extension can carry the name of a service that is built in, and where the one fails
+    /// the other may play.
     private static func place(_ candidate: AllstarrMatchCandidate) -> String {
-        candidate.isExternal ? candidate.provider.name.lowercased() : "library"
+        candidate.isExternal ? candidate.provider.id : "library"
+    }
+
+    /// The place's name, told apart from others of the same name the way the server does it for albums. The built-in
+    /// service is the one whose id is its name.
+    func name(of place: AllstarrMatchCandidate) -> String {
+        let provider = place.provider
+        let name = Self.plain(provider.name)
+        let namesakes = places.filter {
+            $0.isExternal && $0.provider.id != provider.id && Self.plain($0.provider.name) == name
+        }
+        guard place.isExternal, !namesakes.isEmpty, Self.plain(provider.id) != name else { return provider.name }
+        let isOnlyExtension = namesakes.count == 1 && Self.plain(namesakes[0].provider.id) == name
+        return isOnlyExtension
+            ? String(localized: "\(provider.name) (extension)", comment: "A service that an extension brings.")
+            : "\(provider.name) (\(provider.id))"
+    }
+
+    private static func plain(_ text: String) -> String {
+        text.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
     var chosen: PlayFromChoice { isPersonal ? current.map { .candidate($0.id) } ?? .automatic : .automatic }
