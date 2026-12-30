@@ -372,6 +372,7 @@ struct StreamConnectionTests {
         try await player.prepareForRendering()
         rendered += try Self.render(player, frames: 40 * step)
         #expect(!player.isChangingSource)
+        #expect(resolver.settled == [true])
 
         #expect(resolver.discarded == ["song"])
         // Both sources hold the same song, whose samples count up: no gap, no repeat and no jump.
@@ -400,7 +401,32 @@ struct StreamConnectionTests {
         #expect(errors.isEmpty)
         #expect(player.status == .playing)
         #expect(!player.isChangingSource)
+        #expect(resolver.settled == [false])
         #expect(abs(rendered[8_191] - Float(Double(4_096 + 8_191) / 1_000_000)) < 1e-5)
+    }
+
+    /// A song goes on after a stretch of its file that can't be read, and the source on its way stays on its way.
+    @Test @MainActor func aSkippedDamagedStretchKeepsTheOpeningSource() async throws {
+        let damage = AVAudioFramePosition(10_000)..<AVAudioFramePosition(Self.sampleRate * 5)
+        let (player, resolver) = Self.playerWithTwoSources(
+            first: .init(frames: Self.minute, signal: .constant(0.4), unreadable: damage),
+            second: .init(frames: Self.minute, signal: .constant(0.9)))
+        defer { player.stop() }
+        try await player.prepareForRendering()
+        _ = try Self.render(player, frames: 4_096)
+        player.openAgain(trackID: "song")
+        _ = try Self.render(player, frames: 8_192)
+        let own = try Self.render(player, frames: 4_096)
+        #expect(player.position > 5)
+        #expect(abs(own[4_095] - 0.4) < 1e-5)
+        #expect(player.isChangingSource)
+        #expect(resolver.settled.isEmpty)
+
+        resolver.gate.open()
+        try await player.prepareForRendering()
+        let rendered = try Self.render(player, frames: 4_096)
+        #expect(abs(rendered[4_095] - 0.9) < 1e-5)
+        #expect(resolver.settled == [true])
     }
 
     @Test @MainActor func aSeekTakesTheOpeningSourceAlong() async throws {
@@ -430,19 +456,20 @@ struct StreamConnectionTests {
         let rendered = try Self.render(player, frames: 4_096)
 
         #expect(player.currentTrack?.id == "other")
+        #expect(resolver.settled == [false])
         #expect(abs(rendered[4_095] - 0.3) < 1e-5)
     }
 
     private static var minute: AVAudioFramePosition { AVAudioFramePosition(sampleRate * 60) }
 
     @MainActor private static func playerWithTwoSources(
-        second: EngineTestSourceSpec
+        first: EngineTestSourceSpec = .init(frames: minute, signal: .ramp), second: EngineTestSourceSpec
     ) -> (AudioPlayer, TwoSourcesResolver) {
         let resolver = TwoSourcesResolver()
         let player = AudioPlayer(
             resolver: resolver, settings: settings(),
             sources: engineTestSources([
-                "first": .init(frames: minute, signal: .ramp), "second": second,
+                "first": first, "second": second,
                 "other": .init(frames: minute, signal: .constant(0.3)),
             ]),
             rendering: .offline(sampleRate: sampleRate)
@@ -574,12 +601,18 @@ private final class CopyThenStreamResolver: StreamResolving, LocalCopyDiscarding
 /// Plays a song from one source until its copy is thrown away, then from another that takes its time to answer.
 private final class TwoSourcesResolver: StreamResolving, LocalCopyDiscarding {
     let gate = EngineResolveGate()
-    private let state = Mutex<(discarded: [String], opened: [String])>(([], []))
+    private let state = Mutex<(discarded: [String], opened: [String], settled: [Bool])>(([], [], []))
 
     var discarded: [String] { state.withLock { $0.discarded } }
     var opened: [String] { state.withLock { $0.opened } }
+    /// Whether the song went on from the chosen source, each time one was settled.
+    var settled: [Bool] { state.withLock { $0.settled } }
 
     func playsLocalCopy(of track: PlayableTrack) -> Bool { false }
+
+    func chosenSourceSettled(for track: PlayableTrack, isTaken: Bool) {
+        state.withLock { $0.settled.append(isTaken) }
+    }
 
     func source(for track: PlayableTrack) async throws -> StreamSource {
         let name = track.id != "song" ? "other" : discarded.contains(track.id) ? "second" : "first"

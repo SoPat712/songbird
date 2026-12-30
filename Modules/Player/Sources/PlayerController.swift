@@ -1468,7 +1468,15 @@ public final class PlayerController {
         }
         streamResolver?.onResolved = { [weak self] resolution in
             guard let self else { return }
-            if self.streamResolver?.current === resolution { self.streamFormat = resolution.format }
+            if self.streamResolver?.current === resolution {
+                self.streamFormat = resolution.format
+                // Gone over to the source the listener chose, the song is still the same play.
+                if let session = self.reportSession,
+                    session.resolution.playSessionId == resolution.playSessionId
+                {
+                    session.resolution = resolution
+                }
+            }
             if let session = self.reportSession, session.resolution === resolution { self.flushReports(for: session) }
         }
         observeEngine()
@@ -1578,7 +1586,7 @@ public final class PlayerController {
     private func engineRanDry(on track: PlayableTrack) {
         guard engineLoaded, isPlaying, remoteTarget == nil, let entry = queue.current, entry.track.id == track.id,
             let resolver = streamResolver, let session = resolver.current, session.track.id == track.id,
-            session.source?.isLocalFile == false, !session.isFullyLoaded, isConnected()
+            session.source?.isLocalFile == false, !session.isFullyLoaded, resolver.chosen == nil, isConnected()
         else { return }
         let now = connectionRetryNow()
         var seen =
