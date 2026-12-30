@@ -15,6 +15,8 @@ struct OnboardingLook {
     var ground: Color { isDark ? Self.night : Color(red: 0xF1 / 255, green: 0xED / 255, blue: 1) }
     /// Words that explain, and what stands in an empty field.
     var soft: Color { isDark ? .white.opacity(0.72) : Self.night.opacity(0.72) }
+    /// `soft` with Increase Contrast.
+    var strongSoft: Color { isDark ? .white.opacity(0.9) : Self.night.opacity(0.9) }
     var faint: Color { isDark ? .white.opacity(0.5) : Self.night.opacity(0.5) }
     var line: Color { isDark ? .white.opacity(0.16) : Self.night.opacity(0.13) }
     var box: Color { isDark ? .white.opacity(0.1) : .white.opacity(0.55) }
@@ -69,7 +71,10 @@ private struct OnboardingPage: ViewModifier {
 
 /// The tone of words that explain. A style of its own, since `.secondary` on a text fades a page's second level again.
 struct OnboardingSoftStyle: ShapeStyle {
-    func resolve(in environment: EnvironmentValues) -> Color { OnboardingLook(environment.colorScheme).soft }
+    func resolve(in environment: EnvironmentValues) -> Color {
+        let look = OnboardingLook(environment.colorScheme)
+        return environment.colorSchemeContrast == .increased ? look.strongSoft : look.soft
+    }
 }
 
 extension ShapeStyle where Self == OnboardingSoftStyle {
