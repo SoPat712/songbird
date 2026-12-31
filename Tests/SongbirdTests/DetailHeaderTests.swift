@@ -27,8 +27,8 @@ struct DetailHeaderTests {
         #expect(hasLeft(.square, 260))
         #expect(hasLeft(.square, 5_000))
         // An artist's photo is smaller and leaves sooner.
-        #expect(!hasLeft(.round, 209))
-        #expect(hasLeft(.round, 210))
+        #expect(!hasLeft(.round, 193))
+        #expect(hasLeft(.round, 194))
     }
 
     @Test func aPagePulledDownStillShowsItsCover() {

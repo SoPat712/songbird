@@ -467,12 +467,13 @@ private struct PlaylistContent: View {
                     if supportsEditing, detail?.canEdit == true {
                         PlaylistAddSongsButton(adding: adding).disabled(isEditing)
                         editChip
-                        sortMenu
+                    }
+                    sortMenu
+                } last: {
+                    if supportsEditing, detail?.canEdit == true {
                         Button("Rename", systemImage: "character.cursor.ibeam", action: rename)
                             .disabled(isSaving || isRefreshing || isPreparingSort)
                             .accessibilityLabel("Rename…")
-                    } else {
-                        sortMenu
                     }
                 }
             }
@@ -480,13 +481,8 @@ private struct PlaylistContent: View {
     }
 
     private var editChip: some View {
-        Button(
-            isEditing ? String(localized: "Done") : String(localized: "Edit"),
-            systemImage: isEditing ? "checkmark" : "pencil", action: edit
-        )
-        .disabled(!isEditing && (isSaving || isRefreshing || isPreparingSort))
-        .accessibilityLabel(
-            isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
+        PlaylistEditChip(isEditing: isEditing, toggle: edit)
+            .disabled(!isEditing && (isSaving || isRefreshing || isPreparingSort))
     }
 
     /// The playlist with all its songs; nil while the page has only the first of a long one.

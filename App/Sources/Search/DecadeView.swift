@@ -279,7 +279,7 @@ private struct DecadeContent: View {
                 play: { _, shuffled in play(shuffled) }
             ) { PlaylistMosaic(urls: coverURLs ?? []) }, scroll: barScroll
         ) {
-            ToolbarItem(placement: .topBarTrailing) { layoutMenu }
+            ToolbarItem(placement: .topBarTrailing) { layoutMenu.tint(nil) }
         }
         .tint(SongbirdColor.accent)
     }
