@@ -472,10 +472,12 @@ struct StreamConnectionTests {
             $0.standIn?.startupTimeout(insteadOf: $0.startupTimeout) ?? $0.startupTimeout
         }
         let opened = Mutex<[(name: String, limit: TimeInterval, context: StreamPlaybackContext)]>([])
-        let (player, resolver) = Self.playerWithTwoSources(second: .init(frames: Self.minute, signal: .ramp)) { name in
-            guard let context = StreamCache.currentPlaybackContext else { return }
-            opened.withLock { $0.append((name, limit(context), context)) }
-        }
+        let (player, resolver) = Self.playerWithTwoSources(
+            second: .init(frames: Self.minute, signal: .ramp),
+            opening: { name in
+                guard let context = StreamCache.currentPlaybackContext else { return }
+                opened.withLock { $0.append((name, limit(context), context)) }
+            })
         defer { player.stop() }
         resolver.gate.open()
         try await player.prepareForRendering()
@@ -490,11 +492,101 @@ struct StreamConnectionTests {
         #expect(opened.withLock { $0.map { limit($0.context) } } == [15, 15])
     }
 
+    /// With the microphone on the song plays on without its vocals, and goes over once the stems of the new source can
+    /// follow at the same place. Both sources are of another loudness, so stems of the one over the other are heard.
+    @Test @MainActor func aSongKeepsItsStemsUntilThoseOfTheChosenSourceAreReady() async throws {
+        let split = EngineResolveGate()
+        let separate: StemSeparation = { segment in
+            let isChosen = segment.left.contains { $0 > 0.5 * engineDeckGain }
+            if isChosen { await split.wait() }
+            return try await stemStreamIdentity(segment)
+        }
+        let (player, resolver) = Self.playerWithTwoSources(
+            first: .init(frames: Self.minute, signal: .constant(0.4)),
+            second: .init(frames: Self.minute, signal: .constant(0.9)), separate: separate)
+        defer { player.stop() }
+        player.karaoke = KaraokeSettings(vocals: 0)
+        try await player.prepareKaraokeForRendering()
+        _ = try Self.render(player, frames: 8_192)
+        player.openAgain(trackID: "song")
+        var rendered = try Self.render(player, frames: 8_192)
+        #expect(player.sourceChange == .opening && player.status == .playing)
+
+        resolver.gate.open()
+        try await player.prepareForRendering()
+        rendered += try Self.render(player, frames: 8_192)
+        #expect(player.sourceChange == .opening && player.status == .playing)
+
+        split.open()
+        try await player.prepareKaraokeForRendering()
+        #expect(player.sourceChange == .changed)
+        rendered += try Self.render(player, frames: 4 * Int(Self.sampleRate))
+        #expect(rendered.allSatisfy { abs($0) < 1e-3 })
+        #expect(abs(player.position - Double(8_192 + rendered.count) / Self.sampleRate) < 0.01)
+
+        // Stems kept for a jump are the new source's as well.
+        player.seek(to: 1)
+        try await player.prepareKaraokeForRendering()
+        #expect(try Self.render(player, frames: 8_192).allSatisfy { abs($0) < 1e-3 })
+        player.karaoke = KaraokeSettings(vocals: 1)
+        #expect(try abs(Self.render(player, frames: 8_192)[8_191] - 0.9) < 1e-3)
+        #expect(resolver.settled == [true])
+    }
+
+    @Test @MainActor func aSongKeepsItsStemsWhenTheChosenSourceFails() async throws {
+        let (player, resolver) = Self.playerWithTwoSources(
+            first: .init(frames: Self.minute, signal: .constant(0.4)),
+            second: .init(frames: Self.minute, signal: .constant(0.9), failsToOpen: true),
+            separate: stemStreamIdentity)
+        defer { player.stop() }
+        player.karaoke = KaraokeSettings(vocals: 0)
+        try await player.prepareKaraokeForRendering()
+        _ = try Self.render(player, frames: 8_192)
+        player.openAgain(trackID: "song")
+        var rendered = try Self.render(player, frames: 8_192)
+        resolver.gate.open()
+        try await player.prepareKaraokeForRendering()
+        rendered += try Self.render(player, frames: 4 * Int(Self.sampleRate))
+
+        #expect(player.sourceChange == .failed && player.status == .playing)
+        #expect(resolver.settled == [false])
+        #expect(rendered.allSatisfy { abs($0) < 1e-3 })
+        player.karaoke = KaraokeSettings(vocals: 1)
+        #expect(try abs(Self.render(player, frames: 8_192)[8_191] - 0.4) < 1e-3)
+    }
+
+    /// The microphone is tapped while the source opens: the song that plays joins or leaves karaoke at once, and the new
+    /// source goes on the same way.
+    @Test(arguments: [true, false])
+    @MainActor func karaokeCanBeTurnedOnOrOffWhileASourceOpens(turnsOn: Bool) async throws {
+        let (player, resolver) = Self.playerWithTwoSources(
+            first: .init(frames: Self.minute, signal: .constant(0.4)),
+            second: .init(frames: Self.minute, signal: .constant(0.9)), separate: stemStreamIdentity)
+        defer { player.stop() }
+        if !turnsOn { player.karaoke = KaraokeSettings(vocals: 0) }
+        try await player.prepareKaraokeForRendering()
+        _ = try Self.render(player, frames: 8_192)
+        player.openAgain(trackID: "song")
+        player.karaoke = turnsOn ? KaraokeSettings(vocals: 0) : nil
+        await player.karaokePlayback.settle()
+        _ = try Self.render(player, frames: 16_384)
+        let before = try Self.render(player, frames: 8_192)
+        #expect(player.sourceChange == .opening && player.status == .playing)
+        #expect(before.allSatisfy { abs($0 - (turnsOn ? 0 : 0.4)) < 1e-3 })
+
+        resolver.gate.open()
+        try await player.prepareKaraokeForRendering()
+        let after = try Self.render(player, frames: 4 * Int(Self.sampleRate))
+        #expect(player.sourceChange == .changed && player.status == .playing)
+        #expect(after.allSatisfy { abs($0 - (turnsOn ? 0 : 0.9)) < 1e-3 })
+        #expect(resolver.settled == [true])
+    }
+
     private static var minute: AVAudioFramePosition { AVAudioFramePosition(sampleRate * 60) }
 
     @MainActor private static func playerWithTwoSources(
         first: EngineTestSourceSpec = .init(frames: minute, signal: .ramp), second: EngineTestSourceSpec,
-        opening: @escaping @Sendable (String) -> Void = { _ in }
+        separate: StemSeparation? = nil, opening: @escaping @Sendable (String) -> Void = { _ in }
     ) -> (AudioPlayer, TwoSourcesResolver) {
         let resolver = TwoSourcesResolver()
         let sources = engineTestSources([
@@ -508,6 +600,7 @@ struct StreamConnectionTests {
             },
             rendering: .offline(sampleRate: sampleRate)
         )
+        if let separate { player.useKaraokeSeparator(separate) }
         player.load(PlayableTrack(id: "song", title: "Song", artist: "Test", duration: 60), next: nil)
         return (player, resolver)
     }

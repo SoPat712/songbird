@@ -122,6 +122,8 @@ public final class AudioPlayer {
     /// can take many seconds to answer, and the song was silent for all of them.
     @ObservationIgnored private var successor: EngineSong?
     @ObservationIgnored private var successorTimeout: Task<Void, Never>?
+    /// The minute is over, so the source takes over with the audio it has, even without its stems.
+    @ObservationIgnored private var successorIsDue = false
     /// Corrections learned after their songs were queued, by song id.
     @ObservationIgnored private var measuredGains: [String: Float] = [:]
     @ObservationIgnored private var gainEases: [String: GainEase] = [:]
@@ -450,7 +452,7 @@ public final class AudioPlayer {
     /// streaming or playing from a copy on this iPhone. What is heard plays on until the chosen source has audio.
     public func openAgain(trackID id: String) {
         guard let song = current, song.track.id == id, resolver is any LocalCopyDiscarding else { return }
-        guard let graph, !audioSystemSuspended, karaokeSettings == nil, song.failure == nil, song.startFrame != nil,
+        guard let graph, !audioSystemSuspended, song.failure == nil, song.startFrame != nil,
             song.scheduledThrough > song.played(at: graph.frame)
         else {
             openAgain(song)
@@ -466,6 +468,7 @@ public final class AudioPlayer {
         successor?.cancel()
         let opening = EngineSong(track: song.track, startAt: seconds, play: song.play)
         opening.standIn = StreamStandIn()
+        opening.waitingStems = "\(song.track.id) \(UUID().uuidString)"
         opening.albumGain = song.albumGain
         opening.didResolveAlbumGain = song.didResolveAlbumGain
         opening.isChosenSource = true
@@ -482,6 +485,7 @@ public final class AudioPlayer {
         }
         let moved = EngineSong(track: opening.track, startAt: seconds, play: opening.play)
         moved.standIn = opening.standIn
+        moved.waitingStems = opening.waitingStems
         moved.albumGain = opening.albumGain
         moved.didResolveAlbumGain = opening.didResolveAlbumGain
         moved.stream = opening.stream
@@ -498,16 +502,30 @@ public final class AudioPlayer {
         opening.startFrame = graph?.frame ?? 0
         successor = opening
         sourceChange = .opening
+        successorIsDue = false
         successorTimeout?.cancel()
         successorTimeout = Task { [weak self, weak opening] in
             do { try await Task.sleep(for: Self.successorPatience) } catch { return }
             guard let self, let opening, self.successor === opening else { return }
+            guard self.graph.map({ !Self.hasAudio(opening, on: $0) }) ?? true else {
+                // Only its stems are late, as when the CPU splits both sources. The song holds for them after the change.
+                self.successorIsDue = true
+                self.service()
+                return
+            }
             self.logGlitch("source-given-up", "of=\(opening.track.id) reason=no-audio")
             self.settleSuccessor(isTaken: false)
         }
     }
 
     private static let successorPatience: Duration = .seconds(StreamStandIn.patience)
+    /// How much of the chosen source is ready before the song goes over to it, in seconds.
+    private static let successorReserve: TimeInterval = 2
+
+    private static func hasAudio(_ opening: EngineSong, on graph: AudioGraph) -> Bool {
+        let ready = opening.snapshot.generated - opening.played(at: graph.frame)
+        return opening.snapshot.ended ? ready > 0 : Double(ready) >= successorReserve * graph.format.sampleRate
+    }
 
     /// Ends the wait for the chosen source: the song goes on from it, or keeps the one it has. Returns that source,
     /// which is the caller's to play or to cancel.
@@ -539,10 +557,13 @@ public final class AudioPlayer {
             return false
         }
         successor.discardPlayed(at: now)
-        // The old source gave out, or karaoke needs the song from one source: then there is nothing to wait for.
-        let isNeeded = song.failure.map { !holdsFailure(of: song, error: $0, at: now) } ?? (karaokeSettings != nil)
-        let ready = successor.snapshot.generated - successor.played(at: now)
-        let isReady = successor.snapshot.ended ? ready > 0 : Double(ready) >= 2 * graph.format.sampleRate
+        // The old source gave out: then there is nothing to wait for.
+        let isNeeded = song.failure.map { !holdsFailure(of: song, error: $0, at: now) } ?? false
+        // With karaoke on, the song keeps its stems until those of the new source can go on from the same place.
+        let isReady =
+            Self.hasAudio(successor, on: graph)
+            && (successorIsDue || !karaokePlayback.isSplitting
+                || karaokePlayback.hasSplit(successor, graph: graph, at: now, seconds: Self.successorReserve))
         guard isNeeded || isReady, outgoing == nil, transition?.began != true else { return false }
         logGlitch("source-changed", "of=\(successor.track.id) ready=\(isReady)")
         // Taken out first, or the change of songs would end it.
@@ -552,7 +573,9 @@ public final class AudioPlayer {
         successor.deck = song.deck
         current = successor
         duration = successor.duration
+        let joins = karaokePlayback.isJoining(song)
         rebaseScheduledAudio(reason: "source-changed")
+        karaokePlayback.sourceChanged(to: successor, joins: joins)
         song.cancel()
         watchOpening(successor)
         return true
@@ -816,7 +839,7 @@ public final class AudioPlayer {
         guard !audioSystemSuspended, let graph else { return }
         graph.setKaraoke(karaokePlayback.state == .failed ? nil : karaokeSettings)
         let now = graph.frame
-        karaokePlayback.retainSongs([current, outgoing, next].compactMap { $0 })
+        karaokePlayback.retainSongs([current, successor, outgoing, next].compactMap { $0 })
         if let current { feed(current, at: now) }
         if let outgoing { feed(outgoing, at: now) }
         if let current, shouldPreload(current, at: now), let next {
@@ -857,7 +880,7 @@ public final class AudioPlayer {
                 continue
             }
             let now = graph.frame
-            karaokePlayback.retainSongs([current, outgoing, next].compactMap { $0 })
+            karaokePlayback.retainSongs([current, successor, outgoing, next].compactMap { $0 })
             karaokePlayback.updateAhead(current, graph: graph, at: now)
             resolve(song)
             feed(song, at: now)
