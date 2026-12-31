@@ -117,11 +117,10 @@ final class PlaylistAdding {
         isNearEnd = true
     }
 
+    /// After a failure they are asked for when the page or the connection comes back, not again with every row.
     func loadSuggestions() async {
         guard let service else { return }
         await suggestions.load(for: page.entries.map(\.song.track), from: service.similar)
-        // The next row to come up asks again.
-        if suggestions.hasError { isNearEnd = false }
     }
 
     func showOtherSuggestions() async {

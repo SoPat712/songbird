@@ -164,6 +164,20 @@ struct PlaylistAddingTests {
         try? await Task.sleep(for: .milliseconds(900))
         #expect(server.announcements == 1 && adding.changes == 1)
     }
+
+    /// The page asks whenever the end comes near.
+    @Test func afterSuggestionsFailedTheNextRowsDoNotAskAgain() async {
+        server.failsToSuggest = true
+        let adding = adding(on: wholePage)
+        adding.rowAppeared(440)
+        #expect(adding.isNearEnd)
+        await adding.loadSuggestions()
+        #expect(adding.suggestions.hasError && adding.isNearEnd)
+
+        server.failsToSuggest = false
+        await adding.loadSuggestions()
+        #expect(adding.suggestions.shown.map(\.id) == ["new"])
+    }
 }
 
 /// A server with one long playlist.
@@ -173,6 +187,7 @@ private final class LongPlaylist {
     let newSong = LibraryTrack(track: PlayableTrack(id: "new", title: "Night Ferry", artist: "Ada Mirren"))
     let otherSong = LibraryTrack(track: PlayableTrack(id: "other", title: "Harbor Lights", artist: "Ada Mirren"))
     var failsToRead = false
+    var failsToSuggest = false
     /// Milliseconds before the songs come.
     var delay = 0
     /// The places the playlist was read from.
@@ -193,7 +208,10 @@ private final class LongPlaylist {
                 add: { self.songs.append($0) },
                 takeOut: { song in self.songs.removeAll { $0.id == song.id } },
                 holds: { song in self.songs.contains { $0.id == song.id } }),
-            similar: { _, _ in [] },
+            similar: { _, _ in
+                if self.failsToSuggest { throw URLError(.timedOut) }
+                return [self.newSong.track]
+            },
             songs: { start in
                 self.reads.append(start)
                 try await Task.sleep(for: .milliseconds(self.delay))
