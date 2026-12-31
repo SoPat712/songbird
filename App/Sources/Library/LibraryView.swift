@@ -5,7 +5,7 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// The Library categories, pinned playlists and newest albums on the server.
+/// The pins, the Library's categories and the newest albums on the server.
 struct LibraryView: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(PinnedPlaylists.self) private var pins
@@ -37,10 +37,7 @@ struct LibraryView: View {
             counts: isCurrent ? model.counts : LibraryCategoryCounts(),
             genres: isCurrent ? model.genres : nil,
             downloadedSongs: onDeviceCount(accountID: source.accountID),
-            pins: accounts.musicFeatures.showsPlaylistPins ? pins.pins : [],
-            isFavoritesPinned: pins.isFavoritesPinned,
-            canPin: accounts.musicFeatures.showsPlaylistPins,
-            pinFavorites: { [pins] pin in if pin { pins.pinFavorites() } else { pins.unpinFavorites() } },
+            pins: pins.pins,
             recentlyAdded: isCurrent ? model.recentlyAdded : [],
             isLoadingCounts: !isCurrent || model.isInitialLoadingCounts,
             isLoadingAlbums: !isCurrent || model.isInitialLoadingAlbums,
@@ -80,9 +77,6 @@ struct LibraryLandingContent: View {
     var genres: Int? = nil
     let downloadedSongs: Int?
     let pins: [PlaylistPin]
-    var isFavoritesPinned = false
-    var canPin = false
-    var pinFavorites: @MainActor (Bool) -> Void = { _ in }
     let recentlyAdded: [AlbumSummary]
     let isLoadingCounts: Bool
     let isLoadingAlbums: Bool
@@ -99,23 +93,20 @@ struct LibraryLandingContent: View {
 
     var body: some View {
         ScrollView {
-            // One 16 pt edge for everything. The category rows carry about 14 pt of their own above and below their
-            // names, so the list gets only a little more on each side: about the space between two of its rows. With
-            // the 32 pt section gap on top of the rows' own space the list floated in about 46 pt of air.
             VStack(alignment: .leading, spacing: 0) {
-                // The pins come first, above the list of categories, with no title of their own.
+                // The pins come first, above the categories, with no title of their own.
                 if !pins.isEmpty {
                     PinnedGridContent(pins: pins)
                         .padding(.top, 12)
-                        .padding(.bottom, 4)
                         .transition(.opacity)
                 }
 
                 categories
+                    .padding(.top, pins.isEmpty ? 12 : 20)
 
                 // The row of covers runs to the screen's edges; everything else in the section keeps the 16 pt edge.
                 albums
-                    .padding(.top, 8)
+                    .padding(.top, 20)
 
                 if hasError {
                     InlineLoadError(
@@ -142,51 +133,38 @@ struct LibraryLandingContent: View {
         .tint(SongbirdColor.accent)
     }
 
-    /// A plain list like Apple Music's Library, no card: dividers start at the names.
     private var categories: some View {
-        VStack(spacing: 0) {
+        LibraryCategoryGrid {
             category(.playlists, symbol: "music.note.list", count: counts.playlists)
             category(.artists, symbol: "person", count: counts.artists)
             category(.albums, symbol: "square.stack", count: counts.albums)
             category(.songs, symbol: "music.note", count: counts.songs)
-            // Genres need the server, so offline the row would only lead to an error.
+            // Genres need the server, so offline the tile would only lead to an error.
             if onPhone == nil {
                 NavigationLink(value: AnyHashable(LibraryListPage.genres)) {
-                    LibraryCategoryRow(
+                    LibraryCategoryTile(
                         title: String(localized: "Genres"), symbol: "guitars", count: genres,
                         isLoading: genres == nil && isLoadingCounts)
                 }
                 .accessibilityLabel(categoryLabel(String(localized: "Genres"), count: genres))
             }
             NavigationLink(value: AnyHashable(LibraryListPage.favorites)) {
-                LibraryCategoryRow(
+                LibraryCategoryTile(
                     title: String(localized: "Favorites"), symbol: "star",
                     count: counts.savedSongs, isLoading: isLoadingCounts
                 )
             }
             .accessibilityLabel(categoryLabel(String(localized: "Favorites"), count: counts.savedSongs))
-            .contextMenu {
-                if canPin {
-                    Button(
-                        isFavoritesPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"),
-                        systemImage: isFavoritesPinned ? "pin.slash" : "pin"
-                    ) {
-                        pinFavorites(!isFavoritesPinned)
-                    }
-                }
-            }
-            category(.onDevice, symbol: "arrow.down.circle.fill", count: downloadedSongs, isLast: true)
+            .contextMenu { PinMenuItems(pin: .favorites) }
+            category(.onDevice, symbol: "arrow.down.circle.fill", count: downloadedSongs)
         }
-        .buttonStyle(.plain)
     }
 
-    private func category(_ section: LibrarySection, symbol: String, count: Int?, isLast: Bool = false) -> some View {
+    private func category(_ section: LibrarySection, symbol: String, count: Int?) -> some View {
         let title = isPadDevice && section == .onDevice ? String(localized: "On this iPad") : section.title
         return NavigationLink(value: AnyHashable(LibraryChipPage(selection: section))) {
-            LibraryCategoryRow(
-                title: title, symbol: symbol, count: count,
-                isLoading: section != .onDevice && isLoadingCounts, showsDivider: !isLast
-            )
+            LibraryCategoryTile(
+                title: title, symbol: symbol, count: count, isLoading: section != .onDevice && isLoadingCounts)
         }
         .accessibilityLabel(categoryLabel(title, count: count))
     }
@@ -289,74 +267,6 @@ struct LibraryLandingContent: View {
 
     private var recentTileWidth: CGFloat {
         dynamicTypeSize.isAccessibilitySize ? 220 : isPhoneLandscape ? 168 : 140
-    }
-}
-
-private struct LibraryCategoryRow: View {
-    let title: String
-    let symbol: String
-    let count: Int?
-    let isLoading: Bool
-    var showsDivider = true
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .title2) private var symbolWidth = 28
-
-    var body: some View {
-        let layout =
-            dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-            : AnyLayout(HStackLayout(spacing: 14))
-
-        layout {
-            HStack(spacing: 14) {
-                Image(systemName: symbol)
-                    .font(.title3)
-                    .foregroundStyle(SongbirdColor.accent)
-                    .frame(width: symbolWidth)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            // The count sits beside the chevron instead of in a column wide enough for 8 digits.
-            HStack(spacing: 8) {
-                Group {
-                    if let count {
-                        Text(count, format: .number)
-                            .contentTransition(.numericText(value: Double(count)))
-                            .transition(.opacity)
-                    } else if isLoading {
-                        RoundedRectangle(cornerRadius: SongbirdRadius.mark)
-                            .fill(Color(.tertiarySystemFill))
-                            .frame(width: 36, height: 12)
-                            .shimmering()
-                    }
-                }
-                .font(.body.monospacedDigit())
-                .foregroundStyle(.secondary)
-                RowChevron()
-            }
-            .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
-            .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 10 : 0)
-        .frame(minHeight: 48)
-        .contentShape(.rect)
-        .overlay(alignment: .bottom) {
-            if showsDivider {
-                Rectangle()
-                    .fill(Color(.separator))
-                    .frame(height: 0.5)
-                    .padding(.leading, 16 + symbolWidth + 14)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(count.map { "\(title), \($0.formatted())" } ?? title)
-        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: count)
     }
 }
 
@@ -588,45 +498,4 @@ private struct LibraryOverviewSnapshot: Codable, Sendable {
     var savedSongs: Int?
     var genres: Int?
     var recentlyAdded: [CachedAlbum]?
-}
-
-private struct LibraryLandingPreview: View {
-    var body: some View {
-        NavigationStack {
-            LibraryLandingContent(
-                counts: LibraryCategoryCounts(
-                    songs: 7_209, albums: 1_111, playlists: 78, artists: 312, savedSongs: 240),
-                genres: 48,
-                downloadedSongs: 56,
-                pins: [
-                    .favorites,
-                    .playlist(PlaylistSummary(id: "gym", name: "Gym", songCount: 32, duration: 0)),
-                    .playlist(PlaylistSummary(id: "road-trip", name: "Road trip", songCount: 56, duration: 0)),
-                ],
-                recentlyAdded: [
-                    AlbumSummary(id: "half-moon-bay", title: "Half Moon Bay", artist: "The Tidelines"),
-                    AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes"),
-                ],
-                isLoadingCounts: false, isLoadingAlbums: false,
-                hasError: false, hasAlbumsError: false, refresh: {}
-            )
-        }
-    }
-}
-
-#Preview("Library landing") { LibraryLandingPreview() }
-
-#Preview("Library landing · Accessibility") {
-    LibraryLandingPreview()
-        .dynamicTypeSize(.accessibility5)
-        .preferredColorScheme(.dark)
-}
-
-#Preview("Library landing · Loading") {
-    NavigationStack {
-        LibraryLandingContent(
-            counts: LibraryCategoryCounts(), downloadedSongs: nil, pins: [], recentlyAdded: [],
-            isLoadingCounts: true, isLoadingAlbums: true, hasError: false, hasAlbumsError: false, refresh: {}
-        )
-    }
 }

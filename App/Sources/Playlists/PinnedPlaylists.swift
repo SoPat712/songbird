@@ -70,12 +70,6 @@ final class PinnedPlaylists {
 
     func isPinned(_ id: String) -> Bool { pins.contains { $0.id == id } }
 
-    var isFavoritesPinned: Bool { isPinned(PlaylistPinStore.favoritesID) }
-
-    func pinFavorites() { pin(.favorites) }
-
-    func unpinFavorites() { unpin(PlaylistPinStore.favoritesID) }
-
     /// Points the store at the current account; MainView calls this, then `refresh()`, on account changes.
     func use(_ accounts: AccountManager) {
         // This account-lifetime hook also keeps screen caches observing sign-out between visits.

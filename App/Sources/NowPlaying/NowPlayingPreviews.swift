@@ -1341,6 +1341,7 @@ struct DebugFixtureScreen: View {
             case "fixture-lyrics-loading": NowPlayingPreview(mode: .lyrics, position: position, loadsLyricsFor: 2.5)
             case "fixture-held": NowPlayingPreview(mode: .lyrics, position: position)
             case "fixture-translate": NowPlayingPreview(mode: .lyrics, position: position)
+            case "fixture-library": LibraryFixtureScreen(query: route.query).preferredColorScheme(.dark)
             case "fixture-library-choice": DebugMusicLibraryChoiceScreen()
             case "fixture-on-device": OnDeviceFixtureScreen()
             case "fixture-on-device-many": OnDeviceFixtureScreen(many: true)
