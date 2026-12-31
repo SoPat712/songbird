@@ -52,11 +52,4 @@ struct MusicCapabilitySnapshot: Codable, Sendable {
             playlistPins: playlistPins, musicFolders: musicFolders
         )
     }
-
-    static var jellyfin: MusicServerCapabilities {
-        MusicServerCapabilities(
-            recentPlays: true, jumpBackIn: true, mixes: true, lyrics: true, similarTracks: true,
-            similarAlbums: true, playlistEditing: true, playlistPins: true, musicFolders: true
-        )
-    }
 }

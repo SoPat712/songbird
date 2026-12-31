@@ -165,7 +165,7 @@ public final class AccountManager {
     public func musicCapabilities(for accountId: UUID) -> MusicServerCapabilities? {
         guard !pendingSignOuts.contains(accountId), accounts.contains(where: { $0.id == accountId }) else { return nil }
         return savedMusicCapabilities[accountId]
-            ?? (serverKind(for: accountId) == .subsonic ? nil : MusicCapabilitySnapshot.jellyfin)
+            ?? (serverKind(for: accountId) == .subsonic ? nil : .jellyfin)
     }
 
     /// The current account's connection check, without treating absence as failure.
@@ -570,7 +570,7 @@ public final class AccountManager {
         if let verifiedSubsonic {
             persistMusicCapabilities(verifiedSubsonic.capabilities, for: saved.id)
         } else if detected.kind != .subsonic {
-            setMusicCapabilities(MusicCapabilitySnapshot.jellyfin, for: saved.id)
+            setMusicCapabilities(.jellyfin, for: saved.id)
         }
         subsonicConnections[saved.id] = nil
         if let verifiedSubsonic, saved.musicLibraries.isEmpty, hiddenPlaylists.ids(for: saved.id).isEmpty {
@@ -1374,7 +1374,7 @@ public final class AccountManager {
         noteServerVersion(summary.version, for: account.id)
         // An account the server turned away is asked about again: an admin may have let it back in.
         if issues[account.id] == .signInExpired { checkSignIn(for: account.id) }
-        persistMusicCapabilities(MusicCapabilitySnapshot.jellyfin, for: account.id)
+        persistMusicCapabilities(.jellyfin, for: account.id)
         if !waitForCapabilityRefresh, knownCapabilities.contains(account.id) {
             continuesInBackground = true
             Task {
