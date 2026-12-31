@@ -82,6 +82,8 @@ struct LyricsPictureTests {
             LyricsPictureGround.image(cover: nil, palette: .nowPlayingFallback, size: LyricsPicture.size))
         let image = try #require(picture(["Two moons over Ohio"]).image(cover: nil, ground: ground))
         let data = try #require(LyricsPicture.png(of: image))
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        #expect(CGImageSourceCreateImageAtIndex(source, 0, nil)?.width == image.width)
         #expect(CGSize(width: image.width, height: image.height) == LyricsPicture.size)
 
         var chunks: Set<String> = []
@@ -93,6 +95,6 @@ struct LyricsPictureTests {
         }
         #expect(chunks.contains("IDAT"))
         // Size, colors, pixels and the end; no text, no date, no place.
-        #expect(chunks.isSubset(of: ["IHDR", "sRGB", "iCCP", "cICP", "gAMA", "cHRM", "pHYs", "IDAT", "IEND"]))
+        #expect(chunks.isSubset(of: ["IHDR", "sRGB", "iCCP", "cICP", "gAMA", "cHRM", "IDAT", "IEND"]))
     }
 }
