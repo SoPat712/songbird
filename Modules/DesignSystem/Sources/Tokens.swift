@@ -140,6 +140,8 @@ public enum SongbirdRadius {
     public static let control: CGFloat = 12
     /// A card: a surface that holds several rows or a block of content.
     public static let card: CGFloat = 16
+    /// A small card with a picture of its own that starts music: Home's Play now.
+    public static let playCard: CGFloat = 18
     /// A large card that stands alone: a mix, a recap, a hero.
     public static let cardLarge: CGFloat = 24
     /// The player's floating glass panel.
