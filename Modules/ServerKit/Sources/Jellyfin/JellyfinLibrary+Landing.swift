@@ -118,7 +118,7 @@ extension JellyfinLibrary {
         return hits
     }
 
-    fileprivate func landingCount(of type: Components.Schemas.BaseItemKind) async throws -> Int {
+    func landingCount(of type: Components.Schemas.BaseItemKind) async throws -> Int {
         var query = Operations.GetItems.Input.Query()
         query.userId = connection.userId
         query.recursive = true

@@ -7,6 +7,11 @@ import Testing
 @MainActor
 @Suite(.patientLimit)
 struct HomeFirstLoadTests {
+    /// By how many items each asks for: Recently played, the most played songs, the newest albums, the count of songs, the
+    /// favorites, and the songs played last and longest ago.
+    private static let limits = ["10": 1, "500": 1, "12": 1, "0": 1, "1": 1, "50": 2]
+    private static let firstRequests = 7
+
     @Test func viewJoinsEarlyLoadAndPlainJellyfinKeepsEverySection() async throws {
         let transport = HomeFirstLoadTransport()
         let firstLoad = HomeFirstLoad()
@@ -17,7 +22,7 @@ struct HomeFirstLoadTests {
         let now = try #require(ISO8601DateFormatter().date(from: "2026-11-03T12:00:00Z"))
         await model.prepare(connection: connection, source: source)
         model.startFirstLoad(now: now)
-        await transport.waitForRequests(3)
+        await transport.waitForRequests(Self.firstRequests)
 
         var viewFinished = false
         let view = Task {
@@ -34,8 +39,8 @@ struct HomeFirstLoadTests {
 
         let requests = await transport.requests
         let queries = try requests.map(homeFirstQuery)
-        for limit in ["10", "50", "200"] {
-            #expect(queries.filter { $0["limit"] == limit }.count == 1)
+        for (limit, count) in Self.limits {
+            #expect(queries.filter { $0["limit"] == limit }.count == count, "\(limit)")
         }
         #expect(queries.filter { $0["ids"] != nil }.count == 1)
         #expect(model.feed?.madeForYou.count == 1)
@@ -55,15 +60,15 @@ struct HomeFirstLoadTests {
         let oldSource = HomeSourceID(accountID: UUID(), connection: oldConnection)
         await model.prepare(connection: oldConnection, source: oldSource)
         model.startFirstLoad()
-        await transport.waitForRequests(3)
+        await transport.waitForRequests(Self.firstRequests)
 
         let connection = homeFirstConnection(userID: "new")
         let source = HomeSourceID(accountID: keepsAccount ? oldSource.accountID : UUID(), connection: connection)
         await model.prepare(connection: connection, source: source)
         model.startFirstLoad()
         let view = Task { await model.load(connection: connection, source: source) }
-        await transport.waitForRequests(6)
-        await transport.waitForCancellations(3)
+        await transport.waitForRequests(2 * Self.firstRequests)
+        await transport.waitForCancellations(Self.firstRequests)
         await transport.release()
         await view.value
 
@@ -72,8 +77,8 @@ struct HomeFirstLoadTests {
         #expect(model.feed?.recentlyPlayed.count == 8)
         let queries = try await transport.requests.map(homeFirstQuery)
         for listener in ["old", "new"] {
-            for limit in ["10", "50", "200"] {
-                #expect(queries.filter { $0["userid"] == listener && $0["limit"] == limit }.count == 1)
+            for (limit, count) in Self.limits {
+                #expect(queries.filter { $0["userid"] == listener && $0["limit"] == limit }.count == count, "\(limit)")
             }
         }
     }
@@ -93,7 +98,7 @@ struct HomeFirstLoadTests {
         async let forYou: Void = preparation.prepare()
         async let downloads: Void = preparation.prepare()
         await preparation.waitUntilStarted(3)
-        await transport.waitForRequests(3)
+        await transport.waitForRequests(Self.firstRequests)
         #expect(await preparation.finished == 0)
         await preparation.release()
         _ = await (library, forYou, downloads)
@@ -111,7 +116,7 @@ struct HomeFirstLoadTests {
             makeLibrary: { JellyfinLibrary(connection: $0, transport: transport) }, firstLoad: firstLoad)
         await model.prepare(connection: connection, source: source)
         model.startFirstLoad()
-        await transport.waitForRequests(3)
+        await transport.waitForRequests(Self.firstRequests)
         let deadline = ContinuousClock.now.advanced(by: .seconds(30))
         let widget = Task {
             await firstLoad.wait(accountID: accountID, address: connection.baseURL, until: deadline)

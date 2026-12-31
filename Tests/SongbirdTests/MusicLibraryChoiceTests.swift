@@ -32,6 +32,9 @@ struct MusicLibraryScopeTests {
         _ = try await library.artist(id: "artist")
         _ = await library.libraryOverview()
         _ = await library.homeSections()
+        _ = try await library.homePlayNow(known: nil, now: .now)
+        _ = try await library.homeAlbums()
+        _ = try await library.albumSongs(ids: ["album"])
         _ = try await library.search("north", limit: 10)
     }
 
@@ -39,7 +42,7 @@ struct MusicLibraryScopeTests {
         let transport = MusicLibraryTestTransport()
         try await browse(library(transport, musicLibraryIds: ["family"]))
         let lists = await transport.requests.filter { $0.isList }
-        #expect(lists.count == 21)
+        #expect(lists.count == 26)
         for request in lists {
             if request.values("includeItemTypes") == ["Playlist"] {
                 #expect(request.parentId == nil, "\(request.operation) \(request.values("includeItemTypes"))")
