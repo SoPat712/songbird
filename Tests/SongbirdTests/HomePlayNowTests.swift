@@ -49,6 +49,16 @@ struct JellyfinHomePlayNowTests {
         #expect(found == HomePlayNow(songTotal: 3))
     }
 
+    /// An answer is kept for an hour, so a missing part would leave the card out that long.
+    @Test func aQuestionThatFailsIsNotTakenForNoFavorites() async throws {
+        let transport = PlayNowTransport { query in
+            query["isfavorite"] == "true" ? "not json" : #"{"Items":[],"TotalRecordCount":3}"#
+        }
+        await #expect(throws: (any Error).self) {
+            try await library(transport).homePlayNow(known: nil, now: now)
+        }
+    }
+
     /// Jellyfin counts plays by song.
     @Test func mostPlayedAlbumsAddUpTheirSongsPlays() async throws {
         let transport = PlayNowTransport { query in
@@ -62,9 +72,8 @@ struct JellyfinHomePlayNowTests {
         }
         let library = library(transport)
 
-        let albums = try await library.homeAlbums()
-        #expect(albums.recentlyAdded.map(\.id) == ["new"])
-        #expect(albums.mostPlayed.map(\.id) == ["whole", "single"])
+        #expect(try await library.homeMostPlayedAlbums().map(\.id) == ["whole", "single"])
+        #expect(try await library.homeNewestAlbums().map(\.id) == ["new"])
     }
 
     @Test func theSongsOfSeveralAlbumsComeFromOneRequestInTheAlbumsOrder() async throws {

@@ -14,12 +14,14 @@ extension JellyfinLibrary {
         }
     }
 
-    /// The albums added last and the ones played most. Without the second list the first still shows.
-    public func homeAlbums() async throws -> HomeAlbums {
-        async let newest = albums(sort: .recentlyAdded, startIndex: 0, limit: 12).albums
-        async let played = try? mostPlayedItems()
-        return HomeAlbums(
-            recentlyAdded: try await newest, mostPlayed: mostPlayedAlbums(in: await played ?? [], limit: 12))
+    /// The albums added last.
+    public func homeNewestAlbums() async throws -> [AlbumSummary] {
+        try await albums(sort: .recentlyAdded, startIndex: 0, limit: 12).albums
+    }
+
+    /// The albums played most.
+    public func homeMostPlayedAlbums() async throws -> [AlbumSummary] {
+        mostPlayedAlbums(in: try await mostPlayedItems(), limit: 12)
     }
 
     /// Jellyfin counts plays for songs only, so an album's are those of its songs added up.
@@ -46,21 +48,20 @@ extension JellyfinLibrary {
         }.prefix(limit).map(\.element.summary)
     }
 
-    /// Three small questions: how many songs there are, how many favorites, and the songs played longest ago.
+    /// Three small questions: how many songs there are, how many favorites, and the songs played longest ago. An
+    /// answer is kept for a while, so one that fails isn't taken for "none".
     public func homePlayNow(known: HomePlayNow?, now: Date) async throws -> HomePlayNow {
         async let total = landingCount(of: .audio)
-        async let favorites = try? favoriteSongs(startIndex: 0, limit: 1)
-        async let notHeard = try? songsLastPlayed(before: now.addingTimeInterval(-HomePlayNow.notHeardAfter), limit: 50)
-        let answers = await (favorites, notHeard)
+        async let favorites = favoriteSongs(startIndex: 0, limit: 1)
+        async let notHeard = songsLastPlayed(before: now.addingTimeInterval(-HomePlayNow.notHeardAfter), limit: 50)
+        let answers = try await (total, favorites, notHeard)
+        let songs = answers.2
         return HomePlayNow(
-            songTotal: try await total,
-            favorites: answers.0.flatMap { favorites in
-                favorites.total > 0
-                    ? .init(count: favorites.total, artworkURL: favorites.songs.first?.track.artworkURL) : nil
-            },
-            notHeardLately: answers.1.flatMap { songs in
-                songs.isEmpty ? nil : .init(songs: songs, artworkURL: songs.lazy.compactMap(\.artworkURL).first)
-            }
+            songTotal: answers.0,
+            favorites: answers.1.total > 0
+                ? .init(count: answers.1.total, artworkURL: answers.1.songs.first?.track.artworkURL) : nil,
+            notHeardLately: songs.isEmpty
+                ? nil : .init(songs: songs, artworkURL: songs.lazy.compactMap(\.artworkURL).first)
         )
     }
 
