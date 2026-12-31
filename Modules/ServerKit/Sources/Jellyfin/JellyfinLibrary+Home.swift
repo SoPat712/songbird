@@ -9,7 +9,8 @@ extension JellyfinLibrary {
         try await reads.value(
             scope: readScope, operation: "most played songs", arguments: connection.musicLibraryIds
         ) { [self] in
-            try await discoverPlayedItems(sort: .playCount, limit: 500)
+            // Four times one mix's 50-song cap leaves candidates for both of its listening windows.
+            try await discoverPlayedItems(sort: .playCount, limit: 200)
         }
     }
 
