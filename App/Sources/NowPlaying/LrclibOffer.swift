@@ -45,7 +45,7 @@ struct LrclibOfferView: View {
 
     private func question(_ size: ControlSize) -> some View {
         VStack(spacing: 10) {
-            Text("Look for missing lyrics on lrclib.net? It gets the song's title, artist, album and length.")
+            Text("Look for missing lyrics on lrclib.net? It gets the title, artist, album and length of each song without them.")
                 .font(.footnote)
                 .foregroundStyle(color.dimmed(0.6))
                 .multilineTextAlignment(.center)
