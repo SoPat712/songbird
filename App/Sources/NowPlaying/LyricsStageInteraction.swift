@@ -18,6 +18,8 @@ struct LyricsStageInteraction: UIViewRepresentable {
     let onAccessibilityFocus: @MainActor (Int) -> Void
     let onAccessibilityScroll: @MainActor (UIAccessibilityScrollDirection) -> Bool
     let onAccessibilityActivate: @MainActor (Int) -> Bool
+    /// A line was held, by its place in the lyrics; nil where holding one does nothing.
+    let onHoldLine: (@MainActor (Int) -> Void)?
 
     func makeUIView(context: Context) -> LyricsStageInteractionView { LyricsStageInteractionView(frame: .zero) }
 
@@ -28,6 +30,7 @@ struct LyricsStageInteraction: UIViewRepresentable {
         view.onAccessibilityFocus = onAccessibilityFocus
         view.onAccessibilityScroll = onAccessibilityScroll
         view.onAccessibilityActivate = onAccessibilityActivate
+        view.onHoldLine = onHoldLine
         view.isUserInteractionEnabled = isEnabled
         view.accessibilityElementsHidden = !isEnabled
         view.hoverIsEnabled = isEnabled && isTabletLayout
@@ -56,6 +59,7 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
     var onAccessibilityFocus: (@MainActor (Int) -> Void)?
     var onAccessibilityScroll: (@MainActor (UIAccessibilityScrollDirection) -> Bool)?
     var onAccessibilityActivate: (@MainActor (Int) -> Bool)?
+    var onHoldLine: (@MainActor (Int) -> Void)?
     var hoverIsEnabled = false {
         didSet {
             guard hoverIsEnabled != oldValue else { return }
@@ -76,6 +80,7 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
     private var pointerRegion: UIPointerRegion?
     private var pointerLocation: CGPoint?
     private var pointerUpdateIsPending = false
+    private lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -96,6 +101,7 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
         let tap = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
         tap.require(toFail: pan)
         addGestureRecognizer(tap)
+        addGestureRecognizer(hold)
     }
 
     required init?(coder: NSCoder) { return nil }
@@ -120,6 +126,14 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
                 element.accessibilityTraits = entry.row?.line.start == nil ? .staticText : .button
                 element.accessibilityElementsHidden = true
                 element.accessibilityHint = entry.row?.line.start == nil ? nil : String(localized: "Play from here")
+                if let line = entry.row?.index, onHoldLine != nil {
+                    element.accessibilityCustomActions = [
+                        UIAccessibilityCustomAction(name: String(localized: "Share as a Picture")) { [weak self] _ in
+                            self?.onHoldLine?(line)
+                            return true
+                        }
+                    ]
+                }
                 return Element(row: entry.order, value: element)
             }
             accessibilityElements = elements.map(\.value)
@@ -229,6 +243,8 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        // A finger that stopped the coasting lines often rests on them to read.
+        if gestureRecognizer === hold { return !caughtMomentum && heldLine != nil }
         // A view is asked about the pans of the views around it as well: the player's pull to the side has rules of
         // its own, and refusing it here left the lyrics the one place it couldn't start.
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view === self else { return true }
@@ -285,6 +301,17 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
             return
         }
         onTap?(recognizer.location(in: self))
+    }
+
+    private var heldLine: Int? {
+        guard onHoldLine != nil, let scene, let row = scene.model.hitTest(hold.location(in: self)) else { return nil }
+        return scene.entries[row].row?.index
+    }
+
+    @objc private func hold(_ recognizer: UILongPressGestureRecognizer) {
+        guard recognizer.state == .began, let heldLine else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        onHoldLine?(heldLine)
     }
 }
 

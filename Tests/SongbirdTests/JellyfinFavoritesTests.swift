@@ -22,7 +22,7 @@ struct JellyfinFavoritesTests {
     @Test func favoriteSongsRequestFilteredPageAndMapListenerMetadata() async throws {
         let transport = JellyfinFavoritesTransport(
             json:
-                #"{"Items":[{"Id":"song-1","Name":"Northbound","Artists":["Juno Reyes","Ada Mirren"],"ArtistItems":[{"Id":"artist-1","Name":"Juno Reyes"},{"Id":"artist-2","Name":"Ada Mirren"}],"AlbumArtists":[{"Id":"album-artist","Name":"Juno Reyes"}],"AlbumArtist":"Juno Reyes","Album":"Open Roads","AlbumId":"album-1","AlbumPrimaryImageTag":"cover","ParentIndexNumber":2,"IndexNumber":3,"RunTimeTicks":2052500000,"NormalizationGain":-3.25,"UserData":{"PlayCount":14,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":2304000}]}],"TotalRecordCount":98}"#
+                #"{"Items":[{"Id":"song-1","Name":"Northbound","Artists":["Juno Reyes","Ada Mirren"],"ArtistItems":[{"Id":"artist-1","Name":"Juno Reyes"},{"Id":"artist-2","Name":"Ada Mirren"}],"AlbumArtists":[{"Id":"album-artist","Name":"Juno Reyes"}],"AlbumArtist":"Juno Reyes","Album":"Open Roads","AlbumId":"album-1","AlbumPrimaryImageTag":"cover","ParentIndexNumber":2,"IndexNumber":3,"RunTimeTicks":2052500000,"NormalizationGain":-3.25,"HasLyrics":true,"UserData":{"PlayCount":14,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":2304000}]}],"TotalRecordCount":98}"#
         )
         let result = try await JellyfinLibrary(connection: connection(), transport: transport).favoriteSongs(
             startIndex: 20, limit: 40)
@@ -47,6 +47,7 @@ struct JellyfinFavoritesTests {
         #expect(song.playCount == 14)
         #expect(song.isFavorite)
         #expect(song.featuring == ["Ada Mirren"])
+        #expect(song.hasLyrics)
         let requests = await transport.requests
         #expect(requests.count == 1)
         let request = try #require(requests.first)

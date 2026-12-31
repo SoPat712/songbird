@@ -446,6 +446,8 @@ struct NowPlayingView: View {
                     AllstarrFixSheet(track: presentation.song.track, destination: .wrongLyrics)
                 case .report:
                     AllstarrFixSheet(track: presentation.song.track, destination: .report)
+                case .lyricsPicture:
+                    LyricsPictureSheet(song: presentation.song, line: presentation.lyricsLine)
                 }
             }
             .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
@@ -1205,6 +1207,11 @@ struct NowPlayingView: View {
             reveal: lyricsReveal,
             topInset: topInset,
             withoutLyrics: withoutLyrics, onSkip: { player.next() },
+            onHoldLine: { line in
+                guard !isArranging, let track = player.currentTrack else { return }
+                songMenuPresentation = NowPlayingSongMenuPresentation(
+                    destination: .lyricsPicture, song: songMenu(for: track).song, lyricsLine: line)
+            },
             actionsKey: (isPhoneLandscape ? 1 : 0) + (scenePhase == .active ? 2 : 0) + (voiceOverIsRunning ? 4 : 0)
         )
     }
@@ -2853,6 +2860,8 @@ private struct NowPlayingQueuePreview: View {
 private struct NowPlayingSongMenuPresentation: Identifiable {
     let destination: SongMenuPresentation
     let song: LibraryTrack
+    /// The line that was held to open the lyrics picture.
+    var lyricsLine: Int?
 
     var id: String { destination.id }
 }
@@ -3046,6 +3055,8 @@ struct NowPlayingLyricsContent: View, Equatable {
     /// What a song without lyrics has in their place, where the page has a pane for it.
     var withoutLyrics: SongWithoutLyrics? = nil
     var onSkip: @MainActor () -> Void = {}
+    /// A line was held, by its place in the lyrics.
+    var onHoldLine: (@MainActor (Int) -> Void)?
     /// What the actions read from Now Playing besides its state (phone landscape, whether the app is active,
     /// VoiceOver), so a skipped redraw never keeps actions made for another moment.
     var actionsKey: Int = 0
@@ -3104,7 +3115,8 @@ struct NowPlayingLyricsContent: View, Equatable {
                     writtenBy: writtenBy, onBrowsingChange: onBrowsingChange, onScroll: onScroll,
                     onEmptySpaceTap: onEmptySpaceTap, controlsOverlayHeight: controlsOverlayHeight,
                     reveal: reveal,
-                    loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset
+                    loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset,
+                    onHoldLine: onHoldLine
                 )
             } else {
                 placeholder
