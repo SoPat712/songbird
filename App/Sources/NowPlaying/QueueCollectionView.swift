@@ -28,6 +28,8 @@ struct QueueCollectionView: UIViewRepresentable {
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
     var onRenewAutoplay: @MainActor () -> Void = {}
+    var earlierQueues: [EarlierQueue] = []
+    var onBringBack: @MainActor (EarlierQueue.ID) -> Void = { _ in }
     @Environment(\.nowPlayingStillness) private var stillness
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -62,6 +64,8 @@ struct QueueCollectionView: UIViewRepresentable {
                 let isAutoplayOn: Bool
                 /// Songs for Autoplay are being looked for. Only the row with its button shows that.
                 let isLoadingAutoplay: Bool
+                /// The queues to bring back, in that row as well.
+                let earlierQueues: [EarlierQueue]
             }
 
             let id: ID
@@ -72,7 +76,9 @@ struct QueueCollectionView: UIViewRepresentable {
             let isEnabled: Bool
             let controls: Controls?
 
-            init(_ item: QueueListOrder.Item, queue: PlayQueue, isLoadingAutoplay: Bool) {
+            init(
+                _ item: QueueListOrder.Item, queue: PlayQueue, isLoadingAutoplay: Bool, earlierQueues: [EarlierQueue]
+            ) {
                 id = item.id
                 entry = item.entry
                 section = item.section
@@ -88,7 +94,8 @@ struct QueueCollectionView: UIViewRepresentable {
                     item.id == .afterThat || item.id == .nextCard
                     ? Controls(
                         isShuffled: queue.isShuffled, repeatMode: queue.repeatMode, isAutoplayOn: queue.isAutoplayOn,
-                        isLoadingAutoplay: item.id == .afterThat && isLoadingAutoplay
+                        isLoadingAutoplay: item.id == .afterThat && isLoadingAutoplay,
+                        earlierQueues: item.id == .afterThat ? earlierQueues : []
                     ) : nil
             }
 
@@ -127,6 +134,7 @@ struct QueueCollectionView: UIViewRepresentable {
             let showsNextCard: Bool
             let isShuffled: Bool
             let repeatMode: RepeatMode
+            let earlierQueues: [EarlierQueue]
 
             @MainActor
             init(_ parent: QueueCollectionView, queue: PlayQueue? = nil, autoplayRows: [QueueEntry]? = nil) {
@@ -148,6 +156,7 @@ struct QueueCollectionView: UIViewRepresentable {
                 showsNextCard = parent.showsNextCard
                 isShuffled = queue.isShuffled
                 repeatMode = queue.repeatMode
+                earlierQueues = parent.earlierQueues
             }
         }
 
@@ -376,7 +385,9 @@ struct QueueCollectionView: UIViewRepresentable {
                     isLoadingAutoplay: next.isLoadingAutoplay
                 )
                 let nextRows = (next.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map {
-                    Row($0, queue: next.queue, isLoadingAutoplay: next.isLoadingAutoplay)
+                    Row(
+                        $0, queue: next.queue, isLoadingAutoplay: next.isLoadingAutoplay,
+                        earlierQueues: next.earlierQueues)
                 }
                 let crossfade =
                     next.reducesMotion
@@ -461,6 +472,8 @@ struct QueueCollectionView: UIViewRepresentable {
                     onRepeat: { [weak self] in self?.parent.onRepeat($0) },
                     onAutoplay: { [weak self] in self?.parent.onAutoplay($0) },
                     onRenewAutoplay: { [weak self] in self?.parent.onRenewAutoplay() },
+                    earlierQueues: row.controls?.earlierQueues ?? [],
+                    onBringBack: { [weak self] in self?.parent.onBringBack($0) },
                     isLoadingAutoplay: row.controls?.isLoadingAutoplay == true,
                     hugsWords: parent.playerIsWide
                 )
@@ -660,7 +673,8 @@ struct QueueCollectionView: UIViewRepresentable {
                 isLoadingAutoplay: parent.isLoadingAutoplay
             )
             let fullRows = (parent.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map {
-                Row($0, queue: queue, isLoadingAutoplay: parent.isLoadingAutoplay)
+                Row(
+                    $0, queue: queue, isLoadingAutoplay: parent.isLoadingAutoplay, earlierQueues: parent.earlierQueues)
             }
             targetRows = fullRows
             let nextRows =

@@ -645,6 +645,10 @@ private struct NowPlayingPreview: View {
     DebugQueueSkipsScreen()
 }
 
+#Preview("Up next · Earlier queues") {
+    DebugQueueSkipsScreen(followsCover: true, earlierQueues: .samples)
+}
+
 /// Exercises the production presentation with a real queue, without audio or a server session.
 private struct DebugQueueSkipsScreen: View {
     /// `fixture-queue-card`: the field behind the page follows the playing song's cover, as in the player, and a
@@ -653,6 +657,8 @@ private struct DebugQueueSkipsScreen: View {
     var followsCover = false
     /// `fixture-queue-card:quick`: four songs on and four back, half a second apart.
     var isQuick = false
+    /// `fixture-queue-card:earlier`: the song stays, and the clock beside Autoplay has queues to bring back.
+    var earlierQueues: [EarlierQueue] = []
     @State private var coverColors: ArtworkPalette?
     @State private var queue = Self.makeQueue()
     @State private var presentation = QueuePresentation()
@@ -684,7 +690,8 @@ private struct DebugQueueSkipsScreen: View {
                     onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
                     onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clear($0) },
                     onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
-                    onAutoplay: { queue.setAutoplay($0) }, presentation: presentation, showsNextCard: followsCover
+                    onAutoplay: { queue.setAutoplay($0) }, earlierQueues: earlierQueues, presentation: presentation,
+                    showsNextCard: followsCover
                 )
             }
             if !NowPlayingDebugSkip.skips("controls") {
@@ -735,6 +742,7 @@ private struct DebugQueueSkipsScreen: View {
             let prepared = Self.makeQueue(artworkURLs: urls)
             presentation.update(prepared, isPresented: false, reduceMotion: reduceMotion)
             queue = prepared
+            guard earlierQueues.isEmpty else { return }
             var step = 0
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(pause(after: step))) } catch { return }
@@ -1232,7 +1240,10 @@ private struct DebugStageScreen: View {
                     onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
                     onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clear($0) },
                     onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
-                    onAutoplay: { queue.setAutoplay($0) })
+                    onAutoplay: { queue.setAutoplay($0) },
+                    earlierQueues: options.contains("earlier") ? .samples : [],
+                    // The clock stands in the list's own row, as it does in the app.
+                    showsNextCard: options.contains("earlier"))
             },
             followButton: NowPlayingStagePiece(key: palette) {
                 NowPlayingStageFollowButton(slot: paneButtons, color: palette.primaryText)
@@ -1332,7 +1343,10 @@ struct DebugFixtureScreen: View {
             case "fixture-covers":
                 if route.query == "jump" { DebugJumpBackInScreen() } else { DebugAlbumsScreen() }
             case "fixture-queue-skips": DebugQueueSkipsScreen()
-            case "fixture-queue-card": DebugQueueSkipsScreen(followsCover: true, isQuick: route.query == "quick")
+            case "fixture-queue-card":
+                DebugQueueSkipsScreen(
+                    followsCover: true, isQuick: route.query == "quick",
+                    earlierQueues: route.query == "earlier" ? .samples : [])
             case "fixture-player-bar": DebugPlayerBarScreen(query: route.query)
             case "fixture-open": DebugOpeningNowPlayingScreen(position: position)
             case "fixture-loading": DebugDrivingLoadingScreen()
