@@ -67,25 +67,21 @@ struct LyricsPicturePicker: View {
                 close: close)
             GeometryReader { geometry in
                 let size = geometry.size
-                if dynamicTypeSize.isAccessibilitySize, size.width <= size.height {
-                    // Lines this large need the whole height, so the picture scrolls away with them.
-                    VStack(spacing: 0) {
-                        lineList { preview.frame(height: size.height * 0.4).padding(.bottom, 16) }
-                        buttons
-                    }
-                } else if size.width > size.height || size.width >= 600 {
+                if size.width > size.height || size.width >= 600 {
                     HStack(alignment: .top, spacing: 20) {
                         preview.frame(maxWidth: min(size.width * 0.45, size.height * 0.8))
                         VStack(spacing: 0) {
-                            lineList { EmptyView() }
+                            lineList
                             buttons
                         }
                     }
                     .padding(.horizontal, 18)
                 } else {
                     VStack(spacing: 0) {
-                        preview.frame(height: size.height * 0.46).padding(.bottom, 8)
-                        lineList { EmptyView() }
+                        // Smaller above the largest lines, which need the height, but in sight with every pick.
+                        preview.frame(height: size.height * (dynamicTypeSize.isAccessibilitySize ? 0.3 : 0.46))
+                            .padding(.bottom, 8)
+                        lineList
                         buttons
                     }
                 }
@@ -167,12 +163,10 @@ struct LyricsPicturePicker: View {
 
     // MARK: Lines
 
-    private func lineList(@ViewBuilder above: () -> some View) -> some View {
+    private var lineList: some View {
         let shown = shownLines
-        let above = above()
         return ScrollViewReader { proxy in
             ScrollView {
-                above
                 LazyVStack(spacing: 0) {
                     ForEach(shown.indices, id: \.self) { position in
                         LyricsPictureRow(

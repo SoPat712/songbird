@@ -66,6 +66,10 @@ public struct ScanStatus: Codable, Sendable {
             with: "$1$2",
             options: .regularExpression
         )
-        return formatter.date(from: trimmed)
+        if let date = formatter.date(from: trimmed) { return date }
+
+        // This formatter takes no time without a fraction, which is what some servers send.
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: string)
     }
 }
