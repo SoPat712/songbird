@@ -43,3 +43,11 @@ public struct MusicServerCapabilities: Hashable, Sendable {
         self.musicFolders = musicFolders
     }
 }
+
+extension MusicServerCapabilities {
+    /// What every Jellyfin can do, known without asking it.
+    public static let jellyfin = MusicServerCapabilities(
+        recentPlays: true, jumpBackIn: true, homeAlbums: true, mixes: true, lyrics: true, similarTracks: true,
+        similarAlbums: true, playlistEditing: true, playlistPins: true, musicFolders: true
+    )
+}

@@ -58,17 +58,10 @@ struct HomeSourceID: Hashable, Sendable {
     let credentialGeneration: UUID?
 
     init(accountID: UUID?, connection: JellyfinConnection?, capabilities: AllstarrCapabilities? = nil) {
-        // Jellyfin's native features remain known while its address is unavailable.
-        let nativeCapabilities =
-            connection?.musicLibrary.capabilities
-            ?? MusicServerCapabilities(
-                recentPlays: true, jumpBackIn: true, homeAlbums: true, mixes: true, lyrics: true,
-                similarTracks: true, similarAlbums: true, playlistEditing: true,
-                playlistPins: true, musicFolders: true
-            )
+        // Known while its address is unavailable too.
         self.init(
             accountID: accountID, musicConnection: connection.map(MusicAccountConnection.init),
-            capabilities: capabilities, musicCapabilities: nativeCapabilities
+            capabilities: capabilities, musicCapabilities: .jellyfin
         )
     }
 

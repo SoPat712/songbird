@@ -49,6 +49,9 @@ struct NativeMusicAccountTests {
         await manager.switchTo(jellyfin.id)
         #expect(manager.currentServerKind == .jellyfin)
         #expect(manager.currentConnection?.userId == "other-listener")
+        // Home shows its rows by these: one missing here is a row that never comes.
+        #expect(manager.currentMusicCapabilities == manager.currentConnection?.musicLibrary.capabilities)
+        #expect(manager.currentMusicCapabilities?.homeAlbums == true)
 
         let signedOut = await manager.signOut(native.id)
         let nativeCredential = try tokens.token(for: StoredSubsonicCredentials.storageID(for: native.id))
