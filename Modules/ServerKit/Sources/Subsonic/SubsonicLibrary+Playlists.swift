@@ -288,11 +288,11 @@ extension SubsonicLibrary {
         }
     }
 
-    /// Returns no pins because Subsonic does not store ordered playlist pins.
-    public func pinnedPlaylistIds() async throws -> [String] { [] }
+    /// Returns no pins because Subsonic does not store ordered pins.
+    public func pins() async throws -> [PinReference] { [] }
 
-    /// Reports that server-side playlist pins are unavailable.
-    public func setPinnedPlaylistIds(_ ids: [String]) async throws { throw SubsonicLibraryError.unsupportedOperation }
+    /// Reports that server-side pins are unavailable.
+    public func setPins(_ pins: [PinReference]) async throws { throw SubsonicLibraryError.unsupportedOperation }
 }
 
 extension SubsonicLibrary {

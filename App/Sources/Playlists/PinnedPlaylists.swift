@@ -210,6 +210,7 @@ struct PinnedGridContent: View {
                 switch pin {
                 case .favorites: PinnedFavoritesTile()
                 case .playlist(let playlist): PinnedPlaylistTile(playlist: playlist)
+                case .album, .artist: EmptyView()
                 }
             }
         }
@@ -324,6 +325,7 @@ struct PinnedPlaylistsEditor: View {
                             showsChevron: false
                         )
                         .accessibilityLabel("\(playlist.name), \(PlaylistFormatting.songs(playlist.songCount))")
+                    case .album, .artist: EmptyView()
                     }
                 }
                 .onMove(perform: pins.move)
