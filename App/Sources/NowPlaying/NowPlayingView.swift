@@ -54,8 +54,8 @@ struct NowPlayingView: View {
     @State private var isArranging = false
     /// An iPad's narrow window can still be wider than it is tall.
     @State private var padStageIsWide = false
-    /// The playing song has no lyrics: Up next shows in their place. Kept while the next song's load.
-    @State private var songLacksLyrics = false
+    /// The last answer on whether the song has lyrics, which counts while the next song's load.
+    @State private var lastSongLackedLyrics = false
     @State private var stageLook = NowPlayingStageLook()
     @State private var stagePaneButtons = LyricsPaneButtonsSlot()
     @State private var stageNameHeight: CGFloat = 51
@@ -683,23 +683,28 @@ struct NowPlayingView: View {
             // The big cover comes with its controls, also for a song without lyrics after some that filled the page.
             if size == .half { showControls() }
         }
-        .onChange(of: stageLyricsResolution, initial: true) { _, resolution in
-            // The page keeps its shape while the next song's lyrics are looked up.
-            switch resolution {
-            case .loading: break
-            case .none: songLacksLyrics = true
-            case .some: songLacksLyrics = false
-            }
+        .onChange(of: songLacksLyrics, initial: true) { lastSongLackedLyrics = songLacksLyrics }
+    }
+
+    /// The playing song has no lyrics: Up next shows in their place. The page keeps its shape while the next song's are
+    /// looked up. Read from the lyrics themselves: SwiftUI skips a second change within one frame, and lyrics loaded
+    /// ahead come with the song, so the lyrics button stayed off for a song that has some.
+    private var songLacksLyrics: Bool {
+        guard usesStage else { return false }
+        return switch stageLyricsResolution {
+        case .loading: lastSongLackedLyrics
+        case .none: true
+        case .some: false
         }
     }
 
     private enum StageLyricsResolution { case loading, none, some }
 
     private var stageLyricsResolution: StageLyricsResolution {
+        // A saved copy already shows while the server is asked for a newer one.
+        if lyrics?.lines.contains(where: { !$0.text.allSatisfy(\.isWhitespace) }) == true { return .some }
         if lyricsAreLoading { return .loading }
-        guard lyricsState != .failed, lyricsState != .waiting else { return .some }
-        let hasWords = lyrics?.lines.contains { !$0.text.allSatisfy(\.isWhitespace) } == true
-        return hasWords ? .some : .none
+        return lyricsState == .failed || lyricsState == .waiting ? .some : .none
     }
 
     private func stageHost(_ track: PlayableTrack, geometry: NowPlayingStageGeometry) -> some View {
