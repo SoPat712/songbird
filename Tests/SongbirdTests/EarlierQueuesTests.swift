@@ -171,7 +171,7 @@ struct EarlierQueuesTests {
         try await fixture.audio.prepareForRendering()
         player.seek(to: 12)
         await player.flushPersistence()
-        // Clear kept a copy of the second album, which its own return takes the place of.
+        // Clear kept a copy of the second album with the songs queued by hand, and that one stays through both swaps.
         let earlier = try #require(player.earlierQueues.first { $0.context == album("First") })
 
         try await bringBack(earlier, in: player)
@@ -183,7 +183,7 @@ struct EarlierQueuesTests {
         #expect(player.isPlaying)
         #expect(fixture.audio.currentTrack == left.current?.track)
         #expect(abs(player.position - 31) < 0.5)
-        #expect(player.earlierQueues.map(\.context) == [album("Second")])
+        #expect(player.earlierQueues.map(\.context) == [album("Second"), album("Second")])
 
         let back = try #require(player.earlierQueues.first)
         #expect(back.track == second[1])
@@ -191,7 +191,7 @@ struct EarlierQueuesTests {
         try await fixture.audio.prepareForRendering()
         #expect(player.queue.context == album("Second"))
         #expect(abs(player.position - 12) < 0.5)
-        #expect(player.earlierQueues.map(\.context) == [album("First")])
+        #expect(player.earlierQueues.map(\.context) == [album("First"), album("Second")])
     }
 
     @Test func aQueuePlayedToItsEndStartsOver() async throws {
