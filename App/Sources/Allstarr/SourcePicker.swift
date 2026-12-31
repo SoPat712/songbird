@@ -64,7 +64,7 @@ final class SourcePicker {
             return
         }
         let request = UUID()
-        offers[itemId, default: PlayFromOffer()].ask(request)
+        offers[itemId, default: PlayFromOffer()].ask(request, heardFrom: serviceHeard(of: itemId, in: context))
         Task {
             do {
                 let match = try await service.match(itemId: itemId)
@@ -75,9 +75,28 @@ final class SourcePicker {
                 guard offers[itemId]?.request == request else { return }
                 offers[itemId]?.fail()
             }
-            guard let places = offers[itemId]?.choices?.places else { return }
-            await menuMarks.load(places.map(\.provider), from: context.factsStore)
+            await loadMenuMarks(of: itemId, in: context)
         }
+    }
+
+    /// The song went over to another service while its list shows.
+    func hear(_ service: String?, for itemId: String, in context: Context) {
+        guard let service, offers[itemId]?.heard.contains(PlayFromChoices.service(service)) == false else { return }
+        offers[itemId]?.hear(service)
+        Task { await loadMenuMarks(of: itemId, in: context) }
+    }
+
+    /// The service the song is heard from right now; nil for a song that isn't the player's, or while nobody knows.
+    func serviceHeard(of itemId: String, in context: Context) -> String? {
+        guard context.player.currentTrack?.id == itemId, let source = source(of: itemId, in: context),
+            source.showsPlaybackSource, !source.isDeliveryUnknown
+        else { return nil }
+        return source.provider?.id
+    }
+
+    private func loadMenuMarks(of itemId: String, in context: Context) async {
+        guard let places = offers[itemId]?.choices?.places else { return }
+        await menuMarks.load(places.map(\.provider), from: context.factsStore)
     }
 
     /// A new address, or a server that has learned something, brings new lists, and a pick goes on through that. Only
@@ -97,15 +116,16 @@ final class SourcePicker {
     /// starts now, if `startsSong`, and the queue stays.
     func choose(_ choice: PlayFromChoice, for track: PlayableTrack, startsSong: Bool, in context: Context) {
         // The connection may have changed since the list was read, but not the account.
-        guard source?.accountId == context.source.accountId, let match = offers[track.id]?.match else { return }
+        guard source?.accountId == context.source.accountId, let offer = offers[track.id],
+            let match = offer.match, let choices = offer.choices
+        else { return }
         let id = track.id
-        let choices = PlayFromChoices(match)
         let wanted = choices.place(of: choice).map { place in
             var provider = place.provider
             provider.name = choices.name(of: place)
             return provider
         }
-        let save = save(choice, for: id, from: match, in: context)
+        let save = save(choice, for: id, from: match, heard: offer.heard, in: context)
         picks.pick(
             for: id, startsSong: startsSong, now: { context.moment },
             save: { try await save.value },
@@ -116,9 +136,7 @@ final class SourcePicker {
             },
             saved: { [self] step in
                 // The answer to a pick can name a service the list didn't have before.
-                if let places = offers[id]?.choices?.places {
-                    Task { await menuMarks.load(places.map(\.provider), from: context.factsStore) }
-                }
+                Task { await loadMenuMarks(of: id, in: context) }
                 return take(step, for: track, wanted: wanted, in: context)
             })
     }
@@ -159,15 +177,20 @@ final class SourcePicker {
 
     /// The service the playing song is heard from.
     private func provider(of itemId: String, in context: Context) -> AllstarrProvider? {
-        guard let store = context.factsStore else { return nil }
-        let now = store.source(
-            for: store.facts(for: itemId), playback: store.playback(for: itemId), itemId: itemId)
+        guard let now = source(of: itemId, in: context) else { return nil }
         return now.isDeliveryUnknown ? nil : now.provider
+    }
+
+    private func source(of itemId: String, in context: Context) -> ItemFactsSource? {
+        context.factsStore.map { store in
+            store.source(for: store.facts(for: itemId), playback: store.playback(for: itemId), itemId: itemId)
+        }
     }
 
     /// Saves one pick after the other: overtaken by an earlier one, the later pick would be lost.
     private func save(
-        _ choice: PlayFromChoice, for itemId: String, from shown: AllstarrMatch, in context: Context
+        _ choice: PlayFromChoice, for itemId: String, from shown: AllstarrMatch, heard: Set<String>,
+        in context: Context
     ) -> Task<Void, any Error> {
         let earlier = lastSave
         let account = context.source.accountId
@@ -179,11 +202,11 @@ final class SourcePicker {
             guard let service = (isSameAccount ? context.service : nil) ?? atPick else {
                 throw AllstarrServiceError.unavailable
             }
-            let choices = PlayFromChoices(shown)
+            let choices = PlayFromChoices(shown, heard: heard)
             let match = (isSameAccount ? offers[itemId]?.match : nil) ?? shown
             let saved: AllstarrMatch
             do {
-                saved = try await send(choice, from: choices, for: itemId, to: match, service: service)
+                saved = try await send(choice, from: choices, for: itemId, to: match, heard: heard, service: service)
             } catch {
                 // The list has changed on the server since it was read, or the server's address has, as on leaving home.
                 // The same place is picked from the new list.
@@ -192,7 +215,7 @@ final class SourcePicker {
                     error as? AllstarrServiceError == .conflict || now != source,
                     let latest = try await service.match(itemId: itemId)
                 else { throw error }
-                saved = try await send(choice, from: choices, for: itemId, to: latest, service: service)
+                saved = try await send(choice, from: choices, for: itemId, to: latest, heard: heard, service: service)
             }
             guard context.source.accountId == account else { return }
             offers[itemId]?.answer(saved)
@@ -203,9 +226,9 @@ final class SourcePicker {
 
     private func send(
         _ choice: PlayFromChoice, from choices: PlayFromChoices, for itemId: String, to match: AllstarrMatch,
-        service: AllstarrService
+        heard: Set<String>, service: AllstarrService
     ) async throws -> AllstarrMatch {
-        let current = PlayFromChoices(match)
+        let current = PlayFromChoices(match, heard: heard)
         guard let choice = current.same(as: choice, from: choices) else { throw AllstarrServiceError.unavailable }
         guard choice != current.chosen else { return match }
         let saved: AllstarrMatch? =
