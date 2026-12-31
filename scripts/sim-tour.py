@@ -118,6 +118,9 @@ ROUTES = SIGNED_OUT_ROUTES + (
     "library",
     "playlists",
     "playlist-first",
+    "mix-first",
+    "genre-first",
+    "decade-first",
     "artists",
     "artist-first",
     "albums",
@@ -533,7 +536,8 @@ def parse_arguments():
             route for route in routes - set(ROUTES) - set(PROBE_ROUTES)
             if not route.startswith((
                 "now-playing-lyrics:", "now-playing-artwork:", "play-first-album:", "search-lyrics:", "search-results:",
-                "artist-first:", "album-first:", "download-album:", "download-playlist:", "wrong-song:",
+                "artist-first:", "album-first:", "playlist-first:", "mix-first:", "genre-first:", "decade-first:",
+                "download-album:", "download-playlist:", "wrong-song:",
                 "play-from:",
             ))
         }
