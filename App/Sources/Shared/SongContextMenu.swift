@@ -957,26 +957,16 @@ struct SongMenuItems: View {
         }
     }
 
-    @ViewBuilder
     private var shareButton: some View {
-        if let isrc = facts?.isrc?.trimmingCharacters(in: .whitespacesAndNewlines), !isrc.isEmpty,
-            let base = URL(string: "https://song.link/i")
-        {
-            ShareLink(item: base.appendingPathComponent(isrc)) {
-                Label("Share…", systemImage: "square.and.arrow.up")
-            }
-            .accessibilityLabel("Share song")
-        } else {
-            ShareLink(
-                item: String(
-                    localized:
-                        "\(MediaTitleFormatting.song(song.track.title)) by \(MediaTitleFormatting.artist(song.track.artist))"
-                )
-            ) {
-                Label("Share…", systemImage: "square.and.arrow.up")
-            }
-            .accessibilityLabel("Share song")
+        ShareLink(
+            item: String(
+                localized:
+                    "\(MediaTitleFormatting.song(song.track.title)) by \(MediaTitleFormatting.artist(song.track.artist))"
+            )
+        ) {
+            Label("Share…", systemImage: "square.and.arrow.up")
         }
+        .accessibilityLabel("Share song")
     }
 
     private func menuButton(_ title: String, systemImage: String, action: @escaping @MainActor () -> Void) -> some View
