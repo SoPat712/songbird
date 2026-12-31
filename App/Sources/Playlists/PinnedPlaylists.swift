@@ -7,7 +7,7 @@ import SongbirdModels
 import SwiftUI
 import UIKit
 
-/// The listener's pinned playlists, in their order. Synced through
+/// The listener's pins, in their order: playlists, albums, artists and the favorite songs. Synced through
 /// Jellyfin's per-user display preferences and cached on the device.
 @MainActor
 @Observable
@@ -15,7 +15,7 @@ final class PinnedPlaylists {
     private let store = PlaylistPinStore()
     private var accounts: AccountManager?
 
-    /// The pins that show, in order: at most six, playlists and the favorite songs.
+    /// The pins that show, in order: at most six of all kinds.
     var pins: [PlaylistPin] {
         #if DEBUG
         if let debugPins = Self.debugPins { return debugPins }
@@ -24,36 +24,39 @@ final class PinnedPlaylists {
     }
 
     #if DEBUG
-    /// `-SongbirdDebugPins <n>`: n made-up pins, the favorite songs first, to see the grid on an account that has
-    /// pinned nothing. A pin asked for while six show is answered as a seventh.
+    /// `-SongbirdDebugPins <n>`: n made-up pins of every kind, the favorite songs first, to see the grid on an account
+    /// that has pinned nothing. A pin asked for while six show is answered as a seventh.
     private static let debugPins: [PlaylistPin]? = {
-        let count = UserDefaults.standard.integer(forKey: "SongbirdDebugPins")
+        let isFixture = UITestSupport.route?.name == "fixture-library"
+        let count = isFixture ? madeUp.count : UserDefaults.standard.integer(forKey: "SongbirdDebugPins")
         guard count > 0 else { return nil }
-        let names = [
-            "Night Drives", "Sunday Morning", "Songs for Long Evenings by the Lake", "Calm Evenings", "Gym",
-        ]
-        let playlists = names.prefix(max(0, count - 1)).enumerated().map { index, name in
-            PlaylistPin.playlist(PlaylistSummary(id: "debug-pin-\(index)", name: name, songCount: 18, duration: 4_260))
-        }
-        return [.favorites] + playlists
+        return Array(madeUp.prefix(count))
     }()
+    static let madeUp: [PlaylistPin] = [
+        .favorites,
+        .playlist(
+            PlaylistSummary(
+                id: "debug-pin-0", name: "Night Drives", songCount: 18, duration: 4_260,
+                artworkURL: SampleCovers.url("Night Drives"))),
+        .album(
+            AlbumSummary(
+                id: "debug-pin-1", title: "Half Moon Bay", artist: "The Tidelines",
+                artworkURL: SampleCovers.url("Half Moon Bay"))),
+        .artist(ArtistSummary(id: "debug-pin-2", name: "Juno Reyes", artworkURL: SampleCovers.url("Juno Reyes"))),
+        .playlist(
+            PlaylistSummary(
+                id: "debug-pin-3", name: "Songs for Long Evenings by the Lake", songCount: 1, duration: 240)),
+        .artist(ArtistSummary(id: "debug-pin-4", name: "The Paper Lantern Orchestra")),
+    ]
     #endif
-    /// The pinned playlists alone, for the places that list playlists (the sidebar, the Watch, CarPlay, widgets).
+    /// The pinned playlists alone, for the places that list playlists (the Watch, CarPlay, widgets).
     var playlists: [PlaylistSummary] {
         accounts?.musicFeatures.showsPlaylistPins == false ? [] : store.playlists
     }
     var errorMessage: String? { store.errorMessage }
-    /// The rows under Pinned in the iPad's sidebar. Made-up pins are listed there alone: the Watch and the widgets
-    /// keep what they are given.
-    var sidebarPlaylists: [PlaylistSummary] {
-        #if DEBUG
-        if let debugPins = Self.debugPins {
-            return debugPins.compactMap { if case .playlist(let playlist) = $0 { playlist } else { nil } }
-        }
-        #endif
-        return playlists
-    }
-    /// The pinned playlists' covers for the iPad's sidebar, which takes only a finished picture for a row's icon.
+    /// The rows under Pinned in the iPad's sidebar: every pin but the favorite songs, which have a row of their own.
+    var sidebarPins: [PlaylistPin] { pins.filter { $0 != .favorites } }
+    /// The pins' covers for the iPad's sidebar by pin, which takes only a finished picture for a row's icon.
     private(set) var sidebarCovers: [String: UIImage] = [:]
     /// The list where pins are reordered and removed is on screen. Shown from the root of the app, so any pin's
     /// menu can open it.
@@ -61,11 +64,7 @@ final class PinnedPlaylists {
     /// A seventh pin was asked for; the root of the app says six is the limit.
     var showsLimit = false
 
-    func isPinned(_ playlistId: String) -> Bool {
-        playlists.contains { $0.id == playlistId }
-    }
-
-    var isFavoritesPinned: Bool { pins.contains(.favorites) }
+    func isPinned(_ id: String) -> Bool { pins.contains { $0.id == id } }
 
     /// Points the store at the current account; MainView calls this, then `refresh()`, on account changes.
     func use(_ accounts: AccountManager) {
@@ -78,10 +77,10 @@ final class PinnedPlaylists {
         )
     }
 
-    func pin(_ playlist: PlaylistSummary) {
+    func pin(_ pin: PlaylistPin) {
         guard accounts?.musicFeatures.showsPlaylistPins != false else { return }
         // Pinning a playlist hidden from Library, such as one found in Search, brings it back.
-        if let accounts, let accountID = accounts.currentAccountId {
+        if case .playlist(let playlist) = pin, let accounts, let accountID = accounts.currentAccountId {
             accounts.hiddenPlaylists.unhide(playlist.id, for: accountID)
         }
         if let accounts { use(accounts) }
@@ -91,20 +90,14 @@ final class PinnedPlaylists {
             return
         }
         #endif
-        if !store.pin(playlist) { showsLimit = true }
+        if !store.pin(pin) { showsLimit = true }
     }
 
-    func pinFavorites() {
-        guard accounts?.musicFeatures.showsPlaylistPins != false else { return }
-        if let accounts { use(accounts) }
-        if !store.pinFavorites() { showsLimit = true }
-    }
+    func pin(_ playlist: PlaylistSummary) { pin(.playlist(playlist)) }
 
-    func unpinFavorites() { unpin(PlaylistPinStore.favoritesID) }
-
-    func unpin(_ playlistId: String) {
+    func unpin(_ id: String) {
         if let accounts { use(accounts) }
-        store.unpin(playlistId)
+        store.unpin(id)
     }
 
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {
@@ -126,8 +119,8 @@ final class PinnedPlaylists {
         var covers: [String: UIImage] = [:]
         for wait in [5, 20, 80, 300, nil] {
             var isMissingOne = false
-            for playlist in playlists where covers[playlist.id] == nil {
-                guard let url = playlist.artworkURL else { continue }
+            for pin in sidebarPins where covers[pin.id] == nil {
+                guard let url = pin.artworkURL else { continue }
                 guard
                     let cover = try? await ArtworkPipeline.shared.decodedImage(
                         for: url, pixelSize: Int(Self.sidebarCoverSide * scale))
@@ -135,7 +128,7 @@ final class PinnedPlaylists {
                     isMissingOne = true
                     continue
                 }
-                covers[playlist.id] = Self.sidebarCover(cover, scale: scale)
+                covers[pin.id] = Self.sidebarCover(cover, isRound: pin.isRound, scale: scale)
             }
             guard !Task.isCancelled else { return }
             if sidebarCovers != covers { sidebarCovers = covers }
@@ -146,13 +139,14 @@ final class PinnedPlaylists {
 
     private static let sidebarCoverSide: CGFloat = 28
 
-    /// Square and with a cover's rounded corners: the sidebar can't clip an icon itself.
-    private static func sidebarCover(_ cover: CGImage, scale: CGFloat) -> UIImage {
+    /// Square with a cover's rounded corners, or an artist's circle: the sidebar can't clip an icon itself.
+    private static func sidebarCover(_ cover: CGImage, isRound: Bool, scale: CGFloat) -> UIImage {
         let square = CGRect(x: 0, y: 0, width: sidebarCoverSide, height: sidebarCoverSide)
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         return UIGraphicsImageRenderer(bounds: square, format: format).image { _ in
-            UIBezierPath(roundedRect: square, cornerRadius: SongbirdRadius.chip).addClip()
+            UIBezierPath(roundedRect: square, cornerRadius: isRound ? sidebarCoverSide / 2 : SongbirdRadius.chip)
+                .addClip()
             let width = CGFloat(cover.width)
             let height = CGFloat(cover.height)
             let fill = max(square.width / max(1, width), square.height / max(1, height))
@@ -164,172 +158,36 @@ final class PinnedPlaylists {
     }
 }
 
-/// The pins at the top of Library and of the Playlists page: covers three across with their names under them, no
-/// title and nothing to scroll sideways. Six at most, so two rows.
-struct PinnedPlaylistsGrid: View {
-    @Environment(PinnedPlaylists.self) private var pins
-
-    var body: some View {
-        if !pins.pins.isEmpty {
-            PinnedGridContent(pins: pins.pins)
-        }
-    }
-}
-
-struct PinnedGridContent: View {
-    let pins: [PlaylistPin]
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.usesWideContent) private var usesWideContent
-    @Environment(\.widePage) private var widePage
-    @Environment(\.pageMargin) private var pageMargin
-
-    private var columns: [GridItem] {
-        if let widePage, !dynamicTypeSize.isAccessibilitySize {
-            // All six in one row where each stays large enough to tell, ending where the list under them does.
-            let count = WidePage.cardCount(in: widePage.contentWidth, narrowest: 100, spacing: 14)
-            return Array(
-                repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
-                count: min(PlaylistPinStore.limit, count))
-        }
-        if usesWideContent {
-            return [
-                GridItem(
-                    .adaptive(
-                        minimum: dynamicTypeSize.isAccessibilitySize ? 200 : 130,
-                        maximum: dynamicTypeSize.isAccessibilitySize ? 280 : 170), spacing: 14, alignment: .top)
-            ]
-        }
-        return Array(
-            repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
-            count: dynamicTypeSize.isAccessibilitySize ? 2 : 3)
-    }
-
-    var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-            ForEach(pins.prefix(PlaylistPinStore.limit)) { pin in
-                switch pin {
-                case .favorites: PinnedFavoritesTile()
-                case .playlist(let playlist): PinnedPlaylistTile(playlist: playlist)
-                }
-            }
-        }
-        .padding(.horizontal, pageMargin)
-    }
-}
-
-/// A pin's cover with its name centred under it.
-private struct PinnedTileLabel<Cover: View>: View {
-    let name: String
-    @ViewBuilder let cover: Cover
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        VStack(spacing: 6) {
-            cover
-                .aspectRatio(1, contentMode: .fit)
-                .shadow(color: .black.opacity(0.1), radius: 6, y: 3)
-                .accessibilityHidden(true)
-            Text(name)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.center)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
-        }
-        .contentShape(.rect)
-    }
-}
-
-private struct PinnedPlaylistTile: View {
-    let playlist: PlaylistSummary
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
-    @Environment(\.onPhoneIndex) private var onPhone
-
-    var body: some View {
-        NavigationLink(value: AnyHashable(playlist)) {
-            PinnedTileLabel(name: playlist.name) {
-                PlaylistMosaic(urls: [playlist.artworkURL].compactMap { $0 })
-                    .clipShape(.rect(cornerRadius: SongbirdRadius.cover))
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(playlist.name), \(PlaylistFormatting.songs(playlist.songCount))")
-        .hoverEffect(.lift, isEnabled: usesTabletLayout)
-        .playlistContextMenu(playlist)
-        // Offline, a pinned playlist that wasn't downloaded keeps its cover, greyed; it opens, and its menu is off.
-        .offlineDimmed(onPhone.map { !$0.holds(playlistID: playlist.id) } ?? false, opening: AnyHashable(playlist))
-    }
-}
-
-/// The favorite songs as a pin: a star where a playlist has its cover.
-private struct PinnedFavoritesTile: View {
-    @Environment(PinnedPlaylists.self) private var pins
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
-
-    var body: some View {
-        NavigationLink {
-            // Pushed as a view and not by value, so it doesn't pass through `browseDestinations`.
-            SavedItemsView(songsOnly: true).measuresPushedPage()
-        } label: {
-            PinnedTileLabel(name: String(localized: "Favorites")) {
-                RoundedRectangle(cornerRadius: SongbirdRadius.cover)
-                    .fill(Color(.secondarySystemBackground))
-                    .overlay {
-                        GeometryReader { proxy in
-                            Image(systemName: "star.fill")
-                                .font(.system(size: proxy.size.width * 0.46))
-                                .foregroundStyle(SongbirdColor.accent)
-                                .frame(width: proxy.size.width, height: proxy.size.height)
-                        }
-                    }
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Favorites")
-        .hoverEffect(.lift, isEnabled: usesTabletLayout)
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: SongbirdRadius.cover))
-        .contextMenu {
-            Button("Unpin", systemImage: "pin.slash") { pins.unpinFavorites() }
-            Button("Edit Pins", systemImage: "arrow.up.arrow.down") { pins.showsEditor = true }
-        }
-    }
-}
-
+/// The sheet where pins are arranged and removed, and where a tap on one is made to open or to play it.
 struct PinnedPlaylistsEditor: View {
     @Environment(PinnedPlaylists.self) private var pins
     @Environment(AccountManager.self) private var accounts
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(PinTap.key) private var tap = PinTap.open
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(pins.pins) { pin in
-                    switch pin {
-                    case .favorites:
-                        HStack(spacing: 12) {
-                            Image(systemName: "star.fill")
-                                .font(.title3)
-                                .foregroundStyle(SongbirdColor.accent)
-                                .frame(width: 48, height: 48)
-                                .background(
-                                    Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.cover)
-                                )
-                                .accessibilityHidden(true)
-                            Text("Favorites")
+                Section {
+                    ForEach(pins.pins) { pin in
+                        OpeningRowLabel(title: pin.title, subtitle: pin.subtitle, isRound: pin.isRound) {
+                            PinCover(pin: pin)
+                        } trailing: {
+                            EmptyView()
                         }
-                    case .playlist(let playlist):
-                        PlaylistSummaryRow(
-                            summary: playlist, subtitle: PlaylistFormatting.songs(playlist.songCount),
-                            showsChevron: false
-                        )
-                        .accessibilityLabel("\(playlist.name), \(PlaylistFormatting.songs(playlist.songCount))")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(pin.spokenName)
+                    }
+                    .onMove(perform: pins.move)
+                    .onDelete { offsets in
+                        let ids = offsets.compactMap { pins.pins.indices.contains($0) ? pins.pins[$0].id : nil }
+                        for id in ids { pins.unpin(id) }
                     }
                 }
-                .onMove(perform: pins.move)
-                .onDelete { offsets in
-                    let ids = offsets.compactMap { pins.pins.indices.contains($0) ? pins.pins[$0].id : nil }
-                    for id in ids { pins.unpin(id) }
+                Section {
+                    Picker("When you tap a pin", selection: $tap) {
+                        ForEach(PinTap.allCases, id: \.self) { Text($0.title) }
+                    }
                 }
             }
             .environment(\.editMode, .constant(.active))
@@ -346,7 +204,7 @@ struct PinnedPlaylistsEditor: View {
                         dismiss()
                     }
                     .tint(.primary)
-                    .accessibilityLabel("Done editing pinned playlists")
+                    .accessibilityLabel("Done editing pins")
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -383,18 +241,8 @@ struct PinPrompts: ViewModifier {
             } message: {
                 Text("Unpin one first.")
             }
-            .task(id: isPadDevice ? pins.playlists.map(\.artworkURL) : []) {
+            .task(id: isPadDevice ? pins.sidebarPins.map(\.artworkURL) : []) {
                 if isPadDevice { await pins.loadSidebarCovers(scale: displayScale) }
             }
     }
-}
-
-#Preview("Pins") {
-    PinnedGridContent(pins: [
-        .favorites,
-        .playlist(PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_440)),
-        .playlist(PlaylistSummary(id: "sunday-morning", name: "Sunday Morning", songCount: 18, duration: 4_260)),
-        .playlist(PlaylistSummary(id: "heavy-rotation", name: "Heavy Rotation", songCount: 50, duration: 11_520)),
-    ])
-    .environment(PinnedPlaylists())
 }

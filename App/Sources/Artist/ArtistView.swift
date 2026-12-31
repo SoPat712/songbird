@@ -138,6 +138,7 @@ struct ArtistView: View {
                             )
                         }
                         .disabled(model.detail == nil || model.isSavingFavorite || model.isLoading)
+                        PinMenuItems(pin: .artist(place?.whole ?? artist))
                     } label: {
                         Image(systemName: "ellipsis")
                             .frame(minWidth: 44, minHeight: 44)
@@ -147,6 +148,8 @@ struct ArtistView: View {
                     .tint(nil)
                     .accessibilityLabel("More artist actions")
                 }
+            } else if PlaylistPin.artist(place?.whole ?? artist).isOffered(by: accounts) {
+                ToolbarItem(placement: .topBarTrailing) { ArtistPinMenu(artist: place?.whole ?? artist) }
             }
         }
         .alert(

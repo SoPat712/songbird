@@ -46,12 +46,22 @@ public protocol MusicLibraryPlaylists: Sendable {
     /// Deletes a playlist the listener has permission to remove.
     func deletePlaylist(id: String) async throws
     /// Reads ordered server pins; unsupported servers return an empty list and advertise no pin capability.
-    func pinnedPlaylistIds() async throws -> [String]
+    func pins() async throws -> [PinReference]
     /// Replaces ordered server pins when the server supports them.
-    func setPinnedPlaylistIds(_ ids: [String]) async throws
+    func setPins(_ pins: [PinReference]) async throws
+    /// Looks up pinned albums and artists. One the server couldn't be asked about is left out of the answer.
+    func pinnedMusic(_ pins: [PinReference]) async -> [PinReference: PinnedMusic]
+    /// Whether the server opens streamed albums and artists by their ids.
+    var opensStreamedMusic: Bool { get }
 }
 
 extension MusicLibraryPlaylists {
+    /// Knows no pinned albums or artists, as servers without pins.
+    public func pinnedMusic(_ pins: [PinReference]) async -> [PinReference: PinnedMusic] { [:] }
+
+    /// Has only the library's own music.
+    public var opensStreamedMusic: Bool { false }
+
     /// Lists visible playlists without preliminary progress updates.
     public func playlists() async throws -> [PlaylistSummary] {
         try await playlists(progress: nil)

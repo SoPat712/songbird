@@ -97,7 +97,7 @@ struct JellyfinReadSharingTests {
             case "remove": try await library.remove(entryIds: ["entry"], fromPlaylist: "playlist")
             case "move": try await library.move(entryId: "entry", inPlaylist: "playlist", to: 1)
             case "create": _ = try await library.createPlaylist(named: "New", itemIds: [])
-            case "pins": try await library.setPinnedPlaylistIds(["playlist"])
+            case "pins": try await library.setPins([PinReference(kind: .playlist, id: "playlist")])
             default: try await library.setFavorite(true, itemId: "album")
             }
         }
