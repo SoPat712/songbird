@@ -116,8 +116,7 @@ struct PlayFromMenu: View {
             ForEach(choices.places) { place in
                 row(
                     choices.name(of: place), .candidate(place.id),
-                    mark: picker.menuMarks[place.provider.id].map(Image.init(uiImage:))
-                        ?? Image(systemName: "music.note"), in: choices)
+                    mark: picker.menuMarks.mark(of: place.provider), in: choices)
             }
         } else if offer?.hasFailed == true {
             Text("Couldn't load versions")

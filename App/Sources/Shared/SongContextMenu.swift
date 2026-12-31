@@ -957,16 +957,18 @@ struct SongMenuItems: View {
         }
     }
 
+    @ViewBuilder
     private var shareButton: some View {
-        ShareLink(
-            item: String(
-                localized:
-                    "\(MediaTitleFormatting.song(song.track.title)) by \(MediaTitleFormatting.artist(song.track.artist))"
-            )
-        ) {
-            Label("Share…", systemImage: "square.and.arrow.up")
+        // VoiceOver's list of actions has no submenus; the "…" menu has the links for it too.
+        if !accessibilityOnly, supports(.trackShare), !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+        {
+            ShareSongMenu(track: song.track)
+        } else {
+            ShareLink(item: SongWords.text(song.track)) {
+                Label("Share…", systemImage: "square.and.arrow.up")
+            }
+            .accessibilityLabel("Share song")
         }
-        .accessibilityLabel("Share song")
     }
 
     private func menuButton(_ title: String, systemImage: String, action: @escaping @MainActor () -> Void) -> some View

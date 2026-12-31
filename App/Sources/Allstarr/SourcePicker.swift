@@ -39,8 +39,7 @@ final class SourcePicker {
     private(set) var offers: [String: PlayFromOffer] = [:]
     /// The song whose pick is on its way to the server.
     var saving: String? { picks.saving }
-    /// The services' marks for the song menu, whose rows can only show pictures.
-    private(set) var menuMarks: [String: UIImage] = [:]
+    let menuMarks = ServiceMenuMarks()
     @ObservationIgnored private var source: ItemFactsConnectionID?
     private let picks = SourcePicks()
     @ObservationIgnored private var lastSave: Task<Void, any Error>?
@@ -77,7 +76,7 @@ final class SourcePicker {
                 offers[itemId]?.fail()
             }
             guard let places = offers[itemId]?.choices?.places else { return }
-            await loadMarks(places.map(\.provider), in: context)
+            await menuMarks.load(places.map(\.provider), from: context.factsStore)
         }
     }
 
@@ -89,7 +88,7 @@ final class SourcePicker {
         if source?.accountId != now.accountId { picks.forget() }
         source = now
         offers = [:]
-        menuMarks = [:]
+        menuMarks.forget()
     }
 
     // MARK: A pick
@@ -118,7 +117,7 @@ final class SourcePicker {
             saved: { [self] step in
                 // The answer to a pick can name a service the list didn't have before.
                 if let places = offers[id]?.choices?.places {
-                    Task { await loadMarks(places.map(\.provider), in: context) }
+                    Task { await menuMarks.load(places.map(\.provider), from: context.factsStore) }
                 }
                 return take(step, for: track, wanted: wanted, in: context)
             })
@@ -252,42 +251,5 @@ final class SourcePicker {
             QueueConfirmation.show(notice, systemImage: "exclamationmark.triangle", seconds: 4)
             return
         }
-    }
-
-    // MARK: Marks for the menu
-
-    private func loadMarks(_ providers: [AllstarrProvider], in context: Context) async {
-        guard let store = context.factsStore else { return }
-        for provider in providers where menuMarks[provider.id] == nil {
-            for isGlyph in [true, false] {
-                guard let key = store.providerIconCacheKey(provider, glyph: isGlyph, pixelSize: MenuMark.pixelSize),
-                    let image = await SongProviderIconCache.shared.image(
-                        for: key, glyph: isGlyph, pixelSize: MenuMark.pixelSize,
-                        load: { await store.providerIcon(provider, glyph: isGlyph, pixelSize: MenuMark.pixelSize) })
-                else { continue }
-                menuMarks[provider.id] = MenuMark.image(image, isGlyph: isGlyph)
-                break
-            }
-        }
-    }
-}
-
-/// A service's logo at the size of a menu's symbols: a menu shows a picture at the size it has.
-@MainActor
-private enum MenuMark {
-    private static let side: CGFloat = 22
-    static let pixelSize = Int(side * 3)
-
-    static func image(_ logo: UIImage, isGlyph: Bool) -> UIImage {
-        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        let scale = min(side / logo.size.width, side / logo.size.height)
-        let size = CGSize(width: logo.size.width * scale, height: logo.size.height * scale)
-        let drawn = UIGraphicsImageRenderer(bounds: bounds).image { _ in
-            if !isGlyph { UIBezierPath(roundedRect: bounds, cornerRadius: side * 0.225).addClip() }
-            logo.draw(
-                in: CGRect(
-                    x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
-        }
-        return drawn.withRenderingMode(isGlyph ? .alwaysTemplate : .alwaysOriginal)
     }
 }
