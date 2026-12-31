@@ -64,6 +64,9 @@ struct SettingsView: View {
             supportsLyrics: accounts.musicFeatures.showsLyrics,
             supportsSimilarTracks: accounts.musicFeatures.showsRadio,
             hasHiddenPlaylists: !accounts.hiddenPlaylists.playlists(for: accounts.currentAccountId).isEmpty,
+            homeSource: HomeSourceID(
+                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+                capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities),
             canChangeOfflineMode: downloads.accountId != nil && downloads.accountId == accounts.currentAccountId,
             isAllstarrConnected: isAllstarr,
             status: AccountConnectionStatus(
@@ -243,6 +246,8 @@ private struct SettingsContent: View {
     var supportsLyrics = true
     var supportsSimilarTracks = true
     var hasHiddenPlaylists = false
+    /// What the account's Home can show.
+    var homeSource: HomeSourceID? = nil
     /// False until this account's downloads are set up, when the Offline mode switch couldn't save.
     var canChangeOfflineMode = true
     let isAllstarrConnected: Bool
@@ -442,6 +447,16 @@ private struct SettingsContent: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Library")
                 .accessibilityValue(library)
+            }
+            if let homeSource {
+                SettingsDivider()
+                NavigationLink {
+                    HomeEditor(available: homeSource.visibleSections, accountID: homeSource.accountID)
+                } label: {
+                    SettingsValueRow(
+                        title: String(localized: "Edit Home"), value: "", showsDisclosure: true, symbol: "house")
+                }
+                .buttonStyle(.plain)
             }
         }
     }
