@@ -2915,6 +2915,8 @@ public final class PlayerController {
 
     private func persistQueue() {
         guard let accountId, queueRestoreId == nil else { return }
+        // Signing out has removed the account's queue; the one still here would bring it back.
+        if let accounts, !accounts.accounts.contains(where: { $0.id == accountId }) { return }
         let saved = PlayerSavedQueue(
             queue: queue, position: playbackPosition, contextTracks: contextTracks, hasEnded: queueHasEnded)
         let previousQueue = savedQueues[accountId]

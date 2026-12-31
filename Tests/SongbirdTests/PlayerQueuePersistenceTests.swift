@@ -476,6 +476,24 @@ struct PlayerQueuePersistenceTests {
         #expect(restored?.position == 9)
     }
 
+    @Test func aDeletedAccountsQueueGoesWithItAndNoOtherDoes() throws {
+        let database = try AppDatabase.makeInMemory()
+        let storage = PlayerQueueStorage(database: database)
+        let saved = savedQueue([track("song")])
+        let accountIds = [UUID(), UUID()]
+        for accountId in accountIds {
+            try storage.saveStructure(saved, accountId: accountId)
+            try storage.saveCheckpoint(
+                .init(entryId: saved.queue.current?.id, position: 4, hasEnded: false), accountId: accountId)
+        }
+        try database.delete(accountId: accountIds[0])
+        #expect(storage.restore(accountId: accountIds[0]) == nil)
+        #expect(
+            try database.setting(
+                PlayerQueueCheckpoint.self, forKey: "queuePosition.\(accountIds[0].uuidString)") == nil)
+        #expect(storage.restore(accountId: accountIds[1])?.position == 4)
+    }
+
     @Test func seekRevisionChangesOnlyForExplicitSeeks() async throws {
         let song = track("song")
         let fixture = player(database: try .makeInMemory(), accountId: UUID(), tracks: [song])

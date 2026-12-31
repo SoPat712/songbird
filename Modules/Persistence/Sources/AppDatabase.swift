@@ -192,9 +192,14 @@ extension AppDatabase {
         }
     }
 
+    /// Deletes the account with everything kept under it, the queue it last played included. That one is a setting, which
+    /// the account's row doesn't take along.
     public func delete(accountId: UUID) throws {
         try writer.write { db in
             _ = try Account.deleteOne(db, id: accountId)
+            try db.execute(
+                sql: "DELETE FROM setting WHERE key IN (?, ?)",
+                arguments: ["queue.\(accountId.uuidString)", "queuePosition.\(accountId.uuidString)"])
         }
     }
 
