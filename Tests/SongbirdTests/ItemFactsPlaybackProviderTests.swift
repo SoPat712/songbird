@@ -128,15 +128,16 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem("song")
         await store.playbackCompletion?.value
         #expect(store.playback(for: "song")?.provider == provider("first"))
-        #expect(store.isPlaybackOfCurrentStream(for: "song"))
+        #expect(store.isSourceOfCurrentStream(for: "song"))
 
         stream = "two"
         store.streamAnswered(for: "song")
         #expect(store.playback(for: "song")?.provider == provider("first"))
-        #expect(!store.isPlaybackOfCurrentStream(for: "song"))
+        #expect(!store.isSourceOfCurrentStream(for: "song"))
         await store.playbackCompletion?.value
         #expect(store.playback(for: "song")?.provider == provider("picked"))
-        #expect(store.isPlaybackOfCurrentStream(for: "song"))
+        #expect(store.isSourceOfCurrentStream(for: "song"))
+        #expect(store.providerHeard(of: "song") == provider("picked"))
         let asked = await transport.playbackCount
 
         store.streamAnswered(for: "song")
@@ -169,6 +170,8 @@ struct ItemFactsPlaybackProviderTests {
         let facts = try #require(store.facts(for: "song"))
         #expect(facts.provider == provider("catalog") && store.playback(for: "song") == nil)
         #expect(store.source(for: facts, itemId: "song").provider == provider("serving"))
+        #expect(store.isSourceOfCurrentStream(for: "song") && !store.isSourceOfCurrentStream(for: "other"))
+        #expect(store.providerHeard(of: "song") == provider("serving") && store.providerHeard(of: "other") == nil)
 
         // Only the player says where the sound comes from; a list says where the song was found.
         store.setCurrentItem("other")
