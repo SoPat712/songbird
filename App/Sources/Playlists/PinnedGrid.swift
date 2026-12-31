@@ -66,7 +66,12 @@ private struct PinnedTile: View {
         Group {
             if tap == .play {
                 Button {
-                    playback.play(pin, accounts: accounts, player: player, coordinator: coordinator)
+                    // The one that plays stops and goes on, instead of starting over.
+                    if player.hasCurrentTrack, pin.isSource(of: player.queue.context) {
+                        player.togglePlayPause()
+                    } else {
+                        playback.play(pin, accounts: accounts, player: player, coordinator: coordinator)
+                    }
                 } label: {
                     label(isSource: isSource)
                 }
@@ -94,7 +99,8 @@ private struct PinnedTile: View {
                 .overlay(alignment: .bottomTrailing) {
                     if isSource {
                         // On a round picture the corner is further in, so the mark sits on its edge.
-                        PlayingMark().padding(pin.isRound ? 9 : 6)
+                        PlayingMark(isPlaying: previewsPlayingPin == pin.id || player.isPlaying).padding(
+                            pin.isRound ? 9 : 6)
                     }
                 }
         }
@@ -160,13 +166,15 @@ struct PinCover: View {
     }
 }
 
-/// The song that plays was started from here: the mark CarPlay has on a cover. It stands still, since a moving one
-/// draws the page for as long as music plays.
+/// The song in the player was started from here: the mark CarPlay has on a cover. It stands still, since a moving one
+/// draws the page for as long as music plays, and is dimmed while the song is paused.
 private struct PlayingMark: View {
+    let isPlaying: Bool
+
     var body: some View {
         Image(systemName: "waveform")
             .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(.white.opacity(isPlaying ? 1 : 0.5))
             .frame(width: 28, height: 28)
             .background(.black.opacity(0.65), in: .circle)
     }
