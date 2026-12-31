@@ -65,21 +65,35 @@ struct QueueSequence<Element: Codable & Equatable & Sendable>: Sequence, Codable
         root = Self.join(root, Self.build(elements[...]))
     }
 
-    mutating func insertShuffled(_ additions: [Element], using generator: inout some RandomNumberGenerator) {
+    /// Adds `additions` at random places among the others, which keep their order. `last` is the artist that plays before
+    /// the first of them.
+    mutating func insertShuffled(
+        _ additions: [Element], artistOf: (Element) -> String? = { _ in nil }, after last: String? = nil,
+        using generator: inout some RandomNumberGenerator
+    ) {
         guard !additions.isEmpty else { return }
-        var positions: Set<Int> = []
-        positions.reserveCapacity(additions.count)
-        // Floyd sampling needs randomness only for the new page, preserving existing order.
-        for upper in count..<(count + additions.count) {
-            let position = Int.random(in: 0...upper, using: &generator)
-            if !positions.insert(position).inserted { positions.insert(upper) }
+        let existing = root
+        let places = BalancedShuffle.places(
+            for: additions, among: count, artistOf: artistOf,
+            artistAt: { $0 < 0 ? last : Self.element(at: $0, in: existing).flatMap(artistOf) }, using: &generator)
+        for (index, addition) in places.enumerated() {
+            let parts = Self.split(root, at: addition.place + index)
+            root = Self.join(Self.join(parts.left, .leaf([addition.song])), parts.right)
         }
-        var shuffled = additions
-        shuffled.shuffle(using: &generator)
-        for (position, value) in zip(positions.sorted(), shuffled) {
-            let parts = Self.split(root, at: position)
-            root = Self.join(Self.join(parts.left, .leaf([value])), parts.right)
+    }
+
+    private static func element(at index: Int, in root: Node?) -> Element? {
+        var node = root
+        var index = index
+        while let current = node {
+            switch current {
+            case .leaf(let values): return values.indices.contains(index) ? values[index] : nil
+            case .branch(let left, let right, _, _):
+                node = index < left.count ? left : right
+                if index >= left.count { index -= left.count }
+            }
         }
+        return nil
     }
 
     struct Iterator: IteratorProtocol {
