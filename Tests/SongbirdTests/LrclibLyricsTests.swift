@@ -275,6 +275,15 @@ struct LrclibLyricsTests {
         #expect(asked == ["one", "two"])
         #expect(world.server.requests.map { $0.url?.query()?.contains("track_name=two") } == [true])
         #expect(world.lrclib.bestRemembered(for: songs[1], beside: nil)?.timing == .line)
+
+        // A pause empties the list. Playing on asks nobody again.
+        prefetcher.update(songs: []) { _ in nil }
+        prefetcher.update(songs: songs) { id in
+            asked.append(id)
+            return nil
+        }
+        await prefetcher.task?.value
+        #expect(asked == ["one", "two"])
     }
 
     @Test func aSongWithoutATitleOrLongerThanAnHourIsNotAskedAbout() throws {

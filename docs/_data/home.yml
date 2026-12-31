@@ -68,7 +68,7 @@ servers:
     - { name: "Version", jellyfin: "10.9 or later", opensubsonic: "Any that speaks the OpenSubsonic API" }
     - { name: "Sign in with", jellyfin: "A password or Quick Connect", opensubsonic: "A password, or an API key where the server takes one" }
     - { name: "Library, playlists, favorites, search, downloads", jellyfin: "Yes", opensubsonic: "Yes" }
-    - { name: "Synced lyrics", jellyfin: "Word by word where they're timed that way, otherwise line by line", opensubsonic: "Line by line" }
+    - { name: "Synced lyrics", jellyfin: "Word by word where they're timed that way, otherwise line by line", opensubsonic: "Line by line, or word by word for many songs if you turn on LRCLIB" }
     - { name: "Mixes on Home, made from what you play most", jellyfin: "Yes", opensubsonic: "No" }
     - { name: "Address behind a sign-in page such as Cloudflare Access", jellyfin: "Yes, with custom headers", opensubsonic: "Yes, with custom headers" }
 
