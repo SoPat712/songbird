@@ -84,7 +84,7 @@ private struct GenreContent: View {
 
     /// The covers of its first songs. Nil until there are any to take them from.
     private var coverURLs: [URL]? {
-        songs.isEmpty && isLoading ? nil : songs.compactMap(\.track.artworkURL)
+        songs.isEmpty && isLoading ? nil : MixPresentation.albumCovers(songs.map(\.track))
     }
 
     private var facts: String {

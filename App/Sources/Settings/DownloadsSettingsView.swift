@@ -692,7 +692,7 @@ private struct DownloadsCollectionRow: View {
     @ViewBuilder
     private var artwork: some View {
         if collection.kind == .savedSongs {
-            let urls = Array(collection.tracks.compactMap(\.artworkURL).prefix(4))
+            let urls = Array(MixPresentation.albumCovers(collection.tracks).prefix(4))
             Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(0..<2) { row in
                     GridRow {
