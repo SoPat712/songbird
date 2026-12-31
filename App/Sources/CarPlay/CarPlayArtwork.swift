@@ -13,6 +13,9 @@ struct CarPlayMixArtwork {
 struct CarPlayCover {
     var urls: [URL] = []
     var mix: CarPlayMixArtwork?
+    /// The library item it belongs to, where the page that loaded it had no address for its cover: it shows once the
+    /// server names one (`CoverVersions`), as on the phone.
+    var item: String?
 }
 
 /// Where a picture stands in the car, which says how large it is.
@@ -63,6 +66,7 @@ final class CarPlayArtwork {
         enum Picture: Hashable {
             case artwork([URL])
             case mix(MixArtworkRequest)
+            case item(String)
         }
         let picture: Picture
         let size: CarPlayPictureSize
@@ -72,6 +76,8 @@ final class CarPlayArtwork {
                 picture = .mix(mix.request)
             } else if !cover.urls.isEmpty {
                 picture = .artwork(MixPresentation.mosaicCovers(cover.urls))
+            } else if let item = cover.item {
+                picture = .item(item)
             } else {
                 return nil
             }
@@ -95,6 +101,7 @@ final class CarPlayArtwork {
     private var failed: [CoverKey: (cover: CarPlayCover, waiters: [Waiter])] = [:]
     private var running = 0
     private var isStopped = false
+    private var coverChanges: (any NSObjectProtocol)?
     private var placeholders: [CarPlayPictureSize: UIImage] = [:]
     /// Beside a past search, which has no cover, so its words begin where the names around it do.
     private(set) lazy var searchTile = makeTile("magnifyingglass", size: .row)
@@ -103,6 +110,11 @@ final class CarPlayArtwork {
         self.scale = scale
         images.countLimit = 400
         images.totalCostLimit = 60_000_000
+        coverChanges = NotificationCenter.default.addObserver(
+            forName: CoverVersions.didChange, object: nil, queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor in self?.loadFound() }
+        }
     }
 
     /// Shown until a cover arrives, and for songs without one, so nothing shifts when covers load.
@@ -153,6 +165,20 @@ final class CarPlayArtwork {
         guard !isStopped, !failed.isEmpty else { return }
         let retried = failed.filter { waiters[$0.key] == nil }
         failed = [:]
+        load(again: retried)
+    }
+
+    /// Loads the covers that had no address, now that the server has named theirs.
+    private func loadFound() {
+        guard !isStopped else { return }
+        let found = failed.filter { key, missing in waiters[key] == nil && !Self.addressesOfItem(missing.cover).isEmpty
+        }
+        guard !found.isEmpty else { return }
+        for key in found.keys { failed[key] = nil }
+        load(again: found)
+    }
+
+    private func load(again retried: [CoverKey: (cover: CarPlayCover, waiters: [Waiter])]) {
         for (key, missing) in retried {
             waiters[key] = missing.waiters
             covers[key] = missing.cover
@@ -161,8 +187,15 @@ final class CarPlayArtwork {
         pump()
     }
 
+    private static func addressesOfItem(_ cover: CarPlayCover) -> [URL] {
+        guard cover.urls.isEmpty, let item = cover.item else { return [] }
+        return [ArtworkPipeline.shared.currentCover(nil, item: item)].compactMap { $0 }
+    }
+
     func stop() {
         isStopped = true
+        if let coverChanges { NotificationCenter.default.removeObserver(coverChanges) }
+        coverChanges = nil
         failed = [:]
         queue = []
         covers = [:]
@@ -183,13 +216,14 @@ final class CarPlayArtwork {
             running += 1
             let pixelSize = pixelSize(key.size)
             Task { [weak self] in
-                var urls = cover.urls
+                var urls = cover.urls.isEmpty ? Self.addressesOfItem(cover) : cover.urls
                 if let mix = cover.mix {
                     urls = await MixArtworkCache.shared.covers(
                         for: mix.request, connection: mix.connection, capabilities: mix.request.source.capabilities
                     )
                 }
-                let image = await Self.image(for: urls, pixelSize: pixelSize)
+                // Without a pause when there is no address yet, or one named in between would be missed.
+                let image = urls.isEmpty ? nil : await Self.image(for: urls, pixelSize: pixelSize)
                 self?.finish(key, image: image)
             }
         }
