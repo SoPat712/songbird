@@ -640,6 +640,8 @@ private struct PlaylistContent: View {
                         Button("Rename…", systemImage: "character.cursor.ibeam", action: rename)
                             .disabled(isSaving || isRefreshing || isPreparingSort)
                     }
+                    // Also here: from the middle of a long playlist the buttons under its name are far away.
+                    sortMenu
                 }
                 Section {
                     if supportsPins {
