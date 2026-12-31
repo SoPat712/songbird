@@ -39,11 +39,30 @@ struct AllstarrTrackShareTests {
         }
     }
 
+    @Test func whatTheListenerSaysIsSavedAndTakenBack() async throws {
+        let server = TrackServer(answers: [
+            (200, #"{"kind":"more","about":"indie pop","until":null}"#),
+            (200, #"{"kind":null,"about":null,"until":null}"#),
+        ])
+        let service = server.service("trackFeedback")
+
+        let said = try await service.setFeedback(.more, on: "trk_1", session: server.session)
+        let takenBack = try await service.setFeedback(nil, on: "trk_1", session: server.session)
+
+        #expect(said == AllstarrTrackFeedback(kind: .more, about: "indie pop"))
+        #expect(takenBack == AllstarrTrackFeedback(kind: nil))
+        #expect(
+            server.asked == [
+                #"PUT /allstarr/v1/tracks/trk_1/feedback {"kind":"more"}"#, "DELETE /allstarr/v1/tracks/trk_1/feedback",
+            ])
+    }
+
     @Test func anOlderServerIsNeverAsked() async throws {
         let server = TrackServer(answers: [])
         let service = server.service("similarAlbums")
 
         #expect(try await service.shareLinks(for: "trk_1", session: server.session).isEmpty)
+        #expect(try await service.feedback(on: "trk_1", session: server.session) == nil)
         #expect(server.asked.isEmpty)
     }
 }

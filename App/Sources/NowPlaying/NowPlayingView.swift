@@ -1411,7 +1411,8 @@ struct NowPlayingView: View {
             song: menu.song, favoriteTitle: menu.favoriteTitle, favoriteLabel: menu.favoriteLabel,
             canToggleFavorite: !menu.favoriteIsUpdating, isUnavailable: menu.isUnavailable,
             toggleFavorite: toggleFavorite,
-            present: { songMenuPresentation = NowPlayingSongMenuPresentation(destination: $0, song: menu.song) }
+            present: { songMenuPresentation = NowPlayingSongMenuPresentation(destination: $0, song: menu.song) },
+            takesFeedback: true
         )
     }
 

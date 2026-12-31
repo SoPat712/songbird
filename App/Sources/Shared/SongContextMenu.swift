@@ -606,6 +606,8 @@ struct SongMenuItems: View {
     /// The menu is on screen, however it was opened: a row that doesn't know its favorite asks for it now.
     var opened: @MainActor () -> Void = {}
     var accessibilityOnly = false
+    /// The player's menu also takes what the listener thinks of the song.
+    var takesFeedback = false
     var reportDownloadError: @MainActor (String) -> Bool = { _ in false }
     /// Shows a failed Add to Library or Request for Library; false when it couldn't, so it's announced instead.
     var reportLibraryFailure: @MainActor (LibraryAdditionFailure) -> Bool = { _ in false }
@@ -645,6 +647,11 @@ struct SongMenuItems: View {
                 artistButton
                 albumButton
                 if accounts.musicFeatures.showsRadio { radioButton }
+            }
+            if takesFeedback, supports(.trackFeedback),
+                !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+            {
+                SongFeedbackButtons(trackId: song.id, service: allstarr)
             }
             Section {
                 downloadMenu
@@ -968,6 +975,12 @@ struct SongMenuItems: View {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
             .accessibilityLabel("Share song")
+        }
+    }
+
+    private func allstarr() -> AllstarrService? {
+        accounts.currentConnection.map {
+            AllstarrService(connection: $0, capabilities: accounts.currentCapabilities)
         }
     }
 
