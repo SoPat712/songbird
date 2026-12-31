@@ -128,7 +128,8 @@ struct PlaylistView: View {
             isReloadingInPlace: model.isReloadingInPlace,
             // Offline an edit can't be saved, and it only ended in "Couldn't save playlist".
             supportsEditing: accounts.musicFeatures.showsPlaylistEditing && !OfflinePages.isOffline(accounts: accounts),
-            supportsPins: accounts.musicFeatures.showsPlaylistPins
+            supportsPins: accounts.musicFeatures.showsPlaylistPins,
+            isWhole: model.nextStartIndex >= model.total
         )
         .songSelectionHost(selection, songs: model.rows.map(\.entry.song))
         .task(id: source) {
@@ -415,6 +416,9 @@ private struct PlaylistContent: View {
     var isReloadingInPlace = false
     var supportsEditing = true
     var supportsPins = true
+    /// All of its songs are on the page, not only the first pages of them.
+    var isWhole = true
+    @State private var adding = PlaylistAdding()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
@@ -505,6 +509,11 @@ private struct PlaylistContent: View {
             .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
         }
         .background(Color(.systemBackground))
+        .modifier(
+            PlaylistAddingHost(
+                adding: adding, playlist: summary, rows: rows, isWhole: isWhole,
+                isOffered: supportsEditing && detail?.canEdit == true, isBusy: isEditing || isSaving, reload: retry)
+        )
         .task(id: MixPresentation.mosaicCovers(coverURLs)) {
             let loaded = await PlaylistMosaic.palette(for: coverURLs)
             guard !Task.isCancelled else { return }
@@ -569,19 +578,20 @@ private struct PlaylistContent: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(.systemBackground))
-                    .onAppear { rowAppeared(row.index) }
+                    .onAppear {
+                        rowAppeared(row.index)
+                        adding.rowAppeared(row.index)
+                    }
                 }
                 .onMove(perform: canEditEntries ? move : nil)
                 .onDelete(perform: canEditEntries ? delete : nil)
                 if rows.isEmpty, !isRefreshing, !isPreparingSort, !hasError {
-                    ContentUnavailableView(
-                        "No songs yet", systemImage: "music.note",
-                        description: Text("Add songs to this playlist to play it.")
-                    )
-                    .padding(.top, 24)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                    PlaylistWithoutSongs(adding: adding)
+                        .padding(.top, 24)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
+                PlaylistSuggestionRows(adding: adding, isEditing: isEditing)
                 if hasError {
                     InlineLoadError(
                         message: String(localized: "Couldn't load playlist"),
@@ -664,6 +674,7 @@ private struct PlaylistContent: View {
                         .disabled(!canQueue)
                     if supportsEditing, detail?.canEdit == true {
                         if !isEditing {
+                            PlaylistAddSongsButton(adding: adding)
                             Button("Edit Playlist", systemImage: "pencil", action: edit)
                                 .disabled(isSaving || isRefreshing || isPreparingSort)
                                 .accessibilityLabel("Edit playlist")

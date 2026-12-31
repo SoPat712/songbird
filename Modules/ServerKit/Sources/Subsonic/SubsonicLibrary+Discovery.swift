@@ -92,37 +92,67 @@ extension SubsonicLibrary {
         await state.setStarred(isFavorite ? .now : nil, id: itemId, kind: kind)
     }
 
-    /// Returns recommendations for a song's artist; the Subsonic endpoint takes an artist ID. The server gets them
-    /// from an outside service, which may be off or not know the artist; then other songs of the same genre follow,
-    /// or a radio would end with the song it began with.
+    /// Returns songs like the given one, from the first of three places that has any: songs that sound like it, where
+    /// the server compares that; what goes with its artist; other songs of its genre. Without the last, a radio could
+    /// end with the song it began with.
     public func similarTracks(to itemId: String, limit: Int = 20) async throws -> [PlayableTrack] {
         guard limit > 0 else { return [] }
         try await prepare()
         guard capabilities.similarTracks else { return [] }
-        let song = try await client.getSong(id: itemId)
-        state.remember(song)
         // One more than asked for, since the seed may be among them.
         let count = limit < 500 ? limit + 1 : 500
-        var songs: [Song] = []
-        if let artistID = song.artistId ?? song.artists?.first?.id {
-            do {
-                songs = try await client.getSimilarSongs2(id: artistID, count: count)
-            } catch let error as SwiftSonicError where error.isDefiniteAnswer && !error.isAuthenticationFailure {
-                try Task.checkCancellation()
-            }
-            if !songs.isEmpty, !connection.musicFolderIds.isEmpty {
-                let allowed = Set(try await allSongs().map(\.id))
-                songs = songs.filter { allowed.contains($0.id) }
-            }
-        }
-        songs.removeAll { $0.id == itemId }
-        if songs.isEmpty, let genre = Self.genres(song.genres, fallback: song.genre).first {
-            for folder in connection.folderScopes {
-                songs += try await client.getRandomSongs(size: count, genre: genre, musicFolderId: folder)
-            }
-            if connection.folderScopes.count > 1 { songs.shuffle() }
+        var songs = try await songsSounding(like: itemId, count: count)
+        if songs.isEmpty {
+            let song = try await client.getSong(id: itemId)
+            state.remember(song)
+            songs = try await songsGoingWithArtist(of: song, count: count)
+            if songs.isEmpty { songs = try await songsOfGenre(of: song, count: count) }
         }
         return Self.unique(songs).filter { $0.id != itemId }.prefix(limit).map { libraryTrack($0).track }
+    }
+
+    /// Nothing from a server that doesn't compare how songs sound, and none while its plugin fails or hasn't got to the
+    /// song yet: the other places are asked then.
+    private func songsSounding(like itemId: String, count: Int) async throws -> [Song] {
+        guard SubsonicConnection.supports("sonicSimilarity", in: connection.serverCapabilities) else { return [] }
+        do {
+            let matches = try await client.getSonicSimilarTracks(id: itemId, count: count)
+            // 1 is the same recording, such as the song on another album.
+            let others = matches.filter { ($0.similarity ?? 0) < 1 && $0.entry.id != itemId }.map(\.entry)
+            return try await inChosenFolders(others)
+        } catch let error as SwiftSonicError where !error.isAuthenticationFailure {
+            try Task.checkCancellation()
+            return []
+        }
+    }
+
+    /// The Subsonic endpoint takes an artist's ID. The server gets the songs from an outside service, which may be off
+    /// or not know the artist.
+    private func songsGoingWithArtist(of song: Song, count: Int) async throws -> [Song] {
+        guard let artistID = song.artistId ?? song.artists?.first?.id else { return [] }
+        do {
+            return try await inChosenFolders(client.getSimilarSongs2(id: artistID, count: count))
+                .filter { $0.id != song.id }
+        } catch let error as SwiftSonicError where error.isDefiniteAnswer && !error.isAuthenticationFailure {
+            try Task.checkCancellation()
+            return []
+        }
+    }
+
+    private func songsOfGenre(of song: Song, count: Int) async throws -> [Song] {
+        guard let genre = Self.genres(song.genres, fallback: song.genre).first else { return [] }
+        var songs: [Song] = []
+        for folder in connection.folderScopes {
+            songs += try await client.getRandomSongs(size: count, genre: genre, musicFolderId: folder)
+        }
+        return connection.folderScopes.count > 1 ? songs.shuffled() : songs
+    }
+
+    /// Similar songs come from the whole server; only those of the music folders the listener chose stay.
+    private func inChosenFolders(_ songs: [Song]) async throws -> [Song] {
+        guard !songs.isEmpty, !connection.musicFolderIds.isEmpty else { return songs }
+        let allowed = Set(try await allSongs().map(\.id))
+        return songs.filter { allowed.contains($0.id) }
     }
 
     /// Returns recently played albums when the server also supplies their actual playback dates.

@@ -399,6 +399,62 @@ struct SubsonicBackendTests {
         #expect(requests[recommendations].query["count"] == ["3"])
     }
 
+    /// How songs sound says more than their artist: the server that compares it is asked for that first and alone.
+    @Test func songsThatSoundAlikeComeBeforeTheArtistsOwn() async throws {
+        let transport = SubsonicFixtureTransport(responses: [
+            "getOpenSubsonicExtensions": SubsonicFixtureJSON.sonicExtensions,
+            "getSonicSimilarTracks": SubsonicFixtureJSON.sonicMatches,
+        ])
+        let library = SubsonicLibrary(connection: connection(transport: transport))
+
+        let songs = try await library.similarTracks(to: "song-1", limit: 2)
+
+        // Without the song itself and its copy on another album.
+        #expect(songs.map(\.id) == ["sonic-1", "sonic-2"])
+        let requests = await transport.requests
+        let asked = try #require(requests.first { $0.endpoint == "getSonicSimilarTracks" })
+        #expect(asked.query["id"] == ["song-1"] && asked.query["count"] == ["3"])
+        #expect(!requests.contains { ["getSong", "getSimilarSongs2", "getRandomSongs"].contains($0.endpoint) })
+    }
+
+    @Test func aServerThatDoesNotCompareSoundIsNotAskedTo() async throws {
+        let transport = SubsonicFixtureTransport()
+        let library = SubsonicLibrary(connection: connection(transport: transport))
+
+        let songs = try await library.similarTracks(to: "song-1")
+
+        #expect(songs.map(\.id) == ["song-2", "song-3"])
+        #expect(await !transport.requests.contains { $0.endpoint == "getSonicSimilarTracks" })
+    }
+
+    /// A song the plugin hasn't listened to yet, and a plugin that is down.
+    @Test(arguments: [
+        SubsonicFixtureJSON.noSonicMatches, SubsonicFixtureJSON.noSonicList, SubsonicFixtureJSON.notFound,
+    ])
+    func withoutSongsThatSoundAlikeTheArtistsFollow(answer: String) async throws {
+        let transport = SubsonicFixtureTransport(responses: [
+            "getOpenSubsonicExtensions": SubsonicFixtureJSON.sonicExtensions, "getSonicSimilarTracks": answer,
+        ])
+        let library = SubsonicLibrary(connection: connection(transport: transport))
+
+        #expect(try await library.similarTracks(to: "song-1").map(\.id) == ["song-2", "song-3"])
+    }
+
+    @Test func anArtistNobodyKnowsLeavesTheGenre() async throws {
+        let transport = SubsonicFixtureTransport(responses: [
+            "getOpenSubsonicExtensions": SubsonicFixtureJSON.sonicExtensions,
+            "getSonicSimilarTracks": SubsonicFixtureJSON.noSonicMatches,
+            "getSimilarSongs2": SubsonicFixtureJSON.success,
+            "getSong": SubsonicFixtureJSON.folkSong, "getRandomSongs": SubsonicFixtureJSON.randomSongs,
+        ])
+        let library = SubsonicLibrary(connection: connection(transport: transport))
+
+        #expect(try await library.similarTracks(to: "song-1").map(\.id) == ["random-1"])
+        let asked = await transport.requests.map(\.endpoint)
+        #expect(Array(asked.suffix(4)) == ["getSonicSimilarTracks", "getSong", "getSimilarSongs2", "getRandomSongs"])
+        #expect(await transport.requests.last?.query["genre"] == ["Folk"])
+    }
+
     @Test func jumpBackInUsesActualPlayedDatesAndOmitsUndatedAlbums() async throws {
         let transport = SubsonicFixtureTransport(responses: ["getAlbumList2": SubsonicFixtureJSON.recentAlbums])
         let library = SubsonicLibrary(connection: connection(transport: transport))
@@ -1573,6 +1629,18 @@ private enum SubsonicFixtureJSON {
     static let similarSongs =
         #"{"subsonic-response":{"status":"ok","version":"1.16.1","similarSongs2":{"song":["# + songObject
         + #",{"id":"song-2","title":"Eastbound","artist":"Juno Reyes","artistId":"artist-1","duration":180,"coverArt":"recommendation-cover"},{"id":"song-2","title":"Eastbound","artist":"Juno Reyes"},{"id":"song-3","title":"Westbound","artist":"Juno Reyes"}]}}}"#
+    static let sonicExtensions =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"sonicSimilarity","versions":[1]}]}}"#
+    static let sonicMatches =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","sonicMatch":[{"entry":{"id":"song-1","title":"Northbound"},"similarity":1.0},{"entry":{"id":"other-album","title":"Northbound"},"similarity":1},{"entry":{"id":"sonic-1","title":"Night Ferry","artist":"Ada Mirren","duration":201},"similarity":0.95},{"entry":{"id":"sonic-2","title":"Harbor","artist":"Mira Lund"},"similarity":0.88}]}}"#
+    static let noSonicMatches = #"{"subsonic-response":{"status":"ok","version":"1.16.1","sonicMatch":[]}}"#
+    static let noSonicList = #"{"subsonic-response":{"status":"ok","version":"1.16.1","sonicMatch":null}}"#
+    static let notFound =
+        #"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Song not found"}}}"#
+    static let folkSong =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"song-1","title":"Northbound","artistId":"artist-1","genre":"Folk"}}}"#
+    static let randomSongs =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","randomSongs":{"song":[{"id":"song-1","title":"Northbound"},{"id":"random-1","title":"Lanterns"}]}}}"#
     static let recentAlbums =
         #"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"older","name":"Older play","artist":"Juno Reyes","songCount":1,"duration":180,"created":"2050-01-01T00:00:00Z","played":"2024-04-14T12:00:00Z"},{"id":"undated","name":"No playback date","artist":"Juno Reyes","songCount":1,"duration":180,"created":"2050-01-01T00:00:00Z"},{"id":"recent","name":"Recent play","artist":"Juno Reyes","songCount":1,"duration":180,"created":"2000-01-01T00:00:00Z","played":"2024-04-15T12:00:00Z"}]}}}"#
     static let transcodeDecision =

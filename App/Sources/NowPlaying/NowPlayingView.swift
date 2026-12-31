@@ -434,7 +434,7 @@ struct NowPlayingView: View {
             .sheet(item: $songMenuPresentation, onDismiss: browseFromSongDetails) { presentation in
                 switch presentation.destination {
                 case .playlist:
-                    AddToPlaylistSheet(songs: [presentation.song])
+                    AddToPlaylistSheet(songs: [presentation.song], style: .nowPlaying)
                 case .details:
                     SongDetailsSheet(song: presentation.song, style: .nowPlaying)
                         .environment(songDetailsRouter)
