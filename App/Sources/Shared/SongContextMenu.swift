@@ -447,7 +447,7 @@ extension SongContextMenuModifier {
     /// menu leaves out for the song is left out here too, and one it greys out can't be run.
     func swipeButtons(_ side: SongSwipeSettings.Side) -> [SongRowSwipeButton] {
         guard swipes.contains(side) else { return [] }
-        var actions = swipeSettings.settings[side]
+        var actions = swipeSettings.settings.shown(on: side, where: accounts.offers)
         // With nothing queued yet, Play Last and Play Next would do the same: Play Next stands alone in Play Last's
         // place, as on Apple Music.
         if player?.hasListenerQueue != true, actions.contains(.playLast) {
@@ -479,7 +479,6 @@ extension SongContextMenuModifier {
         case .addToLibrary:
             return libraryPill
         case .addToPlaylist:
-            guard accounts.musicFeatures.showsPlaylistEditing else { return nil }
             return SongRowSwipeButton(
                 action, isEnabled: !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
             ) {
@@ -501,7 +500,6 @@ extension SongContextMenuModifier {
         case .download:
             return downloadPill
         case .startRadio:
-            guard accounts.musicFeatures.showsRadio else { return nil }
             let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
             return SongRowSwipeButton(action, isEnabled: player != nil && !isOffline) {
                 player?.startRadio(from: track)
@@ -515,14 +513,9 @@ extension SongContextMenuModifier {
     /// (`SongMenuItems.libraryMenuItem`); once one is sent, how far it has got, as a pill that can't be tapped.
     /// A song already in the library keeps the pill's place with a dimmed check, so a side shows the same pills on
     /// every song (a library song showed Favorite alone).
-    /// Nil on plain Jellyfin, where nothing is added from the app.
     private var libraryPill: SongRowSwipeButton? {
+        guard let factsStore else { return nil }
         let capabilities = accounts.currentCapabilities
-        guard let factsStore,
-            LibraryAdditionPresentation.isAvailable(
-                isAllstarr: accounts.currentMusicConnection?.isAllstarr == true, capabilities: capabilities
-            )
-        else { return nil }
         let inLibrary = SongRowSwipeButton(
             .addToLibrary, title: String(localized: "In your library"), symbol: "checkmark", isEnabled: false
         ) {}
@@ -591,6 +584,21 @@ extension SongContextMenuModifier {
                     return true
                 }
             }
+        }
+    }
+}
+
+extension AccountManager {
+    /// Whether the signed-in server can do a swipe action at all, whatever the song. Rows and Settings leave out one it
+    /// can't.
+    func offers(_ action: SongSwipeAction) -> Bool {
+        switch action {
+        case .addToLibrary:
+            LibraryAdditionPresentation.isAvailable(
+                isAllstarr: currentMusicConnection?.isAllstarr == true, capabilities: currentCapabilities)
+        case .addToPlaylist: musicFeatures.showsPlaylistEditing
+        case .startRadio: musicFeatures.showsRadio
+        case .playLast, .playNext, .favorite, .goToAlbum, .goToArtist, .download, .songDetails: true
         }
     }
 }

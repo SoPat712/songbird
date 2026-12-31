@@ -3,7 +3,8 @@ import ServerKit
 import SwiftUI
 
 /// Settings › Swipe actions: which pills a swipe on a song shows on each side, and in what order.
-/// A sample song at the top swipes with the choices as they are made.
+/// A sample song at the top swipes with the choices as they are made. Actions the signed-in server can't do are left
+/// out; they stay saved for a server that can.
 struct SongSwipeSettingsView: View {
     static var title: String { String(localized: "Swipe actions") }
 
@@ -13,7 +14,7 @@ struct SongSwipeSettingsView: View {
     @State private var store = SongSwipeSettingsStore.shared
 
     var body: some View {
-        let settings = store.settings
+        let settings = store.settings.shown(where: isOffered)
         ScrollView {
             VStack(spacing: 18) {
                 BrowseContentTitle(title: Self.title)
@@ -23,7 +24,7 @@ struct SongSwipeSettingsView: View {
                 } second: {
                     section(.trailing, settings: settings)
                 }
-                if settings != .standard { resetButton }
+                if store.settings != .standard { resetButton }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
@@ -63,12 +64,11 @@ struct SongSwipeSettingsView: View {
                 if index > 0 { SettingsDivider() }
                 SongSwipeActionRow(
                     action: action, isFirst: index == 0,
-                    note: isOffered(action) ? nil : String(localized: "Not on this server"),
                     replacements: addable,
                     canMoveUp: index > 0, canMoveDown: index < actions.count - 1,
-                    move: { steps in store.update { $0.move(action, by: steps) } },
-                    replace: { other in store.update { $0.replace(action, with: other) } },
-                    remove: { store.update { $0.remove(action) } }
+                    move: { steps in update { $0.move(action, by: steps) } },
+                    replace: { other in update { $0.replace(action, with: other) } },
+                    remove: { update { $0.remove(action) } }
                 )
             }
             if canAdd, !addable.isEmpty {
@@ -83,7 +83,7 @@ struct SongSwipeSettingsView: View {
         Menu {
             ForEach(actions) { action in
                 Button {
-                    store.update { _ = $0.add(action, to: side) }
+                    update { _ = $0.add(action, to: side) }
                 } label: {
                     Label {
                         Text(action.title)
@@ -128,27 +128,20 @@ struct SongSwipeSettingsView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Reset Swipe Actions")
             .accessibilityHint(
-                "Puts back Play Last and Play Next on one side, Add to Library and Download on the other.")
+                isOffered(.addToLibrary)
+                    ? String(
+                        localized:
+                            "Puts back Play Last and Play Next on one side, Add to Library and Download on the other.")
+                    : String(localized: "Puts back Play Last and Play Next on one side, Download on the other."))
         }
     }
 
-    /// Whether the signed-in server has the action at all; one it lacks stays saved for a server that has it, but
-    /// isn't offered to add.
     private func isOffered(_ action: SongSwipeAction) -> Bool {
-        guard let accounts else { return true }
-        switch action {
-        case .addToLibrary:
-            return LibraryAdditionPresentation.isAvailable(
-                isAllstarr: accounts.currentMusicConnection?.isAllstarr == true,
-                capabilities: accounts.currentCapabilities
-            )
-        case .addToPlaylist:
-            return accounts.musicFeatures.showsPlaylistEditing
-        case .startRadio:
-            return accounts.musicFeatures.showsRadio
-        case .playLast, .playNext, .favorite, .goToAlbum, .goToArtist, .download, .songDetails:
-            return true
-        }
+        accounts?.offers(action) ?? true
+    }
+
+    private func update(_ change: (inout SongSwipeSettings) -> Void) {
+        store.update(where: isOffered, change)
     }
 
     private static func pills(_ actions: [SongSwipeAction]) -> [SongRowSwipeButton] {
@@ -179,8 +172,6 @@ private struct SongSwipeActionRow: View {
     let action: SongSwipeAction
     /// The side's first action: the one at the screen's edge, which a long swipe runs.
     let isFirst: Bool
-    /// Why the action won't show on this server's songs, if it won't.
-    let note: String?
     /// The actions on neither side, any of which can take this one's place.
     let replacements: [SongSwipeAction]
     let canMoveUp: Bool
@@ -210,25 +201,17 @@ private struct SongSwipeActionRow: View {
             } label: {
                 HStack(spacing: 12) {
                     SongSwipeActionGlyph(action: action, isFirst: isFirst)
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 6) {
-                            SettingsRowText(text: action.title)
-                                .foregroundStyle(.white)
-                                .multilineTextAlignment(.leading)
-                            // The name itself opens the menu; at accessibility sizes the little arrows took the room
-                            // a two-word name needed and pushed it onto two lines.
-                            if !replacements.isEmpty, !dynamicTypeSize.isAccessibilitySize {
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Color.white.dimmed(0.45))
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        if let note {
-                            Text(note)
-                                .font(.footnote)
-                                .foregroundStyle(.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        SettingsRowText(text: action.title)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.leading)
+                        // The name itself opens the menu; at accessibility sizes the little arrows took the room
+                        // a two-word name needed and pushed it onto two lines.
+                        if !replacements.isEmpty, !dynamicTypeSize.isAccessibilitySize {
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.white.dimmed(0.45))
+                                .accessibilityHidden(true)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
