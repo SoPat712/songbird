@@ -94,6 +94,14 @@ final class SourcePicker {
         return source.provider?.id
     }
 
+    /// What the song's list ticks. A pick that is on its way counts as taken until the player knows how it went.
+    func ticked(for itemId: String, in context: Context) -> PlayFromChoice? {
+        let isSettled =
+            picks.saving != itemId && !context.player.isChangingSource
+            && context.factsStore?.isPlaybackOfCurrentStream(for: itemId) == true
+        return offers[itemId]?.choices?.ticked(heardFrom: isSettled ? serviceHeard(of: itemId, in: context) : nil)
+    }
+
     private func loadMenuMarks(of itemId: String, in context: Context) async {
         guard let places = offers[itemId]?.choices?.places else { return }
         await menuMarks.load(places.map(\.provider), from: context.factsStore)
