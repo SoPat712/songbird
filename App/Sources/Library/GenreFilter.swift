@@ -51,9 +51,10 @@ struct GenreCounts: Equatable, Sendable {
 
     /// The genres in one tag, which may be a list: "Pop; Dance", "Hip-Hop/Rap", "Folk, World, & Country".
     private static func parts(of tag: String) -> [(id: String, name: String)] {
-        // Apple's name for one genre, and not two.
-        let isOne = id(of: tag) == "singersongwriter"
-        return (isOne ? [tag] : tag.components(separatedBy: separators)).compactMap { part in
+        // Apple's name for one genre, and not two. It can stand in a list too.
+        let list = tag.replacingOccurrences(
+            of: #"singer\s*/\s*songwriter"#, with: "Singer-Songwriter", options: [.regularExpression, .caseInsensitive])
+        return list.components(separatedBy: separators).compactMap { part in
             let part = part.trimmingCharacters(in: ampersandAndSpaces)
             guard let name = MediaTitleFormatting.shownGenre(part) else { return nil }
             let id = id(of: name)

@@ -13,9 +13,12 @@ struct PlayFromOffer {
     /// The question on its way to the server.
     private(set) var request: UUID?
     private(set) var hasFailed = false
+    /// The services the song was heard from since its list opened. The one it is heard from now can change while the
+    /// list shows, and no row goes away under the listener's finger.
+    private(set) var heard: Set<String> = []
     private var answeredAt: ContinuousClock.Instant?
 
-    var choices: PlayFromChoices? { match.map(PlayFromChoices.init) }
+    var choices: PlayFromChoices? { match.map { PlayFromChoices($0, heard: heard) } }
     var isLoading: Bool { request != nil }
 
     /// Whether a list that opens asks the server. Rows that trade places as the answer comes in can count as a list
@@ -26,9 +29,17 @@ struct PlayFromOffer {
         return answeredAt.duration(to: now) >= .seconds(1)
     }
 
-    mutating func ask(_ request: UUID) {
+    /// A list opens and asks. What the song was heard from in an earlier one doesn't count anymore.
+    mutating func ask(_ request: UUID, heardFrom service: String? = nil) {
         self.request = request
         hasFailed = false
+        heard = []
+        hear(service)
+    }
+
+    mutating func hear(_ service: String?) {
+        guard let service else { return }
+        heard.insert(PlayFromChoices.service(service))
     }
 
     /// Nil for a song the server knows nowhere else.
@@ -47,24 +58,31 @@ struct PlayFromOffer {
 }
 
 /// The places a song can play from: of each service, and of the library, the copy the server puts first. Another
-/// recording of the song is no choice of a place, unless it is the one the song is matched to.
+/// recording of the song is no choice of a place, unless it is the one the song is matched to or its service is the one
+/// that is heard: a list without that one looks broken.
 struct PlayFromChoices: Equatable {
     let places: [AllstarrMatchCandidate]
     /// What the server or the listener has matched the song to. Another service can still deliver it.
     let current: AllstarrMatchCandidate?
     let isPersonal: Bool
 
-    init(_ match: AllstarrMatch) {
+    /// `heard` names the services the song is heard from, as `service(_:)` spells them.
+    init(_ match: AllstarrMatch, heard: Set<String> = []) {
         current = match.current
         isPersonal = match.authority.lowercased() == "personal" && match.current != nil
         var places: [AllstarrMatchCandidate] = []
         var all = match.candidates
         if let current = match.current, !all.contains(where: { $0.id == current.id }) { all.insert(current, at: 0) }
+        // A service that is heard and has this very recording too is listed with that one.
+        let isOther = { (candidate: AllstarrMatchCandidate) in
+            candidate.id != match.current?.id && candidate.reasons.contains("isrc_conflict")
+        }
+        let named = Set(all.filter { !isOther($0) }.map(Self.place))
         for candidate in all {
-            let isCurrent = candidate.id == match.current?.id
-            guard isCurrent || !candidate.reasons.contains("isrc_conflict") else { continue }
-            if let place = places.firstIndex(where: { Self.place($0) == Self.place(candidate) }) {
-                if isCurrent { places[place] = candidate }
+            let place = Self.place(candidate)
+            guard !isOther(candidate) || (heard.contains(place) && !named.contains(place)) else { continue }
+            if let listed = places.firstIndex(where: { Self.place($0) == place }) {
+                if candidate.id == match.current?.id { places[listed] = candidate }
             } else {
                 places.append(candidate)
             }

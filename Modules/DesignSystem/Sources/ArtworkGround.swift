@@ -189,6 +189,22 @@ public struct ArtworkGround: View {
     }
 }
 
+/// The one ground of a page whose header stands now in one scroll view and now in another, as when a tablet is turned.
+///
+/// A list keeps a row it has taken out for the next one, and the ground of that row's header stayed behind the songs,
+/// beside the new one. With a single ground for both headers, the one that is shown takes it from the other.
+@MainActor
+public final class ArtworkGroundSlot {
+    fileprivate lazy var pictures = ArtworkGroundPictures()
+
+    public init() {}
+}
+
+extension EnvironmentValues {
+    /// Set by a page that can show its header in two places.
+    @Entry public var artworkGroundSlot: ArtworkGroundSlot?
+}
+
 /// The same colors, low and still behind a page's top bar, for when the page's own ground has scrolled away.
 public struct ArtworkBarGround: View {
     /// From the top of the screen to where its colors have gone.
@@ -252,22 +268,27 @@ private struct ArtworkGroundPlace: UIViewRepresentable {
     let tail: CGFloat
     let past: CGFloat
 
-    func makeUIView(context: Context) -> ArtworkGroundAnchor { ArtworkGroundAnchor() }
+    func makeUIView(context: Context) -> ArtworkGroundAnchor {
+        ArtworkGroundAnchor(pictures: context.environment.artworkGroundSlot?.pictures ?? ArtworkGroundPictures())
+    }
 
     func updateUIView(_ anchor: ArtworkGroundAnchor, context: Context) {
         anchor.tail = tail
         anchor.past = past
-        anchor.pictures.show(picture)
+        anchor.picture = picture
     }
 
     static func dismantleUIView(_ anchor: ArtworkGroundAnchor, coordinator: ()) {
-        anchor.pictures.removeFromSuperview()
+        anchor.leave()
     }
 }
 
 /// Stands where the header is, and keeps the pictures behind it in the scroll view.
 private final class ArtworkGroundAnchor: UIView {
-    let pictures = ArtworkGroundPictures()
+    private let pictures: ArtworkGroundPictures
+    var picture: ArtworkGroundPicture? {
+        didSet { if holdsPictures { pictures.show(picture) } }
+    }
     var tail: CGFloat = 0 {
         didSet { if tail != oldValue { setNeedsLayout() } }
     }
@@ -276,16 +297,34 @@ private final class ArtworkGroundAnchor: UIView {
         didSet { if past != oldValue { setNeedsLayout() } }
     }
 
+    private var holdsPictures: Bool { pictures.anchor === self }
+
+    init(pictures: ArtworkGroundPictures) {
+        self.pictures = pictures
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        // They stay while a list takes the header's row away; `dismantleUIView` removes them.
+        // They stay while a list takes the header's row away; `leave` removes them.
         guard window != nil else { return }
         place()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        place()
+        // A header the page no longer shows doesn't take them back.
+        if holdsPictures || pictures.anchor?.window == nil { place() }
+    }
+
+    /// The header is gone for good. Another one may have the pictures by then.
+    func leave() {
+        guard holdsPictures else { return }
+        pictures.anchor = nil
+        pictures.removeFromSuperview()
     }
 
     private func place() {
@@ -293,6 +332,10 @@ private final class ArtworkGroundAnchor: UIView {
             let scroll = sequence(first: superview, next: { $0?.superview }).lazy
                 .compactMap({ $0 as? UIScrollView }).first, bounds.height > 0
         else { return }
+        if !holdsPictures {
+            pictures.anchor = self
+            pictures.show(picture)
+        }
         if pictures.superview !== scroll {
             scroll.insertSubview(pictures, at: 0)
             // Rows come and go above and below it in the order of subviews.
@@ -322,6 +365,8 @@ private final class ArtworkGroundPictures: UIView {
     private let ground = UIImageView()
     private let above = UIImageView()
     private var picture: ArtworkGroundPicture?
+    /// The header they stand behind.
+    weak var anchor: ArtworkGroundAnchor?
     private static let reach: CGFloat = 1_200
 
     init() {

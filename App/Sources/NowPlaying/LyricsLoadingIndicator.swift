@@ -22,6 +22,10 @@ struct LyricsFirstRowPreference: PreferenceKey {
 struct LyricsFirstRowFrame: Equatable {
     let bounds: CGRect
     var interlude: LyricInterlude?
+
+    /// A line of text whose place is known; one that hasn't been drawn yet has no size.
+    var isTextLine: Bool { interlude == nil && bounds.width > 1 && bounds.height > 1 }
+    var isMeasured: Bool { interlude != nil || isTextLine }
 }
 
 /// Keeps the opening interlude on the loading cue's breathing clock.
@@ -214,9 +218,9 @@ struct LyricsLoadingIndicator: View {
                 : !isPadDevice && !isTabletLayout
                     ? 12 + height / 2
                     : geometry.size.height * 0.33 + height * 0.17
-            let shortWidth = dotSize * 2.8
-            let target =
-                firstRow?.bounds ?? CGRect(x: leading, y: centerY - height / 2, width: shortWidth, height: height)
+            let line = firstRow.flatMap { $0.isTextLine ? $0.bounds : nil }
+            let pill = LyricsLoadingPill(dotSize: dotSize, origin: CGPoint(x: leading, y: centerY))
+                .frame(stretchedTo: line, by: stretch)
             ZStack(alignment: .topLeading) {
                 LyricsLoadingDots(
                     startedAt: startedAt,
@@ -234,17 +238,11 @@ struct LyricsLoadingIndicator: View {
 
                 Capsule()
                     .fill(.white)
-                    .frame(
-                        width: shortWidth + (target.width - shortWidth) * stretch,
-                        height: dotSize + (max(1, target.height - 6) - dotSize) * stretch
-                    )
+                    .frame(width: pill.width, height: pill.height)
                     .shadow(color: .white.opacity(0.35), radius: 6)
                     .blur(radius: dissolve * 8)
                     .opacity(Double(merge * (1 - dissolve)))
-                    .position(
-                        x: leading + shortWidth / 2 + (target.midX - leading - shortWidth / 2) * stretch,
-                        y: centerY + (target.midY - centerY) * stretch
-                    )
+                    .position(x: pill.midX, y: pill.midY)
             }
         }
         .allowsHitTesting(false)

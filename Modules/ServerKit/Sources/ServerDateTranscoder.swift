@@ -35,7 +35,8 @@ extension Date {
     /// The date, or nil for the year 1 that servers written in C# and Go send when they have none: Jellyfin does for a
     /// playlist it has just renamed.
     var known: Date? {
-        // The first century: a time zone can move year 1 by a day either way.
-        timeIntervalSince1970 > -60_000_000_000 ? self : nil
+        // The first century: a time zone can move year 1 by a day either way. Zero seconds is the other way to say none,
+        // and stood on a playlist as "Updated Dec 31, 1969".
+        timeIntervalSince1970 > -60_000_000_000 && abs(timeIntervalSince1970) > 86_400 ? self : nil
     }
 }

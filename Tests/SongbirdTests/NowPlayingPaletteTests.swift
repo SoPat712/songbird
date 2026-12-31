@@ -29,6 +29,30 @@ struct NowPlayingPaletteTests {
         #expect(abs(grey.red - grey.blue) < 0.05)
     }
 
+    /// The times at 0.68 and "No lyrics for this song" at 0.6, over the ground each cover makes.
+    @Test(arguments: [
+        (1.0, 0.85, 0.2), (1.0, 0.6, 0.5), (0.2, 0.9, 0.4), (0.4, 0.7, 1.0), (0.9, 0.1, 0.1), (0.06, 0.4, 0.44),
+        (0.02, 0.05, 0.12), (0, 0, 0), (1, 1, 1),
+    ])
+    func smallTextReadsOverEveryCover(red: Double, green: Double, blue: Double) {
+        let palette = ArtworkPalette(
+            background: Color(.sRGB, red: red, green: green, blue: blue), primaryText: .white, secondaryText: .white,
+            isDark: true
+        ).nowPlaying
+        let ground = Metrics(palette.background)
+        for opacity in [0.6, 0.68] {
+            let lifted = opacity + (1 - opacity) * palette.smallTextLift
+            func over(_ channel: Double) -> Double { channel + (1 - channel) * lifted }
+            let text = Metrics(
+                Color(.sRGB, red: over(ground.red), green: over(ground.green), blue: over(ground.blue)))
+            #expect((text.luminance + 0.05) / (ground.luminance + 0.05) >= 4.9)
+        }
+    }
+
+    @Test func smallTextStaysAsItIsOverDarkCovers() {
+        #expect(ArtworkPalette.nowPlayingFallback.smallTextLift == 0)
+    }
+
     @Test func autoplayPlaceholderHasSubtleCalculatedContrast() {
         for background in [
             Color.black, Color(red: 0.5, green: 0.1, blue: 0.08), Color(red: 0.07, green: 0.08, blue: 0.1),

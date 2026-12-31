@@ -441,17 +441,24 @@ struct SongDetailsContent: View {
         let year = isPlaceholder ? "2000" : detail?.year.map { $0.formatted(.number.grouping(.never)) }
         if let album {
             let album = MediaTitleFormatting.album(album)
-            let layout =
-                dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                : AnyLayout(HStackLayout(spacing: 4))
-            layout {
-                metadataLink(
-                    album, label: String(localized: "Go to album, \(album)"), action: showAlbum, reachesUp: false)
-                if let year {
-                    Text(dynamicTypeSize.isAccessibilitySize ? year : "· \(year)")
-                        .redacted(reason: isPlaceholder ? .placeholder : [])
-                        .accessibilityHidden(isPlaceholder)
+            let link = metadataLink(
+                album, label: String(localized: "Go to album, \(album)"), action: showAlbum, reachesUp: false)
+            let yearText = { (year: String) in
+                Text(year)
+                    .redacted(reason: isPlaceholder ? .placeholder : [])
+                    .accessibilityHidden(isPlaceholder)
+            }
+            // Beside a name of two lines the year stood off at the right, belonging to neither of them.
+            ViewThatFits(in: .horizontal) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    HStack(spacing: 4) {
+                        link
+                        if let year { yearText("· \(year)") }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    link
+                    if let year { yearText(year) }
                 }
             }
             .font(.footnote)

@@ -20,7 +20,12 @@ struct GenreFilterRow: View {
     var body: some View {
         VStack(spacing: 0) {
             chips
-            if filter.isOn { result.padding(.horizontal, pageMargin) }
+            if filter.isOn {
+                result
+                    .padding(.horizontal, pageMargin)
+                    // Text this large fills its line's height, and stood right against the chips.
+                    .padding(.top, dynamicTypeSize.isAccessibilitySize ? SongbirdSpacing.s : 0)
+            }
         }
         .padding(.top, SongbirdSpacing.xs)
         .padding(.bottom, filter.isOn ? 0 : SongbirdSpacing.xs)
