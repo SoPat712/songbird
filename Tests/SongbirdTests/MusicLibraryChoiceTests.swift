@@ -33,7 +33,8 @@ struct MusicLibraryScopeTests {
         _ = await library.libraryOverview()
         _ = await library.homeSections()
         _ = try await library.homePlayNow(known: nil, now: .now)
-        _ = try await library.homeAlbums()
+        _ = try await library.homeNewestAlbums()
+        _ = try await library.homeMostPlayedAlbums()
         _ = try await library.albumSongs(ids: ["album"])
         _ = try await library.search("north", limit: 10)
     }

@@ -74,13 +74,18 @@ private struct HomePlayNowTile: View {
     let play: @MainActor () -> Void
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(HomePlayNowStarter.self) private var starter: HomePlayNowStarter?
+    @Environment(BrowseRouter.self) private var router: BrowseRouter?
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 15
     @ScaledMetric(relativeTo: .caption) private var detailSize: CGFloat = 12
 
-    private var mix: Mix? { if case .mix(let mix) = card.music { mix } else { nil } }
+    /// A tap plays a mix's card, so its page opens from the menu of a long press and from VoiceOver's actions.
+    private var openMix: (@MainActor () -> Void)? {
+        guard case .mix(let mix) = card.music, let router else { return nil }
+        return { router.show(mix) }
+    }
 
     private var detail: String? { card.detail.map { HomeFormatting.playNowDetail($0, locale: locale) } }
 
@@ -91,11 +96,14 @@ private struct HomePlayNowTile: View {
         Button(action: play) { label(isLoading: isLoading, isPlaying: isPlaying) }
             .buttonStyle(.plain)
             .hoverEffect(.lift, isEnabled: usesTabletLayout)
-            .modifier(OpensMix(mix: mix))
+            .modifier(OpensMix(open: openMix))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits([.isButton, .startsMediaSession])
             .accessibilityLabel([card.title, detail].compactMap { $0 }.joined(separator: ", "))
             .accessibilityValue(value(isLoading: isLoading, isCurrent: isCurrent, isPlaying: isPlaying))
+            .accessibilityActions {
+                if let openMix { Button("Open mix", action: openMix) }
+            }
     }
 
     private func value(isLoading: Bool, isCurrent: Bool, isPlaying: Bool) -> String {
@@ -137,16 +145,13 @@ private struct HomePlayNowTile: View {
     }
 }
 
-/// A tap plays a mix's card, so its page opens from the menu of a long press.
+/// The menu of a mix's card.
 private struct OpensMix: ViewModifier {
-    let mix: Mix?
-    @Environment(BrowseRouter.self) private var router: BrowseRouter?
+    let open: (@MainActor () -> Void)?
 
     func body(content: Content) -> some View {
-        if let mix, let router {
-            content.contextMenu {
-                Button("Open mix", systemImage: "waveform") { router.show(mix) }
-            }
+        if let open {
+            content.contextMenu { Button("Open mix", systemImage: "waveform", action: open) }
         } else {
             content
         }

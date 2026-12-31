@@ -124,7 +124,7 @@ struct HomeView: View {
             .environment(\.onPhoneIndex, onPhone)
             .environment(starter)
         }
-        .task(id: HomeLoad(source: source, isOffline: isOffline)) {
+        .task(id: HomeLoad(source: source, isOffline: isOffline, sections: Set(order))) {
             await AccountResponseCache.shared.use(accounts)
             await SavedPages.use(accounts)
             guard !Task.isCancelled else { return }
@@ -140,11 +140,8 @@ struct HomeView: View {
         .onChange(of: itemFacts?.libraryRevision) { old, new in
             Task {
                 guard model.source == currentSource else { return }
-                if old?.news == new?.news {
-                    await model.refreshAfterMissedEvents()
-                } else {
-                    await model.refreshAfterCurrentRequest()
-                }
+                if old?.news != new?.news { await model.refreshNews() }
+                if old?.gaps != new?.gaps { await model.refreshAfterMissedEvents() }
             }
         }
         // A picture changed on the server, or an album that had none got one: Home's tiles for it were loaded with
@@ -219,10 +216,11 @@ private struct PlayedAWhile: ViewModifier {
     }
 }
 
-/// What Home loads for: its source, and whether the server may be asked. A change of either loads again.
+/// What Home loads for: its source, whether the server may be asked, and the sections it shows. A change loads again.
 private struct HomeLoad: Hashable {
     let source: HomeSourceID
     let isOffline: Bool
+    let sections: Set<HomeLoadingSection>
 }
 
 private enum HomeActionError {
@@ -311,7 +309,7 @@ struct HomeContent: View {
             HomeSections.hasContent($0, feed: shownFeed, storedMixes: mixes, releases: releases, playNow: playNow)
         }
         let hasSections = hasContent || !loading.isEmpty || !empty.isEmpty
-        let failed = failedSections.filter(isShown)
+        let failed = failedSections.filter(order.contains)
         ScrollView {
             VStack(alignment: .leading, spacing: usesTabletLayout ? 22 : 24) {
                 if hasSections {
@@ -396,11 +394,6 @@ struct HomeContent: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// The two rows of albums fail together and are named together (`HomeModel.failedSections`).
-    private func isShown(_ section: HomeLoadingSection) -> Bool {
-        order.contains(section) || section == .recentlyAdded && order.contains(.mostPlayed)
-    }
-
     private var editButton: some View {
         Button("Edit Home", action: edit)
             .font(.subheadline)
@@ -412,18 +405,19 @@ struct HomeContent: View {
 
     /// The cover of what was played last, or the first one there is.
     private var groundCover: URL? {
-        if let last = feed?.recentlyPlayed.first { return last.song.track.artworkURL }
-        // It would only be there until the last song's.
-        guard !loadingSections.contains(.recentlyPlayed) else { return nil }
+        // A hidden Recently played isn't loaded any more, and its first song is an old one.
+        if order.contains(.recentlyPlayed) {
+            if let last = feed?.recentlyPlayed.first { return last.song.track.artworkURL }
+            // Another cover would only be there until the last song's.
+            guard !loadingSections.contains(.recentlyPlayed) else { return nil }
+        }
         return feed?.jumpBackIn.lazy.compactMap(\.artworkURL).first
             ?? storedMixes?.lazy.compactMap(\.coverURLs.first).first
             ?? feed?.albums.recentlyAdded.lazy.compactMap(\.artworkURL).first
     }
 
     private func sectionError(_ section: HomeLoadingSection) -> some View {
-        let name =
-            section == .recentlyAdded
-            ? String(localized: "Albums", comment: "Home section that could not be loaded.") : section.title
+        let name = section.title
         return VStack(alignment: .leading, spacing: 0) {
             Text("Couldn't load \(name)")
                 .font(.subheadline)

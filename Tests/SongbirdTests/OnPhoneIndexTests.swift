@@ -104,10 +104,7 @@ struct OnPhoneIndexTests {
         let stranger = PlayableTrack(id: "not-here", title: "Fieldwork", artist: "Low Hum")
         let mix = Mix(
             id: "rotation", title: "Heavy Rotation", reason: "", tracks: [stranger, downloaded], coverURLs: [])
-        let none = Mix(id: "lost", title: "Long Lost", reason: "", tracks: [stranger], coverURLs: [])
 
-        #expect(index.holds(mix: mix))
-        #expect(!index.holds(mix: none))
         #expect(index.holds(anyOf: ["not-here", "kindling"]))
         #expect(!index.holds(anyOf: ["not-here"]))
         #expect(!index.holds(anyOf: []))

@@ -103,6 +103,9 @@ struct LyricsPictureSheet: View {
         let isSubsonic = accounts.currentServerKind == .subsonic
         let usesDownloads = downloads.accountId == accounts.currentAccountId
         let isOffline = usesDownloads && downloads.isOffline
+        let isDownloaded = usesDownloads && downloads.isDownloaded(song.id)
+        // Without it a download's lyrics from LRCLIB would give way to the server's plain ones.
+        let lrclib = accounts.lrclibSong(for: song.track)
         return Request(
             jellyfin: NowPlayingLyricsRequest(
                 itemId: isSubsonic ? nil : song.id,
@@ -113,12 +116,12 @@ struct LyricsPictureSheet: View {
                 allstarrRich: accounts.currentCapabilities?.supports(.lyricsRich) == true,
                 selection: factsStore?.lyricsSources(for: song.id)?.chosen,
                 generation: factsStore?.generation, revision: prefetcher?.revision, isOffline: isOffline,
-                isDownloaded: usesDownloads && downloads.isDownloaded(song.id)
+                isDownloaded: isDownloaded, lrclib: lrclib
             ),
             subsonic: SubsonicLyricsRequest(
                 itemID: song.id, source: accounts.currentLibrarySource,
                 isEnabled: isSubsonic && accounts.musicFeatures.showsLyrics, isOffline: isOffline,
-                networkRevision: downloads.networkChanges
+                networkRevision: downloads.networkChanges, isDownloaded: isDownloaded, lrclib: lrclib
             )
         )
     }

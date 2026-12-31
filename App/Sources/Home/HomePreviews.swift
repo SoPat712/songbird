@@ -148,16 +148,11 @@ private enum HomePreviewData {
 struct HomeFixtureScreen: View {
     let showsMadeForYouList: Bool
     var query = ""
-    /// The app's own mixes, as on plain Jellyfin, instead of allstarr's.
-    var showsPlainMixes = false
 
     var body: some View {
         if showsMadeForYouList {
             NavigationStack {
-                MadeForYouContent(
-                    storedMixes: showsPlainMixes ? [] : HomePreviewData.storedMixes,
-                    mixes: showsPlainMixes ? HomePreviewData.feed.madeForYou : []
-                )
+                MadeForYouContent(storedMixes: HomePreviewData.storedMixes)
             }
             .environment(\.locale, Locale(identifier: "en_US"))
             .preferredColorScheme(.dark)

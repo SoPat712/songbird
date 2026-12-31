@@ -16,8 +16,10 @@ public protocol MusicLibraryHome: Sendable {
     func homeJumpBackIn() async throws -> [JumpBackInItem]
     /// Loads recent songs, when supported.
     func homeRecentPlays() async throws -> [RecentPlay]
-    /// Loads the newest and the most played albums, when supported.
-    func homeAlbums() async throws -> HomeAlbums
+    /// Loads the albums added last, when supported.
+    func homeNewestAlbums() async throws -> [AlbumSummary]
+    /// Loads the albums played most, when supported.
+    func homeMostPlayedAlbums() async throws -> [AlbumSummary]
     /// Loads what the Play now cards can start. `known` is the answer before this one: a server that has to list all its
     /// albums for it isn't asked for them again while that answer holds.
     func homePlayNow(known: HomePlayNow?, now: Date) async throws -> HomePlayNow
@@ -70,8 +72,11 @@ extension MusicLibraryHome {
     /// An unsupported recent-songs shelf has no items.
     public func homeRecentPlays() async throws -> [RecentPlay] { [] }
 
-    /// Unsupported album lists have no items.
-    public func homeAlbums() async throws -> HomeAlbums { HomeAlbums() }
+    /// An unsupported list of new albums has no items.
+    public func homeNewestAlbums() async throws -> [AlbumSummary] { [] }
+
+    /// An unsupported list of most played albums has no items.
+    public func homeMostPlayedAlbums() async throws -> [AlbumSummary] { [] }
 
     /// A server without an answer has no Play now cards of its own.
     public func homePlayNow(known: HomePlayNow?, now: Date) async throws -> HomePlayNow { HomePlayNow() }

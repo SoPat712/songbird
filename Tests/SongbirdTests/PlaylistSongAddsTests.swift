@@ -121,6 +121,26 @@ struct PlaylistSongAddsTests {
         #expect(server.songs == ["a"])
     }
 
+    /// A tap still waiting would take out the listener's old copy.
+    @Test func aSongThePlaylistHadIsNeitherAddedNorTakenOut() async {
+        server.songs = ["a"]
+        let server = server
+        let adds = PlaylistSongAdds(
+            server: .init(
+                had: { song in
+                    try await Task.sleep(for: .milliseconds(30))
+                    return song.id == "a"
+                }, add: { try await server.add($0.id) }, takeOut: { try await server.takeOut($0.id) },
+                holds: { server.songs.contains($0.id) }))
+        adds.tap(song("a"))
+        try? await Task.sleep(for: .milliseconds(10))
+        adds.tap(song("a"))
+        adds.tap(song("b"))
+        await adds.settle()
+        #expect(server.log == ["add b"])
+        #expect(adds.mark(for: "a") == nil && adds.mark(for: "b") == .added)
+    }
+
     @Test func aSongTakenOutOnThePageCanBeAddedAgain() async {
         let adds = adds()
         adds.tap(song("a"))

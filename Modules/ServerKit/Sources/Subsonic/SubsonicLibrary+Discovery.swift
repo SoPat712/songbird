@@ -174,16 +174,19 @@ extension SubsonicLibrary {
         }
     }
 
-    /// Returns the newest albums and the most played ones. Without either list the other still shows.
-    public func homeAlbums() async throws -> HomeAlbums {
+    /// Returns the newest albums.
+    public func homeNewestAlbums() async throws -> [AlbumSummary] {
         try await prepare()
-        guard capabilities.albumLists else { return HomeAlbums() }
-        async let newest = albums(listed: .newest)
-        async let frequent = try? albums(listed: .frequent)
-        let added = try await newest
+        guard capabilities.albumLists else { return [] }
+        return try await albums(listed: .newest).map(albumSummary)
+    }
+
+    /// Returns the most played albums.
+    public func homeMostPlayedAlbums() async throws -> [AlbumSummary] {
+        try await prepare()
+        guard capabilities.albumLists else { return [] }
         // Servers fill this list with albums nobody has played.
-        let played = (await frequent ?? []).filter(Self.wasPlayed)
-        return HomeAlbums(recentlyAdded: added.map(albumSummary), mostPlayed: played.map(albumSummary))
+        return try await albums(listed: .frequent).filter(Self.wasPlayed).map(albumSummary)
     }
 
     /// One of the server's own album lists. Lists of several folders are merged in the order the list has.
@@ -212,7 +215,7 @@ extension SubsonicLibrary {
     /// server has scanned its library again, or for a day. Without word of its scans it stands ten minutes.
     public func homePlayNow(known: HomePlayNow?, now: Date) async throws -> HomePlayNow {
         try await prepare()
-        async let favorites = try? favoriteSongs(startIndex: 0, limit: 1)
+        async let starred = favoriteSongs(startIndex: 0, limit: 1)
         let mark = await libraryMark()
         var answer: HomePlayNow
         if let known, let catalog = known.catalog, catalog.mark == mark,
@@ -223,9 +226,13 @@ extension SubsonicLibrary {
             answer = playNow(from: try await allAlbums(), now: now)
             answer.catalog = .init(mark: mark, readAt: now)
         }
-        answer.favorites = await favorites.flatMap { favorites in
-            favorites.total > 0
+        do {
+            let favorites = try await starred
+            answer.favorites =
+                favorites.total > 0
                 ? .init(count: favorites.total, artworkURL: favorites.songs.first?.track.artworkURL) : nil
+        } catch  where Self.isUnavailable(error) {
+            answer.favorites = nil
         }
         return answer
     }

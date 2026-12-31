@@ -57,6 +57,7 @@ final class PinPlayback {
     ) {
         guard !isLoading else { return }
         let accountID = accounts.currentAccountId
+        let libraries = accounts.currentLibrarySource.musicLibraryIDs
         let isOffline = OfflinePages.isOffline(accounts: accounts)
         isLoading = true
         // Taken before the songs load, so something else started meanwhile stays.
@@ -66,7 +67,7 @@ final class PinPlayback {
             do {
                 let songs =
                     isOffline
-                    ? await Self.onPhone(pin, accountID: accountID)
+                    ? await Self.onPhone(pin, accountID: accountID, libraries: libraries)
                     : try await Self.onServer(pin, connection: accounts.currentMusicConnection)
                 guard accountID == accounts.currentAccountId, player.playbackRequestToken == requestToken else {
                     return
@@ -140,11 +141,11 @@ final class PinPlayback {
         }
     }
 
-    private static func onPhone(_ pin: PlaylistPin, accountID: UUID?) async -> Songs {
+    private static func onPhone(_ pin: PlaylistPin, accountID: UUID?, libraries: [String]?) async -> Songs {
         let library = OnPhoneLibrary.shared
         switch pin {
         case .favorites:
-            let songs = await FavoriteSongs.saved(accountID: accountID)
+            let songs = await FavoriteSongs.saved(accountID: accountID, libraries: libraries)
             return Songs(tracks: library.index(accountID: accountID).playable(songs.map(\.track)))
         case .playlist(let playlist):
             let saved = library.playlist(id: playlist.id, summary: playlist, accountID: accountID)

@@ -131,7 +131,7 @@ struct PlaylistView: View {
             // Offline an edit can't be saved, and it only ended in "Couldn't save playlist".
             supportsEditing: accounts.musicFeatures.showsPlaylistEditing && !OfflinePages.isOffline(accounts: accounts),
             supportsPins: accounts.musicFeatures.showsPlaylistPins,
-            isWhole: model.nextStartIndex >= model.total
+            pageSongs: model.pageSongs
         )
         .songSelectionHost(selection, songs: model.rows.map(\.entry.song))
         .task(id: source) {
@@ -419,8 +419,7 @@ private struct PlaylistContent: View {
     var isReloadingInPlace = false
     var supportsEditing = true
     var supportsPins = true
-    /// All of its songs are on the page, not only the first pages of them.
-    var isWhole = true
+    var pageSongs = PlaylistPageSongs()
     @State private var adding = PlaylistAdding()
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.readingContentWidth) private var readingContentWidth
@@ -445,7 +444,7 @@ private struct PlaylistContent: View {
         ) { navigationControls }
         .modifier(
             PlaylistAddingHost(
-                adding: adding, playlist: summary, rows: rows, isWhole: isWhole,
+                adding: adding, playlist: summary, songs: pageSongs,
                 isOffered: supportsEditing && detail?.canEdit == true, isBusy: isEditing || isSaving, reload: retry)
         )
     }

@@ -49,6 +49,16 @@ struct JellyfinHomePlayNowTests {
         #expect(found == HomePlayNow(songTotal: 3))
     }
 
+    /// An answer is kept for an hour, so a missing part would leave the card out that long.
+    @Test func aQuestionThatFailsIsNotTakenForNoFavorites() async throws {
+        let transport = PlayNowTransport { query in
+            query["isfavorite"] == "true" ? "not json" : #"{"Items":[],"TotalRecordCount":3}"#
+        }
+        await #expect(throws: (any Error).self) {
+            try await library(transport).homePlayNow(known: nil, now: now)
+        }
+    }
+
     /// Jellyfin counts plays by song.
     @Test func mostPlayedAlbumsAddUpTheirSongsPlays() async throws {
         let transport = PlayNowTransport { query in
@@ -62,9 +72,8 @@ struct JellyfinHomePlayNowTests {
         }
         let library = library(transport)
 
-        let albums = try await library.homeAlbums()
-        #expect(albums.recentlyAdded.map(\.id) == ["new"])
-        #expect(albums.mostPlayed.map(\.id) == ["whole", "single"])
+        #expect(try await library.homeMostPlayedAlbums().map(\.id) == ["whole", "single"])
+        #expect(try await library.homeNewestAlbums().map(\.id) == ["new"])
     }
 
     @Test func theSongsOfSeveralAlbumsComeFromOneRequestInTheAlbumsOrder() async throws {
@@ -103,16 +112,18 @@ struct SubsonicHomePlayNowTests {
     @Test func theAlbumListIsReadAgainOnlyAfterTheServerScanned() async throws {
         let transport = PlayNowSubsonicTransport()
         let first = try await library(transport).homePlayNow(known: nil, now: now)
+        // A short page is followed by one more request, since some servers give fewer albums than asked for.
+        let oneRead = await transport.count(of: "getAlbumList2")
 
         // Another launch, with what the first one saved.
         let second = try await library(transport).homePlayNow(known: first, now: now.addingTimeInterval(3_600))
         #expect(second == first)
-        #expect(await transport.count(of: "getAlbumList2") == 1)
+        #expect(await transport.count(of: "getAlbumList2") == oneRead)
 
         await transport.scan()
         let third = try await library(transport).homePlayNow(known: first, now: now.addingTimeInterval(7_200))
         #expect(third.songTotal == 30)
-        #expect(await transport.count(of: "getAlbumList2") == 2)
+        #expect(await transport.count(of: "getAlbumList2") == 2 * oneRead)
     }
 
     /// An album played long ago can have a song that was played yesterday from a playlist.
