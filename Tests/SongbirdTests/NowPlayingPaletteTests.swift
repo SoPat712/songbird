@@ -29,23 +29,21 @@ struct NowPlayingPaletteTests {
         #expect(abs(grey.red - grey.blue) < 0.05)
     }
 
-    /// The times at 0.68 and "No lyrics for this song" at 0.6, over the ground each cover makes.
-    @Test(arguments: [
-        (1.0, 0.85, 0.2), (1.0, 0.6, 0.5), (0.2, 0.9, 0.4), (0.4, 0.7, 1.0), (0.9, 0.1, 0.1), (0.06, 0.4, 0.44),
-        (0.02, 0.05, 0.12), (0, 0, 0), (1, 1, 1),
-    ])
-    func smallTextReadsOverEveryCover(red: Double, green: Double, blue: Double) {
-        let palette = ArtworkPalette(
-            background: Color(.sRGB, red: red, green: green, blue: blue), primaryText: .white, secondaryText: .white,
-            isDark: true
-        ).nowPlaying
-        let ground = Metrics(palette.background)
-        for opacity in [0.6, 0.68] {
-            let lifted = opacity + (1 - opacity) * palette.smallTextLift
-            func over(_ channel: Double) -> Double { channel + (1 - channel) * lifted }
+    /// "No lyrics for this song" at 0.6 is the faintest text there is. 4.5 is what small text needs to be read; without
+    /// the lift a blue or violet cover left it at 3.2.
+    @Test(arguments: (0..<24).map { Double($0) / 24 })
+    func smallTextReadsOverACoverOfAnyColor(hue: Double) {
+        for (saturation, brightness) in [(1.0, 1.0), (1, 0.6), (0.7, 1), (0.4, 0.9), (0.1, 1)] {
+            let cover = ArtworkPalette(
+                background: Color(hue: hue, saturation: saturation, brightness: brightness), primaryText: .white,
+                secondaryText: .white, isDark: true)
+            let palette = cover.nowPlaying
+            let ground = Metrics(palette.background)
+            let opacity = 0.6 + 0.4 * palette.smallTextLift
+            func over(_ channel: Double) -> Double { channel + (1 - channel) * opacity }
             let text = Metrics(
                 Color(.sRGB, red: over(ground.red), green: over(ground.green), blue: over(ground.blue)))
-            #expect((text.luminance + 0.05) / (ground.luminance + 0.05) >= 4.9)
+            #expect((text.luminance + 0.05) / (ground.luminance + 0.05) >= 4.5)
         }
     }
 
