@@ -664,7 +664,7 @@ private struct SettingsContent: View {
             )
             .accessibilityHint("Shows the line being sung.")
         } else {
-            Menu {
+            SettingsRowMenu {
                 Picker(title, selection: setting) {
                     ForEach(LyricsCardSetting.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
@@ -1082,7 +1082,7 @@ private struct HeartActionRow: View {
     var body: some View {
         Group {
             if action != nil {
-                Menu {
+                SettingsRowMenu {
                     Picker(
                         "When you favorite a streaming song", selection: Binding(get: { action ?? .keep }, set: save)
                     ) {

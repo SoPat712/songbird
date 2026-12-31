@@ -315,7 +315,7 @@ private struct PlaybackSettingsContent: View {
     }
 
     private func qualityMenu(_ title: String, selection: Binding<StreamingQuality>) -> some View {
-        Menu {
+        SettingsRowMenu {
             Picker(title, selection: selection) {
                 ForEach(StreamingQuality.allCases, id: \.self) { quality in
                     Text(SettingsFormatting.qualityDescription(quality)).tag(quality)
@@ -351,7 +351,7 @@ private struct PlaybackSettingsContent: View {
             ? String(localized: "Mini player top row")
             : String(localized: "Mini player bottom row")
         let selection = miniPlayerRows[position]
-        return Menu {
+        return SettingsRowMenu {
             Picker(accessibilityTitle, selection: miniPlayerRow(position)) {
                 ForEach(miniPlayerRows.choices(for: position).filter { supportsLyrics || !$0.isLyric }, id: \.self) {
                     row in

@@ -84,6 +84,19 @@ struct PlaylistEntryLoadingTests {
         #expect(try await library.playlistUpdatedDate(id: "playlist") == created)
     }
 
+    /// A list the server makes itself can come with zero seconds for both of its dates.
+    @Test func aDateOfZeroSecondsIsNotShown() async throws {
+        let transport = PlaylistPageTransport { _, operation in
+            if operation == "GetItem" {
+                return
+                    #"{"Id":"playlist","Name":"Blend","Type":"Playlist","ChildCount":1,"DateCreated":"1970-01-01T00:00:00.0000000Z","DateLastMediaAdded":"1970-01-01T00:00:00Z"}"#
+            }
+            return #"{"Items":[{"Id":"song","PlaylistItemId":"entry","Name":"Song"}],"TotalRecordCount":1}"#
+        }
+        let presentation = try await makeLibrary(transport).playlistPresentation(id: "playlist")
+        #expect(presentation.updatedDate == nil)
+    }
+
     @Test func overlappingPagesAdvanceByRawCountAndKeepExistingOccurrences() async throws {
         let transport = PlaylistPageTransport { request, _ in
             if try playlistPageQuery(request)["startIndex"] == ["0"] {

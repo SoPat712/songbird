@@ -178,7 +178,7 @@ private struct StorageSettingsContent: View {
         _ title: String, accessibilityTitle: String, selection: Binding<Limit>, choices: [Limit],
         name: @escaping (Limit) -> String
     ) -> some View {
-        Menu {
+        SettingsRowMenu {
             Picker(accessibilityTitle, selection: selection) {
                 ForEach(choices, id: \.self) { choice in
                     Text(name(choice)).tag(choice)

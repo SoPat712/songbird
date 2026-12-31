@@ -13,6 +13,16 @@ extension ArtworkPalette {
         )
     }
 
+    /// How much closer to solid small text comes on this ground (`dimmedColorLift`). See-through white is made for dark
+    /// covers: over the lightest grounds the player has, the times and the artist fell to a contrast of 3.3.
+    public var smallTextLift: Double {
+        guard isDark else { return 0 }
+        let ground = background.resolve(in: EnvironmentValues())
+        let luminance = ArtworkColorMath.relativeLuminance(
+            .init(red: Double(ground.red), green: Double(ground.green), blue: Double(ground.blue)))
+        return min(1, max(0, (luminance - 0.03) / 0.06)) * 0.4
+    }
+
     /// A deep, slightly cool neutral for Now Playing without artwork.
     public static var nowPlayingFallback: ArtworkPalette {
         ArtworkPalette(

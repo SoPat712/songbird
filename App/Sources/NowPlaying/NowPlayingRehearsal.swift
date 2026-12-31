@@ -173,7 +173,7 @@ private struct NowPlayingRehearsalParts {
                 .foregroundStyle(palette.primaryText)
                 .environment(BrowseRouter())
                 .environment(NowPlayingSongSwipe())
-                .environment(\.lyricsArtworkPalette, palette)
+                .playerPalette(palette)
                 .environment(\.nowPlayingStillness, NowPlayingStillness())
                 .environment(\.nowPlayingScrubPreview, NowPlayingScrubPreview()))
     }

@@ -59,6 +59,13 @@ extension EnvironmentValues {
     }
 }
 
+extension View {
+    /// The colors of the song that plays, for everything on the player: small text reads on a light ground too.
+    func playerPalette(_ palette: ArtworkPalette) -> some View {
+        environment(\.lyricsArtworkPalette, palette).environment(\.dimmedColorLift, palette.smallTextLift)
+    }
+}
+
 /// Controls lyric row visibility independently of playback styling.
 extension EnvironmentValues {
     /// Whether Now Playing shows the lyrics. Hidden behind the cover or Up next they stay built but rest: the sung
