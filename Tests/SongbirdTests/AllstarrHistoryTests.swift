@@ -329,6 +329,13 @@ struct AllstarrHistoryTests {
         let requests = historyRequests.withLock { $0 }
         #expect(requests == 1)
         #expect(await transport.requests.count == 2)
+
+        // Without Jump back in, the history is all that is asked for.
+        let recentOnly = await JellyfinLibrary(connection: connection, transport: transport)
+            .homeListeningHistory(history, includesJumpBackIn: false)
+        #expect(recentOnly.recentlyPlayed == [])
+        #expect(recentOnly.jumpBackIn == nil)
+        #expect(await transport.requests.count == 2)
     }
 
     private static let historyJSON = #"""

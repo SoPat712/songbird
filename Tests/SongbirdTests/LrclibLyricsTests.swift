@@ -275,6 +275,15 @@ struct LrclibLyricsTests {
         #expect(asked == ["one", "two"])
         #expect(world.server.requests.map { $0.url?.query()?.contains("track_name=two") } == [true])
         #expect(world.lrclib.bestRemembered(for: songs[1], beside: nil)?.timing == .line)
+
+        // A pause empties the list. Playing on asks nobody again.
+        prefetcher.update(songs: []) { _ in nil }
+        prefetcher.update(songs: songs) { id in
+            asked.append(id)
+            return nil
+        }
+        await prefetcher.task?.value
+        #expect(asked == ["one", "two"])
     }
 
     @Test func aSongWithoutATitleOrLongerThanAnHourIsNotAskedAbout() throws {
@@ -290,17 +299,20 @@ struct LrclibLyricsTests {
 
     /// allstarr asks LRCLIB and others by itself.
     @Test(arguments: [false, true])
-    func onlyServersWithoutAllstarrUseIt(isAllstarr: Bool) throws {
+    func onlyServersWithoutAllstarrUseIt(isAllstarr: Bool) async throws {
         let world = try LrclibWorld(answers: [])
         let database = try AppDatabase.makeInMemory()
-        _ = try database.save(
+        let account = try database.save(
             Account(
                 serverId: "server", serverName: "Music", userId: "listener", userName: "Listener",
                 addresses: [#require(URL(string: "https://music.example.test"))], isAllstarr: isAllstarr))
+        try database.setCurrentAccountId(account.id)
         let identity = ClientIdentity(version: "test", deviceName: "Tests", deviceId: "device")
+        let tokens = InMemoryTokenStore()
+        try tokens.setToken("saved-token", for: account.id)
         let accounts = AccountManager(
-            database: database, tokens: InMemoryTokenStore(),
-            identity: identity, auth: JellyfinAuthClient(identity: identity))
+            database: database, tokens: tokens, identity: identity, auth: JellyfinAuthClient(identity: identity))
+        await accounts.load(waitForCapabilityRefresh: false)
         #expect(accounts.currentAccountId != nil)
         #expect(accounts.canUseLrclib == !isAllstarr)
         #expect((accounts.lrclibSong(for: world.track, lrclib: world.lrclib) == nil) == isAllstarr)

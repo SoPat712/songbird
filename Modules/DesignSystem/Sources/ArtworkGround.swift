@@ -191,6 +191,9 @@ public struct ArtworkGround: View {
 
 /// The same colors, low and still behind a page's top bar, for when the page's own ground has scrolled away.
 public struct ArtworkBarGround: View {
+    /// From the top of the screen to where its colors have gone.
+    public static let height: CGFloat = 190
+
     let covers: [URL]?
     let item: String?
     let openedFrom: URL?

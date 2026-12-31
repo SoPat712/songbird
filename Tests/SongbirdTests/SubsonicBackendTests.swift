@@ -483,12 +483,10 @@ struct SubsonicBackendTests {
         let transport = SubsonicFixtureTransport(responses: ["getAlbumList2": albums])
         let library = SubsonicLibrary(connection: connection(transport: transport))
 
-        let lists = try await library.homeAlbums()
-
-        #expect(lists.recentlyAdded.map(\.id) == ["one", "two", "three"])
-        #expect(lists.mostPlayed.map(\.id) == ["one"])
+        #expect(try await library.homeNewestAlbums().map(\.id) == ["one", "two", "three"])
+        #expect(try await library.homeMostPlayedAlbums().map(\.id) == ["one"])
         let requests = await transport.requests.filter { $0.endpoint == "getAlbumList2" }
-        #expect(Set(requests.compactMap { $0.query["type"]?.first }) == ["newest", "frequent"])
+        #expect(requests.compactMap { $0.query["type"]?.first } == ["newest", "frequent"])
     }
 
     @Test func repeatedPlaylistSongsHaveDistinctEntriesAndMoveByPosition() async throws {

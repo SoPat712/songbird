@@ -12,6 +12,8 @@ final class SongFavoriteMemory {
     /// Two people of one server share its song ids, not their favorites.
     private var accountID: UUID?
     private var known: [String: Bool] = [:]
+    /// How many times a song was made a favorite or taken off here. A count of them the server gave earlier is old then.
+    @ObservationIgnored private(set) var changes = 0
     @ObservationIgnored private let limit: Int
 
     init(limit: Int = 200) {
@@ -22,6 +24,12 @@ final class SongFavoriteMemory {
     func songs(of accountID: UUID?) -> [String: Bool] {
         guard let accountID, accountID == self.accountID else { return [:] }
         return known
+    }
+
+    /// Notes what the listener has just chosen, where `note` is for what a server said.
+    func noteChange(_ isFavorite: Bool, songID: String, accountID: UUID) {
+        note(isFavorite, songID: songID, accountID: accountID)
+        changes += 1
     }
 
     func note(_ isFavorite: Bool, songID: String, accountID: UUID) {

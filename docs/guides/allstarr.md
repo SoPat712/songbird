@@ -30,8 +30,8 @@ the song's menu, or report a problem to whoever runs the server.
 when your server offers the karaoke model: download the model in Settings, under Karaoke, and open Songbird again. Then
 tap the microphone in Now Playing.
 
-**Smaller things.** Now Playing shows which service a song comes from, sharing a song shares a link to
-its page on song.link, and your server does the scrobbling.
+**Smaller things.** Now Playing shows which service a song comes from, you can share a song's link at any service that
+has it, and your server does the scrobbling.
 
 ## Set it up
 

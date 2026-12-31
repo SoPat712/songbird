@@ -1403,8 +1403,7 @@ struct DebugFixtureScreen: View {
             case "fixture-for-you": ForYouFixtureScreen()
             case "fixture-listening":
                 ListeningFixtureScreen(hasError: route.query == "error", opensAtEnd: route.query == "rows")
-            case "fixture-made-for-you":
-                HomeFixtureScreen(showsMadeForYouList: true, showsPlainMixes: route.query == "plain")
+            case "fixture-made-for-you": HomeFixtureScreen(showsMadeForYouList: true)
             case "fixture-stems-benchmark": DebugStemsBenchmarkScreen()
             case "fixture-karaoke": DebugKaraokeScreen()
             case "fixture-karaoke-ui", "fixture-karaoke-nolyrics":

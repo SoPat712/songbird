@@ -11,20 +11,23 @@ struct LyricsPictureMenuButton: View {
     @Environment(PlayerController.self) private var player
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
 
-    private var hasLyrics: Bool {
-        guard accounts.musicFeatures.showsLyrics else { return false }
-        // A Subsonic server doesn't say which songs have lyrics, so there only the playing one is known.
-        if player.currentTrack?.id == song.id, PlayingLyrics.current?.lyrics != nil { return true }
-        return factsStore?.facts(for: song.id)?.lyrics.available == true || song.hasLyrics
-    }
-
     var body: some View {
-        if hasLyrics {
+        if Self.isOffered(for: song, accounts: accounts, player: player, factsStore: factsStore) {
             Button {
                 present(.lyricsPicture)
             } label: {
                 Label("Lyrics as a Picture", systemImage: "quote.bubble")
             }
         }
+    }
+
+    /// Only for a song known to have lyrics.
+    static func isOffered(
+        for song: LibraryTrack, accounts: AccountManager, player: PlayerController, factsStore: ItemFactsStore?
+    ) -> Bool {
+        guard accounts.musicFeatures.showsLyrics else { return false }
+        // A Subsonic server doesn't say which songs have lyrics, so there only the playing one is known.
+        if player.currentTrack?.id == song.id, PlayingLyrics.current?.lyrics != nil { return true }
+        return factsStore?.facts(for: song.id)?.lyrics.available == true || song.hasLyrics
     }
 }

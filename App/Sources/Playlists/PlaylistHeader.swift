@@ -44,11 +44,10 @@ private struct DetailWords<Lines: View>: View {
     let facts: String
     let isLoadingFacts: Bool
     @ViewBuilder let lines: Lines
-    @Environment(\.detailAlignment) private var alignment
 
     var body: some View {
-        VStack(alignment: alignment, spacing: 4) {
-            VStack(alignment: alignment, spacing: 4) {
+        DetailLines(spacing: 4) {
+            DetailLines(spacing: 4) {
                 DetailTitle(title: title)
                 DetailFacts(facts: facts, isLoading: isLoadingFacts)
             }
@@ -84,43 +83,94 @@ struct PlaylistSortLine: View {
     }
 }
 
-/// What can be done with the playlist itself, in small buttons under Play. They stand side by side, scroll where they
-/// don't fit, and wrap at the accessibility text sizes.
-struct PlaylistActionChips<Chips: View>: View {
+/// What can be done with the playlist itself, in small buttons under Play. They stay on one line: set a little smaller
+/// where that takes it, and on a narrow phone without the last, which the page's menu has too. Only the accessibility
+/// text sizes take more lines.
+struct PlaylistActionChips<Chips: View, Last: View>: View {
     @ViewBuilder let chips: Chips
+    @ViewBuilder let last: Last
     @Environment(\.detailAlignment) private var alignment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
+        // Less than the gaps between them: closer pieces of glass run into each other.
+        GlassEffectContainer(spacing: 4) {
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: alignment, spacing: 10) { chips }
+                DetailFlow(spacing: 10, lineSpacing: 10, isCentered: alignment == .center) {
+                    chips
+                    last
+                }
+                .labelStyle(PlaylistChipLabelStyle(size: 14))
             } else {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { chips }
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) { chips }
-                    }
-                    .scrollIndicators(.hidden)
-                    .scrollClipDisabled()
+                    line(size: 14, spacing: 6, showsLast: true)
+                    line(size: 13, spacing: 5, showsLast: true)
+                    line(size: 14, spacing: 6, showsLast: false)
+                    line(size: 13, spacing: 5, showsLast: false)
                 }
             }
         }
-        .labelStyle(PlaylistChipLabelStyle())
         .menuStyle(.button)
         .buttonStyle(.glass)
         .buttonBorderShape(.capsule)
         .tint(nil)
         .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
     }
+
+    private func line(size: CGFloat, spacing: CGFloat, showsLast: Bool) -> some View {
+        HStack(spacing: spacing) {
+            chips
+            if showsLast { last }
+        }
+        .labelStyle(PlaylistChipLabelStyle(size: size))
+    }
 }
 
 private struct PlaylistChipLabelStyle: LabelStyle {
+    let size: CGFloat
+
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) {
-            configuration.icon
-            configuration.title.fixedSize()
+        PlaylistChipLabel(title: configuration.title, icon: configuration.icon, size: size)
+    }
+}
+
+private struct PlaylistChipLabel<Title: View, Icon: View>: View {
+    let title: Title
+    let icon: Icon
+    @ScaledMetric private var size: CGFloat
+
+    init(title: Title, icon: Icon, size: CGFloat) {
+        self.title = title
+        self.icon = icon
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .subheadline)
+    }
+
+    var body: some View {
+        HStack(spacing: size * 0.22) {
+            icon.imageScale(.small)
+            title.fixedSize()
         }
-        .font(.subheadline.weight(.semibold))
+        .font(.system(size: size, weight: .semibold))
+    }
+}
+
+/// Edit, and Done while the playlist is being edited. As wide as the longer word, so the row stays as it is between them.
+struct PlaylistEditChip: View {
+    let isEditing: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            Label {
+                ZStack {
+                    Text("Edit").opacity(isEditing ? 0 : 1)
+                    Text("Done").opacity(isEditing ? 1 : 0)
+                }
+            } icon: {
+                Image(systemName: isEditing ? "checkmark" : "pencil")
+            }
+        }
+        .accessibilityLabel(
+            isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
     }
 }

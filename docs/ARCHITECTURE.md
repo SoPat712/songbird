@@ -19,7 +19,7 @@ and workspace get generated from that, so they're never committed.
 | Module | Responsibility |
 | --- | --- |
 | `SongbirdModels` | Protocol-neutral domain types shared by everything: songs, albums, artists, playlists, lyrics, server capabilities, widget snapshots. |
-| `ServerKit` | Talking to servers: the `MusicServer` abstraction with Jellyfin, OpenSubsonic and allstarr implementations, sign-in and Quick Connect, address probing, certificate trust, the keychain token store, network monitoring, and caches for lyrics and item details. |
+| `ServerKit` | Talking to servers: the `MusicServer` abstraction with Jellyfin, OpenSubsonic and allstarr implementations, sign-in and Quick Connect, address probing, certificate trust, the keychain token store, network monitoring, lyrics from LRCLIB, and caches for lyrics and item details. |
 | `JellyfinAPI` | Jellyfin client generated from Jellyfin's OpenAPI document (`APIs/jellyfin`). |
 | `AllstarrAPI` | allstarr client generated from its OpenAPI document (`APIs/allstarr`). |
 | `SubsonicAPI` | Subsonic and OpenSubsonic client, adapted from [SwiftSonic](https://github.com/MathieuDubart/SwiftSonic) (MIT, license in the folder). |

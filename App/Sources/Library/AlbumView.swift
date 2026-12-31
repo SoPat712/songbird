@@ -581,7 +581,7 @@ struct AlbumContent: View {
                         .disabled(!canShowArtist)
                 }
                 Section {
-                    PinMenuItems(pin: .album(album))
+                    PinMenuItems(page: PagePins(.album(album), openedAs: .album(summary)))
                     AlbumDownloadMenuItems(album: album, detail: detail)
                     AlbumLibraryMenuItems(album: album, place: .row, report: reportLibraryFailure)
                 }
@@ -784,7 +784,6 @@ private struct AlbumHeader: View {
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.detailSearchOrigin) private var searchOrigin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.detailAlignment) private var alignment
     @ScaledMetric(relativeTo: .body) private var artistSize = 17
 
     private var keep: ItemFacts.Keep? { factsStore?.keep(for: detail?.tracks.map(\.id) ?? []) }
@@ -802,7 +801,7 @@ private struct AlbumHeader: View {
     }
 
     private var information: some View {
-        VStack(alignment: alignment, spacing: 0) {
+        DetailLines {
             DetailTitle(
                 title: MediaTitleFormatting.album(summary.title),
                 kind: String(localized: "ALBUM", comment: "Album detail header."))
@@ -825,7 +824,6 @@ private struct AlbumHeader: View {
             HStack(spacing: 5) {
                 Text(MediaTitleFormatting.artist(summary.artist))
                     .font(.system(size: artistSize, weight: .semibold))
-                    .multilineTextAlignment(alignment.textAlignment)
                 Image(systemName: "chevron.right")
                     .font(.system(size: artistSize * 0.68, weight: .semibold))
                     .foregroundStyle(Color.primary.dimmed(0.75))

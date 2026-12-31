@@ -27,6 +27,8 @@ struct ArtistView: View {
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         let artist = model.detail?.summary ?? summary
         let follow = followAction(artist: place?.whole ?? artist, source: source, connection: connection?.jellyfin)
+        // At one service the pin is still the artist's, and not that service's part of them.
+        let pins = place.map { PagePins(.artist($0.whole)) } ?? PagePins(.artist(artist), openedAs: .artist(summary))
         // Offline the page is what the phone kept of the artist, and only the songs on the phone play.
         let isOffline = OfflinePages.isOffline(accounts: accounts)
         let onPhone = isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil
@@ -55,7 +57,7 @@ struct ArtistView: View {
             // With allstarr's follow, that is the artist's favorite control: allstarr follows every favourited artist,
             // from any app, so a star would be the same action twice.
             favorite: follow == nil ? favoriteAction(source: source) : nil,
-            pinnable: PlaylistPin.artist(place?.whole ?? artist).isOffered(by: accounts) ? place?.whole ?? artist : nil,
+            pins: pins.isOffered(by: accounts) ? pins : nil,
             playTopSong: { index in
                 guard currentSource == source, openedSource == source,
                     let detail = model.detail, detail.topSongs.indices.contains(index)

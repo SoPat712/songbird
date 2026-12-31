@@ -11,26 +11,47 @@ import SwiftUI
 final class SongFeedback {
     static let shared = SongFeedback()
 
-    private var trackId: String?
+    /// Accounts on the same server know a song by the same id, and each has its own opinion of it.
+    struct Song: Equatable {
+        let accountId: UUID?
+        let trackId: String
+    }
+
+    private var song: Song?
     private var said: AllstarrTrackFeedback?
+    /// The request whose answer counts. An earlier one can come in later, about another song or from before a tap.
+    @ObservationIgnored private var latest = 0
 
-    func kind(for trackId: String) -> AllstarrTrackFeedback.Kind? { self.trackId == trackId ? said?.kind : nil }
+    func kind(for song: Song) -> AllstarrTrackFeedback.Kind? { self.song == song ? said?.kind : nil }
 
-    func load(_ trackId: String, from service: AllstarrService) async {
-        guard let answer = try? await service.feedback(on: trackId) else { return }
-        self.trackId = trackId
+    func load(_ song: Song, from service: AllstarrService) async {
+        let request = begin(song)
+        guard let answer = try? await service.feedback(on: song.trackId), request == latest else { return }
         said = answer
     }
 
+    private func begin(_ song: Song) -> Int {
+        if self.song != song {
+            self.song = song
+            said = nil
+        }
+        latest += 1
+        return latest
+    }
+
     /// Says `kind` about the song, or takes it back when that is what holds already.
-    func toggle(_ kind: AllstarrTrackFeedback.Kind, on trackId: String, at service: AllstarrService) async {
-        let isTakenBack = self.kind(for: trackId) == kind
+    func toggle(_ kind: AllstarrTrackFeedback.Kind, on song: Song, at service: AllstarrService) async {
+        let isTakenBack = self.kind(for: song) == kind
+        _ = begin(song)
         do {
-            guard let answer = try await service.setFeedback(isTakenBack ? nil : kind, on: trackId) else {
+            guard let answer = try await service.setFeedback(isTakenBack ? nil : kind, on: song.trackId) else {
                 throw AllstarrServiceError.notFound
             }
-            self.trackId = trackId
-            said = answer
+            if self.song == song {
+                // What a menu opened meanwhile asked for may be from before the change.
+                latest += 1
+                said = answer
+            }
             Self.confirm(answer)
         } catch {
             QueueConfirmation.show(
@@ -58,7 +79,7 @@ final class SongFeedback {
 /// "More Like This" and "Not for Me" side by side in the player's menu. The one that holds is filled, and a second tap
 /// takes it back.
 struct SongFeedbackButtons: View {
-    let trackId: String
+    let song: SongFeedback.Song
     let service: @MainActor () -> AllstarrService?
     private var feedback: SongFeedback { .shared }
 
@@ -67,17 +88,17 @@ struct SongFeedbackButtons: View {
             button(.more, String(localized: "More Like This"), symbol: "hand.thumbsup")
                 .onAppear {
                     guard let service = service() else { return }
-                    Task { await feedback.load(trackId, from: service) }
+                    Task { await feedback.load(song, from: service) }
                 }
             button(.less, String(localized: "Not for Me"), symbol: "hand.thumbsdown")
         }
     }
 
     private func button(_ kind: AllstarrTrackFeedback.Kind, _ title: String, symbol: String) -> some View {
-        let holds = feedback.kind(for: trackId) == kind
+        let holds = feedback.kind(for: song) == kind
         return Button {
             guard let service = service() else { return }
-            Task { await feedback.toggle(kind, on: trackId, at: service) }
+            Task { await feedback.toggle(kind, on: song, at: service) }
         } label: {
             Label(title, systemImage: holds ? "\(symbol).fill" : symbol)
         }

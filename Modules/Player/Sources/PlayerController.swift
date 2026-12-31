@@ -266,7 +266,7 @@ public final class PlayerController {
     /// The earlier queue that has the album or playlist Clear took out of this one.
     @ObservationIgnored private var clearedAs: UUID?
     /// The copy the last Clear left, and the song that was playing then.
-    @ObservationIgnored private var clearedCopy: (id: UUID, entryID: UUID)?
+    @ObservationIgnored private var clearedCopy: (id: UUID, entryID: UUID, upcoming: Set<UUID>)?
     @ObservationIgnored private var libraryTrackIDs: [String: String] = [:]
     // Prepared audio can still use an older ID after the latest map changes.
     @ObservationIgnored private var replacedTrackIDs: [String: String] = [:]
@@ -828,10 +828,14 @@ public final class PlayerController {
     }
 
     /// Keeps the queue as it is before Clear takes songs out of it. Both Clear buttons pressed during one song leave one
-    /// copy, the first, which has all of them.
+    /// copy, the first, which has all of them. The copy then stays when what is left of the queue is kept too.
     func keepBeforeClear() {
-        guard let entryID = queue.current?.id, clearedCopy?.entryID != entryID else { return }
-        clearedCopy = (id: keep(savedQueue()), entryID: entryID)
+        guard let entryID = queue.current?.id else { return }
+        let upcoming = Set((queue.playingNext + queue.continuePlaying).map(\.id))
+        if clearedCopy?.entryID != entryID || clearedCopy?.upcoming.isSuperset(of: upcoming) != true {
+            clearedCopy = (id: keep(savedQueue()), entryID: entryID, upcoming: upcoming)
+        }
+        clearedAs = clearedCopy?.id
     }
 
     /// Reads or changes what is stored of the earlier queues, after the saves already under way, and shows the result.
@@ -1493,7 +1497,6 @@ public final class PlayerController {
         if deferUntilQueueRestored({ $0.clearContinuePlaying() }) { return }
         guard !queue.continuePlaying.isEmpty || contextIsLoading else { return }
         keepBeforeClear()
-        clearedAs = clearedCopy?.id
         queue.clearContinuePlaying()
         let offersAutoplay = accounts.map { $0.currentMusicCapabilities?.similarTracks == true } ?? true
         if queue.isAutoplayOn, queue.repeatMode == .all, offersAutoplay {
@@ -3052,8 +3055,7 @@ public final class PlayerController {
 
     private func persistQueue() {
         guard let accountId, queueRestoreId == nil else { return }
-        // Signing out has removed the account's queue; the one still here would bring it back.
-        if let accounts, !accounts.accounts.contains(where: { $0.id == accountId }) { return }
+        guard isSignedIn(to: accountId) else { return }
         let saved = savedQueue()
         let previousQueue = savedQueues[accountId]
         let structureChanged =
@@ -3066,10 +3068,16 @@ public final class PlayerController {
         let writer = queueWriter
         let structure = structureChanged ? saved : nil
         let previous = persistenceTask
-        persistenceTask = Task.detached(priority: .utility) {
+        persistenceTask = Task.detached(priority: .utility) { [weak self] in
             await previous?.value
+            guard await self?.isSignedIn(to: accountId) != false else { return }
             await writer.save(structure: structure, checkpoint: checkpoint, accountId: accountId)
         }
+    }
+
+    /// Signing out removes the account's queue. The one still here, or a save still waiting, would bring it back.
+    private func isSignedIn(to accountId: UUID) -> Bool {
+        accounts?.accounts.contains { $0.id == accountId } ?? true
     }
 
     private func saveSetting<T: Encodable & Sendable>(_ value: T, forKey key: String) {
