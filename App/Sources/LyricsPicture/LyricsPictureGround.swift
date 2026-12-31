@@ -33,7 +33,7 @@ enum LyricsPictureGround {
         // So few colors over so many pixels show as steps without it.
         let dither = CIFilter.dither()
         dither.inputImage = colors
-        dither.intensity = 0.02
+        dither.intensity = 0.003
         guard let output = dither.outputImage else { return nil }
         return CIContext(options: [.cacheIntermediates: false])
             .createCGImage(output, from: CGRect(origin: .zero, size: size), format: .RGBA8, colorSpace: space)
