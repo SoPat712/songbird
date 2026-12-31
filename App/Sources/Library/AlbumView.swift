@@ -581,7 +581,7 @@ struct AlbumContent: View {
                         .disabled(!canShowArtist)
                 }
                 Section {
-                    PinMenuItems(pin: .album(album))
+                    PinMenuItems(page: PagePins(.album(album), openedAs: .album(summary)))
                     AlbumDownloadMenuItems(album: album, detail: detail)
                     AlbumLibraryMenuItems(album: album, place: .row, report: reportLibraryFailure)
                 }

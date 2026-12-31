@@ -19,8 +19,8 @@ struct ArtistContent: View {
     let radio: @MainActor () -> Void
     /// The artist's star; nil where Follow stands in its place.
     var favorite: ArtistFavoriteAction?
-    /// The artist the menu at the top pins; nil where artists can't be pinned.
-    var pinnable: ArtistSummary?
+    /// What the menu at the top pins; nil where artists can't be pinned.
+    var pins: PagePins?
     let playTopSong: @MainActor (Int) -> Void
     /// Opens the page with everything one of the rows of covers holds.
     let showAll: @MainActor (ArtistShelf) -> Void
@@ -92,7 +92,7 @@ struct ArtistContent: View {
                     .disabled(detail == nil || findSong == nil)
                     .accessibilityLabel("Find a song by \(name)")
                 }
-                if let pinnable { ToolbarItem(placement: .topBarTrailing) { ArtistPinMenu(artist: pinnable) } }
+                if let pins { ToolbarItem(placement: .topBarTrailing) { ArtistPinMenu(page: pins) } }
             }
     }
 

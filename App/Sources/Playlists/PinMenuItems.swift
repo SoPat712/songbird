@@ -5,18 +5,22 @@ import SwiftUI
 
 /// "Pin to Top", or "Unpin" and "Edit Pins" for what is pinned already: the same in every menu that has them.
 struct PinMenuItems: View {
-    let pin: PlaylistPin
+    let page: PagePins
     @Environment(AccountManager.self) private var accounts
     @Environment(PinnedPlaylists.self) private var pins: PinnedPlaylists?
 
+    init(pin: PlaylistPin) { page = PagePins(pin) }
+    init(page: PagePins) { self.page = page }
+
     var body: some View {
-        if let pins, pin.isOffered(by: accounts) {
-            let isPinned = pins.isPinned(pin.id)
+        if let pins, let pin = page.toPin, page.isOffered(by: accounts) {
+            let pinned = page.pinned(among: pins.pins)
+            let isPinned = !pinned.isEmpty
             Button(
                 isPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"),
                 systemImage: isPinned ? "pin.slash" : "pin"
             ) {
-                if isPinned { pins.unpin(pin.id) } else { pins.pin(pin) }
+                if isPinned { pinned.forEach { pins.unpin($0.id) } } else { pins.pin(pin) }
             }
             if isPinned {
                 Button("Edit Pins", systemImage: "arrow.up.arrow.down") { pins.showsEditor = true }
@@ -25,25 +29,25 @@ struct PinMenuItems: View {
     }
 }
 
-extension PlaylistPin {
+extension PagePins {
     /// Whether a menu offers to pin it: where the server keeps pins, and where its page opens again after a restart.
     @MainActor
-    func isOffered(by accounts: AccountManager) -> Bool { accounts.musicFeatures.showsPlaylistPins && isPinnable }
+    func isOffered(by accounts: AccountManager) -> Bool { accounts.musicFeatures.showsPlaylistPins && toPin != nil }
 }
 
 /// The artist page's "…" where Follow has taken the place of Favorite and only the pin is left for it.
 struct ArtistPinMenu: View {
-    let artist: ArtistSummary
+    let page: PagePins
 
     var body: some View {
         Menu {
-            PinMenuItems(pin: .artist(artist))
+            PinMenuItems(page: page)
         } label: {
             Image(systemName: "ellipsis")
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityHidden(true)
         }
-        // The page's accent would color the dots; a bar button takes its color from the photo under it.
+        // The page's accent would color the dots, as it would the other buttons in the bar.
         .tint(nil)
         .accessibilityLabel("More artist actions")
     }
