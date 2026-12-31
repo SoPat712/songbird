@@ -582,26 +582,16 @@ private final class AddToPlaylistModel {
         isSaving = true
         defer { if generation == request { isSaving = false } }
         do {
-            var seen: Set<String> = []
-            let ids = songs.map(\.id).filter { seen.insert($0).inserted }
+            let ids = songs.map(\.id)
             // Only a list read from the server just now tells a playlist this makes from one that was there.
             let known = isLoading || hasLoadError ? nil : Set(playlists.map(\.id))
-            let result = try await PlaylistCreation.shared.create(
-                named: name, accountID: cacheAccountID, known: known,
-                list: { try await library.playlistsForAdding() },
-                make: { try await library.createPlaylist(named: name, itemIds: ids) })
-            if result.wasFound {
-                let (_, missing) = try await PlaylistAdditions.check(ids, in: result.playlist.id, library: library)
-                if !missing.isEmpty {
-                    try await PlaylistAdditions.write(missing, to: result.playlist.id, library: library)
-                }
-            }
-            PlaylistListChanges.shared.changed()
+            let playlist = try await PlaylistAdditions.create(
+                named: name, songIDs: ids, accountID: cacheAccountID, known: known, library: library)
             guard generation == request else { return false }
-            members[result.playlist.id] = Set(ids)
-            if !playlists.contains(where: { $0.id == result.playlist.id }) { playlists.insert(result.playlist, at: 0) }
-            marks.unmark(result.playlist.id)
-            marks.noteAdded(result.playlist)
+            members[playlist.id] = Set(ids)
+            if !playlists.contains(where: { $0.id == playlist.id }) { playlists.insert(playlist, at: 0) }
+            marks.unmark(playlist.id)
+            marks.noteAdded(playlist)
             return marks.isEmpty
         } catch {
             guard generation == request, !Task.isCancelled else { return false }

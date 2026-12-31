@@ -144,6 +144,21 @@ struct SubsonicServerDifferencesTests {
         #expect(try await server.library().createPlaylist(named: "Mix", itemIds: ["a"]).id == "new")
     }
 
+    /// What was chosen from another list may have a song twice.
+    @MainActor @Test func aPlaylistIsMadeWithEachSongOnceInTheOrderGiven() async throws {
+        let server = StubSubsonicServer { request in
+            guard request.endpoint == "createPlaylist" else { return nil }
+            return .payload(#""playlist":{"id":"new","name":"Night Drive · Jazz"}"#)
+        }
+        let made = try await PlaylistAdditions.create(
+            named: "Night Drive · Jazz", songIDs: ["b", "a", "b", "c"], accountID: nil, known: [],
+            library: server.library())
+        #expect(made.id == "new")
+        let request = try #require(server.requests(to: "createPlaylist").first)
+        #expect(request.values["name"] == ["Night Drive · Jazz"])
+        #expect(request.values["songId"] == ["b", "a", "c"])
+    }
+
     @Test func pagesShorterThanAskedForDoNotEndTheCatalog() async throws {
         let server = StubSubsonicServer { request in
             guard request.endpoint == "getAlbumList2", let offset = request.offset else { return nil }
