@@ -299,6 +299,39 @@ struct EarlierQueuesTests {
         #expect(player.queue.continuePlaying.map(\.track) == Array(first[2...]))
     }
 
+    @Test func songsQueuedByHandComeBackAfterClearAndAnotherAlbum() async throws {
+        let first = songs("First")
+        let queued = songs("Queued", 2)
+        let fixture = try await fixture(first + queued + songs("Second"))
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(first, context: album("First"))
+        player.playLast(queued)
+        player.clearPlayingNext()
+        player.play(songs("Second"), context: album("Second"))
+        await player.flushPersistence()
+        // What was left of the album, and all of it as it was before Clear.
+        #expect(Set(player.earlierQueues.map(\.songCount)) == [4, 6])
+
+        try await bringBack(try #require(player.earlierQueues.first { $0.songCount == 6 }), in: player)
+        #expect(player.queue.playingNext.map(\.track) == queued)
+    }
+
+    @Test func songsQueuedAfterOneClearComeBackAfterTheNext() async throws {
+        let first = songs("First")
+        let queued = songs("Queued", 2)
+        let fixture = try await fixture(first + queued)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(first, context: album("First"))
+        player.clearContinuePlaying()
+        player.playLast(queued)
+        player.clearPlayingNext()
+        await player.flushPersistence()
+        try await bringBack(try #require(player.earlierQueues.first { $0.songCount == 3 }), in: player)
+        #expect(player.queue.playingNext.map(\.track) == queued)
+    }
+
     @Test func radioKeepsTheQueueWithTheSongsQueuedByHand() async throws {
         let first = songs("First")
         let queued = songs("Queued", 2)

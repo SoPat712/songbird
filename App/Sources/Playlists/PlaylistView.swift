@@ -131,7 +131,7 @@ struct PlaylistView: View {
             // Offline an edit can't be saved, and it only ended in "Couldn't save playlist".
             supportsEditing: accounts.musicFeatures.showsPlaylistEditing && !OfflinePages.isOffline(accounts: accounts),
             supportsPins: accounts.musicFeatures.showsPlaylistPins,
-            isWhole: model.nextStartIndex >= model.total
+            pageSongs: model.pageSongs
         )
         .songSelectionHost(selection, songs: model.rows.map(\.entry.song))
         .task(id: source) {
@@ -419,8 +419,7 @@ private struct PlaylistContent: View {
     var isReloadingInPlace = false
     var supportsEditing = true
     var supportsPins = true
-    /// All of its songs are on the page, not only the first pages of them.
-    var isWhole = true
+    var pageSongs = PlaylistPageSongs()
     @State private var adding = PlaylistAdding()
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.readingContentWidth) private var readingContentWidth
@@ -445,7 +444,7 @@ private struct PlaylistContent: View {
         ) { navigationControls }
         .modifier(
             PlaylistAddingHost(
-                adding: adding, playlist: summary, rows: rows, isWhole: isWhole,
+                adding: adding, playlist: summary, songs: pageSongs,
                 isOffered: supportsEditing && detail?.canEdit == true, isBusy: isEditing || isSaving, reload: retry)
         )
     }
@@ -467,12 +466,13 @@ private struct PlaylistContent: View {
                     if supportsEditing, detail?.canEdit == true {
                         PlaylistAddSongsButton(adding: adding).disabled(isEditing)
                         editChip
-                        sortMenu
+                    }
+                    sortMenu
+                } last: {
+                    if supportsEditing, detail?.canEdit == true {
                         Button("Rename", systemImage: "character.cursor.ibeam", action: rename)
                             .disabled(isSaving || isRefreshing || isPreparingSort)
                             .accessibilityLabel("Rename…")
-                    } else {
-                        sortMenu
                     }
                 }
             }
@@ -480,13 +480,8 @@ private struct PlaylistContent: View {
     }
 
     private var editChip: some View {
-        Button(
-            isEditing ? String(localized: "Done") : String(localized: "Edit"),
-            systemImage: isEditing ? "checkmark" : "pencil", action: edit
-        )
-        .disabled(!isEditing && (isSaving || isRefreshing || isPreparingSort))
-        .accessibilityLabel(
-            isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
+        PlaylistEditChip(isEditing: isEditing, toggle: edit)
+            .disabled(!isEditing && (isSaving || isRefreshing || isPreparingSort))
     }
 
     /// The playlist with all its songs; nil while the page has only the first of a long one.
@@ -640,6 +635,8 @@ private struct PlaylistContent: View {
                         Button("Rename…", systemImage: "character.cursor.ibeam", action: rename)
                             .disabled(isSaving || isRefreshing || isPreparingSort)
                     }
+                    // Also here: from the middle of a long playlist the buttons under its name are far away.
+                    sortMenu
                 }
                 Section {
                     if supportsPins {

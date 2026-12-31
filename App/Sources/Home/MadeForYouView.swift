@@ -9,8 +9,6 @@ struct MadeForYouDestination: Hashable, Sendable {
     let source: HomeSourceID
     /// allstarr's mixes, each loaded when it is opened.
     var storedMixes: [HomeStoredMix] = []
-    /// The app's own mixes on plain Jellyfin, which Home already holds whole.
-    var mixes: [Mix] = []
     /// The section's own name where the list isn't Made for you (For You's daily mixes and service feeds).
     var title: String? = nil
 }
@@ -28,7 +26,7 @@ struct MadeForYouView: View {
     var body: some View {
         let isOffline = OfflinePages.isOffline(accounts: accounts)
         MadeForYouContent(
-            storedMixes: destination.storedMixes, mixes: destination.mixes, loadingMixID: loadingMixID, open: open,
+            storedMixes: destination.storedMixes, loadingMixID: loadingMixID, open: open,
             title: destination.title ?? String(localized: "Made for you"),
             savedMixSongs: isOffline ? savedMixSongs : [:]
         )
@@ -98,7 +96,6 @@ struct MadeForYouView: View {
 
 struct MadeForYouContent: View {
     let storedMixes: [HomeStoredMix]
-    let mixes: [Mix]
     var loadingMixID: String?
     var open: @MainActor (HomeStoredMix) -> Void = { _ in }
     var title = String(localized: "Made for you")
@@ -117,8 +114,7 @@ struct MadeForYouContent: View {
     private var layout: CoverLayout {
         chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
     }
-    private var ids: [String] { storedMixes.map(\.id) + mixes.map(\.id) }
-    private var count: Int { storedMixes.count + mixes.count }
+    private var ids: [String] { storedMixes.map(\.id) }
 
     var body: some View {
         GeometryReader { geometry in
@@ -143,8 +139,8 @@ struct MadeForYouContent: View {
         ScrollView {
             VStack(spacing: 0) {
                 LibraryPageHeader(
-                    title: title, count: count,
-                    spokenCount: String(AttributedString(localized: "^[\(count) mix](inflect: true)").characters)
+                    title: title, count: ids.count,
+                    spokenCount: String(AttributedString(localized: "^[\(ids.count) mix](inflect: true)").characters)
                 )
                 PlaceholderReveal(isPlaceholder: false, spacing: 0) {
                     grid(width: width)
@@ -181,22 +177,6 @@ struct MadeForYouContent: View {
                 .offlineDimmed(isUnavailable(mix)) { open(mix) }
                 .revealSlot(slots[mix.id])
             }
-            ForEach(mixes) { mix in
-                NavigationLink(value: AnyHashable(mix)) {
-                    MadeForYouTile(
-                        title: mix.title, subtitle: HomeFormatting.mixMetadata(mix, locale: locale),
-                        shortSubtitle: HomeFormatting.songCount(mix.tracks.count, locale: locale), layout: layout
-                    ) {
-                        PlaylistMosaic(urls: covers(mix))
-                    }
-                }
-                .buttonStyle(.plain)
-                .hoverEffect(layout == .list ? .highlight : .lift, isEnabled: usesTabletLayout)
-                .accessibilityLabel("\(mix.title), \(HomeFormatting.mixMetadata(mix, locale: locale))")
-                .accessibilityHint("Open mix")
-                .offlineDimmed(onPhone.map { !$0.holds(mix: mix) } ?? false, opening: AnyHashable(mix))
-                .revealSlot(slots[mix.id])
-            }
         }
         .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
     }
@@ -220,13 +200,6 @@ struct MadeForYouContent: View {
     private func shortSubtitle(_ mix: HomeStoredMix) -> String {
         guard mix.isReady, loadingMixID != mix.id else { return subtitle(mix) }
         return HomeFormatting.songCount(mix.summary.itemCount, locale: locale)
-    }
-
-    private func covers(_ mix: Mix) -> [URL] {
-        // Songs' artwork first, as on Home's card; a mix-level cover only when no song has art.
-        let songCovers = mix.tracks.compactMap(\.artworkURL)
-        var seen: Set<URL> = []
-        return Array((songCovers.isEmpty ? mix.coverURLs : songCovers).filter { seen.insert($0).inserted }.prefix(4))
     }
 }
 
@@ -284,18 +257,5 @@ private struct MadeForYouTile<Cover: View>: View {
                 }
             }
         }
-    }
-}
-
-#Preview("Made for you · See all") {
-    NavigationStack {
-        MadeForYouContent(
-            storedMixes: [],
-            mixes: (1...8).map { index in
-                Mix(
-                    id: "mix-\(index)", title: "Mix \(index)", reason: "Because you played it", tracks: [],
-                    coverURLs: [])
-            }
-        )
     }
 }

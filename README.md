@@ -44,6 +44,7 @@ tracking.
 **Lyrics**
 - Word-by-word synced lyrics with duets, singer labels and background vocals. Tap a line to jump to it
 - On-device lyrics translation, and the current line on the Lock Screen and in the Dynamic Island if you want it
+- Without allstarr, lyrics your server doesn't have can come from [LRCLIB](https://lrclib.net), once you turn that on
 
 **Now Playing**
 - A background made from the cover's colors that moves with the music
@@ -99,7 +100,7 @@ fits together.
 
 ## Privacy
 
-Songbird connects to the servers you add, and nothing else unless you use it (scrobbling, casting, song links).
+Songbird connects to the servers you add, and nothing else unless you use it (scrobbling, casting, lyrics from LRCLIB).
 No analytics, crash reporting or ad SDKs, and your passwords and tokens stay in the Keychain. Your music is your
 business!
 

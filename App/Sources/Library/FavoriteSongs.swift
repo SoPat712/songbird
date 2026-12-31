@@ -19,12 +19,20 @@ enum FavoriteSongs {
         return ordered(songs)
     }
 
-    /// What the page last saved, in its order.
+    /// What the page last saved, in its order. First from the copy that stays: the one in Caches holds only the top of a
+    /// long list, and iOS deletes it when it needs room.
     @MainActor
-    static func saved(accountID: UUID?) async -> [LibraryTrack] {
-        let page = await ScreenResponseCache.loadPage(SearchHit.self, accountID: accountID, key: "saved-songs")
-        return ordered(
-            page?.items.compactMap { hit in if case .song(let song) = hit { song } else { nil } } ?? [])
+    static func saved(
+        accountID: UUID?, libraries: [String]?, store: SavedPageStore = .shared
+    ) async -> [LibraryTrack] {
+        let key = "saved-songs"
+        var hits = await SavedPages.list(
+            SearchHit.self, accountID: accountID, key: SavedPages.key(key, libraries: libraries), store: store
+        ).value?.items
+        if hits == nil {
+            hits = await ScreenResponseCache.loadPage(SearchHit.self, accountID: accountID, key: key)?.items
+        }
+        return ordered((hits ?? []).compactMap { hit in if case .song(let song) = hit { song } else { nil } })
     }
 
     private static func ordered(_ songs: [LibraryTrack]) -> [LibraryTrack] {

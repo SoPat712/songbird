@@ -56,7 +56,8 @@ extension CarPlayContext {
         guard let library else { return done() }
         let source = source
         Task { [self] in
-            let kept = await FavoriteSongs.saved(accountID: source.accountID)
+            let kept = await FavoriteSongs.saved(
+                accountID: source.accountID, libraries: source.musicLibraryIDs)
             var songs = kept
             if songs.isEmpty {
                 guard let read = try? await FavoriteSongs.all(in: library) else {

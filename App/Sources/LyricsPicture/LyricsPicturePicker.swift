@@ -169,9 +169,10 @@ struct LyricsPicturePicker: View {
 
     private func lineList(@ViewBuilder above: () -> some View) -> some View {
         let shown = shownLines
+        let above = above()
         return ScrollViewReader { proxy in
             ScrollView {
-                above()
+                above
                 LazyVStack(spacing: 0) {
                     ForEach(shown.indices, id: \.self) { position in
                         LyricsPictureRow(

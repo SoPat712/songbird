@@ -71,10 +71,13 @@ struct LyricsPictureTests {
         let short = Array(repeating: "Count the bridges back to you", count: 6)
         #expect(picture(short).fits)
         #expect(picture(short, layout: .cover).fits)
-        let long = Array(
-            repeating: "And I will tell the river that I carried it as far as anybody could before the snow", count: 6)
-        #expect(!picture(long).fits)
-        #expect(picture([Array(repeating: long[0], count: 8).joined(separator: " ")]).fits)
+        // Two rows each at the smallest size, still easy to read. The large cover leaves no room for that.
+        let line = "And I will tell the river that I carried it as far as anybody could before the snow"
+        let long = Array(repeating: line, count: 6)
+        #expect(picture(long).fits)
+        #expect(!picture(long, layout: .cover).fits)
+        #expect(!picture(long.map { $0 + " came down and covered every road behind me" }).fits)
+        #expect(picture([Array(repeating: line, count: 8).joined(separator: " ")]).fits)
     }
 
     @Test func thePictureHoldsNothingButThePicture() throws {
@@ -82,6 +85,8 @@ struct LyricsPictureTests {
             LyricsPictureGround.image(cover: nil, palette: .nowPlayingFallback, size: LyricsPicture.size))
         let image = try #require(picture(["Two moons over Ohio"]).image(cover: nil, ground: ground))
         let data = try #require(LyricsPicture.png(of: image))
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        #expect(CGImageSourceCreateImageAtIndex(source, 0, nil)?.width == image.width)
         #expect(CGSize(width: image.width, height: image.height) == LyricsPicture.size)
 
         var chunks: Set<String> = []
@@ -93,6 +98,6 @@ struct LyricsPictureTests {
         }
         #expect(chunks.contains("IDAT"))
         // Size, colors, pixels and the end; no text, no date, no place.
-        #expect(chunks.isSubset(of: ["IHDR", "sRGB", "iCCP", "cICP", "gAMA", "cHRM", "pHYs", "IDAT", "IEND"]))
+        #expect(chunks.isSubset(of: ["IHDR", "sRGB", "iCCP", "cICP", "gAMA", "cHRM", "IDAT", "IEND"]))
     }
 }

@@ -72,8 +72,10 @@ struct DetailHeader<Cover: View, Details: View, Actions: View>: View {
                 .padding(.top, 16)
         }
         .environment(\.detailAlignment, .center)
+        // A list's row offered less height than the largest text needs, and Play gave in.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, SongbirdSpacing.page)
-        .padding(.top, DetailCoverShape.topMargin)
+        .padding(.top, shape.topMargin)
         .padding(.bottom, 10)
     }
 
@@ -101,6 +103,20 @@ struct DetailHeader<Cover: View, Details: View, Actions: View>: View {
     private var tail: CGFloat {
         if showsSideColumn { return .infinity }
         return widePage != nil ? 160 : 44
+    }
+}
+
+/// The lines under the cover, one below the other: in the middle, or beside a cover at its side. A view of its own,
+/// since only what stands inside a `DetailHeader` knows on which side that is.
+struct DetailLines<Content: View>: View {
+    var spacing: CGFloat = 0
+    @ViewBuilder let content: Content
+    @Environment(\.detailAlignment) private var alignment
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: spacing) { content }
+            .multilineTextAlignment(alignment.textAlignment)
+            .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
     }
 }
 

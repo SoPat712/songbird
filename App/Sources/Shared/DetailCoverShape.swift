@@ -4,8 +4,8 @@ import CoreGraphics
 enum DetailCoverShape {
     case square, round
 
-    /// The gap between the bar's buttons and the cover.
-    static let topMargin: CGFloat = 4
+    /// The gap between the bar's buttons and the cover. A circle is narrow at its top and stands a little between them.
+    var topMargin: CGFloat { self == .square ? 4 : -12 }
 
     /// Its side on an upright phone: 256 of 402 points for a cover. A circle that wide looked larger than any cover, so
     /// a photo is smaller.
@@ -22,7 +22,7 @@ enum DetailCoverShape {
     ///   - scrolled: How far the page has scrolled; 0 at rest, below 0 pulled down.
     ///   - isSideways: On a phone's side the cover has one size (`PhoneLandscapeHeader`).
     func hasLeft(scrolled: CGFloat, pageWidth: CGFloat, isSideways: Bool) -> Bool {
-        let end = isSideways ? Self.sidewaysMargin + Self.sidewaysSide : Self.topMargin + side(pageWidth: pageWidth)
+        let end = isSideways ? Self.sidewaysMargin + Self.sidewaysSide : topMargin + side(pageWidth: pageWidth)
         return scrolled >= end
     }
 

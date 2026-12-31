@@ -82,11 +82,18 @@ private struct DetailBarItems<Cover: View, Buttons: ToolbarContent>: ViewModifie
                 if widePage == nil {
                     // Behind the page, which covers it until its own ground has scrolled away.
                     ArtworkBarGround(covers: bar.covers, item: bar.item, openedFrom: bar.openedFrom)
-                        .frame(height: 190)
+                        .frame(height: ArtworkBarGround.height)
                         .ignoresSafeArea()
                 }
             }
             .background(Color(.systemBackground))
+            .overlay(alignment: .top) {
+                if showsBar {
+                    // Before the page: what scrolled under the bar was seen through the name in it.
+                    DetailBarStrip(covers: bar.covers, item: bar.item, openedFrom: bar.openedFrom)
+                        .transition(.opacity)
+                }
+            }
             .navigationTitle(bar.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -110,6 +117,38 @@ private struct DetailBarItems<Cover: View, Buttons: ToolbarContent>: ViewModifie
                 buttons
             }
             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: showsBar)
+    }
+}
+
+/// The ground once more, over what has scrolled under the bar, and gone a little below the bar. It is the same picture in
+/// the same place as the one behind the page, so no edge shows where it ends.
+private struct DetailBarStrip: View {
+    let covers: [URL]?
+    let item: String?
+    let openedFrom: URL?
+
+    private static let fade: CGFloat = 14
+
+    var body: some View {
+        Color.clear
+            .frame(height: Self.fade)
+            .background {
+                Color(.systemBackground)
+                    .overlay(alignment: .top) {
+                        ArtworkBarGround(covers: covers, item: item, openedFrom: openedFrom)
+                            .frame(height: ArtworkBarGround.height)
+                    }
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                .frame(height: Self.fade)
+                        }
+                    }
+                    .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -138,8 +177,9 @@ private struct DetailBarTitle<Cover: View>: View {
         }
         // The bar doesn't grow with the text.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        // From the back button on, however short the name is.
-        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        // From the back button on, however short the name is: the bar gives a title the width it asks for, up to all
+        // there is, and puts a narrower one in the middle.
+        .frame(minWidth: 0, idealWidth: 1_000, maxWidth: .infinity, minHeight: 32, alignment: .leading)
         .transition(.opacity)
     }
 }

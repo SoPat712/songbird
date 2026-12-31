@@ -6,6 +6,8 @@ import SongbirdModels
 @MainActor
 public final class LrclibPrefetcher {
     private var songs: [LrclibSong] = []
+    /// The songs already looked up. The list empties at every pause, and coming back it asked the server again.
+    private var settled: Set<LrclibSong> = []
     private(set) var task: Task<Void, Never>?
     private let lrclib: LrclibLyrics
     private let delay: Duration
@@ -32,15 +34,16 @@ public final class LrclibPrefetcher {
         task?.cancel()
         task = nil
         guard !songs.isEmpty else { return }
-        task = Task { [lrclib, delay] in
+        task = Task { [weak self, lrclib, delay] in
             do {
                 try await Task.sleep(for: delay)
                 guard !DataSaver.isOn else { return }
-                for song in songs.prefix(2) {
+                for song in songs.prefix(2) where self?.settled.contains(song) == false {
                     if await lrclib.isKnown(song) { continue }
                     let own = try await serverLyrics(song.itemID)
                     try Task.checkCancellation()
                     try await lrclib.lookUp(song, beside: own)
+                    self?.settled.insert(song)
                 }
             } catch {
                 // They are looked for again when they play.

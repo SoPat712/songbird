@@ -3,17 +3,26 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// "Share" in a song's menu: a link to the song at one of the services that have it, or its name.
+/// "Share" in a song's menu: a link to the song at one of the services that have it, its name, or its lyrics.
 struct ShareSongMenu: View {
-    let track: PlayableTrack
+    let song: LibraryTrack
+    /// Whether the server can say which services have the song.
+    let hasLinks: Bool
+    let present: @MainActor (SongMenuPresentation) -> Void
     @Environment(AccountManager.self) private var accounts
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     private var links: SongShareLinks { .shared }
 
     var body: some View {
         Menu {
-            Section { services.onAppear { links.load(track.id, accounts: accounts, factsStore: factsStore) } }
-            ShareLink(item: SongWords.text(track)) { Label("Song and Artist", systemImage: "textformat") }
+            if hasLinks { Section { services } }
+            // The row that never changes: rows that trade places as the answer comes in count as appearing again, and
+            // a failed request would start the next one for as long as the menu is open.
+            ShareLink(item: SongWords.text(song.track)) { Label("Song and Artist", systemImage: "textformat") }
+                .onAppear {
+                    if hasLinks { links.load(song.id, accounts: accounts, factsStore: factsStore) }
+                }
+            LyricsPictureMenuButton(song: song, present: present)
         } label: {
             Label("Share", systemImage: "square.and.arrow.up")
         }
@@ -21,7 +30,7 @@ struct ShareSongMenu: View {
 
     @ViewBuilder
     private var services: some View {
-        switch links.state(of: track.id) {
+        switch links.state(of: song.id) {
         case .loading:
             Text("Looking for links…")
         case .failed:

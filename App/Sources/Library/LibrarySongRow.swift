@@ -61,6 +61,7 @@ struct SongRowLabel: View {
         let others = 300 + (searchedOrigin == nil ? 0 : SongAlsoOnMarks.columnWidth)
         return max(0, rowWidth - albumWidth - others)
     }
+    private var explicitMark: some View { SongTitleExplicitMark(itemId: song.id, isExplicit: song.isExplicit) }
     private var secondLine: String {
         guard rowWidth != nil else {
             return SongRowFormatting.subtitle(subtitle, duration: showsLength ? song.track.duration : nil)
@@ -79,12 +80,16 @@ struct SongRowLabel: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     SongRowTitle(song: song, isCurrent: isCurrent, size: titleSize)
                         .lineLimit(oneLine ? 1 : nil)
-                    SongTitleExplicitMark(itemId: song.id, isExplicit: song.isExplicit)
+                    if !dynamicTypeSize.isAccessibilitySize { explicitMark }
                 }
-                Text(secondLine)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(oneLine ? 1 : nil)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    // Beside a title in the largest sizes it left too little room for a long word, which broke.
+                    if dynamicTypeSize.isAccessibilitySize { explicitMark }
+                    Text(secondLine)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(oneLine ? 1 : nil)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             // A title that needs a line more or fewer than before stays with its row while the sidebar moves.

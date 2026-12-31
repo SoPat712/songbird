@@ -43,6 +43,7 @@ struct DetailServicesRow: View {
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.detailSearchOrigin) private var searchOrigin
     @Environment(\.detailAlignment) private var alignment
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var resolvedLinks: ResolvedLinks?
 
     private struct Request: Hashable {
@@ -184,12 +185,19 @@ struct DetailServicesRow: View {
         let providers = providers
         Group {
             if !providers.isEmpty {
-                // One line, wrapping onto a second when there are many: as a column, seven services took seven
-                // rows above the artist's music.
+                // One line: with their names where there is room, and else the marks alone. Eight services with names
+                // took three lines above the artist's music.
                 // Each opens the artist at that place alone, unless there is only the one.
                 let opens = providers.count > 1 && open != nil
-                DetailServicesFlow(spacing: 12, lineSpacing: opens ? 0 : 6, isCentered: alignment == .center) {
-                    labels(providers, opens: opens)
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize || providers.count == 1 {
+                        line(providers, opens: opens, showsNames: true)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { labels(providers, opens: opens, showsNames: true) }
+                            line(providers, opens: opens, showsNames: false)
+                        }
+                    }
                 }
                 .font(.caption)
                 // The labels bring this much of their own to be touched by.
@@ -225,17 +233,28 @@ struct DetailServicesRow: View {
 
     /// Above and below a label that can be tapped, so that two lines of them are 36 points apart.
     private static let touchPadding: CGFloat = 8
+    private static let namedMark: CGFloat = 20
+    private static let loneMark: CGFloat = 28
 
-    private func labels(_ providers: [AllstarrProvider], opens: Bool) -> some View {
+    /// In as many rows as it takes.
+    private func line(_ providers: [AllstarrProvider], opens: Bool, showsNames: Bool) -> some View {
+        DetailFlow(spacing: showsNames ? 12 : 8, lineSpacing: opens ? 0 : 6, isCentered: alignment == .center) {
+            labels(providers, opens: opens, showsNames: showsNames)
+        }
+    }
+
+    private func labels(_ providers: [AllstarrProvider], opens: Bool, showsNames: Bool) -> some View {
         ForEach(providers, id: \.id) { provider in
             if opens {
                 let artistID = artistID(at: provider)
                 Button {
                     if let artistID { open?(provider, artistID) }
                 } label: {
-                    label(provider)
-                        .padding(.vertical, Self.touchPadding)
-                        .contentShape(.rect.inset(by: -6))
+                    label(provider, showsName: showsNames)
+                        // The line is as high with the marks alone: the services arrive one after the other, and what
+                        // stands under them would move.
+                        .padding(.vertical, Self.touchPadding - (showsNames ? 0 : (Self.loneMark - Self.namedMark) / 2))
+                        .contentShape(.rect.inset(by: -4))
                 }
                 .buttonStyle(.plain)
                 // Nothing dims while the server hasn't said yet where it leads.
@@ -243,15 +262,15 @@ struct DetailServicesRow: View {
                 .accessibilityLabel(provider.name)
                 .accessibilityHint(String(localized: "Shows only what is there"))
             } else {
-                label(provider)
+                label(provider, showsName: showsNames)
             }
         }
     }
 
-    private func label(_ provider: AllstarrProvider) -> some View {
+    private func label(_ provider: AllstarrProvider, showsName: Bool) -> some View {
         HStack(spacing: 5) {
-            SongProviderIcon(provider: provider, size: 20, style: iconStyle)
-            Text(provider.name).lineLimit(1)
+            SongProviderIcon(provider: provider, size: showsName ? Self.namedMark : Self.loneMark, style: iconStyle)
+            if showsName { Text(provider.name).lineLimit(1) }
         }
     }
 }
@@ -272,7 +291,7 @@ private struct SpokenServices: ViewModifier {
 }
 
 /// Lays its labels out along a line and starts a new line when the next one doesn't fit.
-private struct DetailServicesFlow: Layout {
+struct DetailFlow: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
     var isCentered = false

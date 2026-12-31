@@ -9,7 +9,7 @@ import Testing
 struct HomeFirstLoadTests {
     /// By how many items each asks for: Recently played, the most played songs, the newest albums, the count of songs, the
     /// favorites, and the songs played last and longest ago.
-    private static let limits = ["10": 1, "500": 1, "12": 1, "0": 1, "1": 1, "50": 2]
+    private static let limits = ["10": 1, "200": 1, "12": 1, "0": 1, "1": 1, "50": 2]
     private static let firstRequests = 7
 
     @Test func viewJoinsEarlyLoadAndPlainJellyfinKeepsEverySection() async throws {

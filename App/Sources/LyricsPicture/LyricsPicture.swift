@@ -68,7 +68,22 @@ struct LyricsPicture: Sendable {
             let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
         else { return nil }
         CGImageDestinationAddImage(destination, image, nil)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
+        return CGImageDestinationFinalize(destination) ? pictureOnly(data as Data) : nil
+    }
+
+    /// ImageIO writes an Exif part into every file. The size, the colors and the pixels stay.
+    private static func pictureOnly(_ png: Data) -> Data {
+        let kept = ["IHDR", "sRGB", "iCCP", "cICP", "gAMA", "cHRM", "IDAT", "IEND"].map { Data($0.utf8) }
+        var picture = Data(png.prefix(8))
+        var start = 8
+        while start + 12 <= png.count {
+            let length = png[start..<start + 4].reduce(0) { $0 << 8 | Int($1) }
+            // A part is its length, its name, its content and a checksum.
+            let end = min(start + length + 12, png.count)
+            if kept.contains(png[start + 4..<start + 8]) { picture.append(png[start..<end]) }
+            start = end
+        }
+        return picture
     }
 
     // MARK: Places, from the top left
@@ -78,7 +93,7 @@ struct LyricsPicture: Sendable {
     private var coverFrame: CGRect {
         switch layout {
         case .words: CGRect(x: Self.margin, y: Self.margin, width: 208, height: 208)
-        case .cover: CGRect(x: (Self.size.width - 500) / 2, y: 96, width: 500, height: 500)
+        case .cover: CGRect(x: (Self.size.width - 480) / 2, y: 80, width: 480, height: 480)
         }
     }
 
@@ -86,9 +101,9 @@ struct LyricsPicture: Sendable {
         let top =
             switch layout {
             case .words: hasCover ? coverFrame.maxY + 64 : Self.margin + 170
-            case .cover: hasCover ? coverFrame.maxY + 52 : 96
+            case .cover: hasCover ? coverFrame.maxY + 48 : 80
             }
-        let bottom: CGFloat = layout == .words ? 1176 : 1120
+        let bottom: CGFloat = layout == .words ? 1176 : 1084
         return CGRect(x: Self.margin, y: top, width: Self.size.width - 2 * Self.margin, height: bottom - top)
     }
 
@@ -195,7 +210,7 @@ struct LyricsPicture: Sendable {
             var space = offset == 0 ? 0 : size * (line.startsStanza ? 1.05 : 0.55)
             if isDuet, line.voice != voice, let name = LyricsVoiceSides.name(of: line.voice) {
                 words.add(
-                    name, size: max(28, size * 0.4), weight: .semibold, strength: Self.quietText, side: side,
+                    name, size: max(32, size * 0.45), weight: .semibold, strength: Self.quietText, side: side,
                     space: space, mostRows: 1)
                 space = size * 0.06
             }
