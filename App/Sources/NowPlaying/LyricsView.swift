@@ -3313,14 +3313,7 @@ struct LyricsRow: Identifiable {
         }
     }
 
-    static func singerLabel(for singer: String?) -> String? {
-        guard let singer = singer?.trimmingCharacters(in: .whitespacesAndNewlines), singer.count > 2,
-            singer.range(of: #"^(v|voice|singer)?\s*\d+$"#, options: [.regularExpression, .caseInsensitive]) == nil
-        else {
-            return nil
-        }
-        return singer
-    }
+    static func singerLabel(for singer: String?) -> String? { LyricsVoiceSides.name(of: singer) }
 }
 
 struct LyricsGroup: Identifiable {
@@ -3392,9 +3385,8 @@ struct LyricsPresentation {
         let interludesByLine = Dictionary(uniqueKeysWithValues: interludes.map { ($0.followingLineIndex, $0) })
         var groups: [LyricsGroup] = []
         var groupIDs: [Int: Int] = [:]
-        var singerSides: [String: Bool] = [:]
+        var sides = LyricsVoiceSides()
         var previousSinger: String?
-        var isTrailing = false
 
         for (index, line) in lyrics.lines.enumerated() {
             guard !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
@@ -3408,14 +3400,7 @@ struct LyricsPresentation {
                 groups[lastIndex].backgrounds.append(row)
                 groupIDs[index] = groups[lastIndex].id
             } else {
-                if let singer = line.singer {
-                    if let side = singerSides[singer] {
-                        isTrailing = side
-                    } else {
-                        isTrailing = singerSides.count.isMultiple(of: 2) == false
-                        singerSides[singer] = isTrailing
-                    }
-                }
+                let isTrailing = sides.isTrailing(for: line.singer)
                 let showsSinger = line.singer != nil && line.singer != previousSinger
                 groups.append(LyricsGroup(lead: row, isTrailing: isTrailing, showsSinger: showsSinger))
                 groupIDs[index] = index
