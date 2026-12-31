@@ -3,7 +3,9 @@ import SongbirdModels
 import Testing
 
 struct PagePinsTests {
-    private func album(_ id: String) -> PlaylistPin { .album(AlbumSummary(id: id, title: "Paper Moons", artist: "Juno Reyes")) }
+    private func album(_ id: String) -> PlaylistPin {
+        .album(AlbumSummary(id: id, title: "Paper Moons", artist: "Juno Reyes"))
+    }
 
     @Test func aPageIsPinnedUnderTheIDItWasOpenedWith() {
         let page = PagePins(album("answered"), openedAs: album("opened"))
