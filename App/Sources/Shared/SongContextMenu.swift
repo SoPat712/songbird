@@ -977,15 +977,19 @@ struct SongMenuItems: View {
 
     @ViewBuilder
     private var shareButton: some View {
+        let hasLinks =
+            supports(.trackShare) && !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+        let hasLyrics = LyricsPictureMenuButton.isOffered(
+            for: song, accounts: accounts, player: player, factsStore: factsStore)
         // VoiceOver's list of actions has no submenus; the "…" menu has the links for it too.
-        if !accessibilityOnly, supports(.trackShare), !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
-        {
-            ShareSongMenu(track: song.track)
+        if !accessibilityOnly, hasLinks || hasLyrics {
+            ShareSongMenu(song: song, hasLinks: hasLinks, present: present)
         } else {
             ShareLink(item: SongWords.text(song.track)) {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
             .accessibilityLabel("Share song")
+            if hasLyrics { LyricsPictureMenuButton(song: song, present: present) }
         }
     }
 
