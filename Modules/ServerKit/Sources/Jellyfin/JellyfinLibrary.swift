@@ -92,7 +92,8 @@ public struct JellyfinLibrary: Sendable {
                 track: try playableTrack(from: song, albumGain: item.normalizationGain),
                 playCount: song.userData?.value1.playCount.map(Int.init) ?? 0,
                 isFavorite: song.userData?.value1.isFavorite ?? false,
-                featuring: featuringArtists(from: song, album: item)
+                featuring: featuringArtists(from: song, album: item),
+                hasLyrics: song.hasLyrics ?? false
             )
         }.sorted { lhs, rhs in
             let left = (lhs.track.discNumber ?? 1, lhs.track.trackNumber ?? 0, lhs.id)

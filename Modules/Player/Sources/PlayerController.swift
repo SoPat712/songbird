@@ -124,6 +124,9 @@ public final class PlayerController {
         audio.measuresLevelsAhead = on
     }
 
+    /// The queues this account played before the current one, newest first.
+    public private(set) var earlierQueues: [EarlierQueue] = []
+
     /// Local engine source levels, or nil when karaoke is off.
     public var karaoke: KaraokeSettings? {
         get { audio.karaoke }
@@ -260,6 +263,10 @@ public final class PlayerController {
     @ObservationIgnored private var autoplayPicks = AutoplayPicks()
     @ObservationIgnored private var pendingAutoplayContinuation: UUID?
     @ObservationIgnored private var savedQueues: [UUID: PlayerSavedQueue] = [:]
+    /// The earlier queue that has the album or playlist Clear took out of this one.
+    @ObservationIgnored private var clearedAs: UUID?
+    /// The copy the last Clear left, and the song that was playing then.
+    @ObservationIgnored private var clearedCopy: (id: UUID, entryID: UUID)?
     @ObservationIgnored private var libraryTrackIDs: [String: String] = [:]
     // Prepared audio can still use an older ID after the latest map changes.
     @ObservationIgnored private var replacedTrackIDs: [String: String] = [:]
@@ -695,6 +702,15 @@ public final class PlayerController {
         _ tracks: [PlayableTrack], startingAt index: Int? = nil, context: QueueContext? = nil,
         shuffle: Bool = false, requestToken: UUID? = nil
     ) {
+        play(
+            tracks, startingAt: index, context: context, shuffle: shuffle, requestToken: requestToken,
+            dropsPlayingNext: false)
+    }
+
+    private func play(
+        _ tracks: [PlayableTrack], startingAt index: Int?, context: QueueContext?, shuffle: Bool,
+        requestToken: UUID?, dropsPlayingNext: Bool
+    ) {
         if let index, !tracks.indices.contains(index) { return }
         if let requestToken {
             guard playbackRequestToken == requestToken, installedPlaybackRequestToken != requestToken else { return }
@@ -704,16 +720,13 @@ public final class PlayerController {
         dropExpiredSleepTimer()
         // Refreshes can deliver a second result for one play action while its stream is opening.
         installedPlaybackRequestToken = playbackRequestToken
+        keep(queueRestoreId == nil ? savedQueue() : nil)
+        if dropsPlayingNext { queue.clearPlayingNext() }
         let insertions = finishQueueRestoration()
         cancelRadio()
         stopReporting(at: playbackPosition)
-        cancelAutoplay()
-        lastAutoplayRequest = nil
-        autoplayPicks = AutoplayPicks()
-        autoplayRetries = 0
-        playGeneration = UUID()
-        contextIsLoading = false
-        isWaitingForContext = false
+        leaveQueue()
+        clearedAs = nil
         contextTracks = tracks
         queue.start(tracks, at: index, context: context, shuffle: shuffle)
         for insertion in insertions {
@@ -733,6 +746,111 @@ public final class PlayerController {
         }
         isPlaying = true
         loadCurrent(at: 0)
+    }
+
+    /// Ends what belongs to the queue that is about to be replaced: its Autoplay requests, and the rest of a long list
+    /// still coming in.
+    private func leaveQueue() {
+        cancelAutoplay()
+        lastAutoplayRequest = nil
+        autoplayPicks = AutoplayPicks()
+        autoplayRetries = 0
+        playGeneration = UUID()
+        contextIsLoading = false
+        isWaitingForContext = false
+        clearedCopy = nil
+    }
+
+    /// Plays an earlier queue on from where it stopped, in the order it had, with its repeat mode and the songs queued by
+    /// hand. The queue it takes over from becomes the newest earlier one.
+    public func bringBack(_ earlier: EarlierQueue.ID) {
+        guard queueRestoreId == nil else { return }
+        let request = beginPlaybackRequest()
+        let writer = queueWriter
+        let previous = persistenceTask
+        Task { [weak self] in
+            let saved = await Task.detached(priority: .userInitiated) {
+                await previous?.value
+                return await writer.earlierQueue(id: earlier)
+            }.value
+            guard let self, self.playbackRequestToken == request else { return }
+            guard let saved else {
+                // One that can't be read leaves the list rather than do nothing at each tap.
+                self.updateEarlierQueues { await $0.delete(earlier: earlier, accountId: $1) }
+                return
+            }
+            self.replaceQueue(with: saved, broughtBack: earlier)
+        }
+    }
+
+    private func replaceQueue(with saved: PlayerSavedQueue, broughtBack id: UUID) {
+        let left = savedQueue()
+        // After Clear, or paused where it stopped, the song is the same one still and stays where it is.
+        let isSameSong =
+            left.queue.current?.id == saved.queue.current?.id && !left.hasEnded && !saved.hasEnded
+            && !isWaitingForContext && pendingAutoplayContinuation == nil
+        let playsOn = isSameSong && (engineLoaded || remoteTarget != nil && !remoteIsEmpty)
+        dropExpiredSleepTimer()
+        wasPlayingBeforeInterruption = false
+        if !playsOn { stopReporting(at: left.position) }
+        leaveQueue()
+        if saved.hasEnded { stopEngine() }
+        queue = saved.queue
+        contextTracks = saved.contextTracks
+        clearedAs = saved.clearedAs
+        queueHasEnded = saved.hasEnded
+        replaceTrackIDs(libraryTrackIDs)
+        refreshArtwork()
+        resetPlaybackFailures()
+        if playsOn {
+            queueDidChange(keepsSong: true)
+            resume()
+        } else if saved.hasEnded {
+            // Played to its end, it starts over, as Play does with it.
+            isPlaying = false
+            resume()
+        } else {
+            isPlaying = true
+            loadCurrent(at: isSameSong ? left.position : saved.position)
+        }
+        // Saved as the current queue before it leaves the earlier ones, so it is always in one of the two places.
+        persistQueue()
+        keep(left, broughtBack: id)
+    }
+
+    /// Keeps a queue among the earlier ones once it is replaced or cleared; nil for the one still loading after a launch,
+    /// which is read where it was saved. A long queue takes a while to write, so none of that happens here.
+    @discardableResult
+    private func keep(_ saved: PlayerSavedQueue?, broughtBack: UUID? = nil) -> UUID {
+        let id = UUID()
+        updateEarlierQueues { await $0.keep(saved, id: id, broughtBack: broughtBack, accountId: $1) }
+        return id
+    }
+
+    /// Keeps the queue as it is before Clear takes songs out of it. Both Clear buttons pressed during one song leave one
+    /// copy, the first, which has all of them.
+    func keepBeforeClear() {
+        guard let entryID = queue.current?.id, clearedCopy?.entryID != entryID else { return }
+        clearedCopy = (id: keep(savedQueue()), entryID: entryID)
+    }
+
+    /// Reads or changes what is stored of the earlier queues, after the saves already under way, and shows the result.
+    private func updateEarlierQueues(
+        _ update: @escaping @Sendable (PlayerQueueWriter, UUID) async -> [EarlierQueue]
+    ) {
+        guard let accountId else { return }
+        let writer = queueWriter
+        let previous = persistenceTask
+        persistenceTask = Task.detached(priority: .utility) { [weak self] in
+            await previous?.value
+            let queues = await update(writer, accountId)
+            await self?.show(earlierQueues: queues, of: accountId)
+        }
+    }
+
+    private func show(earlierQueues queues: [EarlierQueue], of accountId: UUID) {
+        guard self.accountId == accountId, earlierQueues != queues else { return }
+        earlierQueues = queues
     }
 
     /// Plays one song at once in place of the one playing and keeps everything that was coming: the listener's own
@@ -1374,6 +1492,8 @@ public final class PlayerController {
     func clearContinuePlaying() {
         if deferUntilQueueRestored({ $0.clearContinuePlaying() }) { return }
         guard !queue.continuePlaying.isEmpty || contextIsLoading else { return }
+        keepBeforeClear()
+        clearedAs = clearedCopy?.id
         queue.clearContinuePlaying()
         let offersAutoplay = accounts.map { $0.currentMusicCapabilities?.similarTracks == true } ?? true
         if queue.isAutoplayOn, queue.repeatMode == .all, offersAutoplay {
@@ -2497,9 +2617,9 @@ public final class PlayerController {
                     self.radioFailed(title: title, hasNoSongs: true)
                     return
                 }
-                self.queue.clearPlayingNext()
                 self.play(
-                    tracks, context: QueueContext(kind: .mix, id: itemId, title: title), requestToken: requestToken)
+                    tracks, startingAt: nil, context: QueueContext(kind: .mix, id: itemId, title: title),
+                    shuffle: false, requestToken: requestToken, dropsPlayingNext: true)
             } catch {
                 guard !Task.isCancelled, let self, self.radioRequestId == requestId,
                     self.playbackRequestToken == requestToken,
@@ -2817,23 +2937,26 @@ public final class PlayerController {
         queueRestoreId = nil
         pendingQueueActions.removeAll()
         queueStructureDirty = false
+        earlierQueues = []
         guard let accountId else {
             installQueue(nil)
             return
         }
         if let saved = savedQueues[accountId] {
             installQueue(saved)
+            updateEarlierQueues { await $0.earlierQueues(accountId: $1) }
             return
         }
         installQueue(nil)
         let requestId = UUID()
         queueRestoreId = requestId
         let load = loadSavedQueue
+        let writer = queueWriter
         let previous = persistenceTask
         queueRestoreTask = Task { [weak self] in
-            let saved = await Task.detached(priority: .utility) {
+            let (saved, earlier) = await Task.detached(priority: .utility) {
                 await previous?.value
-                return load(accountId)
+                return (load(accountId), await writer.earlierQueues(accountId: accountId))
             }.value
             guard !Task.isCancelled, let self, self.queueRestoreId == requestId,
                 self.accountId == accountId,
@@ -2843,6 +2966,7 @@ public final class PlayerController {
             self.queueRestoreId = nil
             self.installQueue(saved)
             self.savedQueues[accountId] = saved
+            self.earlierQueues = earlier
             self.applyPendingQueueActions()
             self.replaceTrackIDs(self.libraryTrackIDs)
             self.updateSystemControls()
@@ -2855,6 +2979,8 @@ public final class PlayerController {
         isWaitingForContext = false
         queue = saved?.queue ?? PlayQueue()
         contextTracks = saved?.contextTracks ?? []
+        clearedAs = saved?.clearedAs
+        clearedCopy = nil
         replaceTrackIDs(libraryTrackIDs)
         queueHasEnded = saved?.hasEnded ?? false
         currentTrack = queue.current?.track
@@ -2913,10 +3039,22 @@ public final class PlayerController {
         }
     }
 
+    /// The queue as it is now. It was last heard when it last moved: one paused yesterday and replaced today stopped
+    /// yesterday.
+    private func savedQueue() -> PlayerSavedQueue {
+        let position = playbackPosition
+        let last = accountId.flatMap { savedQueues[$0] }
+        let hasMoved = last?.position != position || last?.queue.current?.id != queue.current?.id
+        return PlayerSavedQueue(
+            queue: queue, position: position, contextTracks: contextTracks, hasEnded: queueHasEnded,
+            clearedAs: clearedAs, heardAt: hasMoved ? .now : last?.heardAt)
+    }
+
     private func persistQueue() {
         guard let accountId, queueRestoreId == nil else { return }
-        let saved = PlayerSavedQueue(
-            queue: queue, position: playbackPosition, contextTracks: contextTracks, hasEnded: queueHasEnded)
+        // Signing out has removed the account's queue; the one still here would bring it back.
+        if let accounts, !accounts.accounts.contains(where: { $0.id == accountId }) { return }
+        let saved = savedQueue()
         let previousQueue = savedQueues[accountId]
         let structureChanged =
             queueStructureDirty
@@ -2924,7 +3062,7 @@ public final class PlayerController {
         queueStructureDirty = false
         savedQueues[accountId] = saved
         let checkpoint = PlayerQueueCheckpoint(
-            entryId: queue.current?.id, position: saved.position, hasEnded: queueHasEnded)
+            entryId: queue.current?.id, position: saved.position, hasEnded: queueHasEnded, heardAt: saved.heardAt)
         let writer = queueWriter
         let structure = structureChanged ? saved : nil
         let previous = persistenceTask

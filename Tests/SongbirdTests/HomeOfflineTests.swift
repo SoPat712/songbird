@@ -43,6 +43,8 @@ struct HomeOfflineTests {
         #expect(offline.feed?.recentlyPlayed.map(\.id) == online.feed?.recentlyPlayed.map(\.id))
         #expect(offline.feed?.jumpBackIn.map(\.id) == online.feed?.jumpBackIn.map(\.id))
         #expect(offline.feed?.madeForYou.map(\.id) == online.feed?.madeForYou.map(\.id))
+        #expect(offline.feed?.albums == online.feed?.albums)
+        #expect(offline.playNow == online.playNow && offline.playNow != nil)
         #expect(offline.emptySections.isEmpty)
         #expect(!offline.isLoading && !offline.hasError)
         #expect(offline.failedSections.isEmpty)

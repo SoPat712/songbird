@@ -12,10 +12,12 @@ struct PinsTests {
     @Test func customPreferencesReadModifyWritePreservesOtherKeysAndFields() async throws {
         let transport = PinsTransport(ids: "third,first,second", available: ["first", "second", "third"])
         let library = JellyfinLibrary(connection: connection(), transport: transport)
-        #expect(try await library.pinnedPlaylistIds() == ["third", "first", "second"])
-        try await library.setPinnedPlaylistIds(["second", "third", "first"])
+        #expect(try await library.pins() == ["third", "first", "second"].map(playlist))
+        try await library.setPins(["second", "third", "first"].map(playlist))
         let preferences = await transport.preferences
         #expect(preferences.customPrefs?.additionalProperties["pinnedPlaylists"] == "second,third,first")
+        #expect(
+            preferences.customPrefs?.additionalProperties["pins"] == "playlist:second,playlist:third,playlist:first")
         #expect(preferences.customPrefs?.additionalProperties["anotherSetting"] == "keep-me")
         #expect(preferences.customPrefs?.additionalProperties.keys.contains("nullableSetting") == true)
         #expect(preferences.viewType == "Grid")
@@ -597,14 +599,311 @@ struct PinsTests {
         #expect(store.errorMessage == nil)
     }
 
+    // MARK: - Albums and artists
+
+    /// They are saved in a list of their own kind, and the list versions before them read holds only playlists: such a
+    /// version drops an id it doesn't find among the playlists, and saves the list without it.
+    @Test func albumsAndArtistsStayOutOfThePlaylistsList() async throws {
+        let transport = PinsTransport(ids: "first", available: ["first", "second"], music: Self.music)
+        let store = try makeStore()
+        store.use(accountID: UUID(), library: library(transport))
+        await store.refresh()
+        store.pin(album("a1"))
+        store.pinFavorites()
+        store.pin(artist("r1"))
+        store.pin(summary("second"))
+        await store.flush()
+        #expect(store.playlists.map(\.id) == ["first", "second"])
+        #expect(await transport.saved("pinnedPlaylists") == "first,songbird-favorites,second")
+        #expect(
+            await transport.saved("pins")
+                == "playlist:first,album:a1,playlist:songbird-favorites,artist:r1,playlist:second")
+        #expect(await transport.saved("anotherSetting") == "keep-me")
+
+        // Another device of the listener's has them in the same order, by name.
+        let other = try makeStore()
+        other.use(accountID: UUID(), library: library(transport))
+        await other.refresh()
+        #expect(other.pins.map(\.id) == ["first", "a1", PlaylistPinStore.favoritesID, "r1", "second"])
+        #expect(other.pins[1] == .album(AlbumSummary(id: "a1", title: "Album a1", artist: "Artist of a1")))
+        #expect(other.pins[3] == .artist(ArtistSummary(id: "r1", name: "Artist r1")))
+        await other.flush()
+        #expect(await transport.writes == 1)
+    }
+
+    /// A version that knows only playlists changes only their list; the albums and artists stay between them.
+    @Test(arguments: [
+        // Nothing changed.
+        ("p1,p2", ["p1", "a1", "p2", "r1"]),
+        // One was unpinned, all were, and one was pinned.
+        ("p2", ["a1", "p2", "r1"]),
+        ("", ["a1", "r1"]),
+        ("p1,p2,p3", ["p1", "a1", "p2", "r1", "p3"]),
+        // They were put in another order, one of them new.
+        ("p2,p1", ["p2", "a1", "p1", "r1"]),
+        ("p3,p1", ["p3", "a1", "r1", "p1"]),
+    ])
+    func anOlderVersionsSaveKeepsAlbumsAndArtists(playlists: String, expected: [String]) async throws {
+        let transport = PinsTransport(
+            ids: "p1,p2", available: ["p1", "p2", "p3"], pins: "playlist:p1,album:a1,playlist:p2,artist:r1",
+            music: Self.music)
+        await transport.saveAsAnOlderVersion(playlists)
+        let store = try makeStore()
+        store.use(accountID: UUID(), library: library(transport))
+        await store.refresh()
+        #expect(store.pins.map(\.id) == expected)
+        #expect(store.errorMessage == nil)
+    }
+
+    /// Two devices take turns, each seeing what the other did.
+    @Test func twoDevicesKeepEachOthersPins() async throws {
+        let transport = PinsTransport(ids: "", available: ["p1", "p2"], music: Self.music)
+        let account = UUID()
+        let phone = try makeStore()
+        let tablet = try makeStore()
+        phone.use(accountID: account, library: library(transport))
+        tablet.use(accountID: account, library: library(transport))
+        phone.pin(album("a1"))
+        phone.pin(summary("p1"))
+        await phone.flush()
+        await tablet.refresh()
+        tablet.pin(artist("r1"))
+        tablet.move(fromOffsets: [2], toOffset: 0)
+        await tablet.flush()
+        await phone.refresh()
+        #expect(phone.pins.map(\.id) == ["r1", "a1", "p1"])
+        phone.unpin("a1")
+        await phone.flush()
+        await tablet.refresh()
+        #expect(tablet.pins.map(\.id) == ["r1", "p1"])
+    }
+
+    /// The tile has its name, artist and cover at once in a launch with no server.
+    @Test func aPinnedAlbumAndArtistShowWithoutAServer() async throws {
+        let account = UUID()
+        let defaults = try makeDefaults()
+        let cover = URL(string: "https://music.example/Items/a1/Images/Primary?tag=1")
+        let pinned: [PlaylistPin] = [
+            .album(
+                AlbumSummary(
+                    id: "a1", title: "Night Drives", artist: "Somebody", year: 2019, artworkURL: cover, songCount: 9)),
+            .artist(ArtistSummary(id: "r1", name: "Somebody", artworkURL: cover, songCount: 40)),
+        ]
+        let store = PlaylistPinStore(defaults: defaults)
+        store.use(accountID: account, library: nil)
+        for pin in pinned { store.pin(pin) }
+
+        let offline = PinsTransport(ids: "", available: [], isOffline: true)
+        let relaunched = PlaylistPinStore(defaults: defaults)
+        relaunched.use(accountID: account, library: library(offline))
+        #expect(relaunched.pins == pinned)
+        await relaunched.refresh()
+        #expect(relaunched.pins == pinned)
+        #expect(relaunched.errorMessage != nil)
+
+        // Pinned without a server, they are saved on it as soon as it answers.
+        let online = PinsTransport(ids: "", available: [], music: Self.music)
+        relaunched.use(accountID: account, library: nil)
+        relaunched.use(accountID: account, library: library(online))
+        await relaunched.refresh()
+        #expect(await online.saved("pins") == "album:a1,artist:r1")
+    }
+
+    @Test func aDeletedAlbumIsUnpinned() async throws {
+        let transport = PinsTransport(
+            ids: "p1", available: ["p1"], pins: "album:deleted,playlist:p1,artist:r1", music: Self.music)
+        let store = try makeStore()
+        store.use(accountID: UUID(), library: library(transport))
+        await store.refresh()
+        #expect(store.pins.map(\.id) == ["p1", "r1"])
+        await store.flush()
+        #expect(await transport.saved("pins") == "playlist:p1,artist:r1")
+    }
+
+    /// A lookup that fails says nothing about the album: it stays pinned as it was last known, and the playlists are
+    /// read all the same.
+    @Test func anAlbumThatCannotBeLookedUpStaysPinned() async throws {
+        let transport = PinsTransport(
+            ids: "p1", available: ["p1", "p2"], pins: "album:a1,playlist:p1", music: Self.music)
+        let store = try makeStore()
+        store.use(accountID: UUID(), library: library(transport))
+        await store.refresh()
+        #expect(store.pins.map(\.id) == ["a1", "p1"])
+
+        await transport.failLookups()
+        await transport.saveAsAnOlderVersion("p2")
+        await store.refresh()
+        #expect(store.pins.map(\.id) == ["a1", "p2"])
+        #expect(store.errorMessage == nil)
+        await store.flush()
+        #expect(await transport.saved("pins") == "album:a1,playlist:p1")
+        #expect(await transport.writes == 0)
+    }
+
+    @Test func pinsBelongToTheirAccount() async throws {
+        let transport = PinsTransport(ids: "", available: [], music: Self.music)
+        let first = UUID()
+        let store = try makeStore()
+        store.use(accountID: first, library: library(transport))
+        store.pin(album("a1"))
+        await store.flush()
+
+        store.use(accountID: UUID(), library: library(PinsTransport(ids: "", available: [])))
+        #expect(store.pins.isEmpty)
+        await store.refresh()
+        #expect(store.pins.isEmpty)
+        store.use(accountID: first, library: nil)
+        #expect(store.pins.map(\.id) == ["a1"])
+
+        // Signed out nothing shows or can be pinned. Signing in again makes a new account here, and the server has
+        // the pins.
+        store.use(accountID: nil, library: nil)
+        #expect(store.pins.isEmpty)
+        let pinned = store.pin(album("a1"))
+        #expect(!pinned)
+        store.use(accountID: UUID(), library: library(transport))
+        #expect(store.pins.isEmpty)
+        await store.refresh()
+        #expect(store.pins.map(\.id) == ["a1"])
+    }
+
+    /// A streamed album pinned elsewhere is looked up at its service after everything else; one the service doesn't
+    /// have right now keeps its place unseen.
+    @Test func streamedMusicPinnedElsewhereGetsItsName() async throws {
+        let transport = PinsTransport(
+            ids: "p1", available: ["p1"], pins: "album:ext-deezer-album-1,playlist:p1,artist:ext-tidal-artist-9",
+            music: ["ext-deezer-album-1": "MusicAlbum"])
+        let store = try makeStore()
+        store.use(accountID: UUID(), library: library(transport, isAllstarr: true))
+        await store.refresh()
+        await store.waitForStreamedMusic()
+        #expect(store.pins.map(\.id) == ["ext-deezer-album-1", "p1"])
+        store.pin(summary("p2"))
+        await store.flush()
+        #expect(
+            await transport.saved("pins")
+                == "album:ext-deezer-album-1,playlist:p1,artist:ext-tidal-artist-9,playlist:p2")
+
+        // Known by name, it isn't asked about again.
+        let lookups = await transport.lookups(of: "ext-deezer-album-1")
+        await store.refresh()
+        await store.waitForStreamedMusic()
+        #expect(await transport.lookups(of: "ext-deezer-album-1") == lookups)
+    }
+
+    /// The same account without allstarr can't open streamed music: its pins wait unseen for allstarr's return.
+    @Test func streamedPinsAreHiddenOnAPlainServer() async throws {
+        let transport = PinsTransport(ids: "p1", available: ["p1"], music: Self.music)
+        let account = UUID()
+        let store = try makeStore()
+        store.use(accountID: account, library: library(transport, isAllstarr: true))
+        store.pin(.album(AlbumSummary(id: "ext-deezer-album-1", title: "Streamed", artist: "Somebody")))
+        store.pin(album("a1"))
+        await store.flush()
+
+        store.use(accountID: account, library: library(transport))
+        await store.refresh()
+        #expect(store.pins.map(\.id) == ["a1"])
+        store.pin(artist("r1"))
+        await store.flush()
+        #expect(await transport.saved("pins") == "album:ext-deezer-album-1,album:a1,artist:r1")
+
+        store.use(accountID: account, library: library(transport, isAllstarr: true))
+        await store.refresh()
+        #expect(store.pins.map(\.id) == ["ext-deezer-album-1", "a1", "r1"])
+    }
+
+    /// Kinds a later version adds keep their place when this one saves, as albums do with the versions before it.
+    @Test func aKindThisVersionDoesNotKnowIsKept() async throws {
+        let transport = PinsTransport(
+            ids: "p1", available: ["p1"], pins: "genre:jazz,playlist:p1", music: Self.music)
+        let store = try makeStore()
+        store.use(accountID: UUID(), library: library(transport))
+        await store.refresh()
+        #expect(store.pins.map(\.id) == ["p1"])
+        store.pin(album("a1"))
+        await store.flush()
+        #expect(await transport.saved("pins") == "genre:jazz,playlist:p1,album:a1")
+    }
+
+    /// Six in all, whatever they are. A version that counts only its playlists can go past that: nothing is unpinned
+    /// behind its back, and the seventh shows once there is room.
+    @Test func sixIsTheLimitForAllKindsTogether() async throws {
+        let six = "playlist:p1,album:a1,album:a2,artist:r1,artist:r2,playlist:p2"
+        let transport = PinsTransport(ids: "p1,p2", available: ["p1", "p2", "p3"], pins: six, music: Self.music)
+        let store = try makeStore()
+        store.use(accountID: UUID(), library: library(transport))
+        await store.refresh()
+        #expect(store.isFull)
+        let seventh = store.pin(album("a3"))
+        #expect(!seventh)
+        let again = store.pin(album("a2"))
+        #expect(again)
+        await store.flush()
+
+        await transport.saveAsAnOlderVersion("p1,p2,p3")
+        await store.refresh()
+        #expect(store.pins.map(\.id) == ["p1", "a1", "a2", "r1", "r2", "p2"])
+        let unseen = store.pin(summary("p3"))
+        #expect(!unseen)
+        store.unpin("a1")
+        #expect(store.pins.map(\.id) == ["p1", "a2", "r1", "r2", "p2", "p3"])
+        await store.flush()
+        #expect(await transport.saved("pinnedPlaylists") == "p1,p2,p3")
+    }
+
+    /// Pins from the app's earlier name move over once. With an emptied list that name was asked again, and pins taken
+    /// off long ago came back.
+    @Test func emptiedPinsDoNotBringBackTheOldNamesPins() async throws {
+        let transport = PinsTransport(ids: nil, available: ["old"], renamedFrom: "old")
+        #expect(try await library(transport).pins() == [playlist("old")])
+        #expect(await transport.saved("pins") == "playlist:old")
+        try await library(transport).setPins([])
+        #expect(try await library(transport).pins().isEmpty)
+    }
+
+    /// allstarr's own ids open no page: only its services' do.
+    @Test func onlyWhatOpensAgainCanBePinned() {
+        #expect(album("a1").isPinnable)
+        #expect(album("ext-deezer-album-1").isPinnable)
+        #expect(!album("alb_1").isPinnable)
+        #expect(!artist("art_1").isPinnable)
+        #expect(PlaylistPin.favorites.isPinnable)
+    }
+
+    private static let music = [
+        "a1": "MusicAlbum", "a2": "MusicAlbum", "a3": "MusicAlbum", "r1": "MusicArtist", "r2": "MusicArtist",
+    ]
+
+    private func makeDefaults() throws -> UserDefaults {
+        let suite = "pins-tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
+    private func makeStore() throws -> PlaylistPinStore { PlaylistPinStore(defaults: try makeDefaults()) }
+
+    private func library(_ transport: PinsTransport, isAllstarr: Bool = false) -> JellyfinLibrary {
+        JellyfinLibrary(connection: connection(isAllstarr: isAllstarr), transport: transport)
+    }
+
+    private func playlist(_ id: String) -> PinReference { PinReference(kind: .playlist, id: id) }
+
+    private func album(_ id: String) -> PlaylistPin {
+        .album(AlbumSummary(id: id, title: "Album \(id)", artist: "Artist of \(id)"))
+    }
+
+    private func artist(_ id: String) -> PlaylistPin { .artist(ArtistSummary(id: id, name: "Artist \(id)")) }
+
     private func summary(_ id: String) -> PlaylistSummary {
         PlaylistSummary(id: id, name: "Playlist \(id)", songCount: 18, duration: 4_260)
     }
 
-    private func connection() -> JellyfinConnection {
+    private func connection(isAllstarr: Bool = false) -> JellyfinConnection {
         JellyfinConnection(
             baseURL: URL(string: "https://music.example")!, authorization: "test-authorization",
-            deviceId: "test-device", userId: "listener", isAllstarr: false)
+            deviceId: "test-device", userId: "listener", isAllstarr: isAllstarr)
     }
 }
 
@@ -617,19 +916,29 @@ private actor PinsTransport: ClientTransport {
     private(set) var preferences: Components.Schemas.DisplayPreferencesDto
     private(set) var requests: [RecordedRequest] = []
     private let available: [String]
+    /// The albums and artists the server has, by id, with their Jellyfin type.
+    private let music: [String: String]
+    /// The playlists pinned under the app's earlier name.
+    private let renamedFrom: String?
+    private var failsLookups = false
     private var isOffline: Bool
     private var holdsRead: Bool
     private var failedWrites: Int
     private var heldRead: CheckedContinuation<Void, Never>?
     private var readObserver: CheckedContinuation<Void, Never>?
 
-    init(ids: String, available: [String], isOffline: Bool = false, holdsRead: Bool = false, failedWrites: Int = 0) {
+    init(
+        ids: String?, available: [String], pins: String? = nil, music: [String: String] = [:],
+        renamedFrom: String? = nil, isOffline: Bool = false, holdsRead: Bool = false, failedWrites: Int = 0
+    ) {
+        var custom: [String: String?] = ["anotherSetting": "keep-me", "nullableSetting": nil]
+        if let ids { custom["pinnedPlaylists"] = ids }
+        if let pins { custom["pins"] = pins }
         preferences = .init(
-            viewType: "Grid", sortBy: "SortName",
-            customPrefs: .init(additionalProperties: [
-                "pinnedPlaylists": ids, "anotherSetting": "keep-me", "nullableSetting": nil,
-            ]))
+            viewType: "Grid", sortBy: "SortName", customPrefs: .init(additionalProperties: custom))
         self.available = available
+        self.music = music
+        self.renamedFrom = renamedFrom
         self.isOffline = isOffline
         self.holdsRead = holdsRead
         self.failedWrites = failedWrites
@@ -637,6 +946,21 @@ private actor PinsTransport: ClientTransport {
 
     func setOffline(_ value: Bool) {
         isOffline = value
+    }
+
+    func failLookups() { failsLookups = true }
+
+    var writes: Int { requests.filter { $0.operationID == "UpdateDisplayPreferences" }.count }
+
+    func saved(_ key: String) -> String? { preferences.customPrefs?.additionalProperties[key] ?? nil }
+
+    /// A version that pins only playlists sends everything back as it got it, except their list.
+    func saveAsAnOlderVersion(_ ids: String) {
+        preferences.customPrefs?.additionalProperties["pinnedPlaylists"] = ids
+    }
+
+    func lookups(of id: String) -> Int {
+        requests.filter { $0.request.path?.contains(id) == true }.count
     }
 
     func waitForRead() async {
@@ -664,6 +988,12 @@ private actor PinsTransport: ClientTransport {
                     readObserver = nil
                 }
             }
+            if request.path?.contains("aloud-pins") == true {
+                let custom = Components.Schemas.DisplayPreferencesDto.CustomPrefsPayload(
+                    additionalProperties: renamedFrom.map { ["pinnedPlaylists": $0] } ?? [:])
+                return json(
+                    try JSONEncoder().encode(Components.Schemas.DisplayPreferencesDto(customPrefs: custom)))
+            }
             return json(try JSONEncoder().encode(preferences))
         case "UpdateDisplayPreferences":
             if failedWrites > 0 {
@@ -674,6 +1004,15 @@ private actor PinsTransport: ClientTransport {
             let data = try await Data(collecting: body, upTo: 1_000_000)
             preferences = try JSONDecoder().decode(Components.Schemas.DisplayPreferencesDto.self, from: data)
             return (HTTPResponse(status: .noContent), nil)
+        case "GetItems" where !Self.ids(in: request).isEmpty:
+            if failsLookups { return (HTTPResponse(status: .internalServerError), nil) }
+            let items = Self.ids(in: request).compactMap(item).joined(separator: ",")
+            return json(Data("{\"Items\":[\(items)]}".utf8))
+        case "GetItem":
+            if failsLookups { return (HTTPResponse(status: .internalServerError), nil) }
+            let id = request.path.flatMap(URLComponents.init(string:))?.path.split(separator: "/").last
+            guard let item = id.map(String.init).flatMap(item) else { return (HTTPResponse(status: .notFound), nil) }
+            return json(Data(item.utf8))
         case "GetItems":
             let items = available.map { "{\"Id\":\"\($0)\",\"Name\":\"Playlist \($0)\",\"ChildCount\":18}" }.joined(
                 separator: ",")
@@ -683,6 +1022,18 @@ private actor PinsTransport: ClientTransport {
         default:
             throw URLError(.unsupportedURL)
         }
+    }
+
+    private static func ids(in request: HTTPRequest) -> [String] {
+        let query = request.path.flatMap(URLComponents.init(string:))?.queryItems ?? []
+        return query.filter { $0.name == "ids" }.flatMap { ($0.value ?? "").split(separator: ",").map(String.init) }
+    }
+
+    private func item(_ id: String) -> String? {
+        guard let type = music[id] else { return nil }
+        return type == "MusicArtist"
+            ? "{\"Id\":\"\(id)\",\"Name\":\"Artist \(id)\",\"Type\":\"\(type)\"}"
+            : "{\"Id\":\"\(id)\",\"Name\":\"Album \(id)\",\"AlbumArtist\":\"Artist of \(id)\",\"Type\":\"\(type)\"}"
     }
 
     private func json(_ data: Data) -> (HTTPResponse, HTTPBody?) {

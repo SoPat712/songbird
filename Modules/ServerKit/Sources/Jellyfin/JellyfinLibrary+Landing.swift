@@ -118,7 +118,7 @@ extension JellyfinLibrary {
         return hits
     }
 
-    fileprivate func landingCount(of type: Components.Schemas.BaseItemKind) async throws -> Int {
+    func landingCount(of type: Components.Schemas.BaseItemKind) async throws -> Int {
         var query = Operations.GetItems.Input.Query()
         query.userId = connection.userId
         query.recursive = true
@@ -142,7 +142,7 @@ extension JellyfinLibrary {
                     track: try playableTrack(from: item),
                     playCount: item.userData?.value1.playCount.map(Int.init) ?? 0,
                     isFavorite: item.userData?.value1.isFavorite ?? false,
-                    featuring: featuring
+                    featuring: featuring, hasLyrics: item.hasLyrics ?? false
                 ))
         case .musicAlbum:
             return .album(

@@ -56,16 +56,15 @@ extension CarPlayContext {
         guard let library else { return done() }
         let source = source
         Task { [self] in
-            let kept = await ScreenResponseCache.loadPage(
-                SearchHit.self, accountID: source.accountID, key: "saved-songs")
-            var songs = Self.ordered(kept?.items.compactMap(Self.song) ?? [])
+            let kept = await FavoriteSongs.saved(accountID: source.accountID)
+            var songs = kept
             if songs.isEmpty {
-                guard let read = try? await Self.favorites(of: library) else {
+                guard let read = try? await FavoriteSongs.all(in: library) else {
                     done()
                     guard isStillWanted(opening) else { return }
                     return showFailure(String(localized: "Couldn't load your favorites. Try again."))
                 }
-                songs = Self.ordered(read)
+                songs = read
             }
             guard isStillWanted(opening), isCurrentAccount(source) else { return done() }
             let playing = CarPlayTracks(songs.map(\.track))
@@ -88,35 +87,11 @@ extension CarPlayContext {
             }
             push(page.list.template, owner: page, then: done)
             // The kept list showed at once; the server's replaces it in place if anything changed.
-            guard kept?.items.isEmpty == false, let fresh = try? await Self.favorites(of: library),
-                source == self.source
+            guard !kept.isEmpty, let fresh = try? await FavoriteSongs.all(in: library), source == self.source
             else { return }
-            let ordered = Self.ordered(fresh)
-            playing.tracks = ordered.map(\.track)
+            playing.tracks = fresh.map(\.track)
             top.update(Self.facts(title: title, tracks: playing.tracks))
-            page.replace(ordered)
+            page.replace(fresh)
         }
-    }
-
-    private static func favorites(of library: any MusicLibraryClient) async throws -> [LibraryTrack] {
-        var songs: [LibraryTrack] = []
-        var seen: Set<String> = []
-        var start = 0
-        while songs.count < FavoritesShuffle.limit {
-            let page = try await library.favoriteSongs(startIndex: start, limit: 200)
-            songs += page.songs.filter { seen.insert($0.id).inserted }
-            start += page.songs.count
-            guard !page.songs.isEmpty, start < page.total else { break }
-        }
-        return songs
-    }
-
-    private static func ordered(_ songs: [LibraryTrack]) -> [LibraryTrack] {
-        let sort = UserDefaults.standard.string(forKey: "favoritesSort").flatMap(FavoritesSort.init) ?? .title
-        return sort.resolved(among: FavoritesSort.choices(for: songs) { $0 }).ordered(songs) { $0 }
-    }
-
-    private static func song(_ hit: SearchHit) -> LibraryTrack? {
-        if case .song(let song) = hit { song } else { nil }
     }
 }

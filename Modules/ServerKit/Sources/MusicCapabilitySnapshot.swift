@@ -3,6 +3,7 @@ struct MusicCapabilitySnapshot: Codable, Sendable {
     let recentPlays: Bool
     let jumpBackIn: Bool
     let albumLists: Bool
+    let homeAlbums: Bool
     let mixes: Bool
     let lyrics: Bool
     let similarTracks: Bool
@@ -15,6 +16,7 @@ struct MusicCapabilitySnapshot: Codable, Sendable {
         recentPlays = value.recentPlays
         jumpBackIn = value.jumpBackIn
         albumLists = value.albumLists
+        homeAlbums = value.homeAlbums
         mixes = value.mixes
         lyrics = value.lyrics
         similarTracks = value.similarTracks
@@ -30,6 +32,8 @@ struct MusicCapabilitySnapshot: Codable, Sendable {
         jumpBackIn = try values.decode(Bool.self, forKey: .jumpBackIn)
         // Missing from a copy saved before the app knew this feature.
         albumLists = try values.decodeIfPresent(Bool.self, forKey: .albumLists) ?? false
+        // Older than this feature: a server that lists recent songs has always had what it takes.
+        homeAlbums = try values.decodeIfPresent(Bool.self, forKey: .homeAlbums) ?? (albumLists || recentPlays)
         mixes = try values.decode(Bool.self, forKey: .mixes)
         lyrics = try values.decode(Bool.self, forKey: .lyrics)
         similarTracks = try values.decode(Bool.self, forKey: .similarTracks)
@@ -41,7 +45,8 @@ struct MusicCapabilitySnapshot: Codable, Sendable {
 
     var capabilities: MusicServerCapabilities {
         MusicServerCapabilities(
-            recentPlays: recentPlays, jumpBackIn: jumpBackIn, albumLists: albumLists, mixes: mixes,
+            recentPlays: recentPlays, jumpBackIn: jumpBackIn, albumLists: albumLists, homeAlbums: homeAlbums,
+            mixes: mixes,
             lyrics: lyrics,
             similarTracks: similarTracks, similarAlbums: similarAlbums, playlistEditing: playlistEditing,
             playlistPins: playlistPins, musicFolders: musicFolders

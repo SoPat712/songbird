@@ -36,10 +36,10 @@ struct HomeLoadingQueriesTests {
         let queries = try requests.map(homeLoadingQuery)
         let audioQueries = queries.filter { $0["includeitemtypes"] == "Audio" }
         #expect(audioQueries.count == 3)
-        #expect(Set(audioQueries.compactMap { $0["limit"] }) == ["10", "50", "200"])
-        for limit in ["10", "50", "200"] {
+        #expect(Set(audioQueries.compactMap { $0["limit"] }) == ["10", "50", "500"])
+        for limit in ["10", "50", "500"] {
             let query = try #require(audioQueries.first { $0["limit"] == limit })
-            #expect(query["sortby"] == (limit == "200" ? "PlayCount" : "DatePlayed"))
+            #expect(query["sortby"] == (limit == "500" ? "PlayCount" : "DatePlayed"))
             #expect(query["sortorder"] == "Descending")
             #expect(query["filters"] == "IsPlayed")
             #expect(query["enableuserdata"] == "true")
@@ -69,7 +69,7 @@ struct HomeLoadingQueriesTests {
         #expect(requests.count == 1)
         let request = try #require(requests.first)
         let query = try homeLoadingQuery(request)
-        #expect(query["limit"] == ["mixes": "200", "jump": "50", "recent": "10"][section])
+        #expect(query["limit"] == ["mixes": "500", "jump": "50", "recent": "10"][section])
         #expect(!homeLoadingHasMediaSources(query))
     }
 

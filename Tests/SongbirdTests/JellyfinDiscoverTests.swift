@@ -144,7 +144,7 @@ struct JellyfinDiscoverTests {
             #expect(query["fields"]?.contains("MediaSources") != true)
         }
         let mixQuery = try #require(parameters.first { $0["sortBy"] == "PlayCount" })
-        #expect(mixQuery["limit"] == "200")
+        #expect(mixQuery["limit"] == "500")
         #expect(mixQuery["filters"] == "IsPlayed")
     }
 

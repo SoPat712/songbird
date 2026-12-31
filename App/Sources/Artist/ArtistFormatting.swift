@@ -36,6 +36,12 @@ enum ArtistFormatting {
         return parts.joined(separator: " · ")
     }
 
+    /// Up to four different covers from the front of the artist's albums, to stand in for a missing photo.
+    static func photoCovers(of albums: [AlbumSummary]) -> [URL] {
+        var seen: Set<URL> = []
+        return Array(albums.compactMap(\.artworkURL).filter { seen.insert($0).inserted }.prefix(4))
+    }
+
     /// The day alone for a release of this year. An older one says its year too: "JUL 5" over an album from the
     /// nineties read as if it came out last summer.
     static func releaseHeading(

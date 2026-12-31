@@ -50,7 +50,7 @@ final class CarPlayHomeTab: CarPlayTabContent {
 
     private let list: CarPlayList
     private weak var context: CarPlayContext?
-    private let model = HomeModel()
+    private let model = HomeModel(isForCar: true)
     private var state: CarPlayTabState?
     private var observation: CarPlayObservation<Display>?
     private var onPhoneObservation: CarPlayObservation<CarPlayContext.OnPhoneKey?>?

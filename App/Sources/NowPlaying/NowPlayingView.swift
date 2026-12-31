@@ -56,6 +56,8 @@ struct NowPlayingView: View {
     @State private var padStageIsWide = false
     /// The last answer on whether the song has lyrics, which counts while the next song's load.
     @State private var lastSongLackedLyrics = false
+    /// The song that has had its moment for lyrics from LRCLIB.
+    @State private var lrclibHadItsMoment: String?
     @State private var stageLook = NowPlayingStageLook()
     @State private var stagePaneButtons = LyricsPaneButtonsSlot()
     @State private var stageNameHeight: CGFloat = 51
@@ -165,7 +167,8 @@ struct NowPlayingView: View {
             revision: lyricsPrefetcher?.revision,
             isOffline: downloads.accountId == accounts.currentAccountId && downloads.isOffline,
             isDownloaded: downloads.accountId == accounts.currentAccountId
-                && itemId.map { downloads.isDownloaded($0) } == true
+                && itemId.map { downloads.isDownloaded($0) } == true,
+            lrclib: accounts.lrclibSong(for: player.currentTrack)
         )
     }
     private var supportsLyrics: Bool { accounts.musicFeatures.showsLyrics }
@@ -434,7 +437,7 @@ struct NowPlayingView: View {
             .sheet(item: $songMenuPresentation, onDismiss: browseFromSongDetails) { presentation in
                 switch presentation.destination {
                 case .playlist:
-                    AddToPlaylistSheet(songs: [presentation.song])
+                    AddToPlaylistSheet(songs: [presentation.song], style: .nowPlaying)
                 case .details:
                     SongDetailsSheet(song: presentation.song, style: .nowPlaying)
                         .environment(songDetailsRouter)
@@ -446,6 +449,8 @@ struct NowPlayingView: View {
                     AllstarrFixSheet(track: presentation.song.track, destination: .wrongLyrics)
                 case .report:
                     AllstarrFixSheet(track: presentation.song.track, destination: .report)
+                case .lyricsPicture:
+                    LyricsPictureSheet(song: presentation.song, line: presentation.lyricsLine)
                 }
             }
             .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
@@ -684,6 +689,11 @@ struct NowPlayingView: View {
             if size == .half { showControls() }
         }
         .onChange(of: songLacksLyrics, initial: true) { lastSongLackedLyrics = songLacksLyrics }
+        .task(id: songWaitingForLrclib) {
+            guard let song = songWaitingForLrclib else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            lrclibHadItsMoment = song
+        }
     }
 
     /// The playing song has no lyrics: Up next shows in their place. The page keeps its shape while the next song's are
@@ -693,9 +703,19 @@ struct NowPlayingView: View {
         guard usesStage else { return false }
         return switch stageLyricsResolution {
         case .loading: lastSongLackedLyrics
-        case .none: true
+        case .none: lastSongLackedLyrics || songWaitingForLrclib == nil
         case .some: false
         }
+    }
+
+    /// The song without lyrics that LRCLIB is being asked about. The page says so at once, but keeps its shape a moment
+    /// longer: LRCLIB's lyrics mostly come within half a second, and the cover grew and shrank again for them.
+    private var songWaitingForLrclib: String? {
+        guard usesStage, stageLyricsResolution == .none, let track = player.currentTrack,
+            lrclibHadItsMoment != track.id,
+            let song = accounts.lrclibSong(for: track), !LrclibLyrics.shared.isSettled(song, beside: nil)
+        else { return nil }
+        return track.id
     }
 
     private enum StageLyricsResolution { case loading, none, some }
@@ -824,6 +844,7 @@ struct NowPlayingView: View {
             onQueue: { pressStageButton(.queue) },
             onWrongLyrics: canChooseLyrics ? presentWrongLyrics : nil,
             onAdjustTiming: canAdjustTiming ? showTimingPill : nil,
+            lrclib: lrclibSwitch,
             onHeightChange: { if stageControlsHeight != $0 { stageControlsHeight = $0 } }
         )
     }
@@ -990,13 +1011,45 @@ struct NowPlayingView: View {
         return SongWithoutLyrics(
             track: track, detail: detail?.song.track.id == track.id ? detail : nil, next: player.queue.nextEntry,
             following: player.queue.peekUpcoming(2).dropFirst().first,
-            waitsForSkip: player.queue.repeatMode == .one, showsFacts: showsFacts)
+            waitsForSkip: player.queue.repeatMode == .one, showsFacts: showsFacts, offer: lrclibOffer)
+    }
+
+    private var lrclibOffer: LrclibOffer? {
+        guard supportsLyrics, stageLyricsResolution == .none else { return nil }
+        return LrclibOffer(
+            track: player.currentTrack, accounts: accounts,
+            isOffline: downloads.accountId == accounts.currentAccountId && downloads.isOffline)
+    }
+
+    private func answerLrclibOffer(_ offer: LrclibOffer, _ isAccepted: Bool) {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+            switch offer {
+            case .switchOn:
+                if isAccepted { LrclibLyrics.shared.switchOn(true) } else { LrclibLyrics.shared.declineOffer() }
+            case .bringBack: useLrclib(true)
+            }
+        }
+    }
+
+    private var lrclibSwitch: NowPlayingLrclibSwitch? {
+        guard LrclibLyrics.shared.isOn, accounts.canUseLrclib, let accountID = accounts.currentAccountId,
+            let itemID = player.currentTrack?.id
+        else { return nil }
+        let isSetAside = LrclibLyrics.shared.isSetAside(itemID: itemID, accountID: accountID)
+        guard isSetAside || lyrics?.isFromLrclib == true else { return nil }
+        return NowPlayingLrclibSwitch(isOn: !isSetAside, change: useLrclib)
+    }
+
+    private func useLrclib(_ isUsed: Bool) {
+        guard let accountID = accounts.currentAccountId, let itemID = player.currentTrack?.id else { return }
+        Task { await LrclibLyrics.shared.setAside(!isUsed, itemID: itemID, accountID: accountID) }
     }
 
     /// The page's card for the coming song, which that song's colors grow out of.
     private var cardInFront: AmbientPlace.Page? {
         if showsQueue { return .upNext }
-        let standsForLyrics = usesStage && showsLyrics && songLacksLyrics && player.queue.nextEntry != nil
+        let standsForLyrics =
+            usesStage && showsLyrics && songLacksLyrics && player.queue.nextEntry != nil && lrclibOffer != .switchOn
         return upNextCardShows || standsForLyrics ? .lyrics : nil
     }
 
@@ -1205,6 +1258,13 @@ struct NowPlayingView: View {
             reveal: lyricsReveal,
             topInset: topInset,
             withoutLyrics: withoutLyrics, onSkip: { player.next() },
+            onHoldLine: { line in
+                guard !isArranging, let track = player.currentTrack else { return }
+                songMenuPresentation = NowPlayingSongMenuPresentation(
+                    destination: .lyricsPicture, song: songMenu(for: track).song, lyricsLine: line)
+            },
+            // Where the page has no pane of its own for a song without lyrics.
+            offer: withoutLyrics == nil ? lrclibOffer : nil, onOffer: answerLrclibOffer,
             actionsKey: (isPhoneLandscape ? 1 : 0) + (scenePhase == .active ? 2 : 0) + (voiceOverIsRunning ? 4 : 0)
         )
     }
@@ -1416,7 +1476,8 @@ struct NowPlayingView: View {
             song: menu.song, favoriteTitle: menu.favoriteTitle, favoriteLabel: menu.favoriteLabel,
             canToggleFavorite: !menu.favoriteIsUpdating, isUnavailable: menu.isUnavailable,
             toggleFavorite: toggleFavorite,
-            present: { songMenuPresentation = NowPlayingSongMenuPresentation(destination: $0, song: menu.song) }
+            present: { songMenuPresentation = NowPlayingSongMenuPresentation(destination: $0, song: menu.song) },
+            takesFeedback: true
         )
     }
 
@@ -1567,6 +1628,7 @@ struct NowPlayingView: View {
             track: player.currentTrack,
             onWrongLyrics: canChooseLyrics ? presentWrongLyrics : nil,
             onAdjustTiming: canAdjustTiming ? showTimingPill : nil,
+            lrclib: lrclibSwitch,
             actionsKey: isPhoneLandscape ? 1 : 0,
             // Without it a server with no lyrics still showed the button, and tapping it did nothing.
             supportsLyrics: supportsLyrics
@@ -2852,6 +2914,8 @@ private struct NowPlayingQueuePreview: View {
 private struct NowPlayingSongMenuPresentation: Identifiable {
     let destination: SongMenuPresentation
     let song: LibraryTrack
+    /// The line that was held to open the lyrics picture.
+    var lyricsLine: Int?
 
     var id: String { destination.id }
 }
@@ -3045,6 +3109,11 @@ struct NowPlayingLyricsContent: View, Equatable {
     /// What a song without lyrics has in their place, where the page has a pane for it.
     var withoutLyrics: SongWithoutLyrics? = nil
     var onSkip: @MainActor () -> Void = {}
+    /// A line was held, by its place in the lyrics.
+    var onHoldLine: (@MainActor (Int) -> Void)?
+    /// What LRCLIB can do about it, under the words that say so. On a page with a pane it is part of `withoutLyrics`.
+    var offer: LrclibOffer? = nil
+    var onOffer: @MainActor (LrclibOffer, Bool) -> Void = { _, _ in }
     /// What the actions read from Now Playing besides its state (phone landscape, whether the app is active,
     /// VoiceOver), so a skipped redraw never keeps actions made for another moment.
     var actionsKey: Int = 0
@@ -3056,7 +3125,7 @@ struct NowPlayingLyricsContent: View, Equatable {
             && lhs.isWaitingForConnection == rhs.isWaitingForConnection && lhs.writtenBy == rhs.writtenBy
             && lhs.controlsOverlayHeight == rhs.controlsOverlayHeight
             && lhs.reveal == rhs.reveal && lhs.trailingInset == rhs.trailingInset && lhs.topInset == rhs.topInset
-            && lhs.withoutLyrics == rhs.withoutLyrics
+            && lhs.withoutLyrics == rhs.withoutLyrics && lhs.offer == rhs.offer
     }
 
     @Environment(PlayerController.self) private var player: PlayerController?
@@ -3103,7 +3172,8 @@ struct NowPlayingLyricsContent: View, Equatable {
                     writtenBy: writtenBy, onBrowsingChange: onBrowsingChange, onScroll: onScroll,
                     onEmptySpaceTap: onEmptySpaceTap, controlsOverlayHeight: controlsOverlayHeight,
                     reveal: reveal,
-                    loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset
+                    loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset,
+                    onHoldLine: onHoldLine
                 )
             } else {
                 placeholder
@@ -3119,11 +3189,13 @@ struct NowPlayingLyricsContent: View, Equatable {
             Color.clear
         } else if let withoutLyrics, !withoutLyrics.isEmpty, let paneStyle, paneStyle.size.width > 0 {
             SongWithoutLyricsView(
-                content: withoutLyrics, color: color, onSkip: onSkip,
+                content: withoutLyrics, color: color, onSkip: onSkip, onOffer: onOffer,
                 sampleRemaining: player == nil ? 156 : nil
             )
             .modifier(SongWithoutLyricsPlace(pane: paneStyle))
             .opacity(messageOpacity)
+        } else if let offer, !isWaitingForConnection, !hasFailed {
+            offerPage(offer).opacity(messageOpacity)
         } else {
             Text(
                 isWaitingForConnection
@@ -3143,6 +3215,26 @@ struct NowPlayingLyricsContent: View, Equatable {
             .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: paneStyle)
             .opacity(messageOpacity)
         }
+    }
+
+    /// At the largest text sizes, where it can be higher than the page.
+    private func offerPage(_ offer: LrclibOffer) -> some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Text("No lyrics for this song")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(color.dimmed(0.6))
+                switch offer {
+                case .switchOn: LrclibOfferView(color: color) { onOffer(.switchOn, $0) }
+                case .bringBack: Button("Use LRCLIB") { onOffer(.bringBack, true) }.buttonStyle(.glass)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     @ViewBuilder

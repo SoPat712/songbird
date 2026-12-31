@@ -123,13 +123,14 @@ struct AlbumShelfTile<Artwork: View>: View {
     let title: String
     let caption: String
     var provider: AllstarrProvider? = nil
+    var cover = ShelfCover.regular
     @ViewBuilder let artwork: Artwork
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         // A source without a mark leaves no empty space before the caption.
         let badge = provider.flatMap { $0.glyphURL != nil || $0.iconURL != nil ? $0 : nil }
-        let side = ShelfCover.regular.side(at: dynamicTypeSize)
+        let side = cover.side(at: dynamicTypeSize)
         VStack(alignment: .leading, spacing: 4) {
             artwork
                 .frame(width: side, height: side)

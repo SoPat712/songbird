@@ -20,12 +20,12 @@ struct MusicFeatureVisibilityTests {
     @Test func nativeFeaturesDoNotRequireGatewayServices() {
         let visibility = MusicFeatureVisibility(
             music: MusicServerCapabilities(
-                jumpBackIn: true, albumLists: true, lyrics: true, similarTracks: true,
+                jumpBackIn: true, albumLists: true, homeAlbums: true, lyrics: true, similarTracks: true,
                 playlistEditing: true, musicFolders: true
             ),
             allstarr: nil
         )
-        #expect(visibility.homeSections == [.jumpBackIn, .albums])
+        #expect(visibility.homeSections == [.playNow, .jumpBackIn, .recentlyAdded, .mostPlayed])
         #expect(visibility.showsLyrics)
         #expect(visibility.showsRadio)
         #expect(visibility.showsPlaylistEditing)
@@ -33,6 +33,12 @@ struct MusicFeatureVisibilityTests {
         #expect(!visibility.showsPlaylistPins)
         #expect(!visibility.showsSimilarAlbums)
         #expect(!visibility.showsForYou)
+        #expect(!visibility.showsLyricSearch)
+    }
+
+    @Test func lrclibBringsLyricsToAServerWithoutAny() {
+        let visibility = MusicFeatureVisibility(music: MusicServerCapabilities(), allstarr: nil, usesLrclib: true)
+        #expect(visibility.showsLyrics)
         #expect(!visibility.showsLyricSearch)
     }
 
@@ -55,7 +61,7 @@ struct MusicFeatureVisibilityTests {
         let visibility = MusicFeatureVisibility(
             music: MusicServerCapabilities(recentPlays: true, lyrics: true), allstarr: gateway
         )
-        #expect(visibility.homeSections == [.recentlyPlayed, .releases])
+        #expect(visibility.homeSections == [.playNow, .recentlyPlayed, .releases])
         #expect(visibility.showsForYou)
         #expect(visibility.showsLyricSearch)
         #expect(!visibility.showsPlaylistPins)
@@ -67,7 +73,7 @@ struct MusicFeatureVisibilityTests {
             musicCapabilities: MusicServerCapabilities(jumpBackIn: true)
         )
         #expect(source.address == nil)
-        #expect(source.visibleSections == [.jumpBackIn])
+        #expect(source.visibleSections == [.playNow, .jumpBackIn])
     }
 
     @MainActor

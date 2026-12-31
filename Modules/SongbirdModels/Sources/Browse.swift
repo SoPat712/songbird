@@ -211,6 +211,64 @@ public struct HomeAlbums: Hashable, Sendable {
     public var isEmpty: Bool { recentlyAdded.isEmpty && mostPlayed.isEmpty }
 }
 
+/// What Home's Play now cards can start. A part the server has nothing for, or can't say, is nil.
+public struct HomePlayNow: Codable, Hashable, Sendable {
+    /// A song played longer ago than this hasn't been heard lately.
+    public static let notHeardAfter: TimeInterval = 30 * 24 * 60 * 60
+
+    public struct Favorites: Codable, Hashable, Sendable {
+        public var count: Int
+        public var artworkURL: URL?
+
+        public init(count: Int, artworkURL: URL? = nil) {
+            self.count = count
+            self.artworkURL = artworkURL
+        }
+    }
+
+    /// Music the listener has played, but not for a while.
+    public struct NotHeard: Codable, Hashable, Sendable {
+        /// The song played longest ago first.
+        public var songs: [PlayableTrack]
+        /// From a server that lists plays by album: the albums played longest ago, whose songs are read when they're
+        /// wanted. `songs` is empty then.
+        public var albumIDs: [String]
+        public var artworkURL: URL?
+
+        public init(songs: [PlayableTrack] = [], albumIDs: [String] = [], artworkURL: URL? = nil) {
+            self.songs = songs
+            self.albumIDs = albumIDs
+            self.artworkURL = artworkURL
+        }
+    }
+
+    /// The state of the library an answer was worked out from, where that takes the server's whole album list.
+    public struct Catalog: Codable, Hashable, Sendable {
+        /// What the server says about its last scan, when it does.
+        public var mark: String?
+        public var readAt: Date
+
+        public init(mark: String?, readAt: Date) {
+            self.mark = mark
+            self.readAt = readAt
+        }
+    }
+
+    public var songTotal: Int?
+    public var favorites: Favorites?
+    public var notHeardLately: NotHeard?
+    public var catalog: Catalog?
+
+    public init(
+        songTotal: Int? = nil, favorites: Favorites? = nil, notHeardLately: NotHeard? = nil, catalog: Catalog? = nil
+    ) {
+        self.songTotal = songTotal
+        self.favorites = favorites
+        self.notHeardLately = notHeardLately
+        self.catalog = catalog
+    }
+}
+
 /// One row of the merged search list.
 public enum SearchHit: Identifiable, Hashable, Sendable {
     case song(LibraryTrack)

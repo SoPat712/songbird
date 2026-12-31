@@ -60,10 +60,13 @@ public struct LibraryTrack: Identifiable, Hashable, Sendable {
     public var favoritedAt: Date?
     /// When the song's file joined the library, on the lists that ask for it (the favorites do).
     public var dateAdded: Date?
+    /// The server said that it has lyrics for the song. A Subsonic server's lists never do.
+    public var hasLyrics: Bool
 
     /// Creates a library song; explicitness is unknown until supplied by the server.
     public init(
         track: PlayableTrack, playCount: Int = 0, isFavorite: Bool = false, featuring: [String] = [],
+        hasLyrics: Bool = false,
         isExplicit: Bool? = nil, favoritedAt: Date? = nil, dateAdded: Date? = nil
     ) {
         self.track = track
@@ -73,6 +76,7 @@ public struct LibraryTrack: Identifiable, Hashable, Sendable {
         self.isExplicit = isExplicit
         self.favoritedAt = favoritedAt
         self.dateAdded = dateAdded
+        self.hasLyrics = hasLyrics
     }
 }
 

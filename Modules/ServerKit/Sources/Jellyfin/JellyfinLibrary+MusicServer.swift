@@ -10,7 +10,7 @@ extension JellyfinLibrary {
     /// The optional library features supported by Jellyfin and its Allstarr-compatible API.
     public var capabilities: MusicServerCapabilities {
         MusicServerCapabilities(
-            recentPlays: true, jumpBackIn: true, mixes: true, lyrics: true,
+            recentPlays: true, jumpBackIn: true, homeAlbums: true, mixes: true, lyrics: true,
             similarTracks: true, similarAlbums: true, playlistEditing: true,
             playlistPins: true, musicFolders: true
         )

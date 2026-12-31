@@ -1,0 +1,1 @@
+../../App/Sources/LyricsPicture/LyricsPictureLine.swift

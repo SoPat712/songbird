@@ -74,6 +74,8 @@ public struct ArtworkImage: View {
     /// The same cover as the tile or row showed it that opened the page, maybe under another address. It shows until this
     /// one's own picture has loaded, where an empty tile stood in the place of a cover that had just been on screen.
     let openedFrom: URL?
+    /// The part of the picture to have in the middle, as fractions of its size, where the frame can't hold all of it.
+    let focus: CGPoint?
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -87,12 +89,13 @@ public struct ArtworkImage: View {
     /// Creates artwork that fills the available frame.
     public init(
         url: URL?, item: String? = nil, openedFrom: URL? = nil, cornerRadius: CGFloat = SongbirdRadius.cover,
-        placeholder: ArtworkPlaceholder = .music, alignment: Alignment = .center
+        placeholder: ArtworkPlaceholder = .music, alignment: Alignment = .center, focus: CGPoint? = nil
     ) {
         self.url = url
         self.cornerRadius = cornerRadius
         self.placeholder = placeholder
         self.alignment = alignment
+        self.focus = focus
         self.item = item
         self.openedFrom = openedFrom
     }
@@ -124,7 +127,17 @@ public struct ArtworkImage: View {
                     Image(decorative: image.image, scale: displayScale)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: alignment)
+                        .offset(
+                            focus.map {
+                                ArtworkFocus.offset(
+                                    to: $0, of: CGSize(width: image.image.width, height: image.image.height),
+                                    in: geometry.size)
+                            } ?? .zero
+                        )
+                        .frame(
+                            width: geometry.size.width, height: geometry.size.height,
+                            alignment: focus == nil ? alignment : .center
+                        )
                         .transition(usesCachedFirstFrame ? .identity : .opacity)
                 } else if request.url != nil, failedURL != request.url, !reduceMotion {
                     // On its way: a soft sweep says so, rather than the note that means there's no art.
@@ -270,46 +283,13 @@ public struct ArtworkPalette: Equatable, Sendable {
     public var secondaryText: Color
     /// Whether `background` is dark (pick light status bar and controls).
     public var isDark: Bool
-    /// How light the artwork is toward its left and right side, in eighths from its top to its foot: a page's status bar
-    /// and buttons lie there. Empty where the artwork itself isn't known.
-    private var sides: [Double]
 
     /// Creates a palette with text colors suited to its background.
     public init(background: Color, primaryText: Color, secondaryText: Color, isDark: Bool) {
-        self.init(
-            background: background, primaryText: primaryText, secondaryText: secondaryText, isDark: isDark, sides: [])
-    }
-
-    /// Creates the palette of artwork whose parts can differ from its dominant color.
-    init(background: Color, primaryText: Color, secondaryText: Color, isDark: Bool, sides: [Double]) {
         self.background = background
         self.primaryText = primaryText
         self.secondaryText = secondaryText
         self.isDark = isDark
-        self.sides = sides
-    }
-
-    /// Whether what lies on the artwork's sides in this eighth, counted from the top, needs to be light.
-    public func isDark(inEighth eighth: Int) -> Bool {
-        // Below this white text has the better contrast, above it black.
-        sides.indices.contains(eighth) ? sides[eighth] < 0.18 : isDark
-    }
-
-    /// The palette of four covers drawn as one picture, two above two: the first one's colors, and each part as light as
-    /// the covers drawn there. A cover that couldn't be loaded counts for nothing.
-    public static func mosaic(_ covers: [ArtworkPalette?]) -> ArtworkPalette? {
-        guard var palette = covers.lazy.compactMap({ $0 }).first else { return nil }
-        guard covers.count == 4 else { return palette }
-        let rows = [covers[0...1], covers[2...3]].map { row in
-            let sides = row.compactMap { $0?.sides }.filter { $0.count == 8 }
-            return (0..<4).map { quarter -> Double? in
-                guard !sides.isEmpty else { return nil }
-                return sides.reduce(0) { $0 + ($1[quarter * 2] + $1[quarter * 2 + 1]) / 2 } / Double(sides.count)
-            }
-        }
-        let known = rows.joined().compactMap { $0 }
-        palette.sides = known.count == 8 ? known : []
-        return palette
     }
 
     /// Loads (from the same cache as ArtworkImage) and samples the artwork; nil without art.
@@ -337,12 +317,15 @@ public struct ArtworkPalette: Equatable, Sendable {
 /// Lossless quality and optional resolution chips; nothing for lossy files.
 public struct QualityBadge: View {
     let quality: AudioQuality
+    let isInLine: Bool
 
     @ScaledMetric(relativeTo: .caption2) private var lineHeight: CGFloat = 14
 
     /// Creates quality chips for lossless audio.
-    public init(_ quality: AudioQuality) {
+    /// - Parameter isInLine: At the end of a line of facts: the word alone, on a fainter chip. VoiceOver says the rest.
+    public init(_ quality: AudioQuality, isInLine: Bool = false) {
         self.quality = quality
+        self.isInLine = isInLine
     }
 
     public var body: some View {
@@ -364,7 +347,7 @@ public struct QualityBadge: View {
     @ViewBuilder
     private func chips(_ badge: String) -> some View {
         chip(badge)
-        if let bitDepth = quality.bitDepth, let sampleRateText {
+        if !isInLine, let bitDepth = quality.bitDepth, let sampleRateText {
             chip("\(bitDepth)-bit/\(sampleRateText) kHz")
         }
     }
@@ -377,10 +360,10 @@ public struct QualityBadge: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .padding(1)
-            .background(.foreground.opacity(0.2), in: .rect(cornerRadius: SongbirdRadius.chip))
+            .background(.foreground.opacity(isInLine ? 0.1 : 0.2), in: .rect(cornerRadius: SongbirdRadius.chip))
             .overlay {
                 RoundedRectangle(cornerRadius: SongbirdRadius.chip)
-                    .strokeBorder(.foreground.opacity(0.25), lineWidth: 1)
+                    .strokeBorder(.foreground.opacity(isInLine ? 0.12 : 0.25), lineWidth: 1)
             }
     }
 

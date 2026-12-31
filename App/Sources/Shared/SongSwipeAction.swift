@@ -71,8 +71,9 @@ enum SongSwipeAction: String, CaseIterable, Identifiable, Sendable {
     var showsTintedGlyph: Bool { self == .addToLibrary }
 }
 
-/// Which actions a swipe shows on each side of a song row, in order: at most two a side, and none on both. The
-/// first action of a side is the one at the screen's edge, and the one a long swipe runs.
+/// Which actions a swipe has on each side of a song row, in order, and none on both. The first action of a side is the
+/// one at the screen's edge, and the one a long swipe runs. A row shows the first two its server can do
+/// (`shown(on:where:)`), so a side may hold more: what one server lacks stays saved for the next.
 struct SongSwipeSettings: Equatable, Sendable {
     enum Side: String, CaseIterable, Identifiable, Sendable {
         /// The row's leading edge, shown by swiping toward the trailing one (to the right in English).
@@ -82,7 +83,7 @@ struct SongSwipeSettings: Equatable, Sendable {
         var id: String { rawValue }
     }
 
-    /// Two a side: with three the swipe grew too big.
+    /// Two shown a side: with three the swipe grew too big.
     static let limit = 2
     static let leadingKey = "songSwipe.leading"
     static let trailingKey = "songSwipe.trailing"
@@ -97,11 +98,11 @@ struct SongSwipeSettings: Equatable, Sendable {
     private(set) var leading: [SongSwipeAction]
     private(set) var trailing: [SongSwipeAction]
 
-    /// Takes the lists as they come and makes them fit: each action once, the leading side first, two a side.
+    /// Takes the lists as they come, each action once, the leading side first.
     init(leading: [SongSwipeAction], trailing: [SongSwipeAction]) {
-        let kept = Self.fitted(leading, without: [])
+        let kept = Self.unrepeated(leading, without: [])
         self.leading = kept
-        self.trailing = Self.fitted(trailing, without: kept)
+        self.trailing = Self.unrepeated(trailing, without: kept)
     }
 
     /// The saved sides. A side never saved gets its default; one saved empty stays empty. Raw values this build
@@ -117,6 +118,35 @@ struct SongSwipeSettings: Equatable, Sendable {
         switch side {
         case .leading: leading
         case .trailing: trailing
+        }
+    }
+
+    /// What a row shows on a side: its first two actions the server can do.
+    func shown(on side: Side, where isOffered: (SongSwipeAction) -> Bool) -> [SongSwipeAction] {
+        Array(self[side].filter(isOffered).prefix(Self.limit))
+    }
+
+    /// Both sides as a server's rows show them, which is also how Settings lists them.
+    func shown(where isOffered: (SongSwipeAction) -> Bool) -> SongSwipeSettings {
+        SongSwipeSettings(
+            leading: shown(on: .leading, where: isOffered), trailing: shown(on: .trailing, where: isOffered))
+    }
+
+    /// Changes the sides as they are shown. An action that isn't shown keeps its place on its side, unless the change
+    /// put it somewhere itself.
+    mutating func changeShown(
+        where isOffered: (SongSwipeAction) -> Bool, _ change: (inout SongSwipeSettings) -> Void
+    ) {
+        let before = shown(where: isOffered)
+        var after = before
+        change(&after)
+        for side in Side.allCases {
+            var actions = after[side]
+            for (index, action) in self[side].enumerated()
+            where before.side(of: action) == nil && after.side(of: action) == nil {
+                actions.insert(action, at: min(index, actions.count))
+            }
+            set(actions, on: side)
         }
     }
 
@@ -201,9 +231,11 @@ struct SongSwipeSettings: Equatable, Sendable {
         }
     }
 
-    private static func fitted(_ actions: [SongSwipeAction], without taken: [SongSwipeAction]) -> [SongSwipeAction] {
+    private static func unrepeated(
+        _ actions: [SongSwipeAction], without taken: [SongSwipeAction]
+    ) -> [SongSwipeAction] {
         var kept: [SongSwipeAction] = []
-        for action in actions where !taken.contains(action) && !kept.contains(action) && kept.count < limit {
+        for action in actions where !taken.contains(action) && !kept.contains(action) {
             kept.append(action)
         }
         return kept
@@ -230,17 +262,23 @@ final class SongSwipeSettingsStore {
         settings = SongSwipeSettings(defaults: defaults)
     }
 
-    /// Changes the settings and saves them; a change that changes nothing saves nothing.
-    func update(_ change: (inout SongSwipeSettings) -> Void) {
+    /// Changes the sides as a server shows them and saves the whole; a change that changes nothing saves nothing.
+    func update(
+        where isOffered: (SongSwipeAction) -> Bool, _ change: (inout SongSwipeSettings) -> Void
+    ) {
         var changed = settings
-        change(&changed)
-        guard changed != settings else { return }
-        settings = changed
-        changed.save(to: defaults)
+        changed.changeShown(where: isOffered, change)
+        save(changed)
     }
 
     func reset() {
-        update { $0 = .standard }
+        save(.standard)
+    }
+
+    private func save(_ changed: SongSwipeSettings) {
+        guard changed != settings else { return }
+        settings = changed
+        changed.save(to: defaults)
     }
 }
 

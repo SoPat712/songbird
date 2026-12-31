@@ -645,6 +645,10 @@ private struct NowPlayingPreview: View {
     DebugQueueSkipsScreen()
 }
 
+#Preview("Up next · Earlier queues") {
+    DebugQueueSkipsScreen(followsCover: true, earlierQueues: .samples)
+}
+
 /// Exercises the production presentation with a real queue, without audio or a server session.
 private struct DebugQueueSkipsScreen: View {
     /// `fixture-queue-card`: the field behind the page follows the playing song's cover, as in the player, and a
@@ -653,6 +657,8 @@ private struct DebugQueueSkipsScreen: View {
     var followsCover = false
     /// `fixture-queue-card:quick`: four songs on and four back, half a second apart.
     var isQuick = false
+    /// `fixture-queue-card:earlier`: the song stays, and the clock beside Autoplay has queues to bring back.
+    var earlierQueues: [EarlierQueue] = []
     @State private var coverColors: ArtworkPalette?
     @State private var queue = Self.makeQueue()
     @State private var presentation = QueuePresentation()
@@ -684,7 +690,8 @@ private struct DebugQueueSkipsScreen: View {
                     onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
                     onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clear($0) },
                     onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
-                    onAutoplay: { queue.setAutoplay($0) }, presentation: presentation, showsNextCard: followsCover
+                    onAutoplay: { queue.setAutoplay($0) }, earlierQueues: earlierQueues, presentation: presentation,
+                    showsNextCard: followsCover
                 )
             }
             if !NowPlayingDebugSkip.skips("controls") {
@@ -735,6 +742,7 @@ private struct DebugQueueSkipsScreen: View {
             let prepared = Self.makeQueue(artworkURLs: urls)
             presentation.update(prepared, isPresented: false, reduceMotion: reduceMotion)
             queue = prepared
+            guard earlierQueues.isEmpty else { return }
             var step = 0
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(pause(after: step))) } catch { return }
@@ -1007,6 +1015,9 @@ final class DebugBeatLevels: AmbientLevelSource {
 /// times, `none` has no lyrics, and `tiny` has them at their smallest sideways. `translate` has lyrics in another
 /// language. `cover` and `pale` give the song a picture, and the page its colors. `karaoke` has its mixer, open with
 /// `-SongbirdDebugKaraokeUIOpen`.
+/// For LRCLIB: `none-offer` is the first song without lyrics while it is off, `none-back` a song the listener took its
+/// lyrics off, and `none-late` gets them two seconds after the page said that there are none. `lrclib` has its lyrics,
+/// with `line` or `plain` for ones without word times.
 private struct DebugStageScreen: View {
     let options: Set<String>
     @State private var size: NowPlayingStageSize
@@ -1017,6 +1028,9 @@ private struct DebugStageScreen: View {
     @State private var barIsAway: Bool
     @State private var isPlaying = true
     @State private var isFavorite = false
+    @State private var offer: LrclibOffer?
+    @State private var usesLrclib = true
+    @State private var lyricsAreLate: Bool
     @State private var queue = NowPlayingPreviewData.queue
     @State private var look = NowPlayingStageLook()
     @State private var paneButtons = LyricsPaneButtonsSlot()
@@ -1050,6 +1064,9 @@ private struct DebugStageScreen: View {
         _sideways = State(initialValue: NowPlayingSidewaysSettings(layout: sideways))
         _isArranging = State(initialValue: false)
         _barIsAway = State(initialValue: options.contains("away"))
+        _offer = State(
+            initialValue: options.contains("offer") ? .switchOn : options.contains("back") ? .bringBack : nil)
+        _lyricsAreLate = State(initialValue: options.contains("late"))
         var queue = NowPlayingPreviewData.queue
         if options.contains("long") {
             queue.appendToContext(
@@ -1065,9 +1082,21 @@ private struct DebugStageScreen: View {
     }
 
     private var lyrics: Lyrics? {
+        if options.contains("late") { return lyricsAreLate ? nil : lrclibLyrics }
+        if options.contains("lrclib") { return usesLrclib ? lrclibLyrics : NowPlayingPreviewData.plainLyrics }
         if options.contains("none") { return nil }
         if options.contains("translate") { return NowPlayingPreviewData.translationLyrics }
         return options.contains("plain") ? NowPlayingPreviewData.plainLyrics : NowPlayingPreviewData.lyrics
+    }
+
+    private var lrclibLyrics: Lyrics {
+        var lyrics = options.contains("plain") ? NowPlayingPreviewData.plainLyrics : NowPlayingPreviewData.lyrics
+        if options.contains("line") {
+            lyrics.timing = .line
+            for index in lyrics.lines.indices { lyrics.lines[index].words = [] }
+        }
+        lyrics.sourceName = Lyrics.lrclibName
+        return lyrics
     }
 
     private var isSideways: Bool { verticalSizeClass == .compact || isTablet }
@@ -1134,6 +1163,10 @@ private struct DebugStageScreen: View {
             withAnimation(.smooth(duration: 0.4)) { isArranging = true }
         }
         .task {
+            guard lyricsAreLate, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            lyricsAreLate = false
+        }
+        .task {
             guard options.contains("moves") else { return }
             while (try? await Task.sleep(for: .seconds(4))) != nil { queue.advance(userInitiated: false) }
         }
@@ -1176,8 +1209,9 @@ private struct DebugStageScreen: View {
                 ? SongWithoutLyrics(
                     track: song.track, detail: NowPlayingPreviewData.detail,
                     next: options.contains("last") ? nil : queue.nextEntry,
-                    showsFacts: geometry.isSideways || geometry.isTablet) : nil,
-            onSkip: { queue.advance(userInitiated: true) })
+                    showsFacts: geometry.isSideways || geometry.isTablet, offer: offer) : nil,
+            onSkip: { queue.advance(userInitiated: true) },
+            onOffer: { _, _ in withAnimation(.smooth(duration: 0.35)) { offer = nil } })
         let style = LyricsPaneStyle(
             textScale: NowPlayingStageGeometry.lyricsTextScale,
             fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
@@ -1232,7 +1266,10 @@ private struct DebugStageScreen: View {
                     onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
                     onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clear($0) },
                     onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
-                    onAutoplay: { queue.setAutoplay($0) })
+                    onAutoplay: { queue.setAutoplay($0) },
+                    earlierQueues: options.contains("earlier") ? .samples : [],
+                    // The clock stands in the list's own row, as it does in the app.
+                    showsNextCard: options.contains("earlier"))
             },
             followButton: NowPlayingStagePiece(key: palette) {
                 NowPlayingStageFollowButton(slot: paneButtons, color: palette.primaryText)
@@ -1246,6 +1283,8 @@ private struct DebugStageScreen: View {
                 liesSideways: geometry.isSideways, onSeek: { _ in }, onPrevious: {},
                 onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) },
                 onLyrics: { select(queue: false) }, onQueue: { select(queue: true) },
+                lrclib: options.contains("lrclib")
+                    ? NowPlayingLrclibSwitch(isOn: usesLrclib, change: { usesLrclib = $0 }) : nil,
                 onHeightChange: { controlsHeight = $0 }
             ),
             smallButtons: NowPlayingStageSmallButtons(
@@ -1332,7 +1371,10 @@ struct DebugFixtureScreen: View {
             case "fixture-covers":
                 if route.query == "jump" { DebugJumpBackInScreen() } else { DebugAlbumsScreen() }
             case "fixture-queue-skips": DebugQueueSkipsScreen()
-            case "fixture-queue-card": DebugQueueSkipsScreen(followsCover: true, isQuick: route.query == "quick")
+            case "fixture-queue-card":
+                DebugQueueSkipsScreen(
+                    followsCover: true, isQuick: route.query == "quick",
+                    earlierQueues: route.query == "earlier" ? .samples : [])
             case "fixture-player-bar": DebugPlayerBarScreen(query: route.query)
             case "fixture-open": DebugOpeningNowPlayingScreen(position: position)
             case "fixture-loading": DebugDrivingLoadingScreen()
@@ -1341,17 +1383,22 @@ struct DebugFixtureScreen: View {
             case "fixture-lyrics-loading": NowPlayingPreview(mode: .lyrics, position: position, loadsLyricsFor: 2.5)
             case "fixture-held": NowPlayingPreview(mode: .lyrics, position: position)
             case "fixture-translate": NowPlayingPreview(mode: .lyrics, position: position)
+            case "fixture-library": LibraryFixtureScreen(query: route.query).preferredColorScheme(.dark)
             case "fixture-library-choice": DebugMusicLibraryChoiceScreen()
             case "fixture-on-device": OnDeviceFixtureScreen()
             case "fixture-on-device-many": OnDeviceFixtureScreen(many: true)
             // Settings › Swipes with its "Try it" row, which swipes like a real row and needs no server.
             case "fixture-swipes": NavigationStack { SongSwipeSettingsView() }.preferredColorScheme(.dark)
+            case "fixture-settings": SettingsFixtureScreen()
+            case "fixture-song-details": SongDetailsFixtureScreen(isLineTimed: route.query == "line")
             case "fixture-equalizer": EqualizerFixtureScreen().preferredColorScheme(.dark)
             case "fixture-downloads": DownloadsFixtureScreen(query: route.query).preferredColorScheme(.dark)
             case "fixture-scrobbling": ScrobblingFixtureScreen(query: route.query).preferredColorScheme(.dark)
             case "fixture-approve-device": ApproveDeviceFixtureScreen(query: route.query)
+            case "fixture-add-songs", "fixture-playlist-end", "fixture-add-to-playlist":
+                PlaylistAddingFixtureScreen(route: route.name, query: route.query)
             case "fixture-search": SearchStartFixtureScreen(query: route.query)
-            case "fixture-home": HomeFixtureScreen(showsMadeForYouList: false)
+            case "fixture-home": HomeFixtureScreen(showsMadeForYouList: false, query: route.query)
             case "fixture-for-you": ForYouFixtureScreen()
             case "fixture-listening":
                 ListeningFixtureScreen(hasError: route.query == "error", opensAtEnd: route.query == "rows")
@@ -1365,6 +1412,7 @@ struct DebugFixtureScreen: View {
             case "fixture-lyrics-layers": DebugLyricsLayerSpike(lyrics: NowPlayingPreviewData.longLyrics)
             case "fixture-beat-colors": AmbientBeatColorsBoard(levels: DebugBeatLevels.shared).ignoresSafeArea()
             case "fixture-lyrics-activity": LyricsActivityFixtureScreen(query: route.query)
+            case "fixture-lyrics-picture": LyricsPictureFixtureScreen(query: route.query)
             default: NowPlayingPreview(mode: .lyrics, position: position)
             }
         }

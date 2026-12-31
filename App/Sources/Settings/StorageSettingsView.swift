@@ -55,6 +55,7 @@ struct StorageSettingsView: View {
         await SongCache.shared.removeAll()
         await ArtworkStorage.removeAll()
         try? await ResponseCache.shared.removeAll()
+        LrclibLyrics.shared.forget()
         await measure()
     }
 }

@@ -7,8 +7,10 @@ import SongbirdModels
 struct MusicFeatureVisibility: Equatable {
     let music: MusicServerCapabilities
     let allstarr: AllstarrCapabilities?
+    /// Whether songs get lyrics from LRCLIB, also on a server that has none itself.
+    var usesLrclib = false
 
-    var showsLyrics: Bool { music.lyrics }
+    var showsLyrics: Bool { music.lyrics || usesLrclib }
     var showsLyricSearch: Bool { music.lyrics && allstarr?.supports(.lyricsSearch) == true }
     var showsSimilarAlbums: Bool { music.similarAlbums }
     var showsRadio: Bool { music.similarTracks }
@@ -22,10 +24,12 @@ struct MusicFeatureVisibility: Equatable {
 
     var homeSections: Set<HomeLoadingSection> {
         var sections: Set<HomeLoadingSection> = []
-        if music.mixes { sections.insert(.mixes) }
+        // Any server the app knows something about has songs to start.
+        if music != MusicServerCapabilities() { sections.insert(.playNow) }
+        if music.mixes, allstarr?.supports(.mixes) == true { sections.insert(.mixes) }
         if music.jumpBackIn { sections.insert(.jumpBackIn) }
         if music.recentPlays { sections.insert(.recentlyPlayed) }
-        if music.albumLists { sections.insert(.albums) }
+        if music.homeAlbums { sections.formUnion([.recentlyAdded, .mostPlayed]) }
         if allstarr?.supports(.releases) == true { sections.insert(.releases) }
         return sections
     }
@@ -35,7 +39,8 @@ extension AccountManager {
     var musicFeatures: MusicFeatureVisibility {
         MusicFeatureVisibility(
             music: currentMusicCapabilities ?? MusicServerCapabilities(),
-            allstarr: currentServerKind == .allstarr ? currentCapabilities : nil
+            allstarr: currentServerKind == .allstarr ? currentCapabilities : nil,
+            usesLrclib: LrclibLyrics.shared.isOn && canUseLrclib
         )
     }
 }
@@ -57,7 +62,7 @@ struct HomeSourceID: Hashable, Sendable {
         let nativeCapabilities =
             connection?.musicLibrary.capabilities
             ?? MusicServerCapabilities(
-                recentPlays: true, jumpBackIn: true, mixes: true, lyrics: true,
+                recentPlays: true, jumpBackIn: true, homeAlbums: true, mixes: true, lyrics: true,
                 similarTracks: true, similarAlbums: true, playlistEditing: true,
                 playlistPins: true, musicFolders: true
             )
@@ -85,8 +90,13 @@ struct HomeSourceID: Hashable, Sendable {
         credentialGeneration = connection?.credentialGeneration
     }
 
+    /// The app's own mixes, from a server that keeps none for the listener. They are the first Play now cards.
+    var makesOwnMixes: Bool { musicCapabilities.mixes && !supportsMixes }
+
+    /// The sections this server can fill, whether or not the listener shows them (`HomeArrangement`).
     var visibleSections: Set<HomeLoadingSection> {
         var sections = MusicFeatureVisibility(music: musicCapabilities, allstarr: nil).homeSections
+        if supportsMixes { sections.insert(.mixes) }
         if supportsReleases { sections.insert(.releases) }
         return sections
     }
@@ -108,12 +118,27 @@ struct HomeStoredMix: Identifiable, Hashable, Sendable {
     }
 }
 
-enum HomeLoadingSection: Hashable, Sendable {
-    case mixes, jumpBackIn, recentlyPlayed, releases, albums
+/// Home's sections, in the order they have until the listener arranges them. Their names are saved with that
+/// arrangement, so they stay as they are.
+enum HomeLoadingSection: String, CaseIterable, Hashable, Sendable {
+    case mixes, playNow, jumpBackIn, recentlyPlayed, releases, recentlyAdded, mostPlayed
+
+    var title: String {
+        switch self {
+        case .mixes: String(localized: "Made for you", comment: "A section of Home.")
+        case .playNow: String(localized: "Play now", comment: "A section of Home: cards that start music with a tap.")
+        case .jumpBackIn: String(localized: "Jump back in", comment: "A section of Home.")
+        case .recentlyPlayed: String(localized: "Recently played", comment: "A section of Home.")
+        case .releases: String(localized: "New releases", comment: "A section of Home.")
+        case .recentlyAdded: String(localized: "Recently added", comment: "A section of Home.")
+        case .mostPlayed: String(localized: "Most played", comment: "A section of Home.")
+        }
+    }
 }
 
 private enum HomeSectionUpdate: Sendable {
-    case mixes([Mix]?)
+    /// The app's own mixes, where it makes any, and what the other cards start.
+    case playNow(mixes: [Mix]?, cards: HomePlayNow?)
     case jumpBackIn([JumpBackInItem]?)
     case recentlyPlayed([RecentPlay]?)
     case history(HomeSectionResults)
@@ -212,12 +237,14 @@ final class HomeModel {
     private(set) var feed: HomeFeed?
     private(set) var isLoading = true
     private(set) var hasError = false
-    private(set) var failedSections: [String] = []
+    /// The sections whose load failed. The two rows of albums come in one answer and stand here as the first of them.
+    private(set) var failedSections: [HomeLoadingSection] = []
     private(set) var storedMixes: [HomeStoredMix]?
     private(set) var releases: [AllstarrRelease] = []
     private(set) var followedArtistCount = 0
+    private(set) var playNow: HomePlayNow?
     private(set) var loadingMixID: String?
-    private(set) var loadingSections: Set<HomeLoadingSection> = [.mixes, .jumpBackIn, .recentlyPlayed]
+    private(set) var loadingSections: Set<HomeLoadingSection> = [.playNow, .jumpBackIn, .recentlyPlayed]
     /// True while Home is drawn from what it last saved and the server isn't asked: Offline mode, or a server that
     /// doesn't answer.
     private(set) var isOffline = false
@@ -228,6 +255,8 @@ final class HomeModel {
     /// Offline, the songs of each Made for you mix that was opened before, by the mix's id: what says whether a
     /// mix has anything on the phone to play.
     private(set) var savedMixSongs: [String: [String]] = [:]
+    /// Offline, the favorites the Favorites page last saved.
+    private(set) var savedFavorites: [PlayableTrack] = []
     private var loadedSections: Set<HomeLoadingSection> = []
     private var library: (any MusicLibraryClient)?
     private var service: AllstarrService?
@@ -243,17 +272,27 @@ final class HomeModel {
     private let firstLoad: HomeFirstLoad
     private let savedPages: SavedPageStore
     private let offlineMode: OfflineModeMemory
+    private let isForCar: Bool
 
+    /// `isForCar` loads for the car's Home, which has no Play now cards, and shelves of albums only from a server that
+    /// keeps such lists.
     init(
         makeLibrary: @escaping @Sendable (JellyfinConnection) -> any MusicLibraryClient = { $0.musicLibrary },
         firstLoad: HomeFirstLoad = .shared,
         savedPages: SavedPageStore = .shared,
-        offlineMode: OfflineModeMemory = .shared
+        offlineMode: OfflineModeMemory = .shared,
+        isForCar: Bool = false
     ) {
         self.makeLibrary = makeLibrary
         self.firstLoad = firstLoad
         self.savedPages = savedPages
         self.offlineMode = offlineMode
+        self.isForCar = isForCar
+    }
+
+    private func loadsAlbums(_ source: HomeSourceID?) -> Bool {
+        guard let music = source?.musicCapabilities else { return false }
+        return isForCar ? music.albumLists : music.homeAlbums
     }
 
     func load(
@@ -281,6 +320,7 @@ final class HomeModel {
             self.isOffline = false
             emptySections = []
             savedMixSongs = [:]
+            savedFavorites = []
             lastAttempt = nil
         }
         if let fetchTask {
@@ -338,7 +378,9 @@ final class HomeModel {
             emptySections = []
             if previous == nil || previous?.accountID != source.accountID {
                 savedMixSongs = [:]
+                savedFavorites = []
                 notedPlay = nil
+                playNow = nil
                 feed = nil
                 storedMixes = source.supportsMixes ? [] : nil
                 releases = []
@@ -353,6 +395,13 @@ final class HomeModel {
                     // copy, or its placeholders, take their place instead.
                     storedMixes = source.supportsMixes ? [] : nil
                     loadedSections.remove(.mixes)
+                    // The app's own become cards of Play now again.
+                    if source.makesOwnMixes { loadedSections.remove(.playNow) }
+                }
+                if previous?.musicLibraryIDs != source.musicLibraryIDs {
+                    // Counted in other music libraries.
+                    playNow = nil
+                    loadedSections.remove(.playNow)
                 }
                 if !source.supportsReleases {
                     releases = []
@@ -360,10 +409,10 @@ final class HomeModel {
                 }
             }
             updateFeed(
-                mixes: source.visibleSections.contains(.mixes) ? nil : [],
+                mixes: source.makesOwnMixes ? nil : [],
                 jump: source.visibleSections.contains(.jumpBackIn) ? nil : [],
                 recent: source.visibleSections.contains(.recentlyPlayed) ? nil : [],
-                albums: source.visibleSections.contains(.albums) ? nil : HomeAlbums()
+                albums: loadsAlbums(source) ? nil : HomeAlbums()
             )
             if !source.visibleSections.contains(.mixes) { storedMixes = nil }
             loadedSections.formIntersection(source.visibleSections)
@@ -391,7 +440,7 @@ final class HomeModel {
         hasError = false
         loadingSections = hasFinishedFirstLoad ? [] : (source?.visibleSections ?? []).subtracting(loadedSections)
         // Keep a refresh across tab changes; changing accounts cancels the request.
-        let task = Task { [library, service, history, source] in
+        let task = Task { [library, service, history, source, playNow, isForCar] in
             defer {
                 if self.requestID == request {
                     self.fetchTask = nil
@@ -416,8 +465,15 @@ final class HomeModel {
             await withTaskGroup(of: HomeSectionUpdate.self) { group in
                 if source?.supportsMixes == true {
                     group.addTask { .storedMixes(await Self.loadMixes(service: service, enabled: true)) }
-                } else if source?.musicCapabilities.mixes == true {
-                    group.addTask { .mixes(try? await library.homeMixes(now: now)) }
+                }
+                let makesOwnMixes = source?.makesOwnMixes == true
+                if makesOwnMixes || !isForCar {
+                    // One answer for the whole row: cards that came later pushed the ones before them aside.
+                    group.addTask {
+                        async let mixes = makesOwnMixes ? try? library.homeMixes(now: now) : nil
+                        async let cards = isForCar ? nil : try? library.homePlayNow(known: playNow, now: now)
+                        return .playNow(mixes: await mixes, cards: await cards)
+                    }
                 }
                 if let history,
                     source?.musicCapabilities.jumpBackIn == true || source?.musicCapabilities.recentPlays == true
@@ -431,7 +487,7 @@ final class HomeModel {
                         group.addTask { .recentlyPlayed(try? await library.homeRecentPlays()) }
                     }
                 }
-                if source?.musicCapabilities.albumLists == true {
+                if self.loadsAlbums(source) {
                     group.addTask { .albums(try? await library.homeAlbums()) }
                 }
                 if source?.supportsReleases == true {
@@ -465,17 +521,14 @@ final class HomeModel {
         async let recent = ScreenResponseCache.load([RecentPlay].self, accountID: accountID, key: "home.recent")
         async let stored = ScreenResponseCache.load(
             [HomeStoredMix].self, accountID: accountID, key: "home.stored-mixes")
-        let cached = await (mixes, jump, recent, stored)
+        async let cards = cachedPlayNow(source: source)
+        let cached = await (mixes, jump, recent, stored, cards)
         guard self.source == source, !Task.isCancelled else { return }
-        if source.supportsMixes {
-            if !loadedSections.contains(.mixes), let stored = cached.3 {
-                storedMixes = stored
-                loadedSections.insert(.mixes)
-            }
-        } else if source.musicCapabilities.mixes, !loadedSections.contains(.mixes), let mixes = cached.0 {
-            updateFeed(mixes: mixes)
+        if source.supportsMixes, !loadedSections.contains(.mixes), let stored = cached.3 {
+            storedMixes = stored
             loadedSections.insert(.mixes)
         }
+        restorePlayNow(mixes: cached.0, cards: cached.4, source: source)
         if source.musicCapabilities.jumpBackIn, !loadedSections.contains(.jumpBackIn), let jump = cached.1 {
             updateFeed(jump: jump)
             loadedSections.insert(.jumpBackIn)
@@ -484,7 +537,7 @@ final class HomeModel {
             updateFeed(recent: recent)
             loadedSections.insert(.recentlyPlayed)
         }
-        if source.musicCapabilities.albumLists, !loadedSections.contains(.albums) {
+        if loadsAlbums(source), !loadedSections.contains(.recentlyAdded) {
             async let added = ScreenResponseCache.load(
                 [AlbumSummary].self, accountID: accountID, key: "home.albums.added")
             async let played = ScreenResponseCache.load(
@@ -507,9 +560,25 @@ final class HomeModel {
 
     /// Shows the album lists from their saved copies, when there are any.
     private func showAlbums(added: [AlbumSummary]?, played: [AlbumSummary]?) {
-        guard added != nil || played != nil, !loadedSections.contains(.albums) else { return }
+        guard added != nil || played != nil, !loadedSections.contains(.recentlyAdded) else { return }
         updateFeed(albums: HomeAlbums(recentlyAdded: added ?? [], mostPlayed: played ?? []))
-        loadedSections.insert(.albums)
+        loadedSections.formUnion([.recentlyAdded, .mostPlayed])
+    }
+
+    private func cachedPlayNow(source: HomeSourceID) async -> HomePlayNow? {
+        guard !isForCar, let accountID = source.accountID else { return nil }
+        return await ResponseCache.shared.load(
+            HomePlayNow.self, accountID: accountID,
+            key: SavedPages.key("home.play-now", libraries: source.musicLibraryIDs))
+    }
+
+    /// Fills the Play now cards from their saved copies. The row waits for both of its halves, as when it loads.
+    private func restorePlayNow(mixes: [Mix]?, cards: HomePlayNow?, source: HomeSourceID) {
+        guard !loadedSections.contains(.playNow) else { return }
+        if source.makesOwnMixes, let mixes { updateFeed(mixes: mixes) }
+        if let cards { playNow = cards }
+        let hasMixes = !source.makesOwnMixes || mixes != nil
+        if hasMixes, isForCar ? source.makesOwnMixes : cards != nil { loadedSections.insert(.playNow) }
     }
 
     /// Draws Home from what its last successful loads saved and asks the server nothing: how Home is shown in
@@ -531,14 +600,29 @@ final class HomeModel {
                 mixSongs[mix.id] = saved.tracks.map(\.id)
             }
         }
+        let favorites = isForCar ? [] : await favoritesSaved(source: source)
         guard self.source == source, !Task.isCancelled else { return }
         if savedMixSongs != mixSongs { savedMixSongs = mixSongs }
+        if savedFavorites != favorites { savedFavorites = favorites }
         isLoading = false
         hasError = false
         failedSections = []
         loadingSections = []
         emptySections = source.visibleSections.subtracting(loadedSections)
         firstLoad.finish(accountID: source.accountID, address: source.address)
+    }
+
+    /// The songs of the Favorites page as it was last loaded.
+    private func favoritesSaved(source: HomeSourceID) async -> [PlayableTrack] {
+        let key = SavedPages.key("saved-songs", libraries: source.musicLibraryIDs)
+        var hits = await SavedPages.list(
+            SearchHit.self, accountID: source.accountID, key: key, store: savedPages
+        ).value?.items
+        if hits == nil {
+            hits = await ScreenResponseCache.loadPage(
+                SearchHit.self, accountID: source.accountID, key: "saved-songs")?.items
+        }
+        return (hits ?? []).compactMap { if case .song(let song) = $0 { song.track } else { nil } }
     }
 
     /// Fills the sections the cache had no copy of from the pages saved in Application Support, which iOS doesn't
@@ -552,23 +636,22 @@ final class HomeModel {
         let recentKey = SavedPages.key("home.recent", libraries: libraries)
         let storedKey = SavedPages.key("home.stored-mixes", libraries: libraries)
         let releasesKey = SavedPages.key("home.releases", libraries: libraries)
+        let cardsKey = SavedPages.key("home.play-now", libraries: libraries)
         async let mixes = SavedPages.page([Mix].self, accountID: accountID, key: mixesKey, store: store)
         async let jump = SavedPages.page([JumpBackInItem].self, accountID: accountID, key: jumpKey, store: store)
         async let recent = SavedPages.page([RecentPlay].self, accountID: accountID, key: recentKey, store: store)
         async let stored = SavedPages.page([HomeStoredMix].self, accountID: accountID, key: storedKey, store: store)
         async let inbox = SavedPages.snapshot(
             HomeReleasesSnapshot.self, accountID: accountID, key: releasesKey, store: store)
-        let saved = await (mixes, jump, recent, stored, inbox)
+        async let cards = SavedPages.snapshot(HomePlayNow.self, accountID: accountID, key: cardsKey, store: store)
+        let saved = await (mixes, jump, recent, stored, inbox, cards)
         guard self.source == source, !Task.isCancelled else { return }
-        if source.supportsMixes {
-            if !loadedSections.contains(.mixes), let stored = saved.3.value {
-                storedMixes = stored
-                loadedSections.insert(.mixes)
-            }
-        } else if source.musicCapabilities.mixes, !loadedSections.contains(.mixes), let mixes = saved.0.value {
-            updateFeed(mixes: mixes)
+        if source.supportsMixes, !loadedSections.contains(.mixes), let stored = saved.3.value {
+            storedMixes = stored
             loadedSections.insert(.mixes)
         }
+        restorePlayNow(
+            mixes: saved.0.value ?? feed?.madeForYou, cards: saved.5.value ?? playNow, source: source)
         if source.musicCapabilities.jumpBackIn, !loadedSections.contains(.jumpBackIn), let jump = saved.1.value {
             updateFeed(jump: jump)
             loadedSections.insert(.jumpBackIn)
@@ -577,7 +660,7 @@ final class HomeModel {
             updateFeed(recent: recent)
             loadedSections.insert(.recentlyPlayed)
         }
-        if source.musicCapabilities.albumLists, !loadedSections.contains(.albums) {
+        if loadsAlbums(source), !loadedSections.contains(.recentlyAdded) {
             let addedKey = SavedPages.key("home.albums.added", libraries: libraries)
             let playedKey = SavedPages.key("home.albums.played", libraries: libraries)
             async let added = SavedPages.page([AlbumSummary].self, accountID: accountID, key: addedKey, store: store)
@@ -691,37 +774,44 @@ final class HomeModel {
             if source?.musicCapabilities.recentPlays == true {
                 await apply(.recentlyPlayed(sections.recentlyPlayed), accountID: accountID)
             }
-        case .mixes(let mixes):
-            loadingSections.remove(.mixes)
-            guard let mixes else {
-                markFailed(String(localized: "Made for you", comment: "Home section that could not be loaded."))
+        case .playNow(let mixes, let cards):
+            loadingSections.remove(.playNow)
+            // One half without the other still makes a row.
+            guard mixes != nil || cards != nil else {
+                markFailed(.playNow)
                 return
             }
-            storedMixes = nil
-            updateFeed(mixes: mixes)
-            loadedSections.insert(.mixes)
-            failedSections.removeAll {
-                $0 == String(localized: "Made for you", comment: "Home section that could not be loaded.")
+            if let mixes {
+                storedMixes = nil
+                updateFeed(mixes: mixes)
             }
-            await ScreenResponseCache.save(mixes, accountID: accountID, key: "home.mixes")
-            await keep(mixes, as: "home.mixes", accountID: accountID, libraries: libraries)
+            if let cards, playNow != cards { playNow = cards }
+            loadedSections.insert(.playNow)
+            failedSections.removeAll { $0 == .playNow }
+            if let mixes {
+                await ScreenResponseCache.save(mixes, accountID: accountID, key: "home.mixes")
+                await keep(mixes, as: "home.mixes", accountID: accountID, libraries: libraries)
+            }
+            if let cards, let accountID {
+                let key = SavedPages.key("home.play-now", libraries: libraries)
+                try? await ResponseCache.shared.save(cards, accountID: accountID, key: key)
+                await SavedPages.saveSnapshot(cards, accountID: accountID, key: key, store: savedPages)
+            }
         case .jumpBackIn(let jump):
             loadingSections.remove(.jumpBackIn)
             guard let jump else {
-                markFailed(String(localized: "Jump back in", comment: "Home section that could not be loaded."))
+                markFailed(.jumpBackIn)
                 return
             }
             updateFeed(jump: jump)
             loadedSections.insert(.jumpBackIn)
-            failedSections.removeAll {
-                $0 == String(localized: "Jump back in", comment: "Home section that could not be loaded.")
-            }
+            failedSections.removeAll { $0 == .jumpBackIn }
             await ScreenResponseCache.save(jump, accountID: accountID, key: "home.jump")
             await keep(jump, as: "home.jump", accountID: accountID, libraries: libraries)
         case .recentlyPlayed(let recent):
             loadingSections.remove(.recentlyPlayed)
             guard let answered = recent else {
-                markFailed(String(localized: "Recently played", comment: "Home section that could not be loaded."))
+                markFailed(.recentlyPlayed)
                 return
             }
             let kept = Self.keeping(noted: notedPlay, in: answered, now: .now)
@@ -729,22 +819,18 @@ final class HomeModel {
             let recent = kept.plays
             updateFeed(recent: recent)
             loadedSections.insert(.recentlyPlayed)
-            failedSections.removeAll {
-                $0 == String(localized: "Recently played", comment: "Home section that could not be loaded.")
-            }
+            failedSections.removeAll { $0 == .recentlyPlayed }
             await ScreenResponseCache.save(recent, accountID: accountID, key: "home.recent")
             await keep(recent, as: "home.recent", accountID: accountID, libraries: libraries)
         case .albums(let albums):
-            loadingSections.remove(.albums)
+            loadingSections.subtract([.recentlyAdded, .mostPlayed])
             guard let albums else {
-                markFailed(String(localized: "Albums", comment: "Home section that could not be loaded."))
+                markFailed(.recentlyAdded)
                 return
             }
             updateFeed(albums: albums)
-            loadedSections.insert(.albums)
-            failedSections.removeAll {
-                $0 == String(localized: "Albums", comment: "Home section that could not be loaded.")
-            }
+            loadedSections.formUnion([.recentlyAdded, .mostPlayed])
+            failedSections.removeAll { $0 == .recentlyAdded }
             for (list, page) in [
                 (albums.recentlyAdded, "home.albums.added"), (albums.mostPlayed, "home.albums.played"),
             ] {
@@ -754,29 +840,25 @@ final class HomeModel {
         case .storedMixes(let mixes):
             loadingSections.remove(.mixes)
             guard let mixes else {
-                markFailed(String(localized: "Made for you", comment: "Home section that could not be loaded."))
+                markFailed(.mixes)
                 return
             }
             if storedMixes != mixes { storedMixes = mixes }
             loadedSections.insert(.mixes)
-            failedSections.removeAll {
-                $0 == String(localized: "Made for you", comment: "Home section that could not be loaded.")
-            }
+            failedSections.removeAll { $0 == .mixes }
             await ScreenResponseCache.save(mixes, accountID: accountID, key: "home.stored-mixes")
             await keep(mixes, as: "home.stored-mixes", accountID: accountID, libraries: libraries)
         case .releases(let inbox):
             loadingSections.remove(.releases)
             guard let inbox else {
-                markFailed(String(localized: "New releases", comment: "Home section that could not be loaded."))
+                markFailed(.releases)
                 return
             }
             let next = [AllstarrRelease](snapshot: inbox.releases)
             if releases != next { releases = next }
             followedArtistCount = inbox.followedArtistCount
             loadedSections.insert(.releases)
-            failedSections.removeAll {
-                $0 == String(localized: "New releases", comment: "Home section that could not be loaded.")
-            }
+            failedSections.removeAll { $0 == .releases }
             if let accountID { try? await ResponseCache.shared.save(inbox, accountID: accountID, key: "home.releases") }
             await SavedPages.saveSnapshot(
                 inbox, accountID: accountID, key: SavedPages.key("home.releases", libraries: libraries),
@@ -785,7 +867,7 @@ final class HomeModel {
         }
     }
 
-    private func markFailed(_ section: String) {
+    private func markFailed(_ section: HomeLoadingSection) {
         if !failedSections.contains(section) { failedSections.append(section) }
     }
 

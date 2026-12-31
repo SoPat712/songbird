@@ -74,8 +74,8 @@ extension JellyfinLibrary {
     /// Loads generated Home mixes independently, using a bounded set of the listener's most-played songs.
     public func homeMixes(now: Date = .now) async throws -> [Mix] {
         // Four times one mix's 50-song cap leaves candidates for both listening windows.
-        let items = try await discoverPlayedItems(sort: .playCount, limit: 200)
-        return try discoverMixes(from: items, now: now)
+        let items = try await mostPlayedItems().prefix(200)
+        return try discoverMixes(from: Array(items), now: now)
     }
 
     /// Loads recent collections, falling back to Jellyfin when allstarr supplies no collection contexts.
@@ -500,13 +500,14 @@ extension JellyfinLibrary {
         return query
     }
 
-    fileprivate func discoverPlayedItems(
-        sort: Components.Schemas.ItemSortBy, limit: Int32?, startIndex: Int32? = nil
+    func discoverPlayedItems(
+        sort: Components.Schemas.ItemSortBy, order: Components.Schemas.SortOrder = .descending, limit: Int32?,
+        startIndex: Int32? = nil
     ) async throws -> [Components.Schemas.BaseItemDto] {
         var query = discoverQuery()
         query.includeItemTypes = [.audio]
         query.sortBy = [sort]
-        query.sortOrder = [.descending]
+        query.sortOrder = [order]
         query.filters = [.isPlayed]
         query.limit = limit
         query.startIndex = startIndex
@@ -646,7 +647,7 @@ extension JellyfinLibrary {
             track: try playableTrack(from: item),
             playCount: item.userData?.value1.playCount.map(Int.init) ?? 0,
             isFavorite: item.userData?.value1.isFavorite ?? false,
-            featuring: featuring
+            featuring: featuring, hasLyrics: item.hasLyrics ?? false
         )
     }
 

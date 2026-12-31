@@ -45,6 +45,18 @@ enum HomeFormatting {
             from: date, dateStyle: .short, locale: locale, calendar: calendar, timeZone: timeZone)
     }
 
+    /// The same in full words, for VoiceOver after a verb: "3 minutes ago", "yesterday".
+    static func spokenTime(_ date: Date, now: Date, locale: Locale = .current) -> String {
+        guard now.timeIntervalSince(date) >= 60 else {
+            return String(localized: "now", comment: "Relative time since listening to an item.")
+        }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.dateTimeStyle = .named
+        formatter.unitsStyle = .full
+        formatter.locale = locale
+        return formatter.localizedString(for: date, relativeTo: now)
+    }
+
     static func mixMetadata(_ mix: Mix, locale: Locale = .current) -> String {
         "\(songCount(mix.tracks.count, locale: locale)) · \(duration(mix.duration, locale: locale))"
     }
@@ -78,6 +90,17 @@ enum HomeFormatting {
     static func songCount(_ count: Int, locale: Locale = .current) -> String {
         CachedFormatting.count(count, noun: "song", locale: locale) {
             String(AttributedString(localized: "^[\($0) song](inflect: true)", locale: locale).characters)
+        }
+    }
+
+    /// The line under a Play now card's name.
+    static func playNowDetail(_ detail: HomePlayNowCard.Detail, locale: Locale = .current) -> String {
+        switch detail {
+        case .songs(let count): songCount(count, locale: locale)
+        case .fromLibrary: String(localized: "From your library", locale: locale)
+        case .addedThisMonth:
+            String(localized: "Added this month", locale: locale, comment: "Under Home's card with the newest albums.")
+        case .albums(let count): AlbumFormatting.albumCount(count)
         }
     }
 

@@ -39,8 +39,6 @@ enum ArtworkDecoder {
         }
         guard drawn else { return nil }
         var pixels: [ArtworkColorMath.Pixel] = []
-        // Buttons lie over the outer thirds of a cover as wide as the screen.
-        var sides = Array(repeating: (light: 0.0, weight: 0.0), count: 8)
         pixels.reserveCapacity(side * side)
         for offset in stride(from: 0, to: bytes.count, by: 4) {
             let alpha = Double(bytes[offset + 3]) / 255
@@ -53,12 +51,6 @@ enum ArtworkDecoder {
                 blue: min(1, Double(bytes[offset + 2]) / divisor)
             )
             pixels.append(ArtworkColorMath.Pixel(color: color, alpha: alpha))
-            let column = offset % bytesPerRow / 4
-            if column < side / 3 || column >= side - side / 3 {
-                let eighth = offset / bytesPerRow * 8 / side
-                sides[eighth].light += ArtworkColorMath.relativeLuminance(color) * alpha
-                sides[eighth].weight += alpha
-            }
         }
         guard let dominant = ArtworkColorMath.dominantColor(in: pixels) else { return nil }
         let palette = ArtworkColorMath.palette(for: dominant)
@@ -68,8 +60,7 @@ enum ArtworkDecoder {
                 .sRGB, red: palette.background.red, green: palette.background.green, blue: palette.background.blue),
             primaryText: palette.isDark ? .white : Color(.sRGB, red: text.red, green: text.green, blue: text.blue),
             secondaryText: palette.isDark ? .white.opacity(0.7) : .black.opacity(0.6),
-            isDark: palette.isDark,
-            sides: sides.contains { $0.weight == 0 } ? [] : sides.map { $0.light / $0.weight }
+            isDark: palette.isDark
         )
     }
 }

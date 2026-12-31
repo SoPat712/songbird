@@ -16,8 +16,15 @@ public protocol MusicLibraryHome: Sendable {
     func homeJumpBackIn() async throws -> [JumpBackInItem]
     /// Loads recent songs, when supported.
     func homeRecentPlays() async throws -> [RecentPlay]
-    /// Loads the server's own album lists, when supported.
+    /// Loads the newest and the most played albums, when supported.
     func homeAlbums() async throws -> HomeAlbums
+    /// Loads what the Play now cards can start. `known` is the answer before this one: a server that has to list all its
+    /// albums for it isn't asked for them again while that answer holds.
+    func homePlayNow(known: HomePlayNow?, now: Date) async throws -> HomePlayNow
+    /// The songs of the Not heard lately card, the one played longest ago first.
+    func songsNotHeardLately(_ found: HomePlayNow.NotHeard, now: Date) async throws -> [PlayableTrack]
+    /// The songs of several albums, album after album in the order of `ids`.
+    func albumSongs(ids: [String]) async throws -> [LibraryTrack]
     /// Loads the listening shelves used in widget snapshots.
     func widgetRecentSections() async throws -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay])
 }
@@ -65,6 +72,17 @@ extension MusicLibraryHome {
 
     /// Unsupported album lists have no items.
     public func homeAlbums() async throws -> HomeAlbums { HomeAlbums() }
+
+    /// A server without an answer has no Play now cards of its own.
+    public func homePlayNow(known: HomePlayNow?, now: Date) async throws -> HomePlayNow { HomePlayNow() }
+
+    /// The songs that came with the card.
+    public func songsNotHeardLately(_ found: HomePlayNow.NotHeard, now: Date) async throws -> [PlayableTrack] {
+        found.songs
+    }
+
+    /// No songs, from a server that can't list them by album.
+    public func albumSongs(ids: [String]) async throws -> [LibraryTrack] { [] }
 
     /// Loads supported widget shelves without requiring every server to offer both.
     public func widgetRecentSections() async throws -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay]) {

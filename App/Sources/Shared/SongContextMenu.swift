@@ -181,6 +181,8 @@ private struct SongContextMenuModifier: ViewModifier {
                             AllstarrFixSheet(track: currentSong.track, destination: .wrongLyrics)
                         case .report:
                             AllstarrFixSheet(track: currentSong.track, destination: .report)
+                        case .lyricsPicture:
+                            LyricsPictureSheet(song: currentSong)
                         }
                     }
                     .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
@@ -447,7 +449,7 @@ extension SongContextMenuModifier {
     /// menu leaves out for the song is left out here too, and one it greys out can't be run.
     func swipeButtons(_ side: SongSwipeSettings.Side) -> [SongRowSwipeButton] {
         guard swipes.contains(side) else { return [] }
-        var actions = swipeSettings.settings[side]
+        var actions = swipeSettings.settings.shown(on: side, where: accounts.offers)
         // With nothing queued yet, Play Last and Play Next would do the same: Play Next stands alone in Play Last's
         // place, as on Apple Music.
         if player?.hasListenerQueue != true, actions.contains(.playLast) {
@@ -479,7 +481,6 @@ extension SongContextMenuModifier {
         case .addToLibrary:
             return libraryPill
         case .addToPlaylist:
-            guard accounts.musicFeatures.showsPlaylistEditing else { return nil }
             return SongRowSwipeButton(
                 action, isEnabled: !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
             ) {
@@ -501,7 +502,6 @@ extension SongContextMenuModifier {
         case .download:
             return downloadPill
         case .startRadio:
-            guard accounts.musicFeatures.showsRadio else { return nil }
             let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
             return SongRowSwipeButton(action, isEnabled: player != nil && !isOffline) {
                 player?.startRadio(from: track)
@@ -515,14 +515,9 @@ extension SongContextMenuModifier {
     /// (`SongMenuItems.libraryMenuItem`); once one is sent, how far it has got, as a pill that can't be tapped.
     /// A song already in the library keeps the pill's place with a dimmed check, so a side shows the same pills on
     /// every song (a library song showed Favorite alone).
-    /// Nil on plain Jellyfin, where nothing is added from the app.
     private var libraryPill: SongRowSwipeButton? {
+        guard let factsStore else { return nil }
         let capabilities = accounts.currentCapabilities
-        guard let factsStore,
-            LibraryAdditionPresentation.isAvailable(
-                isAllstarr: accounts.currentMusicConnection?.isAllstarr == true, capabilities: capabilities
-            )
-        else { return nil }
         let inLibrary = SongRowSwipeButton(
             .addToLibrary, title: String(localized: "In your library"), symbol: "checkmark", isEnabled: false
         ) {}
@@ -595,6 +590,21 @@ extension SongContextMenuModifier {
     }
 }
 
+extension AccountManager {
+    /// Whether the signed-in server can do a swipe action at all, whatever the song. Rows and Settings leave out one it
+    /// can't.
+    func offers(_ action: SongSwipeAction) -> Bool {
+        switch action {
+        case .addToLibrary:
+            LibraryAdditionPresentation.isAvailable(
+                isAllstarr: currentMusicConnection?.isAllstarr == true, capabilities: currentCapabilities)
+        case .addToPlaylist: musicFeatures.showsPlaylistEditing
+        case .startRadio: musicFeatures.showsRadio
+        case .playLast, .playNext, .favorite, .goToAlbum, .goToArtist, .download, .songDetails: true
+        }
+    }
+}
+
 struct SongMenuItems: View {
     let song: LibraryTrack
     let favoriteTitle: String
@@ -606,6 +616,8 @@ struct SongMenuItems: View {
     /// The menu is on screen, however it was opened: a row that doesn't know its favorite asks for it now.
     var opened: @MainActor () -> Void = {}
     var accessibilityOnly = false
+    /// The player's menu also takes what the listener thinks of the song.
+    var takesFeedback = false
     var reportDownloadError: @MainActor (String) -> Bool = { _ in false }
     /// Shows a failed Add to Library or Request for Library; false when it couldn't, so it's announced instead.
     var reportLibraryFailure: @MainActor (LibraryAdditionFailure) -> Bool = { _ in false }
@@ -645,6 +657,11 @@ struct SongMenuItems: View {
                 artistButton
                 albumButton
                 if accounts.musicFeatures.showsRadio { radioButton }
+            }
+            if takesFeedback, supports(.trackFeedback),
+                !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+            {
+                SongFeedbackButtons(trackId: song.id, service: allstarr)
             }
             Section {
                 downloadMenu
@@ -959,23 +976,21 @@ struct SongMenuItems: View {
 
     @ViewBuilder
     private var shareButton: some View {
-        if let isrc = facts?.isrc?.trimmingCharacters(in: .whitespacesAndNewlines), !isrc.isEmpty,
-            let base = URL(string: "https://song.link/i")
+        // VoiceOver's list of actions has no submenus; the "…" menu has the links for it too.
+        if !accessibilityOnly, supports(.trackShare), !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
         {
-            ShareLink(item: base.appendingPathComponent(isrc)) {
-                Label("Share…", systemImage: "square.and.arrow.up")
-            }
-            .accessibilityLabel("Share song")
+            ShareSongMenu(track: song.track)
         } else {
-            ShareLink(
-                item: String(
-                    localized:
-                        "\(MediaTitleFormatting.song(song.track.title)) by \(MediaTitleFormatting.artist(song.track.artist))"
-                )
-            ) {
+            ShareLink(item: SongWords.text(song.track)) {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
             .accessibilityLabel("Share song")
+        }
+    }
+
+    private func allstarr() -> AllstarrService? {
+        accounts.currentConnection.map {
+            AllstarrService(connection: $0, capabilities: accounts.currentCapabilities)
         }
     }
 
@@ -1093,7 +1108,7 @@ private struct SongMenuFactsRequest: Hashable {
 }
 
 enum SongMenuPresentation: String, Identifiable {
-    case playlist, details, playFrom, wrongSong, wrongLyrics, report
+    case playlist, details, playFrom, wrongSong, wrongLyrics, report, lyricsPicture
 
     var id: String { rawValue }
 }

@@ -10,6 +10,10 @@ struct MarkedChoiceList<Rows: View>: View {
     var details: [String] = []
     /// The rows' height at the usual text size; names on more than one line make the list higher.
     let usualHeight: CGFloat
+    /// How much of a row's width isn't words.
+    var besideWords =
+        MarkedChoice.markSize + MarkedChoice.checkmarkWidth
+        + 2 * (MarkedChoice.spacing + MarkedChoice.margin)
     @ViewBuilder let rows: () -> Rows
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var measuredHeight: CGFloat?
@@ -23,10 +27,7 @@ struct MarkedChoiceList<Rows: View>: View {
             return texts.map { ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }.max() ?? 0
         }
         let text = max(longest(names, .body), longest(details, .footnote))
-        return min(
-            330,
-            text + 1 + MarkedChoice.markSize + MarkedChoice.checkmarkWidth
-                + 2 * (MarkedChoice.spacing + MarkedChoice.margin))
+        return min(330, text + 1 + besideWords)
     }
 
     var body: some View {

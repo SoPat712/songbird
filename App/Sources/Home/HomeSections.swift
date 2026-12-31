@@ -6,7 +6,8 @@ import SwiftUI
 struct HomeSections: View {
     let feed: HomeFeed
     let now: Date
-    let playMix: @MainActor (Mix) -> Void
+    /// The sections Home shows, from the top.
+    var order = HomeLoadingSection.allCases
     let playSong: @MainActor (LibraryTrack) -> Void
     var showsSongContextMenus = true
     /// These sections are one half of a pair (`pairedRows`) of so many rows, for the placeholder that stands in for it.
@@ -18,6 +19,10 @@ struct HomeSections: View {
     var openStoredMix: @MainActor (HomeStoredMix) -> Void = { _ in }
     var playStoredMix: @MainActor (HomeStoredMix) -> Void = { _ in }
     var openReleases: @MainActor () -> Void = {}
+    /// Where these sections stand among the page's reveal slots, for a placeholder.
+    var slotOffset = 0
+    var playNow: [HomePlayNowCard] = []
+    var startCard: @MainActor (HomePlayNowCard) -> Void = { _ in }
     var loadingSections: Set<HomeLoadingSection> = []
     /// Offline, the sections nothing was saved for: each keeps its place, drawn empty and still.
     var emptySections: Set<HomeLoadingSection> = []
@@ -73,7 +78,8 @@ struct HomeSections: View {
     private func mixCardSize(count: Int) -> CGSize {
         let room = availableWidth - 2 * pageMargin
         guard usesTabletLayout else {
-            let side = dynamicTypeSize.isAccessibilitySize ? max(340, room) : 300
+            // An upright phone shows most of the second card too, with its name.
+            let side = dynamicTypeSize.isAccessibilitySize ? max(340, room) : 232
             return CGSize(width: side, height: side)
         }
         let width = WidePage.columnWidth(
@@ -107,7 +113,7 @@ struct HomeSections: View {
             if usesTabletLayout {
                 HomeSectionStack(
                     spacing: usesGrid ? 22 : 24, margin: pageMargin,
-                    pairs: rowsOfPair == nil && pairedRows != nil
+                    rightHalf: rowsOfPair == nil && pairedRows != nil ? rightOfPair : nil
                 ) { eachSection }
             } else {
                 VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) { eachSection }
@@ -116,17 +122,10 @@ struct HomeSections: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: loadingSections)
         #if DEBUG
-        // The `home-made-for-you` route opens the Made for you list once the mixes are in, for a screenshot. On an
-        // allstarr account that keeps mixes (or hasn't said yet) it waits for the server's list: before the
-        // server's capabilities arrive Home shows the app's own mixes, and the list opened then pictured those.
-        .task(id: "\(storedMixes?.count ?? -1) \(feed.madeForYou.count) \(accounts?.currentCapabilities != nil)") {
-            let capabilities = accounts?.currentCapabilities
-            let serverKeepsMixes =
-                accounts?.currentMusicConnection?.isAllstarr == true
-                && (capabilities == nil || capabilities?.supports(.mixes) == true)
+        // The `home-made-for-you` route opens the Made for you list once allstarr's mixes are in, for a screenshot.
+        .task(id: storedMixes?.count) {
             guard UITestSupport.route?.name == "home-made-for-you", !UITestRouteSession.shared.isFinished,
-                !(serverKeepsMixes && storedMixes == nil),
-                (storedMixes?.count ?? feed.madeForYou.count) > 0
+                storedMixes?.isEmpty == false
             else { return }
             openMadeForYou()
             UITestRouteSession.shared.loaded("home-made-for-you")
@@ -134,16 +133,9 @@ struct HomeSections: View {
         // `home-jump-back-in` opens Jump back in's own page the same way.
         .task(id: feed.jumpBackIn.count) {
             guard UITestSupport.route?.name == "home-jump-back-in", !UITestRouteSession.shared.isFinished,
-                !feed.jumpBackIn.isEmpty, let accounts, let router
+                !feed.jumpBackIn.isEmpty, accounts != nil, router != nil
             else { return }
-            router.show(
-                JumpBackInDestination(
-                    source: HomeSourceID(
-                        accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                        capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-                    ),
-                    items: feed.jumpBackIn
-                ))
+            openJumpBackIn()
             UITestRouteSession.shared.loaded("home-jump-back-in")
         }
         // `home-recently-played` opens Recently played's own page the same way.
@@ -158,26 +150,43 @@ struct HomeSections: View {
     }
 
     private var eachSection: some View {
-        ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) { section in
+        ForEach(order, id: \.self) { section in
             sectionContent(section)
                 .id(section)
                 .layoutValue(key: HomeSectionKey.self, value: section)
         }
     }
 
-    /// The rows Recently played and Jump back in both have where they stand beside each other: on a wide, low page
-    /// that shows both. Nil where they are under each other.
+    /// The sections with a place on the page, from the top.
+    private var shown: [HomeLoadingSection] { order.filter(isShown) }
+
+    /// Of Jump back in and Recently played, the one that comes second where nothing stands between the two.
+    private var rightOfPair: HomeLoadingSection? {
+        let shown = shown
+        guard let jump = shown.firstIndex(of: .jumpBackIn), let played = shown.firstIndex(of: .recentlyPlayed),
+            abs(jump - played) == 1
+        else { return nil }
+        return shown[max(jump, played)]
+    }
+
+    /// The rows Jump back in and Recently played both have where they stand beside each other: on a wide, low page
+    /// that shows them one after the other. Nil where they are under each other.
     private var pairedRows: Int? {
         if let rowsOfPair { return rowsOfPair }
-        guard let widePage, widePage.pairsSections, !dynamicTypeSize.isAccessibilitySize,
-            isShown(.recentlyPlayed), isShown(.jumpBackIn)
+        guard let widePage, widePage.pairsSections, !dynamicTypeSize.isAccessibilitySize, let rightOfPair
         else { return nil }
         // With more sections under them they stay short, and those begin on the first screen.
-        guard !isShown(.releases), !isShown(.albums) else { return 4 }
-        let mixCount = storedMixes?.count ?? feed.madeForYou.count
+        let above = shown.prefix { $0 != .jumpBackIn && $0 != .recentlyPlayed }
+        guard shown.last == rightOfPair, above.allSatisfy({ $0 == .mixes || $0 == .playNow }) else { return 4 }
+        var cardHeight: CGFloat = 0
+        if above.contains(.mixes) {
+            let count = storedMixes?.count ?? 0
+            cardHeight += mixCardSize(count: count == 0 ? .max : count).height
+        }
+        // Its cards, its name and the gaps around that.
+        if above.contains(.playNow) { cardHeight += 152 }
         return widePage.pairedRows(
-            underCards: isShown(.mixes) ? mixCardSize(count: mixCount == 0 ? .max : mixCount).height : 0,
-            songs: feed.recentlyPlayed.isEmpty ? .max : feed.recentlyPlayed.count,
+            underCards: cardHeight, songs: feed.recentlyPlayed.isEmpty ? .max : feed.recentlyPlayed.count,
             tiles: feed.jumpBackIn.isEmpty ? .max : feed.jumpBackIn.count)
     }
 
@@ -190,70 +199,101 @@ struct HomeSections: View {
     private func sectionContent(_ section: HomeLoadingSection) -> some View {
         let isLoading = loadingSections.contains(section)
         if emptySections.contains(section), !isLoading, !hasContent(section) {
-            HomeSkeleton(now: now, section: section, isStill: true, rowsOfPair: pairedRows)
-                .transition(.opacity)
+            skeleton(section, isStill: true).transition(.opacity)
         } else if isLoading || hasContent(section) {
             PlaceholderReveal(isPlaceholder: isLoading, alignment: .leading) {
                 if !isLoading { loadedContent(section) }
             } placeholder: {
-                HomeSkeleton(now: now, section: section, rowsOfPair: pairedRows)
+                skeleton(section)
             }
             .transition(.opacity)
         }
     }
+
+    private func skeleton(_ section: HomeLoadingSection, isStill: Bool = false) -> HomeSkeleton {
+        HomeSkeleton(
+            now: now, section: section, isStill: isStill, rowsOfPair: pairedRows, firstSlot: firstSlot(section),
+            room: sharedRoom)
+    }
+
+    /// The width the Play now cards share, on a page wide enough for that.
+    private var sharedRoom: CGFloat? { usesGrid ? availableWidth - 2 * pageMargin : nil }
 
     @ViewBuilder
     private func loadedContent(_ section: HomeLoadingSection) -> some View {
-        switch section {
-        case .mixes:
-            if let storedMixes {
-                if !storedMixes.isEmpty { storedMadeForYou(storedMixes).transition(.opacity) }
-            } else if !feed.madeForYou.isEmpty {
-                madeForYou.transition(.opacity)
-            }
-        case .recentlyPlayed:
-            if !feed.recentlyPlayed.isEmpty { recentlyPlayed.transition(.opacity) }
-        case .releases:
-            if !releases.isEmpty {
-                HomeReleasesSection(releases: releases, followedArtistCount: followedArtistCount, open: openReleases)
+        if hasContent(section) {
+            Group {
+                switch section {
+                case .mixes: storedMadeForYou(storedMixes ?? [])
+                case .playNow: playNowRow
+                case .jumpBackIn: jumpBackIn
+                case .recentlyPlayed: recentlyPlayed
+                case .releases:
+                    HomeReleasesSection(
+                        releases: releases, followedArtistCount: followedArtistCount, open: openReleases
+                    )
                     // New releases are the services' and seldom on the phone; their list opens from its saved copy.
                     .offlineDimmed(onPhone != nil) { openReleases() }
-                    .revealSlot(Self.firstSlot(.releases))
-                    .transition(.opacity)
-            }
-        case .jumpBackIn:
-            if !feed.jumpBackIn.isEmpty { jumpBackIn.transition(.opacity) }
-        case .albums:
-            VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
-                albumRow(String(localized: "Recently added"), albums: feed.albums.recentlyAdded, slot: 0) {
-                    router?.show(LibraryChipPage(selection: .albums, visitAlbumSort: .recentlyAdded))
-                }
-                albumRow(String(localized: "Most played"), albums: feed.albums.mostPlayed, slot: 4) {
-                    router?.show(LibraryChipPage(selection: .albums, visitAlbumSort: .mostPlayed))
+                    .revealSlot(firstSlot(.releases))
+                case .recentlyAdded:
+                    albumRow(.recentlyAdded, albums: feed.albums.recentlyAdded, cover: .featured) {
+                        router?.show(LibraryChipPage(selection: .albums, visitAlbumSort: .recentlyAdded))
+                    }
+                case .mostPlayed:
+                    albumRow(.mostPlayed, albums: feed.albums.mostPlayed, opens: opensMostPlayed)
                 }
             }
             .transition(.opacity)
         }
     }
 
+    /// Only where the server can sort all its albums by their plays.
+    private var opensMostPlayed: (@MainActor () -> Void)? {
+        guard (accounts?.currentMusicCapabilities ?? accounts?.currentMusicConnection?.capabilities)?.albumLists == true
+        else { return nil }
+        return { router?.show(LibraryChipPage(selection: .albums, visitAlbumSort: .mostPlayed)) }
+    }
+
     private func hasContent(_ section: HomeLoadingSection) -> Bool {
+        Self.hasContent(section, feed: feed, storedMixes: storedMixes, releases: releases, playNow: playNow)
+    }
+
+    static func hasContent(
+        _ section: HomeLoadingSection, feed: HomeFeed, storedMixes: [HomeStoredMix]?, releases: [AllstarrRelease],
+        playNow: [HomePlayNowCard]
+    ) -> Bool {
         switch section {
-        case .mixes: storedMixes.map { !$0.isEmpty } ?? !feed.madeForYou.isEmpty
+        case .mixes: storedMixes?.isEmpty == false
+        case .playNow: !playNow.isEmpty
+        case .jumpBackIn: !feed.jumpBackIn.isEmpty
         case .recentlyPlayed: !feed.recentlyPlayed.isEmpty
         case .releases: !releases.isEmpty
-        case .jumpBackIn: !feed.jumpBackIn.isEmpty
-        case .albums: !feed.albums.isEmpty
+        case .recentlyAdded: !feed.albums.recentlyAdded.isEmpty
+        case .mostPlayed: !feed.albums.mostPlayed.isEmpty
         }
     }
 
     /// Each section's first reveal slot, so a Home that arrives all at once rises top to bottom.
-    static func firstSlot(_ section: HomeLoadingSection) -> Int {
-        switch section {
-        case .mixes: 0
-        case .recentlyPlayed: 2
-        case .releases: 7
-        case .jumpBackIn: 8
-        case .albums: 15
+    private func firstSlot(_ section: HomeLoadingSection) -> Int {
+        order.prefix { $0 != section }.reduce(slotOffset) { slot, earlier in
+            switch earlier {
+            case _ where !isShown(earlier): slot
+            case .mixes: slot + 2
+            case .playNow, .recentlyAdded, .mostPlayed: slot + 4
+            case .recentlyPlayed: slot + 5
+            case .releases: slot + 1
+            case .jumpBackIn: slot + 7
+            }
+        }
+    }
+
+    private var playNowRow: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeading(title: HomeLoadingSection.playNow.title)
+                .padding(.horizontal, pageMargin)
+                .revealSlot(firstSlot(.playNow))
+            HomePlayNowRow(
+                cards: playNow, room: sharedRoom, firstSlot: firstSlot(.playNow) + 1, play: startCard)
         }
     }
 
@@ -273,23 +313,9 @@ struct HomeSections: View {
         let mixes = Array(allMixes.prefix(limit))
         let card = mixCardSize(count: allMixes.count)
         return VStack(alignment: .leading, spacing: 12) {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 8) {
-                        storedMixHeading(allMixes, shown: limit)
-                        if !usesGrid { AllstarrBrandChip() }
-                    }
-                    .padding(.horizontal, pageMargin)
-                } else {
-                    HStack(alignment: .center) {
-                        storedMixHeading(allMixes, shown: limit)
-                        Spacer(minLength: 8)
-                        if !usesGrid { AllstarrBrandChip() }
-                    }
-                    .padding(.horizontal, pageMargin)
-                }
-            }
-            .revealSlot(Self.firstSlot(.mixes))
+            storedMixHeading(allMixes, shown: limit)
+                .padding(.horizontal, pageMargin)
+                .revealSlot(firstSlot(.mixes))
             if usesGrid {
                 LazyVGrid(
                     columns: usesMixGrid ? mixColumns : tabletMixColumns(card, count: allMixes.count),
@@ -306,7 +332,7 @@ struct HomeSections: View {
                             play: { playStoredMix(mix) }
                         )
                         .offlineDimmed(isUnavailable(mix)) { openStoredMix(mix) }
-                        .revealSlot(Self.firstSlot(.mixes) + 1 + index)
+                        .revealSlot(firstSlot(.mixes) + 1 + index)
                     }
                 }
                 .padding(.horizontal, pageMargin)
@@ -323,7 +349,7 @@ struct HomeSections: View {
                                 play: { playStoredMix(mix) }
                             )
                             .offlineDimmed(isUnavailable(mix)) { openStoredMix(mix) }
-                            .revealSlot(Self.firstSlot(.mixes) + 1 + index)
+                            .revealSlot(firstSlot(.mixes) + 1 + index)
                         }
                     }
                     .padding(.horizontal, pageMargin)
@@ -344,96 +370,60 @@ struct HomeSections: View {
         return !onPhone.holds(playlistID: mix.summary.playlistId) && !onPhone.holds(anyOf: savedMixSongs[mix.id] ?? [])
     }
 
-    /// The title and when the mixes were refreshed share one line where they fit, and stack where they don't (large
-    /// text): two lines took room above the cards for one short fact.
+    /// The name, and when the mixes were made at the page's other margin. Where the two don't fit, in large text, the
+    /// time goes under the name.
     private func storedMixHeading(_ mixes: [HomeStoredMix], shown: Int) -> some View {
-        let title = madeForYouTitle(opensList: mixes.count > 2, showsMore: mixes.count > shown)
+        // The name opens the whole list where the cards are a row to swipe through, in the same way as Jump back in's, or
+        // where Home shows only some of them. A grid otherwise shows every mix.
+        let opensList = mixes.count > 2 && (!usesMixGrid || mixes.count > shown)
+        let title = SectionHeading(
+            title: HomeLoadingSection.mixes.title, opens: opensList ? openMadeForYou : nil)
         let updatedAt = mixes.compactMap(\.summary.updatedAt).max()
         return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
                 title
-                if let updatedAt { refreshed(updatedAt, compact: true).lineLimit(1) }
+                Spacer(minLength: 12)
+                if let updatedAt { refreshed(updatedAt).lineLimit(1) }
             }
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
                 title
-                if let updatedAt { refreshed(updatedAt, compact: false).fixedSize(horizontal: false, vertical: true) }
+                if let updatedAt { refreshed(updatedAt) }
             }
         }
     }
 
-    private func refreshed(_ date: Date, compact: Bool) -> some View {
-        Text(
-            "Refreshed \(HomeFormatting.relativeTime(date, now: now, compact: compact, locale: locale, calendar: calendar, timeZone: timeZone))"
-        )
-        .font(.footnote)
+    private func refreshed(_ date: Date) -> some View {
+        let time = HomeFormatting.relativeTime(
+            date, now: now, locale: locale, calendar: calendar, timeZone: timeZone)
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "arrow.clockwise").font(.caption2)
+            Text(time).font(.footnote)
+        }
         .foregroundStyle(.secondary)
-    }
-
-    /// The title opens the whole list where the cards are a long row to swipe through, in the same
-    /// way as Jump back in's, or where Home shows only some of them. A grid otherwise shows every mix.
-    private func madeForYouTitle(opensList: Bool, showsMore: Bool = false) -> some View {
-        var opens: (@MainActor () -> Void)?
-        if opensList, !usesMixGrid || showsMore { opens = { openMadeForYou() } }
-        return SectionHeading(title: String(localized: "Made for you"), opens: opens)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Refreshed \(HomeFormatting.spokenTime(date, now: now, locale: locale))")
     }
 
     private func openMadeForYou() {
-        guard let accounts, let router else { return }
-        router.show(
-            MadeForYouDestination(
-                source: HomeSourceID(
-                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-                ),
-                storedMixes: storedMixes ?? [], mixes: storedMixes == nil ? feed.madeForYou : []
-            ))
+        guard let source = currentSource else { return }
+        router?.show(MadeForYouDestination(source: source, storedMixes: storedMixes ?? []))
     }
 
-    private var madeForYou: some View {
-        let count = feed.madeForYou.count
-        let mixes = Array(feed.madeForYou.prefix(shownMixLimit(count: count, phone: count)))
-        let card = mixCardSize(count: count)
-        return VStack(alignment: .leading, spacing: 12) {
-            madeForYouTitle(opensList: count > 2)
-                .padding(.horizontal, pageMargin)
-                .revealSlot(Self.firstSlot(.mixes))
-            if usesGrid {
-                LazyVGrid(
-                    columns: usesMixGrid ? mixColumns : tabletMixColumns(card, count: count),
-                    alignment: .leading, spacing: 16
-                ) {
-                    ForEach(Array(mixes.enumerated()), id: \.element.id) { index, mix in
-                        HomeMixCard(
-                            mix: mix, width: usesMixGrid ? mixWidth : card.width,
-                            height: usesMixGrid ? nil : card.height, isGridTile: true, play: { playMix(mix) }
-                        )
-                        .offlineDimmed(onPhone.map { !$0.holds(mix: mix) } ?? false, opening: AnyHashable(mix))
-                        .revealSlot(Self.firstSlot(.mixes) + 1 + index)
-                    }
-                }
-                .padding(.horizontal, pageMargin)
-            } else {
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 14) {
-                        ForEach(Array(mixes.enumerated()), id: \.element.id) { index, mix in
-                            HomeMixCard(
-                                mix: mix,
-                                width: card.width,
-                                height: card.height,
-                                play: { playMix(mix) }
-                            )
-                            .offlineDimmed(onPhone.map { !$0.holds(mix: mix) } ?? false, opening: AnyHashable(mix))
-                            .revealSlot(Self.firstSlot(.mixes) + 1 + index)
-                        }
-                    }
-                    .padding(.horizontal, pageMargin)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-                // Bound taps while letting artwork shadows draw outside the scroll view.
-                .contentShape(.rect)
-            }
+    private func openJumpBackIn() {
+        guard let source = currentSource else { return }
+        router?.show(JumpBackInDestination(source: source, items: feed.jumpBackIn))
+    }
+
+    private func openRecentPlays() {
+        guard let source = currentSource else { return }
+        router?.show(RecentPlaysDestination(source: source, plays: feed.recentlyPlayed))
+    }
+
+    private var currentSource: HomeSourceID? {
+        accounts.map {
+            HomeSourceID(
+                accountID: $0.currentAccountId, musicConnection: $0.currentMusicConnection,
+                capabilities: $0.currentCapabilities, musicCapabilities: $0.currentMusicCapabilities)
         }
     }
 
@@ -444,27 +434,14 @@ struct HomeSections: View {
         let gap: CGFloat = pairedRows != nil ? 8 : usesGrid ? 10 : 8
         return VStack(alignment: .leading, spacing: pairedRows != nil ? 14 : 10) {
             SectionHeading(
-                title: String(localized: "Jump back in"),
-                opens: {
-                    guard let accounts, let router else { return }
-                    router.show(
-                        JumpBackInDestination(
-                            source: HomeSourceID(
-                                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                                capabilities: accounts.currentCapabilities,
-                                musicCapabilities: accounts.currentMusicCapabilities
-                            ),
-                            items: feed.jumpBackIn
-                        ))
-                },
-                showsArrow: !usesMixGrid
+                title: HomeLoadingSection.jumpBackIn.title, opens: openJumpBackIn, showsArrow: !usesMixGrid
             )
-            .revealSlot(Self.firstSlot(.jumpBackIn))
-            let shown = feed.jumpBackIn.prefix(pairedRows.map { $0 * 2 } ?? 6)
-            let tiles = ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
+            .revealSlot(firstSlot(.jumpBackIn))
+            let items = feed.jumpBackIn.prefix(pairedRows.map { $0 * 2 } ?? 6)
+            let tiles = ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 HomeJumpBackInTile(item: item, now: now, height: pairedRows == nil ? nil : pairedRowHeight - gap)
                     .offlineDimmed(onPhone.map { !$0.holds(item) } ?? false, opening: item.page)
-                    .revealSlot(Self.firstSlot(.jumpBackIn) + 1 + index)
+                    .revealSlot(firstSlot(.jumpBackIn) + 1 + index)
             }
             if usesTabletLayout {
                 // All of them at any time: a lazy grid drops the tiles that the section takes below the window's edge
@@ -479,36 +456,34 @@ struct HomeSections: View {
             }
         }
         .padding(.horizontal, pageMargin)
-        .modifier(HomeSectionMove(isPaired: pairedRows != nil))
+        .modifier(HomeSectionMove(isOnRight: pairedRows != nil && rightOfPair == .jumpBackIn))
     }
 
-    @ViewBuilder
     private func albumRow(
-        _ title: String, albums: [AlbumSummary], slot: Int, opens: (@MainActor () -> Void)? = nil
+        _ section: HomeLoadingSection, albums: [AlbumSummary], cover: ShelfCover = .regular,
+        opens: (@MainActor () -> Void)? = nil
     ) -> some View {
-        if !albums.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionHeading(title: title, opens: opens)
-                    .padding(.horizontal, pageMargin)
-                    .revealSlot(Self.firstSlot(.albums) + slot)
-                ScrollView(.horizontal) {
-                    ShelfStack(spacing: 12) {
-                        ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
-                            HomeAlbumTile(album: album)
-                                .offlineDimmed(
-                                    onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album)
-                                )
-                                .revealSlot(Self.firstSlot(.albums) + slot + 1 + index)
-                        }
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeading(title: section.title, opens: opens)
+                .padding(.horizontal, pageMargin)
+                .revealSlot(firstSlot(section))
+            ScrollView(.horizontal) {
+                ShelfStack(spacing: 12) {
+                    ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
+                        HomeAlbumTile(album: album, cover: cover)
+                            .offlineDimmed(
+                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album)
+                            )
+                            .revealSlot(firstSlot(section) + 1 + index)
                     }
-                    .padding(.horizontal, pageMargin)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-                // Bound taps while letting artwork shadows draw outside the scroll view.
-                .contentShape(.rect)
+                .padding(.horizontal, pageMargin)
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            // Bound taps while letting artwork shadows draw outside the scroll view.
+            .contentShape(.rect)
         }
     }
 
@@ -522,12 +497,12 @@ struct HomeSections: View {
             : WidePage.songColumns(in: width ?? 0, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
         let songs = Array(feed.recentlyPlayed.prefix(pairedRows ?? 4 * columns))
         return VStack(alignment: .leading, spacing: 6) {
-            SectionHeading(title: String(localized: "Recently played"), opens: openRecentPlays)
+            SectionHeading(title: HomeLoadingSection.recentlyPlayed.title, opens: openRecentPlays)
                 .padding(.horizontal, pageMargin)
-                .revealSlot(Self.firstSlot(.recentlyPlayed))
+                .revealSlot(firstSlot(.recentlyPlayed))
             SongColumns(items: songs, width: width, isLazy: widePage == nil) { index, recent in
                 recentRow(recent)
-                    .revealSlot(Self.firstSlot(.recentlyPlayed) + 1 + index % 4)
+                    .revealSlot(firstSlot(.recentlyPlayed) + 1 + index % 4)
             }
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
@@ -537,16 +512,7 @@ struct HomeSections: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func openRecentPlays() {
-        guard let accounts, let router else { return }
-        router.show(
-            RecentPlaysDestination(
-                source: HomeSourceID(
-                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities),
-                plays: feed.recentlyPlayed))
+        .modifier(HomeSectionMove(isOnRight: pairedRows != nil && rightOfPair == .recentlyPlayed))
     }
 
     private var jumpColumnCount: Int {
@@ -569,14 +535,15 @@ private struct HomeSectionKey: LayoutValueKey {
     static let defaultValue: HomeLoadingSection? = nil
 }
 
-/// Home's sections on a tablet: one under the other, and on a wide page Jump back in beside Recently played. One layout for
+/// Home's sections on a tablet: one under the other, and on a wide page Recently played beside Jump back in. One layout for
 /// both, so that a section goes to its other place when the sidebar opens or closes: moved between stacks, both were
 /// built anew at that moment, their covers with them.
 private struct HomeSectionStack: Layout {
     let spacing: CGFloat
     /// What every section brings at both of its sides.
     let margin: CGFloat
-    let pairs: Bool
+    /// The section that stands beside the one before it.
+    let rightHalf: HomeLoadingSection?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
@@ -595,8 +562,11 @@ private struct HomeSectionStack: Layout {
         func height(_ subview: LayoutSubview, _ width: CGFloat) -> CGFloat {
             subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         }
-        let left = subviews.firstIndex { pairs && $0[HomeSectionKey.self] == .recentlyPlayed }
-        let right = subviews.firstIndex { pairs && $0[HomeSectionKey.self] == .jumpBackIn }
+        let right = rightHalf.flatMap { section in subviews.firstIndex { $0[HomeSectionKey.self] == section } }
+        // Between the two may be a section with nothing in it, which has no place of its own.
+        let left = right.flatMap { right in
+            subviews[..<right].lastIndex { [.jumpBackIn, .recentlyPlayed].contains($0[HomeSectionKey.self]) }
+        }
         // Both halves bring the margin that is between them.
         let half = WidePage.columnWidth(in: width - 2 * margin, columns: 2, spacing: margin) + 2 * margin
         var frames = subviews.map { _ in CGRect.zero }
@@ -617,10 +587,11 @@ private struct HomeSectionStack: Layout {
     }
 }
 
-/// How Jump back in gets from beside Recently played to under it and back. The way leads across the songs, so it is faded
-/// out for most of it, and it goes as one piece: each title and tile had a way of its own.
+/// How the right one of Jump back in and Recently played gets from beside the other to under it and back. The way
+/// leads across the left one, so it is faded out for most of it, and it goes as one piece: each title and tile had a
+/// way of its own.
 private struct HomeSectionMove: ViewModifier {
-    let isPaired: Bool
+    let isOnRight: Bool
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -628,7 +599,7 @@ private struct HomeSectionMove: ViewModifier {
         if usesTabletLayout {
             content
                 .geometryGroup()
-                .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : isPaired) { section, opacity in
+                .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : isOnRight) { section, opacity in
                     section.opacity(opacity)
                 } keyframes: { _ in
                     LinearKeyframe(0, duration: 0.1)

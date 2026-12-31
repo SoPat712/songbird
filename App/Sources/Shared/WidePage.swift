@@ -126,10 +126,6 @@ struct WidePage: Equatable, Sendable {
         return count.isMultiple(of: 4) ? 4 : count.isMultiple(of: 3) ? 3 : 2
     }
 
-    /// As wide as Play and Shuffle get, with whatever stands beside them. Stretched over a whole page, two buttons
-    /// were most of what it showed.
-    static let widestButtons: CGFloat = 420
-
     /// The room the album has between a song's title and its length, or nil where the title needs it all. The wider
     /// the row, the larger its share: titles don't get longer, and most ended far before the album began.
     static func albumColumnWidth(rowWidth: CGFloat) -> CGFloat? {
