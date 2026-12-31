@@ -128,7 +128,7 @@ public final class ItemFactsStore {
     @ObservationIgnored private var currentItemId: String?
     @ObservationIgnored private var playbackRequest = UUID()
     /// The stream request the current playback was read by.
-    @ObservationIgnored private var playbackStream: String?
+    private var playbackStream: String?
     /// What was known of the current song when it became current. It plays from its file if that came last, and from
     /// a stream that answers later as soon as one does. A file whose service the server named with its link has no
     /// request to ask about.
@@ -395,6 +395,12 @@ public final class ItemFactsStore {
     public func playback(for itemId: String) -> PlaybackFacts? {
         guard itemId == currentItemId, currentPlayback?.itemId == itemId else { return nil }
         return currentPlayback
+    }
+
+    /// Whether `playback` tells of the stream that is heard now. After a change of source it still says for a moment
+    /// what the last stream was.
+    public func isPlaybackOfCurrentStream(for itemId: String) -> Bool {
+        playback(for: itemId) != nil && playbackStream == playingRequestID(itemId)
     }
 
     /// Resolves a song's source using the connected server's library brand as a fallback.

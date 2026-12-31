@@ -135,6 +135,28 @@ struct PlayFromChoicesTests {
         #expect(PlayFromChoices(match(ways, current: ways[0]), heard: ["wave"]).chosen == .automatic)
     }
 
+    /// The chosen service was busy and another one plays the song: the tick stayed at the one that doesn't.
+    @Test func theTickIsAtTheServiceThatIsHeard() {
+        let ways = [candidate("a", "tide"), candidate("b", "wave"), candidate("c", "library", isExternal: false)]
+        let picked = PlayFromChoices(match(ways, current: ways[1], authority: "personal"))
+        #expect(picked.ticked(heardFrom: "wave") == .candidate("b"))
+        #expect(picked.ticked(heardFrom: "tide") == .candidate("a"))
+        // Until somebody knows what is heard, the pick stands; a service the list lacks gets no tick, and neither does
+        // the pick.
+        #expect(picked.ticked(heardFrom: nil) == .candidate("b"))
+        #expect(picked.ticked(heardFrom: "elsewhere") == nil)
+        // The server's choice is no promise of a service.
+        #expect(PlayFromChoices(match(ways, current: ways[1])).ticked(heardFrom: "tide") == .automatic)
+        #expect(
+            PlayFromChoices(match(ways, current: ways[2], authority: "personal")).ticked(heardFrom: "navidrome")
+                == .candidate("c"))
+        // One service by two of its ids.
+        let apple = [candidate("a", "apple-musickit"), candidate("b", "wave")]
+        #expect(
+            PlayFromChoices(match(apple, current: apple[0], authority: "personal")).ticked(heardFrom: "apple-download")
+                == .candidate("a"))
+    }
+
     @Test func aServiceThatIsHeardIsListedWithThisRecordingWhereItHasBoth() {
         let ways = [
             candidate("live", "tide", reasons: ["isrc_conflict"]), candidate("a", "tide"), candidate("b", "wave"),

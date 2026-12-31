@@ -22,8 +22,9 @@ struct PlayFromSheet: View {
         let offer = picker.offers[track.id]
         let choices = offer?.choices
         PlayFromContent(
-            track: track, choices: choices, isLoading: choices == nil && offer?.isLoading ?? true,
-            hasLoadError: offer?.hasFailed == true, cancel: { dismiss() },
+            track: track, choices: choices, ticked: picker.ticked(for: track.id, in: context),
+            isLoading: choices == nil && offer?.isLoading ?? true, hasLoadError: offer?.hasFailed == true,
+            cancel: { dismiss() },
             choose: {
                 picker.choose($0, for: track, startsSong: true, in: context)
                 dismiss()
@@ -44,6 +45,7 @@ private struct PlayFromContent: View {
     let track: PlayableTrack
     /// Nil for a song the server has nothing on.
     let choices: PlayFromChoices?
+    let ticked: PlayFromChoice?
     let isLoading: Bool
     let hasLoadError: Bool
     let cancel: @MainActor () -> Void
@@ -103,7 +105,7 @@ private struct PlayFromContent: View {
             VStack(spacing: 0) {
                 row(
                     .automatic, name: String(localized: "Automatic", comment: "The server picks a song's source."),
-                    detail: String(localized: "allstarr picks the source"), in: choices
+                    detail: String(localized: "allstarr picks the source")
                 ) {
                     Image(systemName: "wand.and.sparkles")
                         .font(.system(size: markSize * 0.75, weight: .medium))
@@ -116,7 +118,7 @@ private struct PlayFromContent: View {
                     row(
                         .candidate(place.id), name: choices.name(of: place),
                         detail: MediaTitleFormatting.knownAlbum(place.album),
-                        length: place.duration.map(AllstarrPresentation.duration), in: choices
+                        length: place.duration.map(AllstarrPresentation.duration)
                     ) {
                         SongProviderIcon(provider: place.provider, size: markSize)
                     }
@@ -133,10 +135,10 @@ private struct PlayFromContent: View {
     }
 
     private func row(
-        _ choice: PlayFromChoice, name: String, detail: String?, length: String? = nil, in choices: PlayFromChoices,
+        _ choice: PlayFromChoice, name: String, detail: String?, length: String? = nil,
         @ViewBuilder mark: () -> some View
     ) -> some View {
-        let isChosen = choices.chosen == choice
+        let isChosen = ticked == choice
         let detail = [detail, length].compactMap(\.self).filter { !$0.isEmpty }
         return Button {
             choose(choice)
@@ -207,7 +209,7 @@ private struct PlayFromContent: View {
             AllstarrMatch(
                 state: "matched", confidence: 0.98, authority: "automatic", current: places[0], candidates: places,
                 revision: "1")),
-        isLoading: false, hasLoadError: false, cancel: {}, choose: { _ in }, retry: {}
+        ticked: .automatic, isLoading: false, hasLoadError: false, cancel: {}, choose: { _ in }, retry: {}
     )
     .allstarrSheetPreview()
 }

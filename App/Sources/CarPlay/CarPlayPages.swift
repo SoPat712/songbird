@@ -117,7 +117,7 @@ extension CarPlayContext {
             title: title, subtitle: subtitle,
             detail: AlbumFormatting.metadata(
                 songCount: tracks.count, duration: duration >= 60 ? duration : nil, playCount: nil),
-            covers: own.isEmpty ? (covers.isEmpty ? tracks.compactMap(\.artworkURL) : covers) : own)
+            covers: own.isEmpty ? (covers.isEmpty ? MixPresentation.albumCovers(tracks) : covers) : own)
     }
 
     /// The album's songs on this iPhone. Songs kept from listening count as much as downloads, as on the phone's page.

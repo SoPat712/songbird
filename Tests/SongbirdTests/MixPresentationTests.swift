@@ -71,6 +71,22 @@ struct MixPresentationTests {
         #expect(MixPresentation.mosaicCovers([]).isEmpty)
     }
 
+    @Test func anAlbumGivesOneCoverHoweverManyAddressesItsSongsHave() throws {
+        func track(_ id: String, album: String?, cover: String? = nil) throws -> PlayableTrack {
+            PlayableTrack(
+                id: id, title: id, artist: "Ada Mirren", albumId: album,
+                artworkURL: try #require(URL(string: "https://music.example.com/cover/\(cover ?? id)")))
+        }
+        let songs = [
+            try track("one", album: "rivers"), try track("two", album: "rivers"), try track("three", album: "lanterns"),
+            // Without an album only the address tells pictures apart.
+            try track("four", album: nil, cover: "loose"), try track("five", album: nil, cover: "loose"),
+            PlayableTrack(id: "six", title: "six", artist: "Ada Mirren", albumId: "bare"),
+        ]
+
+        #expect(MixPresentation.albumCovers(songs).map(\.lastPathComponent) == ["one", "three", "loose"])
+    }
+
     /// Made for you is in a new order each day: the same all day and whoever asks, different on other days, locked
     /// mixes last, and Just Dropped stepping aside where New releases is on the page.
     @Test func madeForYouIsInANewOrderEachDay() {

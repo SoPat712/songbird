@@ -137,5 +137,16 @@ struct PlayFromChoices: Equatable {
         return places.first { Self.place($0) == Self.place(wanted) }.map { .candidate($0.id) }
     }
 
+    /// What a list ticks: the listener's choice, unless the song is heard from another service (`service`, nil while
+    /// nobody knows), as after the chosen one was busy. A tick at that one said that it plays. Nil for a song that is
+    /// heard from a service the list doesn't have.
+    func ticked(heardFrom service: String?) -> PlayFromChoice? {
+        guard isPersonal, let current, current.isExternal, let service,
+            Self.service(current.provider.id) != Self.service(service)
+        else { return chosen }
+        return places.first { Self.service($0.provider.id) == Self.service(service) }.map { .candidate($0.id) }
+    }
+
+    /// What the server has saved.
     var chosen: PlayFromChoice { isPersonal ? current.map { .candidate($0.id) } ?? .automatic : .automatic }
 }

@@ -629,10 +629,15 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     /// can't start a conversion later sends the whole song again. Byte ranges alone don't show that: Navidrome, asked a
     /// second time for a stretch it has converted, sends the finished file with ranges, and it begins where it was
     /// asked to. The length tells them apart: a stretch is as long as the rest of the song at the bitrate asked for.
+    ///
+    /// In the original quality there is no bitrate to go by. allstarr cuts such a song where it was asked to, sends it
+    /// with ranges and names its start (`statedStart`): taken for the whole song, the sound ran ahead of the time and
+    /// the lyrics by as much as had been cut.
     static func answersFromTheStart(
-        length: Int64, time: TimeInterval, acceptsRanges: Bool, fullFileLength: Int64?, bitrate: Double?,
-        duration: TimeInterval?
+        length: Int64, time: TimeInterval, statedStart: TimeInterval? = nil, acceptsRanges: Bool,
+        fullFileLength: Int64?, bitrate: Double?, duration: TimeInterval?
     ) -> Bool {
+        if let statedStart { return statedStart <= 0 }
         if length == fullFileLength { return true }
         guard acceptsRanges else { return false }
         guard let bitrate, bitrate > 0, let duration, duration > time else { return true }
@@ -2047,7 +2052,8 @@ extension ProgressiveStream: URLSessionDataDelegate {
             let time = pieces[index].time
             if time > 0, !pieces[index].discards,
                 Self.answersFromTheStart(
-                    length: length, time: time, acceptsRanges: acceptsRanges, fullFileLength: fullFileLength,
+                    length: length, time: time, statedStart: StreamResponse.statedStart(http),
+                    acceptsRanges: acceptsRanges, fullFileLength: fullFileLength,
                     bitrate: Self.requestedBitrate(in: url), duration: expectedDuration)
             {
                 ignoresStartTime = true
