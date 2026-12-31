@@ -62,6 +62,9 @@ final class PlaylistModel {
     private(set) var isSaving = false
     private(set) var nextStartIndex = 0
     private(set) var total = 0
+    /// The songs came from the server, from the first to the one before `nextStartIndex`. False for a saved copy, which
+    /// may be the playlist's end only, and while its end is shown ahead of the rest.
+    private var hasLoaded = false
     var showsEditError = false
     var showsDeleteError = false
     var showsSortError = false
@@ -80,6 +83,11 @@ final class PlaylistModel {
     @ObservationIgnored private var sortTask: Task<Void, Never>?
     @ObservationIgnored private var preferenceTask: Task<Void, Never>?
     @ObservationIgnored private var reloads = ReloadThrottle<LoadKey>()
+
+    /// How much of the playlist is here, for adding only songs it doesn't have.
+    var pageSongs: PlaylistPageSongs {
+        PlaylistPageSongs(entries: detail?.entries ?? [], isLoaded: hasLoaded, hasLastPage: nextStartIndex >= total)
+    }
 
     #if DEBUG
     /// `-SongbirdDebugPlaylistRows N`: shows a playlist's songs over again up to N rows, so a short test playlist
@@ -131,6 +139,7 @@ final class PlaylistModel {
         showsSortFailure = false
         nextStartIndex = 0
         total = 0
+        hasLoaded = false
     }
 
     /// Whether this playlist finished loading for `source` under a minute ago with no songs added since,
@@ -230,6 +239,7 @@ final class PlaylistModel {
         // downloaded with; the copy kept from its page holds only the first of them.
         if OfflinePages.isOffline(accountID: accountID) {
             library = nil
+            hasLoaded = false
             if let whole = OnPhoneLibrary.shared.playlist(id: id, summary: detail?.summary, accountID: accountID),
                 whole.entries.count > entries.entries.count
             {
@@ -259,6 +269,7 @@ final class PlaylistModel {
             let loadKey = LoadKey(id: id, source: LibrarySourceID(accountID: accountID, musicConnection: connection))
             // A long playlist that hasn't changed isn't fetched to its end again, and its rows aren't replaced.
             if reloadsInPlace, isShown(first) {
+                hasLoaded = true
                 reloads.markLoaded(loadKey, startedAt: started)
                 return
             }
@@ -285,6 +296,7 @@ final class PlaylistModel {
                 detail = shown
                 updatedDate = first.updatedDate
                 total = count
+                hasLoaded = false
                 await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
                 guard generation == request, !Task.isCancelled else { return }
             }
@@ -311,6 +323,7 @@ final class PlaylistModel {
             updatedDate = first.updatedDate
             nextStartIndex = offset
             total = count
+            hasLoaded = true
             await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
             guard generation == request, !Task.isCancelled else { return }
             reloads.markLoaded(loadKey, startedAt: started)

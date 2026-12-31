@@ -22,6 +22,9 @@ enum PlaylistAddMark: Equatable, Sendable {
 @Observable
 final class PlaylistSongAdds {
     struct Server {
+        /// Whether the playlist had the song before it was tapped here. Asked once a song, before it is added; when that
+        /// can't be told, the song isn't added.
+        var had: @MainActor (LibraryTrack) async throws -> Bool = { _ in false }
         var add: @MainActor (LibraryTrack) async throws -> Void
         var takeOut: @MainActor (LibraryTrack) async throws -> Void
         /// Whether the playlist has the song. Asked before a change that failed is sent again: when only the answer was
@@ -40,6 +43,8 @@ final class PlaylistSongAdds {
         let song: LibraryTrack
         var isWanted = false
         var place = Place.outside
+        /// The playlist didn't have it before.
+        var isNew = false
         var hasFailed = false
 
         var needsChange: Bool { place != (isWanted ? .inside : .outside) }
@@ -102,10 +107,8 @@ final class PlaylistSongAdds {
             failed.remove(id)
             do {
                 if try await send(pick) { hasChanged = true }
-                note(id, isIn: pick.isWanted)
             } catch {
-                picks[id]?.place = .unknown
-                hasChanged = true
+                if picks[id]?.place == .unknown { hasChanged = true }
                 // Tapped again meanwhile, the song is already waiting for its other turn.
                 if !waiting.contains(id) {
                     picks[id]?.hasFailed = true
@@ -118,14 +121,32 @@ final class PlaylistSongAdds {
         finished(hasChanged, failed)
     }
 
-    /// False when the server turned out to have it that way already.
+    /// False when nothing had to be changed on the server.
     private func send(_ pick: Pick) async throws -> Bool {
-        if pick.place == .unknown, try await server.holds(pick.song) == pick.isWanted { return false }
+        let id = pick.song.id
+        if pick.isWanted, !pick.isNew {
+            if try await server.had(pick.song) {
+                // It keeps its old place, and a tap still waiting mustn't take it out.
+                picks[id] = nil
+                waiting.removeAll { $0 == id }
+                return false
+            }
+            picks[id]?.isNew = true
+            // Taken back while that was asked.
+            guard picks[id]?.isWanted == true else { return false }
+        }
+        if pick.place == .unknown, try await server.holds(pick.song) == pick.isWanted {
+            note(id, isIn: pick.isWanted)
+            return false
+        }
+        // Until the answer is there.
+        picks[id]?.place = .unknown
         if pick.isWanted {
             try await server.add(pick.song)
         } else {
             try await server.takeOut(pick.song)
         }
+        note(id, isIn: pick.isWanted)
         return true
     }
 

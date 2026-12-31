@@ -61,12 +61,12 @@ private enum PlaylistAddingFixtureData {
             playlist,
             service: PlaylistAddingService(
                 changes: .init(add: answer, takeOut: answer, holds: { _ in false }),
-                similar: { _, _ in similar.map(\.track) }, recent: { recent }, favorites: { favorites }))
+                similar: { _, _ in similar.map(\.track) }, songs: { _ in [] }, recent: { recent },
+                favorites: { favorites }, announce: {}, say: { PlaylistConfirmation.show($0) }))
         adding.offer(true)
         adding.show(
-            rows: own.enumerated().map {
-                PlaylistDisplayRow(entry: PlaylistDetail.Entry(id: $1.id, song: $1), index: $0)
-            }, isWhole: true)
+            PlaylistPageSongs(
+                entries: own.map { PlaylistDetail.Entry(id: $0.id, song: $0) }, isLoaded: true, hasLastPage: true))
         return adding
     }
 }
