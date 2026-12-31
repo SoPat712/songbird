@@ -661,7 +661,8 @@ struct SongMenuItems: View {
             if takesFeedback, supports(.trackFeedback),
                 !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
             {
-                SongFeedbackButtons(trackId: song.id, service: allstarr)
+                SongFeedbackButtons(
+                    song: .init(accountId: accounts.currentAccountId, trackId: song.id), service: allstarr)
             }
             Section {
                 downloadMenu
