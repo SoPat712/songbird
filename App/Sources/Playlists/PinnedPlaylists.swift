@@ -54,10 +54,6 @@ final class PinnedPlaylists {
         accounts?.musicFeatures.showsPlaylistPins == false ? [] : store.playlists
     }
     var errorMessage: String? { store.errorMessage }
-    /// The rows under Pinned in the iPad's sidebar.
-    var sidebarPlaylists: [PlaylistSummary] {
-        pins.compactMap { if case .playlist(let playlist) = $0 { playlist } else { nil } }
-    }
     /// The rows under Pinned in the iPad's sidebar: every pin but the favorite songs, which have a row of their own.
     var sidebarPins: [PlaylistPin] { pins.filter { $0 != .favorites } }
     /// The pins' covers for the iPad's sidebar by pin, which takes only a finished picture for a row's icon.
