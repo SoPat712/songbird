@@ -86,6 +86,7 @@ struct SubsonicBackendTests {
         #expect(detail.quality.sampleRate == 44_100)
         #expect(detail.quality.bitrate == 192_000)
         #expect(detail.song.track.trackGain == nil && detail.song.track.albumGain == nil)
+        #expect(detail.song.track.trackPeak == nil && detail.song.track.albumPeak == nil)
         #expect(detail.loudness == nil)
 
         let measured =
@@ -94,6 +95,7 @@ struct SubsonicBackendTests {
             connection: connection(transport: SubsonicFixtureTransport(responses: ["getSong": measured])))
         let kept = try await other.songDetail(id: "song-8")
         #expect(kept.song.track.trackGain == 0 && kept.song.track.albumGain == -6.5)
+        #expect(kept.song.track.trackPeak == 0.98 && kept.song.track.albumPeak == 1)
         #expect(kept.quality.bitDepth == 16)
     }
 

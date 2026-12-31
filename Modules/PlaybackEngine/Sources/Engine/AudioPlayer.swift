@@ -379,9 +379,12 @@ public final class AudioPlayer {
         status = .idle
         timingTimelineID = UUID()
         timingAnchor = PlaybackTimingAnchor(
-            hostTime: PlaybackTimingAnchor.currentHostTime, outputLatency: outputLatency, timelineID: timingTimelineID
+            hostTime: PlaybackTimingAnchor.currentHostTime, outputLatency: heardDelay, timelineID: timingTimelineID
         )
     }
+
+    /// How long after a frame leaves its deck it is heard.
+    private var heardDelay: TimeInterval { outputLatency + (graph?.limiterDelay ?? 0) }
 
     /// Updates the route's reported output latency, without capping AirPlay latency.
     public func setOutputLatency(_ seconds: TimeInterval) {
@@ -971,11 +974,13 @@ public final class AudioPlayer {
                         promote(next, at: now, crossfading: false)
                         continue
                     }
+                    guard isHeard(through: end, at: now, on: graph) else { return }
                     // This song has played to its end but the next has no audio yet (a slow server): move on
                     // to it as a skip does, so it shows as loading instead of this song sitting at its end.
                     cut(to: next, notifying: true)
                     continue
                 }
+                guard isHeard(through: end, at: now, on: graph) else { return }
                 finish(error: nil)
                 return
             }
@@ -988,6 +993,14 @@ public final class AudioPlayer {
             karaokePlayback.updateAhead(current, graph: graph, at: now)
             return
         }
+    }
+
+    /// Whether the audio up to `end` has left the limiter. Stopping the graph earlier cuts off a song's last moment. One
+    /// that ran dry before its end was known is stopped already, and nothing more comes out.
+    private func isHeard(
+        through end: AVAudioFramePosition, at frame: AVAudioFramePosition, on graph: AudioGraph
+    ) -> Bool {
+        !graph.playing || Double(frame - end) >= graph.limiterDelay * graph.format.sampleRate
     }
 
     /// Preloading starts 30 seconds before the change, and a slow server can time it out well before the change
@@ -1334,7 +1347,7 @@ public final class AudioPlayer {
                 ?? timingAnchor.position
         timingAnchor = PlaybackTimingAnchor(
             position: position, hostTime: rate > 0 ? timing.hostTime : now, rate: rate,
-            outputLatency: outputLatency, timelineID: timingTimelineID
+            outputLatency: heardDelay, timelineID: timingTimelineID
         )
         timingPublishedAt = now
     }
@@ -1376,6 +1389,14 @@ public final class AudioPlayer {
         pow(10, gainDecibels(for: song) / 20)
     }
 
+    /// How far the song's own loudest moment is below full scale in dB, where the server knows it. Raised by more, the
+    /// limiter would have to take the peaks back.
+    private func headroom(of song: EngineSong) -> Float? {
+        let isByAlbum = settings.normalization == .album && song.albumGain != nil
+        let peak = isByAlbum ? song.track.albumPeak ?? song.track.trackPeak : song.track.trackPeak
+        return peak.flatMap { $0.isFinite && $0 > 0 ? -20 * log10($0) : nil }
+    }
+
     /// The song's correction in dB now: its own, else its measured one, else the stand-in for a streamed song.
     private func gainDecibels(for song: EngineSong, eased: Bool = true) -> Float {
         let id = song.track.id
@@ -1389,7 +1410,8 @@ public final class AudioPlayer {
         case .track: requested = own ?? standIn
         case .album: requested = song.albumGain ?? own ?? standIn
         }
-        let target = requested.isFinite ? min(6, max(-24, requested)) : 0
+        var target = requested.isFinite ? min(6, max(-24, requested)) : 0
+        if target > 0, let room = headroom(of: song) { target = min(target, max(0, room)) }
         guard eased, let ease = gainEases[id] else { return target }
         let elapsed: TimeInterval
         if rendering.isOffline {

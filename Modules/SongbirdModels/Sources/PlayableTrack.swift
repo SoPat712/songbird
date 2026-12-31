@@ -20,6 +20,10 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
     public var trackGain: Float?
     /// Loudness correction in dB for its album (Jellyfin `NormalizationGain` on the album).
     public var albumGain: Float?
+    /// The song's loudest sample, 1 being full scale, when the server knows it.
+    public var trackPeak: Float?
+    /// The loudest sample of its album.
+    public var albumPeak: Float?
     /// The file's container as the server reports it ("flac", "m4a", "mp3", …).
     public var container: String?
     /// The file's bitrate in bits per second, when known.
@@ -39,6 +43,8 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
         artworkURL: URL? = nil,
         trackGain: Float? = nil,
         albumGain: Float? = nil,
+        trackPeak: Float? = nil,
+        albumPeak: Float? = nil,
         container: String? = nil,
         bitrate: Int? = nil
     ) {
@@ -55,6 +61,8 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
         self.artworkURL = artworkURL
         self.trackGain = trackGain
         self.albumGain = albumGain
+        self.trackPeak = trackPeak
+        self.albumPeak = albumPeak
         self.container = container
         self.bitrate = bitrate
     }
