@@ -74,6 +74,8 @@ public struct ArtworkImage: View {
     /// The same cover as the tile or row showed it that opened the page, maybe under another address. It shows until this
     /// one's own picture has loaded, where an empty tile stood in the place of a cover that had just been on screen.
     let openedFrom: URL?
+    /// The part of the picture to have in the middle, as fractions of its size, where the frame can't hold all of it.
+    let focus: CGPoint?
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -87,12 +89,13 @@ public struct ArtworkImage: View {
     /// Creates artwork that fills the available frame.
     public init(
         url: URL?, item: String? = nil, openedFrom: URL? = nil, cornerRadius: CGFloat = SongbirdRadius.cover,
-        placeholder: ArtworkPlaceholder = .music, alignment: Alignment = .center
+        placeholder: ArtworkPlaceholder = .music, alignment: Alignment = .center, focus: CGPoint? = nil
     ) {
         self.url = url
         self.cornerRadius = cornerRadius
         self.placeholder = placeholder
         self.alignment = alignment
+        self.focus = focus
         self.item = item
         self.openedFrom = openedFrom
     }
@@ -124,7 +127,17 @@ public struct ArtworkImage: View {
                     Image(decorative: image.image, scale: displayScale)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: alignment)
+                        .offset(
+                            focus.map {
+                                ArtworkFocus.offset(
+                                    to: $0, of: CGSize(width: image.image.width, height: image.image.height),
+                                    in: geometry.size)
+                            } ?? .zero
+                        )
+                        .frame(
+                            width: geometry.size.width, height: geometry.size.height,
+                            alignment: focus == nil ? alignment : .center
+                        )
                         .transition(usesCachedFirstFrame ? .identity : .opacity)
                 } else if request.url != nil, failedURL != request.url, !reduceMotion {
                     // On its way: a soft sweep says so, rather than the note that means there's no art.
