@@ -6,7 +6,9 @@ protocol AllstarrLibraryAccess: Sendable {
     func similarAlbumPicks(to albumId: String, limit: Int) async throws -> [AllstarrSimilarAlbum]
     func homeJumpBackIn(history: [AllstarrPlay]?, mixes: [AllstarrMix]) async throws -> [JumpBackInItem]
     func homeRecentPlays(history: [AllstarrPlay]?) async throws -> [RecentPlay]
-    func homeListeningHistory(_ history: AllstarrHistory, service: AllstarrService?) async -> HomeSectionResults
+    func homeListeningHistory(
+        _ history: AllstarrHistory, service: AllstarrService?, includesJumpBackIn: Bool
+    ) async -> HomeSectionResults
     func recentPlaysPage(history: AllstarrHistory?, after cursor: RecentPlaysCursor?) async throws -> RecentPlaysPage
 }
 
@@ -50,12 +52,14 @@ extension MusicLibraryHome {
 
     /// Uses the existing Allstarr history adapter, falling back to native shelves for other backends.
     public func homeListeningHistory(
-        _ history: AllstarrHistory, service: AllstarrService? = nil
+        _ history: AllstarrHistory, service: AllstarrService? = nil, includesJumpBackIn: Bool = true
     ) async -> HomeSectionResults {
         if let library = self as? any AllstarrLibraryAccess {
-            return await library.homeListeningHistory(history, service: service)
+            return await library.homeListeningHistory(
+                history, service: service, includesJumpBackIn: includesJumpBackIn)
         }
-        async let jump: [JumpBackInItem]? = capabilities.jumpBackIn ? try? await homeJumpBackIn() : nil
+        async let jump: [JumpBackInItem]? =
+            includesJumpBackIn && capabilities.jumpBackIn ? try? await homeJumpBackIn() : nil
         async let recent: [RecentPlay]? = capabilities.recentPlays ? try? await homeRecentPlays() : nil
         return await HomeSectionResults(madeForYou: nil, jumpBackIn: jump, recentlyPlayed: recent)
     }

@@ -73,9 +73,7 @@ extension JellyfinLibrary {
 
     /// Loads generated Home mixes independently, using a bounded set of the listener's most-played songs.
     public func homeMixes(now: Date = .now) async throws -> [Mix] {
-        // Four times one mix's 50-song cap leaves candidates for both listening windows.
-        let items = try await mostPlayedItems().prefix(200)
-        return try discoverMixes(from: Array(items), now: now)
+        try discoverMixes(from: try await mostPlayedItems(), now: now)
     }
 
     /// Loads recent collections, falling back to Jellyfin when allstarr supplies no collection contexts.
@@ -90,12 +88,17 @@ extension JellyfinLibrary {
     }
 
     /// Loads both history shelves from one request, falling back to Jellyfin for this load if history fails.
+    /// Jump back in takes more requests of its own, so a Home without it leaves it out.
     public func homeListeningHistory(
-        _ history: AllstarrHistory, service: AllstarrService? = nil
+        _ history: AllstarrHistory, service: AllstarrService? = nil, includesJumpBackIn: Bool = true
     ) async -> HomeSectionResults {
         let plays = try? await history.recentPlays().plays
         guard !Task.isCancelled else {
             return HomeSectionResults(madeForYou: nil, jumpBackIn: nil, recentlyPlayed: nil)
+        }
+        guard includesJumpBackIn else {
+            return HomeSectionResults(
+                madeForYou: nil, jumpBackIn: nil, recentlyPlayed: try? await homeRecentPlays(history: plays))
         }
         let mixes: [AllstarrMix]
         if plays?.contains(where: { $0.context?.kind == .mix }) == true, let service {
