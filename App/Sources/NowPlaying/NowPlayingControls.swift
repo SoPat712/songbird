@@ -113,6 +113,7 @@ struct NowPlayingControls: View, Equatable {
     var track: PlayableTrack? = nil
     var onWrongLyrics: (@MainActor () -> Void)? = nil
     var onAdjustTiming: (@MainActor () -> Void)? = nil
+    var lrclib: NowPlayingLrclibSwitch? = nil
     /// What the actions read from Now Playing besides its state (phone landscape), so a skipped redraw never keeps
     /// actions made for another layout.
     var actionsKey: Int = 0
@@ -130,7 +131,7 @@ struct NowPlayingControls: View, Equatable {
             && lhs.palette == rhs.palette && lhs.track == rhs.track
             && (lhs.onPanelSwipe == nil) == (rhs.onPanelSwipe == nil)
             && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
-            && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
+            && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil) && lhs.lrclib?.isOn == rhs.lrclib?.isOn
     }
 
     @Environment(PlayerController.self) private var player: PlayerController?
@@ -351,7 +352,10 @@ struct NowPlayingControls: View, Equatable {
                         ? String(localized: "Lyrics on, show artwork") : String(localized: "Show Lyrics"),
                     action: onToggleLyrics
                 )
-                .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
+                .modifier(
+                    NowPlayingLyricsButtonActions(
+                        onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming, lrclib: lrclib)
+                )
                 .keyboardShortcut("l", modifiers: .command)
                 Spacer(minLength: 0)
             } else {
@@ -504,13 +508,22 @@ struct NowPlayingControls: View, Equatable {
     }
 }
 
-/// Touch and hold the lyrics button for its menu: Adjust timing and, with allstarr, Wrong lyrics?.
+/// Whether the playing song uses LRCLIB's lyrics. There is none where LRCLIB has nothing to do with the song: switched
+/// off, with allstarr, or beside timed lyrics of the server's own.
+struct NowPlayingLrclibSwitch {
+    let isOn: Bool
+    let change: @MainActor (Bool) -> Void
+}
+
+/// Touch and hold the lyrics button for its menu: Adjust timing and, with allstarr, Wrong lyrics?. Without allstarr a
+/// switch goes back from LRCLIB's lyrics to what the server has for the song.
 struct NowPlayingLyricsButtonActions: ViewModifier {
     let onWrongLyrics: (@MainActor () -> Void)?
     let onAdjustTiming: (@MainActor () -> Void)?
+    var lrclib: NowPlayingLrclibSwitch?
 
     func body(content: Content) -> some View {
-        if onWrongLyrics == nil && onAdjustTiming == nil {
+        if onWrongLyrics == nil && onAdjustTiming == nil && lrclib == nil {
             content
         } else {
             content
@@ -525,6 +538,15 @@ struct NowPlayingLyricsButtonActions: ViewModifier {
                             AllstarrFixDestination.wrongLyrics.title, systemImage: "text.badge.xmark",
                             action: onWrongLyrics)
                     }
+                    if let lrclib {
+                        Toggle(
+                            "Lyrics from LRCLIB",
+                            isOn: Binding {
+                                lrclib.isOn
+                            } set: {
+                                lrclib.change($0)
+                            })
+                    }
                 }
                 .accessibilityActions {
                     if let onAdjustTiming {
@@ -532,6 +554,11 @@ struct NowPlayingLyricsButtonActions: ViewModifier {
                     }
                     if let onWrongLyrics {
                         Button(AllstarrFixDestination.wrongLyrics.title, action: onWrongLyrics)
+                    }
+                    if let lrclib {
+                        Button(lrclib.isOn ? "Turn Off Lyrics from LRCLIB" : "Turn On Lyrics from LRCLIB") {
+                            lrclib.change(!lrclib.isOn)
+                        }
                     }
                 }
         }
