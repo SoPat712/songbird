@@ -80,7 +80,7 @@ struct SongSwipeSettingsView: View {
 
     /// The actions on neither side that this server offers.
     private func addMenu(_ side: SongSwipeSettings.Side, actions: [SongSwipeAction]) -> some View {
-        Menu {
+        SettingsRowMenu {
             ForEach(actions) { action in
                 Button {
                     update { _ = $0.add(action, to: side) }

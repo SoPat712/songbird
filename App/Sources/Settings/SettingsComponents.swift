@@ -90,6 +90,24 @@ extension View {
     }
 }
 
+/// A row of a card that opens a menu. The system turns the glass a menu's label stands on into the menu, and for a label
+/// as wide as the card that was the whole card: it went away while the menu was open. The label ends where the row's
+/// own margins begin, and the row looks the same.
+struct SettingsRowMenu<Content: View, Label: View>: View {
+    @ViewBuilder let content: Content
+    @ViewBuilder let label: Label
+    private let margin: CGFloat = 14
+
+    var body: some View {
+        Menu {
+            content
+        } label: {
+            label.padding(.horizontal, -margin)
+        }
+        .padding(.horizontal, margin)
+    }
+}
+
 struct SettingsCard<Content: View>: View {
     var cornerRadius: CGFloat = SongbirdRadius.card
     @ViewBuilder var content: Content
