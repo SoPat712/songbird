@@ -337,12 +337,15 @@ public struct ArtworkPalette: Equatable, Sendable {
 /// Lossless quality and optional resolution chips; nothing for lossy files.
 public struct QualityBadge: View {
     let quality: AudioQuality
+    let isInLine: Bool
 
     @ScaledMetric(relativeTo: .caption2) private var lineHeight: CGFloat = 14
 
     /// Creates quality chips for lossless audio.
-    public init(_ quality: AudioQuality) {
+    /// - Parameter isInLine: At the end of a line of facts: the word alone, on a fainter chip. VoiceOver says the rest.
+    public init(_ quality: AudioQuality, isInLine: Bool = false) {
         self.quality = quality
+        self.isInLine = isInLine
     }
 
     public var body: some View {
@@ -364,7 +367,7 @@ public struct QualityBadge: View {
     @ViewBuilder
     private func chips(_ badge: String) -> some View {
         chip(badge)
-        if let bitDepth = quality.bitDepth, let sampleRateText {
+        if !isInLine, let bitDepth = quality.bitDepth, let sampleRateText {
             chip("\(bitDepth)-bit/\(sampleRateText) kHz")
         }
     }
@@ -377,10 +380,10 @@ public struct QualityBadge: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .padding(1)
-            .background(.foreground.opacity(0.2), in: .rect(cornerRadius: SongbirdRadius.chip))
+            .background(.foreground.opacity(isInLine ? 0.1 : 0.2), in: .rect(cornerRadius: SongbirdRadius.chip))
             .overlay {
                 RoundedRectangle(cornerRadius: SongbirdRadius.chip)
-                    .strokeBorder(.foreground.opacity(0.25), lineWidth: 1)
+                    .strokeBorder(.foreground.opacity(isInLine ? 0.12 : 0.25), lineWidth: 1)
             }
     }
 

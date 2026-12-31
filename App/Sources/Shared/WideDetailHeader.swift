@@ -6,8 +6,11 @@ extension EnvironmentValues {
     /// The page about one album, playlist or mix has its cover, facts and buttons in a column of their own beside the
     /// songs. The largest text needs the page's whole width instead.
     var showsSideColumn: Bool {
-        widePage?.isSideways == true && !dynamicTypeSize.isAccessibilitySize
+        widePage?.isSideways == true && !dynamicTypeSize.isAccessibilitySize && !hasHeaderAcross
     }
+
+    /// The page keeps its header above the rest however wide it is: an artist's shelves need the whole width.
+    @Entry var hasHeaderAcross = false
 }
 
 extension WidePage {
@@ -16,8 +19,8 @@ extension WidePage {
     var detailCoverSize: CGFloat { min(headerCoverSize, max(200, height * 0.26)).rounded() }
 }
 
-/// A wide page's header: the cover's color, washed out so that it stays quiet beside the songs (`CoverWash`), and what
-/// is written on it, black in light mode and white in dark mode.
+/// A flat color made from a cover's, washed out so that it stays quiet (`CoverWash`), and what is written on it, black in
+/// light mode and white in dark mode.
 struct CoverTint {
     /// How strong the quiet lines are, as a share of the title's color.
     private static let quiet = 0.7
@@ -25,8 +28,6 @@ struct CoverTint {
     let background: Color
     let primary = Color.primary
     let secondary: Color
-    /// What the bars over the header need: nothing of their own, since it is as light or dark as the rest of the page.
-    let colorScheme: ColorScheme? = nil
 
     init(_ palette: ArtworkPalette?, contrast: ColorSchemeContrast = .standard) {
         secondary = contrast == .increased ? .primary : .primary.opacity(Self.quiet)
@@ -48,7 +49,6 @@ struct CoverTint {
 /// A page about one album, playlist or mix. On its side a tablet has two columns: what the page is about, which
 /// stays, and the songs, which scroll. Elsewhere there is only `content`, which then starts with the header itself.
 struct WideDetailColumns<Side: View, Content: View>: View {
-    let tint: Color
     @ViewBuilder let side: Side
     @ViewBuilder let content: Content
     @Environment(\.widePage) private var widePage
@@ -63,8 +63,6 @@ struct WideDetailColumns<Side: View, Content: View>: View {
                         .scrollBounceBehavior(.basedOnSize)
                         .scrollIndicators(.hidden)
                         .frame(width: widePage.sideColumnWidth)
-                        // Under the bars, and not under the sidebar, which would take on every cover's color.
-                        .background(tint, ignoresSafeAreaEdges: .vertical)
                 }
                 content
                     .songRowWidth(showsSideColumn ? widePage.sideListWidth : nil)
@@ -95,11 +93,9 @@ struct WideDetailTitle: View {
     }
 }
 
-/// The cover, title, facts and buttons of an album, a playlist or a mix on a wide page, on the cover's wash: under
-/// each other in the column beside the songs, or, on an upright page, the cover at the left and the rest beside it,
-/// ending at the same height where the rest isn't taller.
+/// `DetailHeader` on a wide page: under each other in the column beside the songs, or, on an upright page, the cover at
+/// the left and the rest beside it, ending at the same height where the rest isn't taller.
 struct WideDetailHeader<Artwork: View, Details: View, Actions: View>: View {
-    let tint: Color
     @ViewBuilder let artwork: Artwork
     @ViewBuilder let details: Details
     @ViewBuilder let actions: Actions
@@ -125,7 +121,7 @@ struct WideDetailHeader<Artwork: View, Details: View, Actions: View>: View {
                     cover(page.detailCoverSize)
                     VStack(alignment: .leading, spacing: 20) {
                         details
-                        actions.wideButtons()
+                        actions
                     }
                     // Words taller than the cover end below it: on every page the cover stands at the same height.
                     .frame(
@@ -139,15 +135,7 @@ struct WideDetailHeader<Artwork: View, Details: View, Actions: View>: View {
         .padding(.horizontal, page.margin)
         .padding(.top, 12)
         .padding(.bottom, 24)
-        // Scroll content has no safe area to ignore, so the color reaches upward itself, behind the bars and into
-        // any pull past the top.
-        .background(alignment: .bottom) { tint.padding(.top, -1000) }
     }
 
-    private func cover(_ side: CGFloat) -> some View {
-        artwork
-            .frame(width: side, height: side)
-            .shadow(color: .black.opacity(0.25), radius: 17, y: 12)
-            .accessibilityHidden(true)
-    }
+    private func cover(_ side: CGFloat) -> some View { artwork.frame(width: side, height: side) }
 }

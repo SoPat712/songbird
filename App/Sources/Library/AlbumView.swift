@@ -446,15 +446,7 @@ struct AlbumContent: View {
     @Environment(\.widePage) private var widePage
     @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.pageMargin) private var pageMargin
-    @State private var palette: ArtworkPalette?
-    /// The cover's colors, sampled before (Now Playing, an earlier visit) or from the picture on the tile that opened the
-    /// page, so the header opens in them rather than fading in from grey once the page's own load ends. A service's
-    /// album has another address for its cover in Search than on its own page.
-    private var shownPalette: ArtworkPalette? {
-        palette ?? ArtworkPalette.known(for: album.artworkURL) ?? ArtworkPalette.known(for: summary.artworkURL)
-    }
-    @State private var headerHeight: CGFloat = 0
-    @State private var headerIsVisible = true
+    @State private var barScroll = DetailBarScroll()
 
     private var album: AlbumSummary { detail?.summary ?? summary }
     /// The source every song of a service's album is shown with, the one that the header names: the service, or allstarr
@@ -466,16 +458,11 @@ struct AlbumContent: View {
         }
         return DetailServicesRow.albumProvider(itemID: summary.id, accounts: accounts, searchOrigin: searchOrigin)
     }
-    /// The bar's buttons stand on the cover's color. A wide page's header is as light or dark as the page.
-    private var barIsOnHeader: Bool { headerIsVisible && widePage == nil }
-    private var navigationForeground: Color { barIsOnHeader ? (shownPalette?.primaryText ?? .white) : .primary }
-
     private var header: some View {
         AlbumHeader(
             summary: album,
             openedCover: summary.artworkURL,
             detail: detail,
-            palette: shownPalette,
             isFavorite: isFavorite,
             isSavingFavorite: isSavingFavorite,
             canShowArtist: canShowArtist,
@@ -492,26 +479,23 @@ struct AlbumContent: View {
     }
 
     var body: some View {
-        WideDetailColumns(tint: CoverTint(shownPalette).background) {
+        WideDetailColumns {
             header
         } content: {
             songs
         }
-        .background(Color(.systemBackground))
-        .navigationTitle(MediaTitleFormatting.album(album.title))
-        .hiddenNavigationTitle()
-        .toolbar { navigationControls }
-        .toolbarColorScheme(
-            barIsOnHeader ? (shownPalette?.isDark == false ? .light : .dark) : nil, for: .navigationBar
-        )
-        .task(id: album.artworkURL) {
-            palette = nil
-            let loaded = await ArtworkPalette.load(from: album.artworkURL)
-            guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-                palette = loaded
-            }
-        }
+        .detailBar(
+            DetailBar(
+                title: MediaTitleFormatting.album(album.title), covers: [album.artworkURL].compactMap { $0 },
+                item: album.id, openedFrom: summary.artworkURL,
+                canPlay: detail?.tracks.isEmpty == false && hasPlayableSongs,
+                isPlaying: { [id = album.id] in $0.kind == .album && $0.id == id }, play: play
+            ) {
+                ArtworkImage(
+                    url: album.artworkURL, item: album.id, openedFrom: summary.artworkURL, cornerRadius: 0,
+                    placeholder: .album)
+            }, scroll: barScroll
+        ) { navigationControls }
     }
 
     private var songs: some View {
@@ -519,11 +503,6 @@ struct AlbumContent: View {
             VStack(spacing: 0) {
                 if !showsSideColumn {
                     header
-                        .onGeometryChange(for: CGFloat.self) { geometry in
-                            geometry.size.height
-                        } action: { height in
-                            headerHeight = height
-                        }
                 }
 
                 if let matching {
@@ -579,15 +558,7 @@ struct AlbumContent: View {
             .padding(.bottom, 20)
         }
         .scrollClipDisabled(isPhoneLandscape)
-        .onScrollGeometryChange(for: Bool.self) { [isWide = widePage != nil] geometry in
-            // Only the phone's header changes the bar, so a wide page needn't be drawn again for it.
-            // Until its lower end has passed the middle of the buttons, not only the end of the bar.
-            isWide
-                || geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
-                    + HeaderUnderBar.buttonsAboveBarEnd
-        } action: { _, isVisible in
-            headerIsVisible = isVisible
-        }
+        .followsDetailCover(scroll: barScroll)
     }
 
     @ToolbarContentBuilder
@@ -614,17 +585,13 @@ struct AlbumContent: View {
                     AlbumLibraryMenuItems(album: album, place: .row, report: reportLibraryFailure)
                 }
             } label: {
-                navigationIcon("ellipsis")
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(.primary)
+                    .accessibilityHidden(true)
             }
             .tint(nil)
             .accessibilityLabel("More")
         }
-    }
-
-    private func navigationIcon(_ systemImage: String) -> some View {
-        Image(systemName: systemImage)
-            .foregroundStyle(navigationForeground)
-            .accessibilityHidden(true)
     }
 
     private func tracks(_ detail: AlbumDetail) -> some View {
@@ -748,12 +715,6 @@ private struct AlbumHeaderPreview: View {
             AlbumHeader(
                 summary: summary,
                 detail: detail,
-                palette: ArtworkPalette(
-                    background: Color(red: 0xB8 / 255, green: 0x3A / 255, blue: 0x55 / 255),
-                    primaryText: .white,
-                    secondaryText: .white.opacity(0.85),
-                    isDark: true
-                ),
                 isFavorite: isFavorite,
                 isSavingFavorite: false,
                 canShowArtist: true,
@@ -806,7 +767,6 @@ private struct AlbumHeader: View {
     /// The cover as the tile showed it that opened the page.
     var openedCover: URL? = nil
     let detail: AlbumDetail?
-    let palette: ArtworkPalette?
     let isFavorite: Bool?
     let isSavingFavorite: Bool
     let canShowArtist: Bool
@@ -822,176 +782,101 @@ private struct AlbumHeader: View {
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.detailSearchOrigin) private var searchOrigin
-    @Environment(\.self) private var environment
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
-    @Environment(\.widePage) private var widePage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .title) private var titleSize = 26
-    @ScaledMetric(relativeTo: .body) private var artistSize = 16
+    @Environment(\.detailAlignment) private var alignment
+    @ScaledMetric(relativeTo: .body) private var artistSize = 17
 
-    /// The colors of a wide page's header, which are quieter than the phone's.
-    private var wideTint: CoverTint? {
-        widePage == nil ? nil : CoverTint(palette, contrast: environment.colorSchemeContrast)
-    }
-    private var background: Color { wideTint?.background ?? palette?.background ?? Color(.darkGray) }
-    private var primaryText: Color { wideTint?.primary ?? palette?.primaryText ?? .white }
-    private var secondaryText: Color {
-        if let wideTint { return wideTint.secondary }
-        if environment.colorSchemeContrast == .increased { return primaryText }
-        return palette?.secondaryText ?? .white.opacity(0.85)
-    }
-    /// The phone's header has the cover's own color, which can be pale with dark text on it.
-    private var sourceIconStyle: SongProviderIcon.Style {
-        widePage == nil ? .nowPlaying(tint: background, ink: primaryText) : .neutral
-    }
     private var keep: ItemFacts.Keep? { factsStore?.keep(for: detail?.tracks.map(\.id) ?? []) }
 
-    @ViewBuilder
     var body: some View {
-        if isPhoneLandscape {
-            PhoneLandscapeHeader {
-                ArtworkImage(
-                    url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
-                    cornerRadius: SongbirdRadius.cover, placeholder: .album)
-            } information: {
-                VStack(alignment: .leading, spacing: 16) {
-                    information
-                    actions
-                }
-                .foregroundStyle(primaryText)
-            }
-            // Out to the screen's edges too: beside the notch the page's own color showed as a bar on each side.
-            .background(alignment: .bottom) { background.padding(.top, -1000).padding(.horizontal, -1000) }
-        } else if widePage != nil {
-            WideDetailHeader(tint: background) {
-                ArtworkImage(
-                    url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
-                    cornerRadius: SongbirdRadius.cover, placeholder: .album)
-            } details: {
-                information.foregroundStyle(primaryText)
-            } actions: {
-                actions.foregroundStyle(primaryText)
-            }
-        } else {
-            portraitHeader
-        }
-    }
-
-    private var portraitHeader: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            let layout =
-                dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-                : AnyLayout(HStackLayout(alignment: .bottom, spacing: 16))
-            layout {
-                ArtworkImage(
-                    url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
-                    cornerRadius: SongbirdRadius.cover, placeholder: .album
-                )
-                .frame(width: 140, height: 140)
-                .shadow(color: darkenedArtwork(by: 0.6).opacity(0.4), radius: 17, y: 16)
-                .accessibilityHidden(true)
-
-                information
-            }
-            .foregroundStyle(primaryText)
-
+        DetailHeader(covers: [summary.artworkURL].compactMap { $0 }, item: summary.id, openedFrom: openedCover) {
+            ArtworkImage(
+                url: summary.artworkURL, item: summary.id, openedFrom: openedCover,
+                cornerRadius: SongbirdRadius.coverHero, placeholder: .album)
+        } details: {
+            information
+        } actions: {
             actions
         }
-        .padding(.horizontal, SongbirdSpacing.page)
-        .padding(.top, 4)
-        .padding(.bottom, 18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Scroll content has no safe area to ignore, so the tint reaches upward itself: behind the
-        // status bar and floating buttons (no header band) and into any pull-down overscroll.
-        .background(alignment: .bottom) { background.padding(.top, -1000) }
     }
 
     private var information: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(AlbumFormatting.eyebrow(summary, genres: detail?.genres ?? []).breakingAfterDots)
-                .font(.caption2.bold())
-                .tracking(1)
-                .foregroundStyle(secondaryText)
-            Group {
-                if widePage != nil {
-                    WideDetailTitle(title: MediaTitleFormatting.album(summary.title))
-                } else {
-                    Text(MediaTitleFormatting.album(summary.title))
-                        .font(.system(size: titleSize, weight: .heavy))
-                }
-            }
+        VStack(alignment: alignment, spacing: 0) {
+            DetailTitle(
+                title: MediaTitleFormatting.album(summary.title),
+                kind: String(localized: "ALBUM", comment: "Album detail header."))
+            artist
+            DetailFacts(
+                facts: AlbumFormatting.facts(
+                    genres: detail?.genres ?? [], year: summary.year, duration: detail?.knownDuration),
+                isLoading: detail == nil, quality: detail?.quality
+            )
             .padding(.top, 4)
-            .accessibilityAddTraits(.isHeader)
-            Button(action: showArtist) {
-                Text(MediaTitleFormatting.artist(summary.artist))
-                    .font(.system(size: artistSize, weight: .semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 12)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            // Extend the tap target without changing the designed text spacing.
-            .padding(.vertical, -12)
-            .padding(.top, 2)
-            .disabled(!canShowArtist)
-            .accessibilityLabel("Go to artist \(MediaTitleFormatting.artist(summary.artist))")
-            if let detail {
-                let playCount = detail.shownPlayCount(factsStore)
-                Text(
-                    AlbumFormatting.metadata(
-                        songCount: detail.songCount, duration: detail.knownDuration, playCount: playCount
-                    ).breakingAfterDots
-                )
-                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: playCount)
-                .font(.caption)
-                .foregroundStyle(secondaryText)
-                .padding(.top, 6)
-                .transition(.opacity)
-                if let quality = detail.quality {
-                    QualityBadge(quality)
-                        .padding(.top, 6)
-                        .transition(.opacity)
-                }
-            }
-            // Where the album is, and when there are other versions of it or services to search for them, a menu.
-            if AlbumSourceChoices.offersChoices(twins, moreSearch: offeredSearch) || reviewMatches != nil {
-                AlbumVersionsMenu(
-                    twins: twins ?? AllstarrAlbumTwins(), shownSongCount: detail?.tracks.count,
-                    libraryChoice: libraryChoice, onlyService: onlyService, moreSearch: offeredSearch,
-                    reviewMatches: reviewMatches, open: openTwin
-                ) {
-                    HStack(alignment: .bottom, spacing: 6) {
-                        sourceLine
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption)
-                            .imageScale(.small)
-                            .padding(.bottom, 3)
-                            .accessibilityHidden(true)
-                    }
-                    .foregroundStyle(secondaryText)
-                    // The line stays as low as the ones above it; a finger gets the usual 44 points.
-                    .contentShape(Rectangle().inset(by: -8))
-                }
-                .transition(.opacity)
-                // The full album on the service loads while its menu is on screen, as a search result's or a new
-                // release's does: opened from the menu, it waited on the service from the tap.
-                .prefetchExternalAlbum(
-                    id: twins?.serviceSources.first {
-                        $0.isAvailable && $0.pageID != libraryChoice?.servicePageID
-                    }?.pageID)
-            } else {
-                sourceLine
-                    .foregroundStyle(secondaryText)
-            }
+            source
         }
-        .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
         // The title block settles upward as the album's details arrive beneath it.
         .animation(reduceMotion ? nil : SongbirdMotion.large, value: detail == nil)
+    }
+
+    private var artist: some View {
+        Button(action: showArtist) {
+            HStack(spacing: 5) {
+                Text(MediaTitleFormatting.artist(summary.artist))
+                    .font(.system(size: artistSize, weight: .semibold))
+                    .multilineTextAlignment(alignment.textAlignment)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: artistSize * 0.68, weight: .semibold))
+                    .foregroundStyle(Color.primary.dimmed(0.75))
+                    // Its place is kept: the name would move to the side as the artist is found.
+                    .opacity(canShowArtist ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 12)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        // Extend the tap target without changing the designed text spacing.
+        .padding(.vertical, -12)
+        .padding(.top, 2)
+        // Not `disabled`, which fades the name until its artist is known.
+        .allowsHitTesting(canShowArtist)
+        .accessibilityRespondsToUserInteraction(canShowArtist)
+        .accessibilityLabel("Go to artist \(MediaTitleFormatting.artist(summary.artist))")
+    }
+
+    /// Where the album is, and when there are other versions of it or services to search for them, a menu.
+    @ViewBuilder private var source: some View {
+        if AlbumSourceChoices.offersChoices(twins, moreSearch: offeredSearch) || reviewMatches != nil {
+            AlbumVersionsMenu(
+                twins: twins ?? AllstarrAlbumTwins(), shownSongCount: detail?.tracks.count,
+                libraryChoice: libraryChoice, onlyService: onlyService, moreSearch: offeredSearch,
+                reviewMatches: reviewMatches, open: openTwin
+            ) {
+                HStack(alignment: .bottom, spacing: 6) {
+                    sourceLine
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption)
+                        .imageScale(.small)
+                        .padding(.bottom, 3)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(Color.primary.dimmed(0.75))
+                // The line stays as low as the ones above it; a finger gets the usual 44 points.
+                .contentShape(Rectangle().inset(by: -8))
+            }
+            .transition(.opacity)
+            // The full album on the service loads while its menu is on screen, as a search result's or a new
+            // release's does: opened from the menu, it waited on the service from the tap.
+            .prefetchExternalAlbum(
+                id: twins?.serviceSources.first {
+                    $0.isAvailable && $0.pageID != libraryChoice?.servicePageID
+                }?.pageID)
+        } else {
+            sourceLine
+                .foregroundStyle(Color.primary.dimmed(0.75))
+        }
     }
 
     /// On an allstarr server a library album is allstarr's: it matches the album across the library and the
@@ -1026,75 +911,43 @@ private struct AlbumHeader: View {
         if showsAllstarrSource {
             AlbumSourceLabel(
                 provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"),
-                places: joinedPlaces, iconStyle: sourceIconStyle)
+                places: joinedPlaces)
         } else {
-            DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: sourceIconStyle)
+            DetailServicesRow(itemID: summary.id, kind: .album)
         }
     }
 
     private var actions: some View {
-        let layout =
-            dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(spacing: 12))
-        // Play and Shuffle are the pair every page about one thing has, Play in the accent; the album's own star
-        // follows them.
-        return GlassEffectContainer(spacing: 12) {
-            layout {
-                PlaylistPlaybackButtons(
-                    title: MediaTitleFormatting.album(summary.title),
-                    canPlay: !(detail?.tracks.isEmpty ?? true) && hasPlayableSongs,
-                    play: play
-                )
-
-                Button(action: toggleFavorite) {
+        DetailButtons(
+            title: MediaTitleFormatting.album(summary.title),
+            canPlay: !(detail?.tracks.isEmpty ?? true) && hasPlayableSongs, play: play
+        ) {
+            Button(action: toggleFavorite) {
+                DetailButtonLabel(
+                    text: isFavorite == true ? String(localized: "Unfavorite") : String(localized: "Favorite")
+                ) {
                     SongSaveGlyph(
-                        isSaved: isFavorite == true,
-                        keep: keep,
-                        badgeBackground: primaryText,
-                        badgeForeground: background
+                        isSaved: isFavorite == true, keep: keep, badgeBackground: .primary,
+                        badgeForeground: Color(.systemBackground)
                     )
                     .frame(width: 22, height: 22)
                     .contentTransition(.symbolEffect(.replace))
                     .animation(reduceMotion ? nil : SongbirdMotion.small, value: isFavorite)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .controlSize(.large)
-                .tint(nil)
-                .frame(minWidth: 48, minHeight: 48)
-                .disabled(isFavorite == nil || isSavingFavorite)
-                .accessibilityLabel(SongSaveGlyph.label(isSaved: isFavorite == true, keep: keep))
-                .accessibilityHint(isFavorite == true ? String(localized: "Unfavorite") : "")
-                .task(
-                    id: AlbumSaveFactsRequest(ids: detail?.tracks.map(\.id) ?? [], generation: factsStore?.generation)
-                ) {
-                    factsStore?.request(detail?.tracks.map(\.id) ?? [])
-                }
-                .onChange(of: isSavingFavorite) {
-                    if !isSavingFavorite {
-                        Task { await factsStore?.refresh(detail?.tracks.map(\.id) ?? []) }
-                    }
+            }
+            .detailButton()
+            .disabled(isFavorite == nil || isSavingFavorite)
+            .accessibilityLabel(SongSaveGlyph.label(isSaved: isFavorite == true, keep: keep))
+            .accessibilityHint(isFavorite == true ? String(localized: "Unfavorite") : "")
+            .task(id: AlbumSaveFactsRequest(ids: detail?.tracks.map(\.id) ?? [], generation: factsStore?.generation)) {
+                factsStore?.request(detail?.tracks.map(\.id) ?? [])
+            }
+            .onChange(of: isSavingFavorite) {
+                if !isSavingFavorite {
+                    Task { await factsStore?.refresh(detail?.tracks.map(\.id) ?? []) }
                 }
             }
         }
-        .environment(\.colorScheme, buttonColorScheme)
-    }
-
-    /// The phone's buttons take after the cover's color they stand on; a wide page's keep the page's own.
-    private var buttonColorScheme: ColorScheme {
-        if widePage != nil { return environment.colorScheme }
-        return palette?.isDark == false ? .light : .dark
-    }
-
-    private func darkenedArtwork(by amount: Double) -> Color {
-        let color = background.resolve(in: environment)
-        return Color(
-            .sRGB,
-            red: Double(color.red) * (1 - amount),
-            green: Double(color.green) * (1 - amount),
-            blue: Double(color.blue) * (1 - amount)
-        )
     }
 }
 
