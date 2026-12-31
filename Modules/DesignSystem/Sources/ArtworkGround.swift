@@ -184,7 +184,7 @@ public struct ArtworkGround: View {
 
     public var body: some View {
         ArtworkGroundLoading(covers: covers, item: item, openedFrom: openedFrom, shape: shape) { picture in
-            ArtworkGroundPlace(picture: picture, tail: tail)
+            ArtworkGroundPlace(picture: picture, tail: tail, past: shape == .column ? ArtworkGroundShape.pastColumn : 0)
         }
     }
 }
@@ -250,11 +250,13 @@ private struct ArtworkGroundLoading<Content: View>: View {
 private struct ArtworkGroundPlace: UIViewRepresentable {
     let picture: ArtworkGroundPicture?
     let tail: CGFloat
+    let past: CGFloat
 
     func makeUIView(context: Context) -> ArtworkGroundAnchor { ArtworkGroundAnchor() }
 
     func updateUIView(_ anchor: ArtworkGroundAnchor, context: Context) {
         anchor.tail = tail
+        anchor.past = past
         anchor.pictures.show(picture)
     }
 
@@ -268,6 +270,10 @@ private final class ArtworkGroundAnchor: UIView {
     let pictures = ArtworkGroundPictures()
     var tail: CGFloat = 0 {
         didSet { if tail != oldValue { setNeedsLayout() } }
+    }
+    /// How far the colors reach over the header's right edge.
+    var past: CGFloat = 0 {
+        didSet { if past != oldValue { setNeedsLayout() } }
     }
 
     override func didMoveToWindow() {
@@ -293,20 +299,21 @@ private final class ArtworkGroundAnchor: UIView {
             pictures.layer.zPosition = -1_000
         }
         let header = convert(bounds, to: scroll)
-        // Beside a phone's notch the page's own color would show as a bar on each side. Beside a tablet's sidebar the
-        // page ends.
-        let across =
-            scroll.clipsToBounds
-            ? 0...scroll.bounds.width
-            : {
-                let window = scroll.convert(scroll.window?.bounds ?? scroll.bounds, from: nil)
-                return min(0, window.minX)...max(scroll.bounds.width, window.maxX)
-            }()
+        let across = across(header, in: scroll)
         // At rest the header begins under the bars; the ground begins at the top of the screen.
         let top = header.minY - scroll.safeAreaInsets.top
         let end = tail.isFinite ? header.maxY + tail : max(header.maxY, top + scroll.bounds.height)
         pictures.frame = CGRect(
             x: across.lowerBound, y: top, width: across.upperBound - across.lowerBound, height: end - top)
+    }
+
+    private func across(_ header: CGRect, in scroll: UIScrollView) -> ClosedRange<CGFloat> {
+        // A tablet's page goes on under the sidebar, which would take on every cover's color.
+        if traitCollection.userInterfaceIdiom == .pad { return header.minX...header.maxX + past }
+        if scroll.clipsToBounds { return 0...scroll.bounds.width }
+        // Beside a phone's notch the page's own color would show as a bar on each side.
+        let window = scroll.convert(scroll.window?.bounds ?? scroll.bounds, from: nil)
+        return min(0, window.minX)...max(scroll.bounds.width, window.maxX)
     }
 }
 

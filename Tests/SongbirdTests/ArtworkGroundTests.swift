@@ -79,6 +79,20 @@ import Foundation
         }
     }
 
+    /// The column's colors end under the songs beside it, whose quiet lines need the page's own ground.
+    @Test func aColumnEndsBesideTheSongs() {
+        let shape = ArtworkGroundShape.column
+        let (width, height) = shape.pixels
+        let bytes = ArtworkGroundMath.bitmap(
+            of: Array(repeating: .white, count: 16 * 16), side: 16, shape: shape, isDark: true)
+        let strengths = (0..<width).map { Int(bytes[$0 * 4 + 3]) }
+        #expect(strengths[width / 2] == 255)
+        #expect(strengths[width - 1] <= 1)
+        // No step that could be seen as a line.
+        #expect(zip(strengths, strengths.dropFirst()).allSatisfy { abs($0 - $1) <= 8 })
+        #expect((0..<height).allSatisfy { bytes[($0 * width + width - 1) * 4 + 3] <= 1 })
+    }
+
     @Test func aDarkPageHasADeepGroundAndALightOneAPale() {
         for color in Self.colors {
             #expect(ArtworkColorMath.relativeLuminance(ArtworkGroundMath.ground(color, isDark: true)) < 0.161)
