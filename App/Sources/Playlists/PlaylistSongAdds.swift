@@ -94,6 +94,8 @@ final class PlaylistSongAdds {
         }
     }
 
+    var isSending: Bool { worker != nil }
+
     /// Returns once everything tapped so far has been sent.
     func settle() async { await worker?.value }
 

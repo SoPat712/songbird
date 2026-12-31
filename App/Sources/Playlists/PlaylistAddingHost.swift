@@ -122,6 +122,8 @@ struct PlaylistAddingHost: ViewModifier {
                 // Stopped halfway, as when the songs are being moved by now, it is still owed.
                 if !Task.isCancelled { readChanges = changes }
             }
+            // A link can take the page away while its sheet is open.
+            .onDisappear { adding.announce() }
             .modifier(PlaylistSuggestionsMakingWay(adding: adding))
             .sheet(isPresented: $adding.showsSheet) {
                 PlaylistAddSongsSheet(adding: adding).keepsPhoneLayout()

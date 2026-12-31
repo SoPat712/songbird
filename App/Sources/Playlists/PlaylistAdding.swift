@@ -22,7 +22,9 @@ struct PlaylistAddingService {
 @MainActor
 @Observable
 final class PlaylistAdding {
-    var showsSheet = false
+    var showsSheet = false {
+        didSet { if oldValue, !showsSheet, adds?.isSending != true { announce() } }
+    }
     /// The listener may change the playlist, and its server can be reached.
     private(set) var isOffered = false
     private(set) var playlist: PlaylistSummary?
@@ -39,6 +41,8 @@ final class PlaylistAdding {
     @ObservationIgnored private var lastWhole: [PlaylistDetail.Entry] = []
     /// The farthest row that came on screen. The first rows do before the page has told how many there are.
     @ObservationIgnored private var farthestRow = -1
+    /// Set from the first change until the rest of the app is told about it.
+    @ObservationIgnored private var unannounced: PlaylistAddingService?
     @ObservationIgnored private var announcement: Task<Void, Never>?
     /// How far from its end the list starts looking for songs that go with it.
     private static let endDistance = 12
@@ -60,7 +64,13 @@ final class PlaylistAdding {
         server.had = { try await known.has($0.track) }
         let adds = PlaylistSongAdds(server: server)
         adds.finished = { [weak self] hasChanged, failed in
-            if hasChanged { Self.announce(playlist.id, through: service, on: self) }
+            if hasChanged { PlaylistChanges.record(playlist.id) }
+            if let self {
+                if hasChanged { unannounced = service }
+                announceSoon()
+            } else if hasChanged {
+                service.announce()
+            }
             let unseen = failed.filter { self?.isOnScreen($0) != true }
             guard !unseen.isEmpty else { return }
             service.say(
@@ -140,17 +150,24 @@ final class PlaylistAdding {
         showsSheet || suggestions.shown.contains { $0.id == songID }
     }
 
-    /// The page and the other lists read the playlist again once a run of quick taps is over, not after each of them.
-    private static func announce(
-        _ playlistID: String, through service: PlaylistAddingService, on page: PlaylistAdding?
-    ) {
-        PlaylistChanges.record(playlistID)
-        page?.announcement?.cancel()
-        let announcement = Task { [weak page] in
+    /// Reading a long playlist again takes many requests, so it waits until a run of quick taps is over, and while the
+    /// sheet covers the page, until it closes.
+    private func announceSoon() {
+        announcement?.cancel()
+        guard !showsSheet, let service = unannounced else { return }
+        announcement = Task { [weak self] in
             guard (try? await Task.sleep(for: .milliseconds(700))) != nil else { return }
-            service.announce()
-            page?.changes += 1
+            guard let self else { return service.announce() }
+            if !showsSheet { announce() }
         }
-        page?.announcement = announcement
+    }
+
+    /// Has the page and the other lists read the playlist again, if it changed since they last did.
+    func announce() {
+        announcement?.cancel()
+        guard let service = unannounced else { return }
+        unannounced = nil
+        service.announce()
+        changes += 1
     }
 }

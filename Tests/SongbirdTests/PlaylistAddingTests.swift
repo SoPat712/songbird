@@ -124,6 +124,46 @@ struct PlaylistAddingTests {
         await adding.adds?.settle()
         #expect(server.songs.last?.id == "new" && adding.mark(for: server.newSong) == .added)
     }
+
+    private var wholePage: PlaylistPageSongs {
+        PlaylistPageSongs(entries: server.entries, isLoaded: true, hasLastPage: true)
+    }
+
+    @Test func thePageIsReadAgainOnceWhenTheSheetCloses() async {
+        let adding = adding(on: wholePage)
+        await openSheet(of: adding)
+        for song in [server.newSong, server.otherSong] {
+            adding.tap(song)
+            await adding.adds?.settle()
+        }
+        try? await Task.sleep(for: .milliseconds(900))
+        #expect(server.announcements == 0 && adding.changes == 0)
+        adding.showsSheet = false
+        #expect(server.announcements == 1 && adding.changes == 1)
+
+        await openSheet(of: adding)
+        adding.showsSheet = false
+        #expect(server.announcements == 1 && adding.changes == 1)
+    }
+
+    @Test func aSongStillBeingSentWhenTheSheetClosesIsWaitedFor() async {
+        let adding = adding(on: wholePage)
+        await openSheet(of: adding)
+        adding.tap(server.newSong)
+        adding.showsSheet = false
+        #expect(server.announcements == 0)
+        await adding.adds?.settle()
+        try? await Task.sleep(for: .milliseconds(900))
+        #expect(server.announcements == 1 && adding.changes == 1)
+    }
+
+    @Test func aSuggestionAddedOnThePageShowsUpWithoutTheSheet() async {
+        let adding = adding(on: wholePage)
+        adding.tap(server.newSong)
+        await adding.adds?.settle()
+        try? await Task.sleep(for: .milliseconds(900))
+        #expect(server.announcements == 1 && adding.changes == 1)
+    }
 }
 
 /// A server with one long playlist.
@@ -131,11 +171,13 @@ struct PlaylistAddingTests {
 private final class LongPlaylist {
     var songs: [LibraryTrack]
     let newSong = LibraryTrack(track: PlayableTrack(id: "new", title: "Night Ferry", artist: "Ada Mirren"))
+    let otherSong = LibraryTrack(track: PlayableTrack(id: "other", title: "Harbor Lights", artist: "Ada Mirren"))
     var failsToRead = false
     /// Milliseconds before the songs come.
     var delay = 0
     /// The places the playlist was read from.
     private(set) var reads: [Int] = []
+    private(set) var announcements = 0
 
     init(count: Int) {
         songs = (0..<count).map {
@@ -158,6 +200,6 @@ private final class LongPlaylist {
                 if self.failsToRead { throw URLError(.timedOut) }
                 return self.songs.dropFirst(start).map(\.track)
             },
-            recent: { [] }, favorites: { [] }, announce: {}, say: { _ in })
+            recent: { [] }, favorites: { [] }, announce: { self.announcements += 1 }, say: { _ in })
     }
 }
