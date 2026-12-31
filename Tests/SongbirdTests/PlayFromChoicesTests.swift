@@ -125,6 +125,44 @@ struct PlayFromChoicesTests {
             PlayFromChoices(match([candidate("a", "tide"), live], current: live)).places.map(\.id) == ["a", "live"])
     }
 
+    @Test func theServiceThatIsHeardIsListedWithAnotherRecordingToo() {
+        let ways = [
+            candidate("a", "tide"), candidate("b", "wave", reasons: ["isrc_conflict"]),
+            candidate("c", "orbit", reasons: ["isrc_conflict"]),
+        ]
+        #expect(PlayFromChoices(match(ways, current: ways[0]), heard: ["wave"]).places.map(\.id) == ["a", "b"])
+        #expect(PlayFromChoices(match(ways, current: ways[0]), heard: ["elsewhere"]).places.map(\.id) == ["a"])
+        #expect(PlayFromChoices(match(ways, current: ways[0]), heard: ["wave"]).chosen == .automatic)
+    }
+
+    @Test func aServiceThatIsHeardIsListedWithThisRecordingWhereItHasBoth() {
+        let ways = [
+            candidate("live", "tide", reasons: ["isrc_conflict"]), candidate("a", "tide"), candidate("b", "wave"),
+        ]
+        #expect(PlayFromChoices(match(ways, current: nil), heard: ["tide"]).places.map(\.id) == ["a", "b"])
+    }
+
+    @Test func noRowGoesWhileTheListShows() {
+        let ways = [
+            candidate("a", "tide"), candidate("b", "apple-musickit", reasons: ["isrc_conflict"]),
+            candidate("c", "orbit", reasons: ["isrc_conflict"]),
+        ]
+        var offer = PlayFromOffer()
+        // The service that delivers can go by an older id than the one that is listed.
+        offer.ask(UUID(), heardFrom: "apple-download")
+        offer.answer(match(ways, current: ways[0]))
+        #expect(offer.choices?.places.map(\.id) == ["a", "b"])
+        offer.hear("orbit")
+        offer.hear(nil)
+        #expect(offer.choices?.places.map(\.id) == ["a", "b", "c"])
+        // A pick of a row like that one has to find it in a newer list as well.
+        let newer = PlayFromChoices(match(ways, current: ways[0]), heard: offer.heard)
+        #expect(offer.choices.flatMap { newer.same(as: .candidate("b"), from: $0) } == .candidate("b"))
+
+        offer.ask(UUID(), heardFrom: "orbit")
+        #expect(offer.choices?.places.map(\.id) == ["a", "c"])
+    }
+
     @Test func aCopyTheListLeavesOutComesFirstWhenItPlays() {
         let playing = candidate("own", "library", isExternal: false)
         let choices = PlayFromChoices(match([candidate("a", "tide")], current: playing))
