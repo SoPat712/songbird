@@ -397,10 +397,21 @@ public final class ItemFactsStore {
         return currentPlayback
     }
 
-    /// Whether `playback` tells of the stream that is heard now. After a change of source it still says for a moment
-    /// what the last stream was.
-    public func isPlaybackOfCurrentStream(for itemId: String) -> Bool {
-        playback(for: itemId) != nil && playbackStream == playingRequestID(itemId)
+    /// The service the current song is heard from; nil for any other song, and while nobody knows. A song that plays from
+    /// its copy on the device has no playback to read that from, only the service that copy came from.
+    public func providerHeard(of itemId: String) -> AllstarrProvider? {
+        guard itemId == currentItemId else { return nil }
+        let source = source(for: facts(for: itemId), playback: playback(for: itemId), itemId: itemId)
+        guard !source.isDeliveryUnknown else { return nil }
+        return source.showsPlaybackSource ? source.provider : currentOrigin
+    }
+
+    /// Whether the song's source is that of the sound that is heard now. After a change of service it still names the
+    /// last one, until the new stream's playback is read. A song that plays from its copy on the device has no stream
+    /// and no playback; where that copy came from is known.
+    public func isSourceOfCurrentStream(for itemId: String) -> Bool {
+        guard itemId == currentItemId else { return false }
+        return playbackStream == playingRequestID(itemId) || streamRequestID(itemId) == beginning.stream
     }
 
     /// Resolves a song's source using the connected server's library brand as a fallback.
