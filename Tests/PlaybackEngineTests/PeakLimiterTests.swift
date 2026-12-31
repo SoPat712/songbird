@@ -13,7 +13,8 @@ struct PeakLimiterTests {
     private static let delay = 220
 
     private func player(
-        _ songs: [String: EngineTestSourceSpec], limitsPeaks: Bool, _ change: (inout PlaybackSettings) -> Void = { _ in }
+        _ songs: [String: EngineTestSourceSpec], limitsPeaks: Bool,
+        _ change: (inout PlaybackSettings) -> Void = { _ in }
     ) -> AudioPlayer {
         var settings = PlaybackSettings()
         settings.normalization = .off
