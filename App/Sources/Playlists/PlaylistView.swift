@@ -653,6 +653,10 @@ struct PlaylistContent: View {
             unselectedFill: Color(.secondarySystemFill), toggle: toggleGenre,
             save: supportsEditing ? saveAsPlaylist : nil
         )
+        // A list centers a row lower than its least height. The chips alone were one, and moved up when a genre was
+        // chosen and the line under them made the row taller.
+        .padding(.top, SongbirdSpacing.xs)
+        .padding(.bottom, genres.isOn ? 0 : SongbirdSpacing.xs)
         .disabled(isEditing || isSaving || isPreparingSort)
         .revealSlot(0)
         .listRowInsets(EdgeInsets())
