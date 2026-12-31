@@ -1,4 +1,5 @@
 import DesignSystem
+import LyricsKit
 import Player
 import ServerKit
 import SongbirdModels
@@ -26,6 +27,16 @@ struct SongDetailsSheet: View {
     @State private var isLoading = true
     @State private var hasError = false
     @State private var requestID = UUID()
+    @State private var keptLrclibLyrics: Lyrics?
+
+    /// The song's lyrics if they come from LRCLIB: those on screen for the playing song, or the ones kept for another.
+    private var lrclibLyrics: Lyrics? {
+        guard accounts.canUseLrclib else { return nil }
+        guard player?.currentTrack?.id == song.id, let playing = PlayingLyrics.current?.lyrics else {
+            return keptLrclibLyrics
+        }
+        return playing.isFromLrclib ? playing : nil
+    }
 
     private var currentSong: LibraryTrack { detail?.song ?? song }
 
@@ -95,6 +106,7 @@ struct SongDetailsSheet: View {
             playback: factsStore?.playback(for: song.id),
             match: factsStore?.match(for: song.id),
             lyricsSources: factsStore?.lyricsSources(for: song.id),
+            lrclibLyrics: lrclibLyrics,
             supportsLyrics: accounts.musicFeatures.showsLyrics,
             file: file
         )
@@ -116,6 +128,11 @@ struct SongDetailsSheet: View {
             #if DEBUG
             if !Task.isCancelled { UITestRouteSession.shared.loaded("song-details-first") }
             #endif
+        }
+        .task(id: accounts.lrclibSong(for: song.track)) {
+            keptLrclibLyrics = nil
+            guard let lrclibSong = accounts.lrclibSong(for: song.track) else { return }
+            keptLrclibLyrics = await LrclibLyrics.shared.timedLyrics(for: lrclibSong)
         }
         .task(id: request) {
             factsStore?.request([song.id])
@@ -201,6 +218,7 @@ struct SongDetailsContent: View {
     var playback: PlaybackFacts? = nil
     var match: AllstarrMatch? = nil
     var lyricsSources: AllstarrLyricsSources? = nil
+    var lrclibLyrics: Lyrics? = nil
     var supportsLyrics = true
     /// The song's file on this iPhone, and whether it is the one to describe. Offline the page is drawn from the phone
     /// alone, and plays nobody told are left out.
@@ -792,7 +810,10 @@ struct SongDetailsContent: View {
 
     private func creditRows(_ detail: SongDetail) -> [SongDetailsRow] {
         var rows: [SongDetailsRow] = []
-        if supportsLyrics, let lyrics = SongDetailsFormatting.lyrics(facts: facts, sources: lyricsSources) {
+        if supportsLyrics,
+            let lyrics = SongDetailsFormatting.lyrics(facts: facts, sources: lyricsSources)
+                ?? lrclibLyrics.map(SongDetailsFormatting.lyrics)
+        {
             rows.append(SongDetailsRow(label: String(localized: "Lyrics"), value: lyrics))
         }
         rows += detail.groupedCredits.map {
@@ -912,7 +933,7 @@ struct SongDetailsContent: View {
 
 /// Over the player the sheet takes the song's colors, as every other sheet there does; elsewhere it uses the system's own
 /// background and color scheme.
-private struct SongDetailsTheme: ViewModifier {
+struct SongDetailsTheme: ViewModifier {
     let style: SongDetailsStyle
     let artworkURL: URL?
 
@@ -1092,6 +1113,16 @@ private enum SongDetailsFormatting {
         case .gain: return String(localized: "\(number) dB gain")
         case .lufs: return String(localized: "\(number) LUFS")
         }
+    }
+
+    static func lyrics(_ lyrics: Lyrics) -> String {
+        let timing =
+            switch lyrics.timing {
+            case .word: String(localized: "Word-timed")
+            case .line: String(localized: "Line-timed")
+            case .plain: String(localized: "Plain")
+            }
+        return [timing, lyrics.sourceName].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func lyrics(facts: ItemFacts?, sources: AllstarrLyricsSources?) -> String? {
