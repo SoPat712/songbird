@@ -137,7 +137,12 @@ final class PlaylistModel {
 
     /// Songs of the chosen genres may still come. Until then they aren't played or saved as if they were all.
     var isLoadingChosenGenres: Bool {
-        genres.isOn && (genreTask != nil || (isLoading && nextStartIndex < total))
+        genres.isOn && (genreTask != nil || (isLoading && !hasAllSongs))
+    }
+
+    /// Of a saved copy that is the playlist's end only, `nextStartIndex` says nothing is left to load.
+    private var hasAllSongs: Bool {
+        nextStartIndex >= total && (hasLoaded || (detail?.entries.count ?? 0) >= total)
     }
 
     func clear() {
@@ -205,7 +210,7 @@ final class PlaylistModel {
                 isLoading = false
                 isReloadingInPlace = false
                 isPreparingSort = false
-                if hasError, genres.isOn, nextStartIndex < total { giveUpOnGenres() }
+                if hasError, genres.isOn, !hasAllSongs { giveUpOnGenres() }
                 loadRestForGenres()
             }
         }
@@ -422,7 +427,12 @@ final class PlaylistModel {
 
     /// A long playlist loads as it is scrolled, but a genre's songs are wanted from all of it.
     private func loadRestForGenres() {
-        guard genres.isOn, nextStartIndex < total, !isLoading, genreTask == nil else { return }
+        guard genres.isOn, !hasAllSongs, !isLoading, genreTask == nil else { return }
+        // From the playlist's end there is no going on; only loading the page again gets the songs before it.
+        guard nextStartIndex < total else {
+            if !Task.isCancelled { giveUpOnGenres() }
+            return
+        }
         cancelPaging()
         hasError = false
         let request = generation
