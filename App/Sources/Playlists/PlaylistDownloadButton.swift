@@ -85,13 +85,17 @@ struct DownloadGlyph: View {
 
     let phase: Phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var sizeBesideWord: CGFloat = 20
 
     var body: some View {
+        // At the accessibility sizes the button has its word, and the symbol grows with it.
+        let size = dynamicTypeSize.isAccessibilitySize ? sizeBesideWord : 20
         Group {
             if case .running(let share) = phase {
                 Image(systemName: "arrow.down")
-                    .font(.system(size: 10, weight: .bold))
-                    .frame(width: 20, height: 20)
+                    .font(.system(size: size / 2, weight: .bold))
+                    .frame(width: size, height: size)
                     .background {
                         Circle().stroke(.primary.opacity(0.25), lineWidth: 2)
                         Circle()
@@ -101,7 +105,7 @@ struct DownloadGlyph: View {
                     }
             } else {
                 Image(systemName: phase == .done ? "arrow.down.circle.fill" : "arrow.down.circle")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: size, weight: .medium))
                     .contentTransition(.symbolEffect(.replace))
             }
         }

@@ -57,6 +57,9 @@ struct PlayFromList: View {
             }
         }
         .task(id: track.id) { picker.load(track.id, in: context) }
+        .onChange(of: picker.serviceHeard(of: track.id, in: context)) { _, service in
+            picker.hear(service, for: track.id, in: context)
+        }
     }
 
     @ViewBuilder
@@ -98,7 +101,11 @@ struct PlayFromMenu: View {
 
     var body: some View {
         Menu {
-            rows.onAppear { picker.load(track.id, in: context) }
+            rows
+                .onAppear { picker.load(track.id, in: context) }
+                .onChange(of: picker.serviceHeard(of: track.id, in: context)) { _, service in
+                    picker.hear(service, for: track.id, in: context)
+                }
         } label: {
             Label(
                 String(localized: "Play From", comment: "Song menu: choose which service the song plays from."),

@@ -33,6 +33,9 @@ struct PlayFromSheet: View {
         .debugRouteLoaded("play-from", when: choices != nil)
         #endif
         .task { picker.load(track.id, in: context) }
+        .onChange(of: picker.serviceHeard(of: track.id, in: context)) { _, service in
+            picker.hear(service, for: track.id, in: context)
+        }
         .allstarrSheetTheme(artworkURL: track.artworkURL)
     }
 }
