@@ -3,7 +3,7 @@
 // Discovery endpoints: artist/album info (folder-based variants) and
 // recommendation endpoints powered by last.fm data.
 //
-// Covered: getArtistInfo, getAlbumInfo, getSimilarSongs, getSimilarSongs2, getTopSongs
+// Covered: getArtistInfo, getAlbumInfo, getSimilarSongs, getSimilarSongs2, getSonicSimilarTracks, getTopSongs
 //
 // Spec: http://www.subsonic.org/pages/api.jsp
 
@@ -110,6 +110,28 @@ public extension SwiftSonicClient {
         return envelope.payload?.similarSongs2.song ?? []
     }
 
+    // MARK: getSonicSimilarTracks
+
+    /// Returns the songs that sound most like the given one, the closest first.
+    ///
+    /// Only for servers with the ``KnownExtension/sonicSimilarity`` extension, which compare the audio itself.
+    ///
+    /// ```swift
+    /// let matches = try await client.getSonicSimilarTracks(id: "song-123", count: 20)
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - id: A song ID.
+    ///   - count: Maximum number of songs to return. Defaults to 10.
+    func getSonicSimilarTracks(id: String, count: Int? = nil) async throws -> [SonicMatch] {
+        var params: [String: String] = ["id": id]
+        if let count { params["count"] = String(count) }
+
+        let envelope: SubsonicEnvelope<SonicMatchPayload> =
+            try await performDecode(endpoint: "getSonicSimilarTracks", params: params)
+        return envelope.payload?.sonicMatch ?? []
+    }
+
     // MARK: getTopSongs
 
     /// Returns top songs for a given artist name, sourced from last.fm play counts.
@@ -154,6 +176,14 @@ struct SimilarSongs2Payload: SubsonicPayload {
     let similarSongs2: SongsContainer
     init(from decoder: any Decoder) throws {
         similarSongs2 = try decoder.singleValueContainer().decode(SongsContainer.self)
+    }
+}
+
+struct SonicMatchPayload: SubsonicPayload {
+    static let payloadKey = "sonicMatch"
+    let sonicMatch: [SonicMatch]
+    init(from decoder: any Decoder) throws {
+        sonicMatch = try decoder.singleValueContainer().decode(LossyDecodableArray<SonicMatch>.self).elements
     }
 }
 
