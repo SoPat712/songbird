@@ -30,6 +30,9 @@ final class EngineSong {
     var isChosenSource = false
     /// What is heard while this one opens.
     var standIn: StreamStandIn?
+    /// The stems of a source that opens while the song plays from another one are split ahead of the change. Until then
+    /// none of them play, and they are kept under this name, apart from the song's.
+    var waitingStems: String?
     /// The damaged stretch the decoded audio ends at, which the song is about to skip.
     var unreadable: UnreadableAudio?
     /// Already streaming after a failed copy on this iPhone; a failure now is the song's own.
@@ -48,6 +51,9 @@ final class EngineSong {
         resolution?.cancel()
         feeder?.cancel()
     }
+
+    /// What the song's stems are kept under.
+    var stemsID: String { waitingStems ?? track.id }
 
     var duration: TimeInterval? {
         guard let value = snapshot.duration ?? track.duration, value.isFinite, value >= 0 else { return nil }

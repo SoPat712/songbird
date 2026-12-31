@@ -181,6 +181,28 @@ struct KaraokePlaybackTests {
         #expect(waitingAfterSeek)
     }
 
+    /// The model can take most of a minute to load the first time. A song that plays on meanwhile isn't stopped because it
+    /// goes over to another source.
+    @Test func aSongKaraokeHasNotJoinedYetPlaysOnFromAnotherSource() throws {
+        let karaoke = KaraokePlayback()
+        let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
+        defer {
+            karaoke.setEnabled(false)
+            graph.stop()
+        }
+        let song = try song(for: graph)
+        karaoke.configure(url: URL(filePath: "/unused models/main.mlmodelc"), computeUnits: .cpuAndGPU)
+        karaoke.setEnabled(true, joining: song)
+        let chosen = try self.song(for: graph)
+        chosen.waitingStems = "chosen"
+        let joins = karaoke.isJoining(song)
+        karaoke.cancelStreams(clearReservations: true)
+        karaoke.sourceChanged(to: chosen, joins: joins)
+        let holds = karaoke.holdsStart(chosen, graph: graph, at: 0)
+        #expect(!holds)
+        #expect(chosen.stemsID == chosen.track.id)
+    }
+
     @Test func fullLevelsLeaveTheOriginalOutputBitExact() async throws {
         let original = player(signal: .sine(frequency: 997, amplitude: 0.2))
         let karaoke = player(signal: .sine(frequency: 997, amplitude: 0.2))
