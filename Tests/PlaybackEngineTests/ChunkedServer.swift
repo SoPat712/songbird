@@ -11,6 +11,7 @@ final class ChunkedServer: URLProtocol, @unchecked Sendable {
         var declaresLength: Bool
         var acceptsRanges: Bool
         var dataAtStartTicks: [Int64: Data]
+        var statesStart: Bool
     }
 
     private static let lock = NSLock()
@@ -31,12 +32,14 @@ final class ChunkedServer: URLProtocol, @unchecked Sendable {
         failAfter: Int? = nil,
         declaresLength: Bool = false,
         acceptsRanges: Bool = false,
-        dataAtStartTicks: [Int64: Data] = [:]
+        dataAtStartTicks: [Int64: Data] = [:],
+        statesStart: Bool = false
     ) -> URL {
         lock.withLock {
             responses[path] = Response(
                 data: data, statusCode: statusCode, stallAfter: stallAfter, failAfter: failAfter,
-                declaresLength: declaresLength, acceptsRanges: acceptsRanges, dataAtStartTicks: dataAtStartTicks
+                declaresLength: declaresLength, acceptsRanges: acceptsRanges, dataAtStartTicks: dataAtStartTicks,
+                statesStart: statesStart
             )
             recordedRequests[path] = []
             completedRequests[path] = 0
@@ -48,7 +51,7 @@ final class ChunkedServer: URLProtocol, @unchecked Sendable {
         lock.withLock {
             responses[path] = Response(
                 data: data, statusCode: 200, stallAfter: stallAfter, failAfter: nil,
-                declaresLength: true, acceptsRanges: true, dataAtStartTicks: [:]
+                declaresLength: true, acceptsRanges: true, dataAtStartTicks: [:], statesStart: false
             )
         }
     }
@@ -106,6 +109,9 @@ final class ChunkedServer: URLProtocol, @unchecked Sendable {
             headerFields["Transfer-Encoding"] = "chunked"
         }
         if body?.acceptsRanges == true { headerFields["Accept-Ranges"] = "bytes" }
+        if body?.statesStart == true, ticks > 0 {
+            headerFields["X-Allstarr-Start-Seconds"] = String(Double(ticks) / 10_000_000)
+        }
         if body?.statusCode == 206 {
             let total = body?.data.count ?? 0
             headerFields["Content-Range"] = "bytes \(start)-\(total - 1)/\(total)"

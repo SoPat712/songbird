@@ -292,6 +292,25 @@ struct ProgressiveDecoderTests {
         #expect(abs(frames - (Self.frameCount - Int(target))) < 4_096)
     }
 
+    /// allstarr cuts a song in its original quality the same way, where no bitrate tells the stretch from the whole.
+    @Test func aStretchWhoseStartTheServerNamesIsNotTakenForTheWholeSong() throws {
+        let target: AVAudioFramePosition = 88_200
+        let path = "/Audio/\(UUID().uuidString)/stream"
+        let url = ChunkedServer.register(
+            try transcodeTone(startFrame: 0), path: path, declaresLength: true, acceptsRanges: true,
+            dataAtStartTicks: [20_000_000: try transcodeTone(startFrame: Int(target))], statesStart: true)
+        let duration = Double(Self.frameCount) / Self.sampleRate
+        let decoder = try decoder(url: url, container: "flac", startTime: 2, expectedDuration: duration)
+        #expect(decoder.position == target)
+        let first = try #require(try decoder.read(maxFrames: 512))
+        expectTone(first, at: target)
+        var frames = Int(first.frameLength)
+        while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
+        #expect(abs(frames - (Self.frameCount - Int(target))) < 4_096)
+        // Nothing was missing at the end that had to be asked for again.
+        #expect(ChunkedServer.requestedURLs(path).count == 1)
+    }
+
     private func expectTone(_ buffer: AVAudioPCMBuffer, at frame: AVAudioFramePosition) {
         for channel in 0..<2 {
             let worst =
@@ -383,9 +402,13 @@ struct ProgressiveDecoderTests {
 
 struct ProgressiveDecoderSeekParameterTests {
     @Test func theLengthTellsAConvertedStretchFromTheWholeSong() {
-        func fromTheStart(_ length: Int64, ranges: Bool = true, full: Int64? = nil, bitrate: Double? = 64_000) -> Bool {
+        func fromTheStart(
+            _ length: Int64, ranges: Bool = true, full: Int64? = nil, bitrate: Double? = 64_000,
+            statedStart: TimeInterval? = nil
+        ) -> Bool {
             ProgressiveStream.answersFromTheStart(
-                length: length, time: 60, acceptsRanges: ranges, fullFileLength: full, bitrate: bitrate, duration: 286)
+                length: length, time: 60, statedStart: statedStart, acceptsRanges: ranges, fullFileLength: full,
+                bitrate: bitrate, duration: 286)
         }
         // 226 s at 64 kbps, as Navidrome sent it.
         #expect(!fromTheStart(1_811_415))
@@ -395,6 +418,10 @@ struct ProgressiveDecoderSeekParameterTests {
         #expect(!fromTheStart(10_552_623, ranges: false))
         // Without a bitrate to measure by, ranges still mean a file.
         #expect(fromTheStart(1_811_415, bitrate: nil))
+        // A server that names the start knows best.
+        #expect(!fromTheStart(10_552_623, bitrate: nil, statedStart: 60))
+        #expect(!fromTheStart(1_811_415, full: 1_811_415, statedStart: 60))
+        #expect(fromTheStart(1_811_415, statedStart: 0))
     }
 
     @Test func theAddressSaysTheBitrateAskedFor() throws {

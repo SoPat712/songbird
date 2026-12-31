@@ -1404,6 +1404,11 @@ enum StreamResponse {
         response.value(forHTTPHeaderField: "X-Allstarr-Playback")?.lowercased() == "unplayable"
     }
 
+    /// Where in the song the answer begins, in seconds, from a server that says so.
+    static func statedStart(_ response: HTTPURLResponse) -> TimeInterval? {
+        response.value(forHTTPHeaderField: "X-Allstarr-Start-Seconds").flatMap(TimeInterval.init)
+    }
+
     /// A web page where the song should be: the sign-in page of a hotel's Wi-Fi, or a proxy's own error page. The
     /// server hasn't been reached, so it counts as a lost connection.
     static func isWebPage(_ response: HTTPURLResponse) -> Bool {
