@@ -12,8 +12,11 @@ struct ShareSongMenu: View {
 
     var body: some View {
         Menu {
-            Section { services.onAppear { links.load(track.id, accounts: accounts, factsStore: factsStore) } }
+            Section { services }
+            // The row that never changes: rows that trade places as the answer comes in count as appearing again, and
+            // a failed request would start the next one for as long as the menu is open.
             ShareLink(item: SongWords.text(track)) { Label("Song and Artist", systemImage: "textformat") }
+                .onAppear { links.load(track.id, accounts: accounts, factsStore: factsStore) }
         } label: {
             Label("Share", systemImage: "square.and.arrow.up")
         }
