@@ -45,11 +45,13 @@ struct LrclibOfferView: View {
 
     private func question(_ size: ControlSize) -> some View {
         VStack(spacing: 10) {
-            Text("Look for missing lyrics on lrclib.net? It gets the title, artist, album and length of each song without them.")
-                .font(.footnote)
-                .foregroundStyle(color.dimmed(0.6))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Look for lyrics on lrclib.net? It gets the title, artist, album and length of songs without timed lyrics."
+            )
+            .font(.footnote)
+            .foregroundStyle(color.dimmed(0.6))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             let layout =
                 dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
