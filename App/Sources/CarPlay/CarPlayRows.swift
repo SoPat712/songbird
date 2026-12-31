@@ -110,7 +110,7 @@ extension CarPlayContext {
     static var coversInRow: Int { Int(CPMaximumNumberOfGridImages) }
 
     func row(_ entry: CarPlayEntry) -> CarPlayRow {
-        let (picture, cover) = picture(entry.image, size: .row)
+        let (picture, cover) = picture(entry.image, of: entry.key, size: .row)
         let item = CPListItem(
             text: entry.title, detailText: entry.detail, image: picture, accessoryImage: nil,
             accessoryType: entry.opens ? .disclosureIndicator : .none
@@ -140,7 +140,7 @@ extension CarPlayContext {
     func tiles(_ heading: CarPlayHeading?, _ entries: [CarPlayEntry]) -> CarPlayRow {
         var elements: [CPListImageRowItemCondensedElement] = []
         let tiles = entries.map { entry in
-            let (picture, cover) = picture(entry.image, size: .tile)
+            let (picture, cover) = picture(entry.image, of: entry.key, size: .tile)
             let element = CPListImageRowItemCondensedElement(
                 image: picture ?? artwork.placeholder(.tile), imageShape: entry.isRound ? .circular : .roundedRectangle,
                 title: entry.title, subtitle: entry.detail, accessorySymbolName: nil)
@@ -158,7 +158,7 @@ extension CarPlayContext {
         let entries = Array(entries.prefix(Self.coversInRow))
         var elements: [CPListImageRowItemRowElement] = []
         let tiles = entries.map { entry in
-            let (picture, cover) = picture(entry.image, size: .cover)
+            let (picture, cover) = picture(entry.image, of: entry.key, size: .cover)
             let element = CPListImageRowItemRowElement(
                 image: picture ?? artwork.placeholder(.cover), title: entry.title, subtitle: entry.detail)
             element.isEnabled = entry.isEnabled
@@ -188,15 +188,17 @@ extension CarPlayContext {
     }
 
     /// What to show now, and the cover to load when that is only a placeholder. A cover already decoded shows at
-    /// once, so lists rebuilt by a refresh don't flicker.
-    func picture(_ image: CarPlayRowImage, size: CarPlayPictureSize) -> (UIImage?, CarPlayCover?) {
+    /// once, so lists rebuilt by a refresh don't flicker. `key` says whose cover it is when its address is missing.
+    func picture(
+        _ image: CarPlayRowImage, of key: CarPlayItemKey? = nil, size: CarPlayPictureSize
+    ) -> (UIImage?, CarPlayCover?) {
         let cover: CarPlayCover
         switch image {
         case .none: return (nil, nil)
         case .symbol(let name): return (UIImage(systemName: name), nil)
         case .category(let symbol, let color): return (artwork.categoryTile(symbol, color: color, size: size), nil)
         case .pastSearch: return (artwork.searchTile, nil)
-        case .artwork(let covers): cover = CarPlayCover(urls: covers)
+        case .artwork(let covers): cover = CarPlayCover(urls: covers, item: key?.libraryItem)
         case .mix(let summary):
             guard let connection = connection?.jellyfin, connection.isAllstarr else {
                 return (artwork.placeholder(size), nil)
@@ -212,5 +214,16 @@ extension CarPlayContext {
         }
         if let cached = artwork.cachedImage(for: cover, size: size) { return (cached, nil) }
         return (artwork.placeholder(size), cover)
+    }
+}
+
+extension CarPlayItemKey {
+    /// The server's item with a cover of its own; a mix is the app's.
+    fileprivate var libraryItem: String? {
+        switch self {
+        case .song(let id), .collection(.album, let id), .collection(.playlist, let id), .collection(.artist, let id):
+            id
+        case .collection: nil
+        }
     }
 }
