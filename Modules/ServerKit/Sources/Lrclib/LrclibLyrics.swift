@@ -95,7 +95,9 @@ public final class LrclibLyrics {
         defaults.set(setAside, forKey: Self.setAsideKey)
     }
 
-    private static func setAsideKey(_ itemID: String, _ accountID: UUID) -> String { "\(accountID.uuidString)|\(itemID)" }
+    private static func setAsideKey(_ itemID: String, _ accountID: UUID) -> String {
+        "\(accountID.uuidString)|\(itemID)"
+    }
 
     /// Drops what is held in memory, when the caches on the device are cleared.
     public func forget() {

@@ -186,11 +186,14 @@ struct LyricsfileReaderTests {
 
     @Test func refusesWhatIsTooLarge() {
         let word = "      - text: a\n        start_ms: 1000\n"
-        #expect(read(file(line: "text: \(String(repeating: "a", count: 400))", words: String(repeating: word, count: 400))) == nil)
+        #expect(
+            read(file(line: "text: \(String(repeating: "a", count: 400))", words: String(repeating: word, count: 400)))
+                == nil)
         let line = "- text: a\n  start_ms: 1000\n  words:\n  - text: a\n    start_ms: 1000\n"
         #expect(read("version: '1.0'\nlines:\n" + line) != nil)
         #expect(read("version: '1.0'\nlines:\n" + String(repeating: line, count: 2_000)) == nil)
-        #expect(read("version: '1.0'\nlines:\n" + line + "plain: |\n" + String(repeating: "  a\n", count: 200_000)) == nil)
+        #expect(
+            read("version: '1.0'\nlines:\n" + line + "plain: |\n" + String(repeating: "  a\n", count: 200_000)) == nil)
     }
 
     /// The last line's end, noted as an empty line, often lies past the song.

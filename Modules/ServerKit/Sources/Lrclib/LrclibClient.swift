@@ -156,7 +156,8 @@ actor LrclibClient {
         configuration.urlCache = nil
         configuration.httpMaximumConnectionsPerHost = 1
         configuration.timeoutIntervalForResource = 20
-        return URLSession(configuration: configuration.gatedByOfflineMode(), delegate: NoRedirects(), delegateQueue: nil)
+        return URLSession(
+            configuration: configuration.gatedByOfflineMode(), delegate: NoRedirects(), delegateQueue: nil)
     }()
 
     static let send: Transport = { request in
