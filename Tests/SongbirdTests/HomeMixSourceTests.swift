@@ -41,6 +41,7 @@ struct HomeMixSourceTests {
         #expect(known.supportsMixes)
         await model.prepare(connection: connection, source: known, capabilities: capabilities)
         #expect(model.storedMixes == [])
+        #expect(!known.makesOwnMixes)
 
         // And back: a server that stops keeping mixes shows the app's own again.
         await model.prepare(connection: connection, source: unknown)

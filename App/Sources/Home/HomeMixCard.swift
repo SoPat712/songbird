@@ -2,94 +2,6 @@ import DesignSystem
 import SongbirdModels
 import SwiftUI
 
-struct HomeMixCard: View {
-    let mix: Mix
-    let width: CGFloat
-    /// Lower than it is wide in a tablet's row of few mixes; otherwise the card is a square.
-    var height: CGFloat?
-    var isGridTile = false
-    let play: @MainActor () -> Void
-    @Environment(\.locale) private var locale
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
-    @State private var palette: ArtworkPalette?
-
-    private var coverURLs: [URL] {
-        // Songs' artwork first; a mix-level cover only when no song has art.
-        let songCovers = mix.tracks.compactMap(\.artworkURL)
-        return songCovers.isEmpty ? mix.coverURLs : songCovers
-    }
-    private var reason: String? { HomeFormatting.mixReason(mix.reason, title: mix.title) }
-
-    var body: some View {
-        card
-            .clipShape(.rect(cornerRadius: SongbirdRadius.cardLarge, style: .continuous))
-            .hoverEffect(.lift, isEnabled: isGridTile)
-            .task(id: coverURLs) {
-                palette = MixArtworkCache.knownPalette(for: coverURLs)
-                let loaded = await MixArtworkCache.palette(for: coverURLs)
-                guard !Task.isCancelled else { return }
-                palette = loaded
-            }
-    }
-
-    @ViewBuilder
-    private var card: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            infoPanel.padding(10)
-                .frame(width: width)
-                .frame(minHeight: height ?? width, alignment: .bottom)
-                .background {
-                    NavigationLink(value: AnyHashable(mix)) {
-                        HomeMixCardArtwork(urls: coverURLs)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHidden(true)
-                }
-        } else {
-            ZStack(alignment: .bottom) {
-                NavigationLink(value: AnyHashable(mix)) {
-                    HomeMixCardArtwork(urls: coverURLs)
-                        .frame(width: width, height: height ?? width)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHidden(true)
-                infoPanel.padding(10)
-            }
-            .frame(width: width, height: height ?? width)
-        }
-    }
-
-    private var infoPanel: some View {
-        HomeMixCardPanel(palette: palette) {
-            NavigationLink(value: AnyHashable(mix)) {
-                HomeMixCardText(
-                    title: mix.title, subtitle: HomeFormatting.mixMetadata(mix, locale: locale),
-                    isNarrow: usesTabletLayout && width < HomeMixCardText.narrowCard
-                )
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(
-                [mix.title, HomeFormatting.mixMetadata(mix, locale: locale), reason]
-                    .compactMap { $0 }.joined(separator: ", ")
-            )
-            .accessibilityHint("Open mix")
-
-            Button(action: play) {
-                HomeMixPlayIcon()
-            }
-            .buttonStyle(.plain)
-            .contentShape(.circle)
-            .disabled(mix.tracks.isEmpty)
-            .accessibilityLabel("Play \(mix.title)")
-        }
-    }
-}
-
 struct HomeStoredMixCard: View {
     let mix: HomeStoredMix
     let width: CGFloat
@@ -105,6 +17,8 @@ struct HomeStoredMixCard: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @State private var palette: ArtworkPalette?
 
+    /// A phone's card, with a lower panel.
+    private var isCompact: Bool { !usesTabletLayout && width < HomeMixCardText.narrowCard }
     private var metadata: String {
         "\(HomeFormatting.songCount(mix.summary.itemCount, locale: locale)) · \(HomeFormatting.duration(mix.summary.duration, locale: locale))"
     }
@@ -158,70 +72,40 @@ struct HomeStoredMixCard: View {
     }
 
     private var infoPanel: some View {
-        HomeMixCardPanel(palette: palette) {
+        HomeMixCardPanel(palette: palette, isCompact: isCompact) {
             HomeMixCardText(
-                title: mix.summary.name, subtitle: subtitle,
-                isNarrow: usesTabletLayout && width < HomeMixCardText.narrowCard
+                title: mix.summary.name, subtitle: subtitle, isNarrow: width < HomeMixCardText.narrowCard,
+                isCompact: isCompact
             )
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if mix.isReady {
                 if let play {
                     Button(action: play) {
-                        HomeMixPlayIcon(isLoading: isLoading)
+                        HomePlayGlyph(isLoading: isLoading, size: isCompact ? 36 : 44)
                     }
                     .buttonStyle(.plain)
                     .contentShape(.circle)
                     .disabled(isLoading)
                     .accessibilityLabel("Play \(mix.summary.name)")
                 } else {
-                    HomeMixPlayIcon(isLoading: isLoading)
+                    HomePlayGlyph(isLoading: isLoading, size: isCompact ? 36 : 44)
                 }
             }
         }
-    }
-}
-
-private struct HomeMixCardArtwork: View {
-    let urls: [URL]
-
-    private var covers: [URL] {
-        var seen: Set<URL> = []
-        return Array(urls.filter { seen.insert($0).inserted }.prefix(4))
-    }
-
-    var body: some View {
-        let covers = self.covers
-        GeometryReader { geometry in
-            if covers.count < 4 {
-                // One cover (often the mix's own drawn cover) fills the card; tiling it reads as a glitch.
-                ArtworkImage(url: covers.first, cornerRadius: 0)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(0..<2) { row in
-                        HStack(spacing: 0) {
-                            ForEach(0..<2) { column in
-                                ArtworkImage(url: covers[row * 2 + column], cornerRadius: 0)
-                                    .frame(width: geometry.size.width / 2, height: geometry.size.height / 2)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .accessibilityHidden(true)
     }
 }
 
 private struct HomeMixCardPanel<Content: View>: View {
     let palette: ArtworkPalette?
+    let isCompact: Bool
     let content: Content
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(palette: ArtworkPalette?, @ViewBuilder content: () -> Content) {
+    init(palette: ArtworkPalette?, isCompact: Bool, @ViewBuilder content: () -> Content) {
         self.palette = palette
+        self.isCompact = isCompact
         self.content = content()
     }
 
@@ -237,11 +121,11 @@ private struct HomeMixCardPanel<Content: View>: View {
         HStack(spacing: 10) {
             content
         }
-        .padding(.leading, 16)
+        .padding(.leading, isCompact ? 14 : 16)
         .padding(.trailing, 10)
         // Shows only once the words outgrow the panel's usual height: a name on two lines in large text touched its edges.
         .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 12 : 9)
-        .frame(maxWidth: .infinity, minHeight: 76)
+        .frame(maxWidth: .infinity, minHeight: isCompact ? 62 : 76)
         // Dark in light mode too: the words are white, and on light glass over a pale cover they were unreadable.
         .glassEffect(.regular.tint(tint), in: .rect(cornerRadius: SongbirdRadius.card))
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: palette)
@@ -251,7 +135,7 @@ private struct HomeMixCardPanel<Content: View>: View {
 }
 
 private struct HomeMixCardText: View {
-    /// A tablet's cards share a row and can be narrower than a phone's one.
+    /// A tablet's cards share a row and can be as narrow as a phone's.
     static let narrowCard: CGFloat = 300
 
     let title: String
@@ -259,18 +143,19 @@ private struct HomeMixCardText: View {
     /// Beside the play button a narrow card has room for a dozen letters: the name is a little smaller there and goes
     /// on in a second line, where it was cut off after its first word.
     var isNarrow = false
+    var isCompact = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title3) private var titleSize: CGFloat = 19
     @ScaledMetric(relativeTo: .title3) private var narrowTitleSize: CGFloat = 16
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: isCompact ? 1 : 3) {
             Text(title)
                 .font(.system(size: isNarrow ? narrowTitleSize : titleSize, weight: .heavy))
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : isNarrow ? 2 : 1)
                 .truncationMode(.tail)
             Text(subtitle)
-                .font(.footnote)
+                .font(isCompact ? .caption : .footnote)
                 .opacity(0.85)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
         }
@@ -280,39 +165,7 @@ private struct HomeMixCardText: View {
     }
 }
 
-private struct HomeMixPlayIcon: View {
-    var isLoading = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Group {
-            if isLoading {
-                LoadingDots(size: .small, color: .black)
-                    .transition(.opacity)
-            } else {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 18))
-                    .foregroundStyle(.black)
-                    .transition(.opacity)
-            }
-        }
-        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoading)
-        .frame(width: 44, height: 44)
-        .background(.white.opacity(0.92), in: .circle)
-        .shadow(color: .black.opacity(0.25), radius: 6, y: 4)
-        .accessibilityHidden(true)
-    }
-}
-
 private enum HomeMixCardPreviewData {
-    static let mix = Mix(
-        id: "heavy-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days",
-        tracks: (0..<17).map { index in
-            PlayableTrack(id: "rotation-\(index)", title: "Two Moons Over Ohio", artist: "Juno Reyes", duration: 184)
-        },
-        coverURLs: []
-    )
-
     static func storedMix(_ state: AllstarrMix.State = .ready, name: String = "Heavy Rotation") -> HomeStoredMix {
         HomeStoredMix(
             summary: AllstarrMix(
@@ -330,8 +183,8 @@ private enum HomeMixCardPreviewData {
     NavigationStack {
         ScrollView(.horizontal) {
             HStack(spacing: 14) {
-                HomeMixCard(mix: HomeMixCardPreviewData.mix, width: 300, play: {})
-                HomeStoredMixCard(mix: HomeMixCardPreviewData.storedMix(), width: 300, open: {})
+                HomeStoredMixCard(mix: HomeMixCardPreviewData.storedMix(), width: 232, open: {}, play: {})
+                HomeStoredMixCard(mix: HomeMixCardPreviewData.storedMix(), width: 300, open: {}, play: {})
             }
             .padding(20)
         }
@@ -341,7 +194,7 @@ private enum HomeMixCardPreviewData {
 #Preview("Mix cards · Grid", traits: .fixedLayout(width: 600, height: 400)) {
     NavigationStack {
         HStack(spacing: 16) {
-            HomeMixCard(mix: HomeMixCardPreviewData.mix, width: 266, isGridTile: true, play: {})
+            HomeStoredMixCard(mix: HomeMixCardPreviewData.storedMix(), width: 266, isGridTile: true, open: {}, play: {})
             HomeStoredMixCard(mix: HomeMixCardPreviewData.storedMix(), width: 266, isGridTile: true, open: {})
         }
         .padding(20)
@@ -365,14 +218,6 @@ private enum HomeMixCardPreviewData {
     NavigationStack {
         ScrollView {
             VStack(spacing: 16) {
-                HomeMixCard(
-                    mix: Mix(
-                        id: "long-title", title: "Heavy Rotation for Long Evenings by the Lake",
-                        reason: HomeMixCardPreviewData.mix.reason, tracks: HomeMixCardPreviewData.mix.tracks,
-                        coverURLs: []
-                    ),
-                    width: 350, play: {}
-                )
                 HomeStoredMixCard(
                     mix: HomeMixCardPreviewData.storedMix(name: "Heavy Rotation for Long Evenings by the Lake"),
                     width: 350, open: {}, play: {}

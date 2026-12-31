@@ -1,16 +1,19 @@
 import DesignSystem
+import PlaybackEngine
+import Player
 import SongbirdModels
 import SwiftUI
 
 /// An album in one of Home's album rows: its cover, title and artist.
 struct HomeAlbumTile: View {
     let album: AlbumSummary
+    var cover = ShelfCover.regular
 
     var body: some View {
         let title = MediaTitleFormatting.album(album.title)
         let artist = MediaTitleFormatting.artist(album.artist)
         NavigationLink(value: AnyHashable(album)) {
-            AlbumShelfTile(title: title, caption: artist) {
+            AlbumShelfTile(title: title, caption: artist, cover: cover) {
                 ArtworkImage(
                     url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
             }
@@ -54,6 +57,7 @@ struct HomeJumpBackInTile: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(title), \(subtitle)")
+        .modifier(SaysPlaying(item: item))
     }
 
     @ViewBuilder private var label: some View {
@@ -73,70 +77,42 @@ struct HomeJumpBackInTile: View {
         CoverTile(
             title: title, subtitle: subtitle, shortSubtitle: detail ?? subtitle, isRound: isArtist, layout: layout
         ) { corner in
-            ArtworkImage(url: artworkURL, cornerRadius: corner, placeholder: coverPlaceholder)
+            ArtworkImage(url: item.artworkURL, cornerRadius: corner, placeholder: coverPlaceholder)
         }
     }
 
     private var isArtist: Bool { if case .artist = item { true } else { false } }
 
+    /// Home's small row says only the name. With a line under it and an arrow after it most names were cut off.
     private var tile: some View {
-        HStack(spacing: 10) {
-            ArtworkImage(url: artworkURL, cornerRadius: 0, placeholder: coverPlaceholder)
+        HStack(spacing: 9) {
+            ArtworkImage(url: item.artworkURL, cornerRadius: 0, placeholder: coverPlaceholder)
                 .frame(width: artworkSize, height: artworkSize)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title)
-                    .font(
-                        usesTabletLayout
-                            ? .system(size: tabletTitleSize, weight: .semibold) : .footnote.weight(.semibold)
-                    )
-                    .foregroundStyle(.primary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                subtitleLine
-                    .font(usesTabletLayout ? .caption : .caption2)
-                    .foregroundStyle(.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 8 : 0)
-            RowChevron()
+                .overlay { HomePlayingMark(item: item) }
+            Text(title)
+                .font(
+                    usesTabletLayout ? .system(size: tabletTitleSize, weight: .semibold) : .footnote.weight(.semibold)
+                )
+                .foregroundStyle(.primary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 8 : 0)
         }
-        .padding(.trailing, 8)
+        .padding(.trailing, 10)
         .frame(maxWidth: .infinity, minHeight: artworkSize, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.control))
         .clipShape(.rect(cornerRadius: SongbirdRadius.control))
         .contentShape(.rect(cornerRadius: SongbirdRadius.control))
     }
 
-    private var artworkSize: CGFloat { height ?? (usesTabletLayout ? 60 : 56) }
+    private var artworkSize: CGFloat { height ?? (usesTabletLayout ? 60 : 58) }
 
     private var title: String {
         switch item {
         case .album(let album, _): MediaTitleFormatting.album(album.title)
         case .playlist(let playlist, _): playlist.name
         case .artist(let artist, _): MediaTitleFormatting.artist(artist.name)
-        }
-    }
-
-    private var artworkURL: URL? {
-        switch item {
-        case .album(let album, _): album.artworkURL
-        case .playlist(let playlist, _): playlist.artworkURL
-        case .artist(let artist, _): artist.artworkURL
-        }
-    }
-
-    /// The second line on one line: "Album · Yesterday" where that fits, otherwise what follows the dot. On Home's
-    /// narrow tiles it wrapped after "Album ·", leaving the kind on a line of its own.
-    @ViewBuilder private var subtitleLine: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            Text(subtitle)
-        } else if let detail {
-            ViewThatFits(in: .horizontal) {
-                Text(subtitle).lineLimit(1)
-                Text(detail).lineLimit(1)
-            }
-        } else {
-            Text(subtitle).lineLimit(1)
         }
     }
 
@@ -165,6 +141,60 @@ struct HomeJumpBackInTile: View {
         case .artist:
             String(localized: "Artist")
         }
+    }
+}
+
+extension JumpBackInItem {
+    var artworkURL: URL? {
+        switch self {
+        case .album(let album, _): album.artworkURL
+        case .playlist(let playlist, _): playlist.artworkURL
+        case .artist(let artist, _): artist.artworkURL
+        }
+    }
+
+    /// Whether the player's queue was started from it.
+    fileprivate func isSource(of context: QueueContext?) -> Bool {
+        switch self {
+        case .album(let album, _): context?.kind == .album && context?.id == album.id
+        case .playlist(let playlist, _): context?.kind == .playlist && context?.id == playlist.id
+        case .artist(let artist, _): context?.kind == .artist && context?.id == artist.id
+        }
+    }
+}
+
+/// Says with VoiceOver what the bars show.
+private struct SaysPlaying: ViewModifier {
+    let item: JumpBackInItem
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    func body(content: Content) -> some View {
+        let isPlaying = player?.isPlaying == true && item.isSource(of: player?.queue.context)
+        content.accessibilityValue(isPlaying ? String(localized: "Now playing") : "")
+    }
+}
+
+/// The bars over the cover of what is playing. A view of its own, so that a song starting or pausing doesn't draw the
+/// tiles again.
+private struct HomePlayingMark: View {
+    let item: JumpBackInItem
+    @Environment(PlayerController.self) private var player: PlayerController?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isPlaying = player?.isPlaying == true && item.isSource(of: player?.queue.context)
+        ZStack {
+            if isPlaying {
+                Image(systemName: "waveform")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.black.opacity(0.45))
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isPlaying)
+        .accessibilityHidden(true)
     }
 }
 
