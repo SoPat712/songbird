@@ -62,6 +62,8 @@ struct WideDetailColumns<Side: View, Content: View>: View {
                     ScrollView { side }
                         .scrollBounceBehavior(.basedOnSize)
                         .scrollIndicators(.hidden)
+                        // The colors behind it end softly beside it, under the songs, and not at its edge.
+                        .scrollClipDisabled()
                         .frame(width: widePage.sideColumnWidth)
                 }
                 content

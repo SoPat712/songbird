@@ -2,9 +2,8 @@ import DesignSystem
 import SwiftUI
 
 /// A row of choices above what they change: Search's All, Songs, Lyrics, Albums
-/// and Artists; New releases' kinds; the periods, years and layers of the Listening pages. One capsule each, 36
-/// points high inside a 44-point target, the chosen one in the accent and bold. The row scrolls sideways when the
-/// choices don't fit, and takes the side margin of the page it is on.
+/// and Artists; New releases' kinds; the periods, years and layers of the Listening pages. One of them is always
+/// chosen. The row scrolls sideways when the choices don't fit, and takes the side margin of the page it is on.
 struct FilterChips<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
@@ -16,33 +15,17 @@ struct FilterChips<Value: Hashable>: View {
     let title: (Value) -> String
     @Environment(\.widePage) private var widePage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .subheadline) private var fontSize: CGFloat = 14
 
     var body: some View {
         ScrollViewReader { row in
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(options, id: \.self) { option in
-                        let isSelected = option == selection
-                        Button {
+                        FilterChip(
+                            title: title(option), isSelected: option == selection, unselectedFill: unselectedFill
+                        ) {
                             withAnimation(animates && !reduceMotion ? SongbirdMotion.small : nil) { selection = option }
-                        } label: {
-                            Text(title(option))
-                                .font(.system(size: fontSize, weight: isSelected ? .bold : .semibold))
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 36)
-                                .foregroundStyle(isSelected ? SongbirdColor.onAccent : Color.primary)
-                                .background(isSelected ? SongbirdColor.accent : unselectedFill, in: .capsule)
-                                .frame(minHeight: 44)
-                                .contentShape(.capsule)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(title(option))
-                        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-                        // The 44-point target overlaps the rows above and below instead of pushing them away.
-                        // Large text fills that height, and the row would cut its edges off.
-                        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -4)
                     }
                 }
                 .padding(.horizontal, widePage?.margin ?? margin)
@@ -55,5 +38,34 @@ struct FilterChips<Value: Hashable>: View {
                 }
             }
         }
+    }
+}
+
+/// One capsule of such a row, 36 points high inside a 44-point target; chosen, it is in the accent and bold.
+struct FilterChip: View {
+    let title: String
+    let isSelected: Bool
+    var unselectedFill = Color(.secondarySystemBackground)
+    let choose: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var fontSize: CGFloat = 14
+
+    var body: some View {
+        Button(action: choose) {
+            Text(title)
+                .font(.system(size: fontSize, weight: isSelected ? .bold : .semibold))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .foregroundStyle(isSelected ? SongbirdColor.onAccent : Color.primary)
+                .background(isSelected ? SongbirdColor.accent : unselectedFill, in: .capsule)
+                .frame(minHeight: 44)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        // The 44-point target overlaps the rows above and below instead of pushing them away.
+        // Large text fills that height, and the row would cut its edges off.
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -4)
     }
 }

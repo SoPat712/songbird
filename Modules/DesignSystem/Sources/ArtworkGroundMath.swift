@@ -6,15 +6,19 @@ public enum ArtworkGroundShape: Hashable, Sendable {
     case upright
     /// A tablet's page, or a phone on its side: the words stand beside the cover, high up.
     case wide
-    /// A column of its own beside the songs, down to the foot of the page.
+    /// A column beside the songs, from the top of the screen to its foot. It is made a little wider than the column and is
+    /// gone where the songs' names begin: their quiet lines are too weak for a colored ground.
     case column
+
+    /// How far the last of a column's colors reach over its edge, in points.
+    public static let pastColumn: Double = 64
 
     /// The picture's size in pixels. It is drawn enlarged; there is no detail in it to lose.
     var pixels: (width: Int, height: Int) {
         switch self {
         case .upright: (201, 300)
         case .wide: (404, 235)
-        case .column: (180, 400)
+        case .column: (224, 400)
         }
     }
 
@@ -23,7 +27,7 @@ public enum ArtworkGroundShape: Hashable, Sendable {
         switch self {
         case .upright: (402, 600)
         case .wide: (808, 470)
-        case .column: (360, 810)
+        case .column: (448, 810)
         }
     }
 
@@ -52,6 +56,14 @@ public enum ArtworkGroundShape: Hashable, Sendable {
     /// shows a line.
     func opacity(at height: Double) -> Double {
         let gone = min(1, max(0, (height - solid) / (1 - solid)))
+        return 1 - gone * gone * (3 - 2 * gone)
+    }
+
+    /// How much of it shows this far across, from 0 at the left to 1 at the right.
+    func opacity(across part: Double) -> Double {
+        guard self == .column else { return 1 }
+        let solid = 0.7
+        let gone = min(1, max(0, (part - solid) / (1 - solid)))
         return 1 - gone * gone * (3 - 2 * gone)
     }
 
@@ -109,6 +121,7 @@ enum ArtworkGroundMath {
         // Every eighth row and column takes its color from the cover, the ones between from those: the flow is slower.
         let step = 8
         let columns = (width - 1) / step + 2
+        let across = (0..<width).map { shape.opacity(across: Double($0) / Double(width - 1)) }
         func colors(row: Int) -> [RGB] {
             let down = Double(row) / Double(height - 1)
             let y = crop.y.lowerBound + min(1, down) * (crop.y.upperBound - crop.y.lowerBound)
@@ -128,8 +141,9 @@ enum ArtworkGroundMath {
                 below = colors(row: row + step)
             }
             let down = Double(row % step) / Double(step)
-            let opacity = shape.opacity(at: Double(row) / Double(height - 1))
+            let atRow = shape.opacity(at: Double(row) / Double(height - 1))
             for column in 0..<width {
+                let opacity = atRow * across[column]
                 let left = column / step
                 let along = Double(column % step) / Double(step)
                 let color = mixed(

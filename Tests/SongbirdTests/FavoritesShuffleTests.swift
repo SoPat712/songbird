@@ -119,19 +119,23 @@ struct FavoritesShuffleTests {
         #expect(FavoritesSort.choices(for: [(String, LibraryTrack?)]()) { $0.1 } == [.title, .artist, .album])
     }
 
-    /// The saved list (offline, and the quick copy) keeps both dates; one saved by an earlier build has neither
-    /// and still opens.
+    /// The saved list (offline, and the quick copy) keeps both dates and the genres; one saved by an earlier build
+    /// has none of them and still opens.
     @Test func aSavedFavoriteKeepsItsDatesAndAnOlderSavedOneStillOpens() throws {
-        let saved = try JSONEncoder().encode(song("a", "A", favorited: day(3), added: day(1)).snapshot)
+        var favorite = song("a", "A", favorited: day(3), added: day(1))
+        favorite.genres = ["Folk"]
+        let saved = try JSONEncoder().encode(favorite.snapshot)
         let restored = LibraryTrack(snapshot: try JSONDecoder().decode(CachedSong.self, from: saved))
         #expect(restored.favoritedAt == day(3))
         #expect(restored.dateAdded == day(1))
+        #expect(restored.genres == ["Folk"])
         var fields = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
         fields["favoritedAt"] = nil
         fields["dateAdded"] = nil
+        fields["genres"] = nil
         let older = LibraryTrack(
             snapshot: try JSONDecoder().decode(CachedSong.self, from: JSONSerialization.data(withJSONObject: fields)))
         #expect(older.id == "a")
-        #expect(older.favoritedAt == nil && older.dateAdded == nil)
+        #expect(older.favoritedAt == nil && older.dateAdded == nil && older.genres.isEmpty)
     }
 }

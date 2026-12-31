@@ -1397,6 +1397,7 @@ struct DebugFixtureScreen: View {
             case "fixture-approve-device": ApproveDeviceFixtureScreen(query: route.query)
             case "fixture-add-songs", "fixture-playlist-end", "fixture-add-to-playlist":
                 PlaylistAddingFixtureScreen(route: route.name, query: route.query)
+            case "fixture-genres": GenreFilterFixtureScreen(query: route.query)
             case "fixture-search": SearchStartFixtureScreen(query: route.query)
             case "fixture-home": HomeFixtureScreen(showsMadeForYouList: false, query: route.query)
             case "fixture-for-you": ForYouFixtureScreen()

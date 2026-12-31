@@ -54,6 +54,8 @@ struct EngineTestSourceSpec: Sendable {
         case constant(Float)
         case sine(frequency: Double, amplitude: Float)
         case ramp
+        /// Several tones at once that are never louder than `sum` together.
+        case tones([Double], sum: Float)
 
         func sample(at frame: AVAudioFramePosition) -> Float {
             switch self {
@@ -63,6 +65,9 @@ struct EngineTestSourceSpec: Sendable {
                 amplitude * Float(sin(2 * .pi * frequency * Double(frame) / 44_100))
             case .ramp:
                 Float(Double(frame) / 1_000_000)
+            case .tones(let frequencies, let sum):
+                sum / Float(frequencies.count)
+                    * Float(frequencies.reduce(0) { $0 + sin(2 * .pi * $1 * Double(frame) / 44_100) })
             }
         }
     }

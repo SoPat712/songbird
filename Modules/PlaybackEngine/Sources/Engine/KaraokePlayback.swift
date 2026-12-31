@@ -388,10 +388,39 @@ final class KaraokePlayback {
         stemCache[id] = nil
     }
 
+    /// Whether songs are being split. While a model loads they play as they are, or wait.
+    var isSplitting: Bool { enabled && state == .ready && !waitsForForeground && separator != nil }
+
+    /// Whether the stems of a source that waits for its turn cover its next seconds, so that the song goes over to it
+    /// without a hold.
+    func hasSplit(
+        _ song: EngineSong, graph: AudioGraph, at frame: AVAudioFramePosition, seconds: TimeInterval
+    ) -> Bool {
+        let rate = graph.format.sampleRate
+        let base = Int((song.basePosition * rate).rounded())
+        let played = Int(song.played(at: frame))
+        guard let run = stemCache[song.stemsID]?.run(from: base + played) else { return false }
+        let through = run.through - base
+        return through >= played + Int(rate * seconds)
+            || (song.snapshot.ended && through >= Int(song.snapshot.generated))
+    }
+
+    func isJoining(_ song: EngineSong) -> Bool { joiningSong === song }
+
+    /// The song goes on from the source that was opening for it. The stems split from that one take the place of the old
+    /// one's, which would sing the old recording over it. A song karaoke hadn't joined yet is still joined as it plays.
+    func sourceChanged(to song: EngineSong, joins: Bool) {
+        let stems = stemCache.removeValue(forKey: song.stemsID)
+        recordingChanged(ofTrackID: song.track.id)
+        song.waitingStems = nil
+        stemCache[song.stemsID] = stems
+        if joins { joiningSong = song }
+    }
+
     func retainSongs(_ songs: [EngineSong]) {
         let identities = Set(songs.map(ObjectIdentifier.init))
-        let tracks = Set(songs.map(\.track.id))
-        stemCache = stemCache.filter { tracks.contains($0.key) }
+        let kept = Set(songs.map(\.stemsID))
+        stemCache = stemCache.filter { kept.contains($0.key) }
         for key in Array(sessions.keys) where !identities.contains(key) {
             sessions.removeValue(forKey: key)?.cancel()
             reservedThrough.removeValue(forKey: key)
@@ -428,10 +457,11 @@ final class KaraokePlayback {
             // Stems already split for this song play from the cache; separation picks up where they end. A seek starts
             // the song's frames at zero, so the cache keeps frames from the song's start and each timeline moves them.
             let base = Int((song.basePosition * graph.format.sampleRate).rounded())
-            let cached = stemCache[song.track.id]?.run(from: base + through).map { run in
+            let cached = stemCache[song.stemsID]?.run(from: base + through).map { run in
                 (segments: run.segments.map { $0.moved(by: -base) }, through: run.through - base)
             }
             let trackID = song.track.id
+            let stemsID = song.stemsID
             let changes = recordingChanges[trackID]
             // Only enabling karaoke during playback joins the plain mix; seeks hold for full cancellation.
             session = KaraokeSongStream(
@@ -450,7 +480,7 @@ final class KaraokePlayback {
                     active.pending.append(stems)
                     active.separatedThrough = stems.end
                     if self.recordingChanges[trackID] == changes {
-                        self.stemCache[trackID, default: KaraokeStemCache()].add(stems.moved(by: base))
+                        self.stemCache[stemsID, default: KaraokeStemCache()].add(stems.moved(by: base))
                     }
                 }
                 self.schedule(song, graph: graph, at: graph.frame)
@@ -491,7 +521,7 @@ final class KaraokePlayback {
 
     func schedule(_ song: EngineSong, graph: AudioGraph, at frame: AVAudioFramePosition) {
         let identity = ObjectIdentifier(song)
-        guard let session = sessions[identity], let start = song.startFrame else { return }
+        guard song.waitingStems == nil, let session = sessions[identity], let start = song.startFrame else { return }
         let coverage = scheduledStems[identity, default: KaraokeScheduledStems()]
         scheduledStems[identity] = coverage
         let minimum = max(Int(song.played(at: frame)), reservedThrough[identity] ?? session.origin)

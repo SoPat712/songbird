@@ -62,11 +62,14 @@ public struct LibraryTrack: Identifiable, Hashable, Sendable {
     public var dateAdded: Date?
     /// The server said that it has lyrics for the song. A Subsonic server's lists never do.
     public var hasLyrics: Bool
+    /// The genres as the server spells them. Jellyfin sends them only to the lists that ask (the favorites and
+    /// playlists do), and allstarr may have none for a song it streams.
+    public var genres: [String]
 
     /// Creates a library song; explicitness is unknown until supplied by the server.
     public init(
         track: PlayableTrack, playCount: Int = 0, isFavorite: Bool = false, featuring: [String] = [],
-        hasLyrics: Bool = false,
+        hasLyrics: Bool = false, genres: [String] = [],
         isExplicit: Bool? = nil, favoritedAt: Date? = nil, dateAdded: Date? = nil
     ) {
         self.track = track
@@ -77,6 +80,7 @@ public struct LibraryTrack: Identifiable, Hashable, Sendable {
         self.favoritedAt = favoritedAt
         self.dateAdded = dateAdded
         self.hasLyrics = hasLyrics
+        self.genres = genres
     }
 }
 
