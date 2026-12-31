@@ -136,9 +136,9 @@ private struct HomePlayNowTile: View {
         .padding(EdgeInsets(top: 9, leading: 13, bottom: 11, trailing: 9))
         .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
         .background {
-            CoverGroundView(url: card.artworkURL, ground: .card)
-                // Without a cover, and until its colors are there.
-                .background(Color(red: 0.23, green: 0.23, blue: 0.26))
+            // Shows without a cover, and until its colors are there. The view of them has no size of its own then.
+            Color(red: 0.23, green: 0.23, blue: 0.26)
+                .overlay { CoverGroundView(url: card.artworkURL, ground: .card) }
         }
         .clipShape(.rect(cornerRadius: SongbirdRadius.playCard, style: .continuous))
         .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: SongbirdRadius.playCard))
