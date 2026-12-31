@@ -181,7 +181,9 @@ private final class CoverGrounds {
 
     private init() { pictures.countLimit = 24 }
 
-    func known(_ ground: CoverGround, of url: URL) -> CGImage? { pictures.object(forKey: Key(url: url, ground: ground)) }
+    func known(_ ground: CoverGround, of url: URL) -> CGImage? {
+        pictures.object(forKey: Key(url: url, ground: ground))
+    }
 
     func picture(_ ground: CoverGround, of url: URL) async -> CGImage? {
         if let known = known(ground, of: url) { return known }

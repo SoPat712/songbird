@@ -17,7 +17,8 @@ extension JellyfinLibrary {
     public func homeAlbums() async throws -> HomeAlbums {
         async let newest = albums(sort: .recentlyAdded, startIndex: 0, limit: 12).albums
         async let played = try? mostPlayedItems()
-        return HomeAlbums(recentlyAdded: try await newest, mostPlayed: mostPlayedAlbums(in: await played ?? [], limit: 12))
+        return HomeAlbums(
+            recentlyAdded: try await newest, mostPlayed: mostPlayedAlbums(in: await played ?? [], limit: 12))
     }
 
     /// Jellyfin counts plays for songs only, so an album's are those of its songs added up.

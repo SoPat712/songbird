@@ -43,7 +43,9 @@ struct HomePlayNowCardTests {
     }
 
     @Test func offlineTheCardsPlayWhatIsOnTheDevice() {
-        let here = [track("a1", album: "new", number: 2), track("a2", album: "new", number: 1), track("b1", album: "old")]
+        let here = [
+            track("a1", album: "new", number: 2), track("a2", album: "new", number: 1), track("b1", album: "old"),
+        ]
         let cards = HomePlayNowCard.cardsOnPhone(
             mixes: [mix(songs: 4)],
             playNow: HomePlayNow(songTotal: 900, favorites: .init(count: 40), notHeardLately: .init(albumIDs: ["old"])),
