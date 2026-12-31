@@ -60,7 +60,6 @@ struct LibraryCategoryTile: View {
         .frame(minHeight: 58, maxHeight: .infinity)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.card))
         .contentShape(.rect(cornerRadius: SongbirdRadius.card))
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: SongbirdRadius.card))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(count.map { "\(title), \($0.formatted())" } ?? title)
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: count)

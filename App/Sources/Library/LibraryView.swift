@@ -183,6 +183,7 @@ struct LibraryLandingContent: View {
                 )
             }
             .accessibilityLabel(categoryLabel(String(localized: "Favorites"), count: counts.savedSongs))
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: SongbirdRadius.card))
             .contextMenu { PinMenuItems(pin: .favorites) }
             category(.onDevice, symbol: "arrow.down.circle.fill", count: downloadedSongs)
         }

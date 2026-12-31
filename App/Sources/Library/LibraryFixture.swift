@@ -41,11 +41,14 @@ struct LibraryFixtureScreen: View {
     }
 
     private static let albums = [
-        AlbumSummary(id: "half-moon-bay", title: "Half Moon Bay", artist: "The Tidelines",
+        AlbumSummary(
+            id: "half-moon-bay", title: "Half Moon Bay", artist: "The Tidelines",
             artworkURL: SampleCovers.url("Half Moon Bay")),
-        AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes",
+        AlbumSummary(
+            id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes",
             artworkURL: SampleCovers.url("Paper Moons")),
-        AlbumSummary(id: "ember-season", title: "Ember Season", artist: "The Lantern Choir",
+        AlbumSummary(
+            id: "ember-season", title: "Ember Season", artist: "The Lantern Choir",
             artworkURL: SampleCovers.url("Ember Season")),
     ]
 }

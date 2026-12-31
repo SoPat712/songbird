@@ -68,7 +68,9 @@ final class PinPlayback {
                     isOffline
                     ? await Self.onPhone(pin, accountID: accountID)
                     : try await Self.onServer(pin, connection: accounts.currentMusicConnection)
-                guard accountID == accounts.currentAccountId, player.playbackRequestToken == requestToken else { return }
+                guard accountID == accounts.currentAccountId, player.playbackRequestToken == requestToken else {
+                    return
+                }
                 guard !songs.tracks.isEmpty else {
                     failure = isOffline ? Self.notOnPhone(pin) : Self.empty(pin)
                     return
@@ -87,7 +89,9 @@ final class PinPlayback {
                         message: String(localized: "Try again. Songs already loaded can keep playing."))
                 }
             } catch {
-                guard accountID == accounts.currentAccountId, player.playbackRequestToken == requestToken else { return }
+                guard accountID == accounts.currentAccountId, player.playbackRequestToken == requestToken else {
+                    return
+                }
                 failure = Self.notLoaded(pin)
             }
         }
