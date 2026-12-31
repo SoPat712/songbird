@@ -54,6 +54,45 @@ struct AllstarrSearchStreamTests {
         #expect(await probe.finished == 1)
     }
 
+    /// A busy server ends its answer with one song while most services have yet to say anything.
+    @Test func aThinAnswerIsFollowedByASecondOne() async {
+        let second = """
+            {"revision":1,"providers":["quick"],"items":[]}
+            {"revision":2,"done":true,"providers":["quick","faint"],\(Self.songs("a", "b", "c", "d", "e", "f"))}
+            """
+        let (snapshots, asked) = await Self.answers([Self.thin, second])
+        #expect(asked == 2)
+        // The first song stays while the second answer has less, and the search isn't over before that one is.
+        #expect(snapshots.map(\.items.count) == [1, 6])
+        #expect(snapshots.map(\.done) == [false, true])
+        #expect(snapshots.map(\.revision) == [4, 6])
+    }
+
+    @Test(arguments: [nil, #"{"revision":1,"done":true,"late":["faint","slow","slower"]}"#])
+    func aSecondAnswerWithLessLeavesTheFirst(second: String?) async {
+        let (snapshots, asked) = await Self.answers([Self.thin, second])
+        #expect(asked == 2)
+        #expect(snapshots.map { $0.items.map(\.id) } == [["song-ext-a"], ["song-ext-a"]])
+        #expect(snapshots.map(\.done) == [false, true])
+        #expect(snapshots.last?.late == ["faint", "slow", "slower"])
+    }
+
+    @Test func aFullAnswerIsTheOnlyOne() async {
+        let full =
+            #"{"revision":1,"done":true,"providers":["quick"],"late":["slow","slower"],"#
+            + Self.songs("a", "b", "c", "d", "e") + "}"
+        let few = #"{"revision":1,"done":true,"providers":["quick","faint"],"late":["slow"],"# + Self.songs("a") + "}"
+        for only in [full, few] {
+            let (snapshots, asked) = await Self.answers([only, Self.thin])
+            #expect(asked == 1)
+            #expect(snapshots.map(\.done) == [true])
+        }
+        // Who doesn't ask for a second look gets the thin answer as it is.
+        let (snapshots, asked) = await Self.answers([Self.thin, full], looksTwice: false)
+        #expect(asked == 1)
+        #expect(snapshots.map(\.done) == [true])
+    }
+
     @Test func oldServersAndPlainJellyfinLabelNothingWithoutADescribedLibrary() throws {
         let library = SearchHit.artist(ArtistSummary(id: "library", name: "Moon"))
         let streamed = SearchHit.artist(ArtistSummary(id: "ext-artist", name: "Moon"))
@@ -358,6 +397,42 @@ struct AllstarrSearchStreamTests {
         serverVersion: "test", apiVersion: 2, features: ["search": true],
         library: .init(id: "jellyfin", name: "Jellyfin", iconUrl: "/allstarr/v1/providers/jellyfin/icon", glyphUrl: nil)
     )
+
+    private static let thin =
+        #"{"revision":4,"done":true,"providers":["quick"],"late":["faint","slow","slower"],"# + songs("a") + "}"
+
+    private static func songs(_ ids: String...) -> String {
+        let hits = ids.map { id in
+            #"{"track":{"id":"trk_\#(id)","aliases":["ext-\#(id)"],"isExternal":true,"title":"Moon","artists":[],"#
+                + #""externalIds":{},"durationMs":60000,"saved":false,"playCount":0,"keep":{"state":"none"},"#
+                + #""lyrics":{"available":false}}}"#
+        }
+        .joined(separator: ",")
+        return #""items":[\#(hits)],"sections":{"songs":[\#(hits)]}"#
+    }
+
+    /// What a search delivers when the server answers with these in turn (nil: it fails), and how often it was asked.
+    private static func answers(
+        _ answers: [String?], looksTwice: Bool = true
+    ) async -> (snapshots: [RankedSearchSnapshot], asked: Int) {
+        let probe = SearchStreamProbe()
+        let server = ServerTestSession { request in
+            guard request.url?.path(percentEncoded: false) == "/allstarr/v1/search" else {
+                return (try streamTestHTTPResponse(request), Data(#"{"Items":[]}"#.utf8))
+            }
+            await probe.record(request)
+            guard let answer = answers[await probe.requests.count - 1] else {
+                return (try streamTestHTTPResponse(request, status: 503), Data())
+            }
+            return (try streamTestHTTPResponse(request, contentType: "application/x-ndjson"), Data(answer.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        await AllstarrSearchStream(
+            connection: streamTestConnection(server), session: server.session, secondLookPause: .zero
+        )
+        .search("moon", capabilities: capabilities, looksTwice: looksTwice) { await probe.receive($0) }
+        return (await probe.snapshots, await probe.requests.count)
+    }
 
     /// A service artist hit, opening by its older `ext-` id.
     private static func artist(_ name: String) -> String {

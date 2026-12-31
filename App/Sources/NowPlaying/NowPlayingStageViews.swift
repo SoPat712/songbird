@@ -39,6 +39,7 @@ struct NowPlayingStageControls: View, Equatable {
     let onQueue: @MainActor () -> Void
     var onWrongLyrics: (@MainActor () -> Void)? = nil
     var onAdjustTiming: (@MainActor () -> Void)? = nil
+    var lrclib: NowPlayingLrclibSwitch? = nil
     /// The height of the two rows, which the page makes room for.
     var onHeightChange: @MainActor (CGFloat) -> Void = { _ in }
     private static let uprightDrop: CGFloat = 8
@@ -51,7 +52,7 @@ struct NowPlayingStageControls: View, Equatable {
             && lhs.supportsLyrics == rhs.supportsLyrics && lhs.hasLyrics == rhs.hasLyrics && lhs.track == rhs.track
             && lhs.liesSideways == rhs.liesSideways && lhs.color == rhs.color
             && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
-            && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
+            && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil) && lhs.lrclib?.isOn == rhs.lrclib?.isOn
     }
 
     @Environment(PlayerController.self) private var player: PlayerController?
@@ -173,10 +174,16 @@ struct NowPlayingStageControls: View, Equatable {
 
     @ViewBuilder private var lyricsButton: some View {
         if supportsLyrics {
+            // A song without lyrics has none to make larger.
             let label =
-                showsLyrics ? String(localized: "Lyrics on, change their size") : String(localized: "Show Lyrics")
+                !showsLyrics
+                ? String(localized: "Show Lyrics")
+                : hasLyrics ? String(localized: "Lyrics on, change their size") : String(localized: "Lyrics")
             modeButton(systemImage: "quote.bubble", selected: showsLyrics, label: label, action: onLyrics)
-                .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
+                .modifier(
+                    NowPlayingLyricsButtonActions(
+                        onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming, lrclib: lrclib)
+                )
                 .disabled(!hasLyrics)
                 .background {
                     // The shortcut is on a button of its own: one with a shortcut that was disabled from the start, on

@@ -324,6 +324,10 @@ struct LyricsView: View {
     var trailingInset: CGFloat = 0
     /// Room above the first line on phones, where the up-next card stands after a switch.
     var topInset: CGFloat = 0
+    /// A line was held, by its place in the lyrics; nil where holding one does nothing.
+    var onHoldLine: (@MainActor (Int) -> Void)?
+    /// The finger on the lyrics stopped them coasting, and rests there to read.
+    @State private var caughtMomentum = false
 
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.lyricsArtworkPalette) private var artworkPalette
@@ -455,7 +459,8 @@ struct LyricsView: View {
                 lyrics: lyrics, position: position, onSeek: onSeek, writtenBy: writtenBy,
                 onBrowsingChange: onBrowsingChange, onScroll: onScroll, onEmptySpaceTap: onEmptySpaceTap,
                 controlsOverlayHeight: controlsOverlayHeight,
-                reveal: reveal, loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset
+                reveal: reveal, loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset,
+                onHoldLine: onHoldLine
             )
         } else {
             currentRenderer
@@ -594,7 +599,8 @@ struct LyricsView: View {
                         .contentShape(.rect)
                         .onTapGesture { onEmptySpaceTap() }
                 }
-                .onScrollPhaseChange { _, phase in
+                .onScrollPhaseChange { old, phase in
+                    if phase == .tracking { caughtMomentum = old == .decelerating }
                     scrollIsIdle = phase == .idle
                     userIsScrolling = phase == .tracking || phase == .interacting
                     switch phase {
@@ -1204,8 +1210,12 @@ struct LyricsView: View {
                 .hoverEffect(.highlight, isEnabled: isTabletLayout)
             } else {
                 content
+                    .gesture(LyricsLineHold(isEnabled: onHoldLine != nil) { hold(row.index) })
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(row.accessibilityLabel(translation: translation))
+                    .accessibilityActions {
+                        if let onHoldLine { Button("Share as a Picture") { onHoldLine(row.index) } }
+                    }
             }
         }
         .modifier(
@@ -1430,6 +1440,12 @@ struct LyricsView: View {
         }
         return contrast.lineOpacity(
             isActive ? (isBackground ? 0.8 : 1) : (isBackground ? 0.3 : LyricsStyle.inactiveOpacity))
+    }
+
+    private func hold(_ line: Int) {
+        guard !caughtMomentum else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        onHoldLine?(line)
     }
 
     private func isSungAlong(_ row: LyricsRow, currentIndex: Int?) -> Bool {
@@ -2459,7 +2475,6 @@ private struct LyricsLineText: View {
             }
     }
 
-    @ViewBuilder
     private func sweepContent(at date: Date, layout: Text.Layout, origin: CGPoint) -> some View {
         // Under the Core Animation sweep a line stands still whatever the time is. Asking for the time all the same
         // built every line of the song again each time the player renewed its clock, twice a second.
@@ -3314,14 +3329,7 @@ struct LyricsRow: Identifiable {
         }
     }
 
-    static func singerLabel(for singer: String?) -> String? {
-        guard let singer = singer?.trimmingCharacters(in: .whitespacesAndNewlines), singer.count > 2,
-            singer.range(of: #"^(v|voice|singer)?\s*\d+$"#, options: [.regularExpression, .caseInsensitive]) == nil
-        else {
-            return nil
-        }
-        return singer
-    }
+    static func singerLabel(for singer: String?) -> String? { LyricsVoiceSides.name(of: singer) }
 }
 
 struct LyricsGroup: Identifiable {
@@ -3393,9 +3401,8 @@ struct LyricsPresentation {
         let interludesByLine = Dictionary(uniqueKeysWithValues: interludes.map { ($0.followingLineIndex, $0) })
         var groups: [LyricsGroup] = []
         var groupIDs: [Int: Int] = [:]
-        var singerSides: [String: Bool] = [:]
+        var sides = LyricsVoiceSides()
         var previousSinger: String?
-        var isTrailing = false
 
         for (index, line) in lyrics.lines.enumerated() {
             guard !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
@@ -3409,14 +3416,7 @@ struct LyricsPresentation {
                 groups[lastIndex].backgrounds.append(row)
                 groupIDs[index] = groups[lastIndex].id
             } else {
-                if let singer = line.singer {
-                    if let side = singerSides[singer] {
-                        isTrailing = side
-                    } else {
-                        isTrailing = singerSides.count.isMultiple(of: 2) == false
-                        singerSides[singer] = isTrailing
-                    }
-                }
+                let isTrailing = sides.isTrailing(for: line.singer)
                 let showsSinger = line.singer != nil && line.singer != previousSinger
                 groups.append(LyricsGroup(lead: row, isTrailing: isTrailing, showsSinger: showsSinger))
                 groupIDs[index] = index
@@ -3471,7 +3471,8 @@ struct LyricsPresentation {
         if let current = timeline.currentLineIndex(at: position) { return current }
         // A short silent gap keeps its outgoing lead until the next handoff.
         guard firstUpcomingLead(at: position) != nil else { return nil }
-        return groups.last { ($0.lead.line.start ?? .infinity) <= position }?.lead.index
+        return timeline.lastLeadIndex(at: position)
+            ?? groups.last { ($0.lead.line.start ?? .infinity) <= position }?.lead.index
     }
 
     func scrollID(at position: TimeInterval) -> LyricsScrollID? {

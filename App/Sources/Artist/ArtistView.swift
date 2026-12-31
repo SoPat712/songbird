@@ -27,6 +27,8 @@ struct ArtistView: View {
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         let artist = model.detail?.summary ?? summary
         let follow = followAction(artist: place?.whole ?? artist, source: source, connection: connection?.jellyfin)
+        // At one service the pin is still the artist's, and not that service's part of them.
+        let pins = place.map { PagePins(.artist($0.whole)) } ?? PagePins(.artist(artist), openedAs: .artist(summary))
         // Offline the page is what the phone kept of the artist, and only the songs on the phone play.
         let isOffline = OfflinePages.isOffline(accounts: accounts)
         let onPhone = isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil
@@ -52,6 +54,10 @@ struct ArtistView: View {
                 playbackTask?.cancel()
                 player.startRadio(artist: artist)
             },
+            // With allstarr's follow, that is the artist's favorite control: allstarr follows every favourited artist,
+            // from any app, so a star would be the same action twice.
+            favorite: follow == nil ? favoriteAction(source: source) : nil,
+            pins: pins.isOffered(by: accounts) ? pins : nil,
             playTopSong: { index in
                 guard currentSource == source, openedSource == source,
                     let detail = model.detail, detail.topSongs.indices.contains(index)
@@ -90,6 +96,7 @@ struct ArtistView: View {
                         artist: artist, shelf: shelf, albums: albums, source: source, isAtService: place != nil))
             },
             showSongs: { showSongs(artist, source: source, isOffline: isOffline) },
+            findSong: { showSongs(artist, source: source, isOffline: isOffline, findsAtOnce: true) },
             retry: {
                 guard currentSource == source, openedSource == source else { return }
                 playbackTask?.cancel()
@@ -109,46 +116,6 @@ struct ArtistView: View {
         .environment(\.pageService, place?.streamed)
         .environment(\.onPhoneIndex, onPhone)
         .songSelectionHost(selection, songs: Array((model.detail?.topSongs ?? []).prefix(5)))
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showSongs(artist, source: source, isOffline: isOffline, findsAtOnce: true)
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                }
-                .tint(nil)
-                .disabled(model.detail == nil)
-                .accessibilityLabel("Find a song by \(MediaTitleFormatting.artist(artist.name))")
-            }
-            // With allstarr's follow, the Follow button is the artist's favorite control: allstarr follows every favourited artist,
-            // from any app, so a separate Add to Favorites would be the same action twice.
-            if follow == nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            Task {
-                                guard currentSource == source, openedSource == source else { return }
-                                await model.toggleFavorite()
-                            }
-                        } label: {
-                            Label(
-                                model.detail?.isFavorite == true
-                                    ? String(localized: "Unfavorite") : String(localized: "Favorite"),
-                                systemImage: model.detail?.isFavorite == true ? "star.slash" : "star"
-                            )
-                        }
-                        .disabled(model.detail == nil || model.isSavingFavorite || model.isLoading)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .frame(minWidth: 44, minHeight: 44)
-                            .accessibilityHidden(true)
-                    }
-                    // The page's accent would color the dots; a bar button takes its color from the photo under it.
-                    .tint(nil)
-                    .accessibilityLabel("More artist actions")
-                }
-            }
-        }
         .alert(
             "Artist",
             isPresented: Binding(
@@ -240,6 +207,18 @@ struct ArtistView: View {
 
     private var currentSource: LibrarySourceID {
         accounts.currentLibrarySource
+    }
+
+    private func favoriteAction(source: LibrarySourceID) -> ArtistFavoriteAction {
+        ArtistFavoriteAction(
+            isFavorite: model.detail?.isFavorite == true,
+            isBusy: model.detail == nil || model.isSavingFavorite || model.isLoading,
+            toggle: {
+                Task {
+                    guard currentSource == source, openedSource == source else { return }
+                    await model.toggleFavorite()
+                }
+            })
     }
 
     private func followAction(
@@ -354,33 +333,18 @@ extension EnvironmentValues {
 
 struct ArtistFollowButton: View {
     let action: ArtistFollowAction
-    var minHeight: CGFloat = 44
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action.toggle) {
-            HStack(spacing: 6) {
-                if action.isFollowing {
-                    Image(systemName: "checkmark")
-                        .font(.subheadline.weight(.heavy))
-                        .transition(.scale(scale: 0.5).combined(with: .opacity))
-                        .accessibilityHidden(true)
-                }
-                Text(action.isFollowing ? String(localized: "Following") : String(localized: "Follow"))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
-            }
+            DetailButtonLabel(
+                text: action.isFollowing ? String(localized: "Following") : String(localized: "Follow"),
+                systemImage: action.isFollowing ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.plus"
+            )
+            .contentTransition(.symbolEffect(.replace))
             .animation(reduceMotion ? nil : SongbirdMotion.small, value: action.isFollowing)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, minHeight: minHeight)
-            .background(Color(.secondarySystemBackground), in: .capsule)
-            .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .detailButton()
         .disabled(action.isBusy)
         .accessibilityLabel(
             action.isFollowing ? String(localized: "Following artist") : String(localized: "Follow artist")

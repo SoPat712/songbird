@@ -1,4 +1,5 @@
 import AVFAudio
+import AudioToolbox
 import Darwin
 import Foundation
 import Synchronization
@@ -7,12 +8,18 @@ import Synchronization
 public enum Rendering: Sendable {
     /// Renders to the current audio route at its hardware sample rate.
     case realtime
-    /// Renders only when `AudioPlayer.render(frames:)` is called.
-    case offline(sampleRate: Double)
+    /// Renders only when `AudioPlayer.render(frames:)` is called. The peak limiter is left out unless asked for: it
+    /// changes nothing up to full scale but delays everything, and rendered audio is compared sample by sample.
+    case offline(sampleRate: Double, limitsPeaks: Bool = false)
 
     var isOffline: Bool {
         if case .offline = self { return true }
         return false
+    }
+
+    var limitsPeaks: Bool {
+        if case .offline(_, let limitsPeaks) = self { return limitsPeaks }
+        return true
     }
 }
 
@@ -244,6 +251,9 @@ final class AudioGraph {
     private var appliedVolumes: [Float?] = [nil, nil]
     private let sum = AVAudioMixerNode()
     private let equalizer = AVAudioUnitEQ(numberOfBands: 10)
+    private let limiter: AVAudioUnitEffect?
+    /// How long audio stays in the limiter, in seconds: what's heard is this much behind the decks.
+    let limiterDelay: TimeInterval
     private let nodeExecutor: (any AudioGraphNodeExecuting)?
     private let transport: AudioGraphTransport?
     private var offlineFrame: AVAudioFramePosition = 0
@@ -265,13 +275,16 @@ final class AudioGraph {
         originalGainUnits = originalGains.compactMap { ($0.auAudioUnit as? KaraokeGainAudioUnit)?.gain }
         karaokeEnvelopes = includesStems ? (0..<2).map { _ in AVAudioPlayerNode() } : []
         self.rendering = rendering
+        let limiter = rendering.limitsPeaks ? Self.makeLimiter() : nil
+        self.limiter = limiter
+        limiterDelay = limiter?.auAudioUnit.latency ?? 0
         let executor: (any AudioGraphNodeExecuting)? =
             rendering.isOffline ? nil : (nodeExecutor ?? RealtimeAudioGraphNodeExecutor())
         self.nodeExecutor = executor
         let rate: Double
         switch rendering {
         case .realtime: rate = executor?.sampleRate ?? engine.outputNode.outputFormat(forBus: 0).sampleRate
-        case .offline(let sampleRate): rate = sampleRate
+        case .offline(let sampleRate, _): rate = sampleRate
         }
         guard rate.isFinite, rate > 0,
             let format = AVAudioFormat(
@@ -313,7 +326,13 @@ final class AudioGraph {
         }
         // The EQ has one input bus; the sum mixer combines both decks before it.
         engine.connect(sum, to: equalizer, format: format)
-        engine.connect(equalizer, to: engine.mainMixerNode, format: format)
+        if let limiter {
+            engine.attach(limiter)
+            engine.connect(equalizer, to: limiter, format: format)
+            engine.connect(limiter, to: engine.mainMixerNode, format: format)
+        } else {
+            engine.connect(equalizer, to: engine.mainMixerNode, format: format)
+        }
         transport = rendering.isOffline ? nil : AudioGraphTransport(output: engine.mainMixerNode)
         for (index, band) in equalizer.bands.enumerated() {
             band.filterType = index == 0 ? .lowShelf : (index == 9 ? .highShelf : .parametric)
@@ -321,6 +340,23 @@ final class AudioGraph {
             band.bandwidth = 1
         }
         apply(equalizer: .flat)
+    }
+
+    /// Keeps the sum of everything before it at full scale: equalizer presets, songs raised to an even loudness,
+    /// crossfades, and MP3s that are over it by themselves. What's over would be cut off by the output and crackle.
+    /// Audio that never gets there passes through unchanged.
+    private static func makeLimiter() -> AVAudioUnitEffect {
+        let limiter = AVAudioUnitEffect(
+            audioComponentDescription: AudioComponentDescription(
+                componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+                componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+        // The unit's own 2 and 5 ms follow each swing of a bass note: a 50 Hz tone 2 dB over got distortion at −30 dB,
+        // with these times it's at −60 dB. The attack is also the delay.
+        for (parameter, seconds) in [(kLimiterParam_AttackTime, 0.005), (kLimiterParam_DecayTime, 0.04)] {
+            AudioUnitSetParameter(
+                limiter.audioUnit, parameter, kAudioUnitScope_Global, 0, AudioUnitParameterValue(seconds), 0)
+        }
+        return limiter
     }
 
     var playing: Bool { rendering.isOffline ? offlinePlaying : transport?.snapshot.startHostTime != nil }
@@ -456,14 +492,17 @@ final class AudioGraph {
         }
         if let nodeExecutor, let transport {
             _ = transport.suspend(resetFrame: true)
-            nodeExecutor.enqueue { [players, equalizer] in
+            nodeExecutor.enqueue { [players, equalizer, limiter] in
                 for player in players { nodeExecutor.stop(player) }
                 nodeExecutor.reset(equalizer)
+                // It still holds the last moment before a jump, which would play ahead of the new place.
+                limiter?.reset()
             }
             return
         }
         for player in players { player.stop() }
         equalizer.reset()
+        limiter?.reset()
         offlinePlaying = false
         offlineFrame = 0
     }

@@ -92,37 +92,67 @@ extension SubsonicLibrary {
         await state.setStarred(isFavorite ? .now : nil, id: itemId, kind: kind)
     }
 
-    /// Returns recommendations for a song's artist; the Subsonic endpoint takes an artist ID. The server gets them
-    /// from an outside service, which may be off or not know the artist; then other songs of the same genre follow,
-    /// or a radio would end with the song it began with.
+    /// Returns songs like the given one, from the first of three places that has any: songs that sound like it, where
+    /// the server compares that; what goes with its artist; other songs of its genre. Without the last, a radio could
+    /// end with the song it began with.
     public func similarTracks(to itemId: String, limit: Int = 20) async throws -> [PlayableTrack] {
         guard limit > 0 else { return [] }
         try await prepare()
         guard capabilities.similarTracks else { return [] }
-        let song = try await client.getSong(id: itemId)
-        state.remember(song)
         // One more than asked for, since the seed may be among them.
         let count = limit < 500 ? limit + 1 : 500
-        var songs: [Song] = []
-        if let artistID = song.artistId ?? song.artists?.first?.id {
-            do {
-                songs = try await client.getSimilarSongs2(id: artistID, count: count)
-            } catch let error as SwiftSonicError where error.isDefiniteAnswer && !error.isAuthenticationFailure {
-                try Task.checkCancellation()
-            }
-            if !songs.isEmpty, !connection.musicFolderIds.isEmpty {
-                let allowed = Set(try await allSongs().map(\.id))
-                songs = songs.filter { allowed.contains($0.id) }
-            }
-        }
-        songs.removeAll { $0.id == itemId }
-        if songs.isEmpty, let genre = Self.genres(song.genres, fallback: song.genre).first {
-            for folder in connection.folderScopes {
-                songs += try await client.getRandomSongs(size: count, genre: genre, musicFolderId: folder)
-            }
-            if connection.folderScopes.count > 1 { songs.shuffle() }
+        var songs = try await songsSounding(like: itemId, count: count)
+        if songs.isEmpty {
+            let song = try await client.getSong(id: itemId)
+            state.remember(song)
+            songs = try await songsGoingWithArtist(of: song, count: count)
+            if songs.isEmpty { songs = try await songsOfGenre(of: song, count: count) }
         }
         return Self.unique(songs).filter { $0.id != itemId }.prefix(limit).map { libraryTrack($0).track }
+    }
+
+    /// Nothing from a server that doesn't compare how songs sound, and none while its plugin fails or hasn't got to the
+    /// song yet: the other places are asked then.
+    private func songsSounding(like itemId: String, count: Int) async throws -> [Song] {
+        guard SubsonicConnection.supports("sonicSimilarity", in: connection.serverCapabilities) else { return [] }
+        do {
+            let matches = try await client.getSonicSimilarTracks(id: itemId, count: count)
+            // 1 is the same recording, such as the song on another album.
+            let others = matches.filter { ($0.similarity ?? 0) < 1 && $0.entry.id != itemId }.map(\.entry)
+            return try await inChosenFolders(others)
+        } catch let error as SwiftSonicError where !error.isAuthenticationFailure {
+            try Task.checkCancellation()
+            return []
+        }
+    }
+
+    /// The Subsonic endpoint takes an artist's ID. The server gets the songs from an outside service, which may be off
+    /// or not know the artist.
+    private func songsGoingWithArtist(of song: Song, count: Int) async throws -> [Song] {
+        guard let artistID = song.artistId ?? song.artists?.first?.id else { return [] }
+        do {
+            return try await inChosenFolders(client.getSimilarSongs2(id: artistID, count: count))
+                .filter { $0.id != song.id }
+        } catch let error as SwiftSonicError where error.isDefiniteAnswer && !error.isAuthenticationFailure {
+            try Task.checkCancellation()
+            return []
+        }
+    }
+
+    private func songsOfGenre(of song: Song, count: Int) async throws -> [Song] {
+        guard let genre = Self.genres(song.genres, fallback: song.genre).first else { return [] }
+        var songs: [Song] = []
+        for folder in connection.folderScopes {
+            songs += try await client.getRandomSongs(size: count, genre: genre, musicFolderId: folder)
+        }
+        return connection.folderScopes.count > 1 ? songs.shuffled() : songs
+    }
+
+    /// Similar songs come from the whole server; only those of the music folders the listener chose stay.
+    private func inChosenFolders(_ songs: [Song]) async throws -> [Song] {
+        guard !songs.isEmpty, !connection.musicFolderIds.isEmpty else { return songs }
+        let allowed = Set(try await allSongs().map(\.id))
+        return songs.filter { allowed.contains($0.id) }
     }
 
     /// Returns recently played albums when the server also supplies their actual playback dates.
@@ -144,16 +174,19 @@ extension SubsonicLibrary {
         }
     }
 
-    /// Returns the newest albums and the most played ones. Without either list the other still shows.
-    public func homeAlbums() async throws -> HomeAlbums {
+    /// Returns the newest albums.
+    public func homeNewestAlbums() async throws -> [AlbumSummary] {
         try await prepare()
-        guard capabilities.albumLists else { return HomeAlbums() }
-        async let newest = albums(listed: .newest)
-        async let frequent = try? albums(listed: .frequent)
-        let added = try await newest
+        guard capabilities.albumLists else { return [] }
+        return try await albums(listed: .newest).map(albumSummary)
+    }
+
+    /// Returns the most played albums.
+    public func homeMostPlayedAlbums() async throws -> [AlbumSummary] {
+        try await prepare()
+        guard capabilities.albumLists else { return [] }
         // Servers fill this list with albums nobody has played.
-        let played = (await frequent ?? []).filter(Self.wasPlayed)
-        return HomeAlbums(recentlyAdded: added.map(albumSummary), mostPlayed: played.map(albumSummary))
+        return try await albums(listed: .frequent).filter(Self.wasPlayed).map(albumSummary)
     }
 
     /// One of the server's own album lists. Lists of several folders are merged in the order the list has.
@@ -175,6 +208,65 @@ extension SubsonicLibrary {
         } catch  where Self.isUnavailable(error) {
             return []
         }
+    }
+
+    /// Counts the favorites, and works out the rest from the list of all albums: Subsonic neither counts songs nor
+    /// lists the ones played longest ago. That list takes a request for each 500 albums, so `known` stands until the
+    /// server has scanned its library again, or for a day. Without word of its scans it stands ten minutes.
+    public func homePlayNow(known: HomePlayNow?, now: Date) async throws -> HomePlayNow {
+        try await prepare()
+        async let starred = favoriteSongs(startIndex: 0, limit: 1)
+        let mark = await libraryMark()
+        var answer: HomePlayNow
+        if let known, let catalog = known.catalog, catalog.mark == mark,
+            now.timeIntervalSince(catalog.readAt) < (mark == nil ? 600 : 24 * 60 * 60)
+        {
+            answer = known
+        } else {
+            answer = playNow(from: try await allAlbums(), now: now)
+            answer.catalog = .init(mark: mark, readAt: now)
+        }
+        do {
+            let favorites = try await starred
+            answer.favorites =
+                favorites.total > 0
+                ? .init(count: favorites.total, artworkURL: favorites.songs.first?.track.artworkURL) : nil
+        } catch  where Self.isUnavailable(error) {
+            answer.favorites = nil
+        }
+        return answer
+    }
+
+    private func playNow(from albums: [AlbumID3], now: Date) -> HomePlayNow {
+        let songs = albums.reduce(0) { $0 + max(0, $1.songCount) }
+        let cutoff = now.addingTimeInterval(-HomePlayNow.notHeardAfter)
+        let notHeard = albums.compactMap { album in
+            album.played?.known.flatMap { $0 < cutoff ? (album: album, playedAt: $0) : nil }
+        }.sorted { $0.playedAt < $1.playedAt }.prefix(20).map(\.album)
+        return HomePlayNow(
+            // Albums that don't say how many songs they have leave the total unknown.
+            songTotal: songs > 0 || albums.isEmpty ? songs : nil,
+            notHeardLately: notHeard.isEmpty
+                ? nil
+                : .init(
+                    albumIDs: notHeard.map(\.id),
+                    artworkURL: notHeard.lazy.compactMap { albumSummary($0).artworkURL }.first)
+        )
+    }
+
+    /// Reads the card's albums and keeps the songs that were played, and not lately.
+    public func songsNotHeardLately(_ found: HomePlayNow.NotHeard, now: Date) async throws -> [PlayableTrack] {
+        try await prepare()
+        let cutoff = now.addingTimeInterval(-HomePlayNow.notHeardAfter)
+        return try await songs(ofAlbums: found.albumIDs).compactMap { song in
+            song.played?.known.flatMap { $0 < cutoff ? (song: song, playedAt: $0) : nil }
+        }.sorted { $0.playedAt < $1.playedAt }.map { libraryTrack($0.song).track }
+    }
+
+    /// The songs of several albums, each read from its album.
+    public func albumSongs(ids: [String]) async throws -> [LibraryTrack] {
+        try await prepare()
+        return try await songs(ofAlbums: ids).map { libraryTrack($0) }
     }
 
     /// Discovers features before loading supported Home shelves independently.

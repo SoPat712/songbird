@@ -154,7 +154,7 @@ struct PlayOnSheet: View {
                                     : String(localized: "Looking for Cast devices…")
                             )
                             .font(.subheadline)
-                            .foregroundStyle(foreground.dimmed(0.65))
+                            .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
                         }
                         .frame(minHeight: 44)
                     } else {
@@ -176,7 +176,7 @@ struct PlayOnSheet: View {
                         )
                 )
                 .font(.footnote)
-                .foregroundStyle(foreground.dimmed(0.6))
+                .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
                 .fixedSize(horizontal: false, vertical: true)
             }
             .padding(isPopover ? 18 : 24)
@@ -232,7 +232,7 @@ struct PlayOnSheet: View {
                         .lineLimit(2)
                     Text(MediaTitleFormatting.artist(track.artist))
                         .font(.caption)
-                        .foregroundStyle(foreground.dimmed(0.65))
+                        .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
                         .lineLimit(2)
                 }
             }
@@ -285,7 +285,7 @@ struct PlayOnSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Allow Local Network for Songbird in Settings to find Cast devices.")
                 .font(.subheadline)
-                .foregroundStyle(foreground.dimmed(0.65))
+                .foregroundStyle(foreground.dimmed(SongTintedTheme.grayText))
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -346,12 +346,12 @@ struct PlayOnSheet: View {
                         Spacer(minLength: 0)
                         routeMark(selected: selected, connecting: connecting)
                     }
-                    routeNames(name: name, subtitle: subtitle)
+                    routeNames(name: name, subtitle: subtitle, selected: selected)
                 }
             } else {
                 HStack(spacing: 14) {
                     routeSymbol(symbol)
-                    routeNames(name: name, subtitle: subtitle)
+                    routeNames(name: name, subtitle: subtitle, selected: selected)
                     Spacer(minLength: 0)
                     routeMark(selected: selected, connecting: connecting)
                 }
@@ -368,15 +368,17 @@ struct PlayOnSheet: View {
             .accessibilityHidden(true)
     }
 
-    private func routeNames(name: String, subtitle: String?) -> some View {
+    private func routeNames(name: String, subtitle: String?, selected: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(name)
                 .font(.body.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle, !subtitle.isEmpty {
+                // A row's fill is lighter than the sheet, and the chosen one's lighter still: the gray has to be
+                // stronger there to stay readable.
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(foreground.dimmed(0.65))
+                    .foregroundStyle(foreground.dimmed(selected ? 0.92 : 0.84))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

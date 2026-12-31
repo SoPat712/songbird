@@ -32,6 +32,7 @@ struct QueueView: View {
             onRepeat: player.setRepeat,
             onAutoplay: player.setAutoplay,
             onRenewAutoplay: player.renewAutoplay,
+            earlierQueues: player.earlierQueues, onBringBack: player.bringBack,
             presentation: presentation, showsNextCard: showsNextCard
         )
     }
@@ -51,6 +52,8 @@ struct QueueContent: View {
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
     var onRenewAutoplay: @MainActor () -> Void = {}
+    var earlierQueues: [EarlierQueue] = []
+    var onBringBack: @MainActor (EarlierQueue.ID) -> Void = { _ in }
     var presentation: QueuePresentation? = nil
     var showsNextCard = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -67,6 +70,7 @@ struct QueueContent: View {
                     queue: queue, color: color,
                     onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay,
                     onRenewAutoplay: onRenewAutoplay,
+                    earlierQueues: earlierQueues, onBringBack: onBringBack,
                     isLoadingAutoplay: state.isLoadingAutoplay && displayed.isAutoplayOn && isPresented
                 )
                 .padding(.horizontal, 20)
@@ -81,7 +85,8 @@ struct QueueContent: View {
                 onRemove: { remove([$0]) }, onMove: move, onClear: clear,
                 showsNextCard: showsNextCard,
                 onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay,
-                onRenewAutoplay: onRenewAutoplay
+                onRenewAutoplay: onRenewAutoplay,
+                earlierQueues: earlierQueues, onBringBack: onBringBack
             )
         }
         .onChange(of: queue, initial: true) { updatePresentation() }
@@ -223,46 +228,84 @@ struct QueueButtons: View {
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
     var onRenewAutoplay: @MainActor () -> Void = {}
+    var earlierQueues: [EarlierQueue] = []
+    var onBringBack: @MainActor (EarlierQueue.ID) -> Void = { _ in }
     var isLoadingAutoplay = false
     var compact = false
     /// No wider than their words, at the row's start: an iPad's row stretched them into bars.
     var hugsWords = false
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// A button with its symbol and its longest word at three quarters of their size.
+    @ScaledMetric(relativeTo: .footnote) private var wordedWidth: CGFloat = 80
+
+    private var isStacked: Bool { dynamicTypeSize.isAccessibilitySize && !compact }
+    private var showsAutoplay: Bool { accounts?.musicFeatures.showsRadio != false }
+
+    /// What the row needs for the clock to fit in beside symbols and words. On the narrowest phones, and with the text
+    /// one or two sizes up, the words stay and the symbols go. The width doesn't depend on which word Repeat shows, or
+    /// the symbols would come and go with each tap on it.
+    private var widthWithSymbols: CGFloat {
+        guard !earlierQueues.isEmpty, !hugsWords, !isStacked, !compact else { return 0 }
+        return (showsAutoplay ? 3 : 2) * (wordedWidth + 8) + 44
+    }
 
     var body: some View {
+        GlassEffectContainer(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                buttons(showsSymbols: true)
+                    .frame(idealWidth: widthWithSymbols, maxWidth: .infinity, alignment: .leading)
+                buttons(showsSymbols: false)
+            }
+        }
+        .animation(reduceMotion ? SongbirdMotion.quickOut : SongbirdMotion.list, value: earlierQueues.isEmpty)
+    }
+
+    private func buttons(showsSymbols: Bool) -> some View {
         let layout =
-            dynamicTypeSize.isAccessibilitySize && !compact
+            isStacked
             ? AnyLayout(VStackLayout(spacing: 8))
             : AnyLayout(HStackLayout(spacing: compact ? 0 : 8))
-        GlassEffectContainer(spacing: 8) {
-            layout {
+        return layout {
+            // Stacked, the clock shares Shuffle's line: a line of its own would take one more from the songs.
+            HStack(spacing: 8) {
                 QueueControlButton(
                     title: String(localized: "Shuffle"), symbol: "shuffle", selected: queue.isShuffled, color: color,
-                    compact: compact, hugsWords: hugsWords
+                    compact: compact, hugsWords: hugsWords, showsSymbol: showsSymbols
                 ) {
                     onShuffle(!queue.isShuffled)
                 }
+                if isStacked { earlierQueuesButton }
+            }
+            QueueControlButton(
+                title: repeatTitle, symbol: queue.repeatMode == .one ? "repeat.1" : "repeat",
+                selected: queue.repeatMode != .off, color: color, value: repeatValue, compact: compact,
+                hugsWords: hugsWords, showsSymbol: showsSymbols
+            ) { onRepeat(nextRepeatMode) }
+            if showsAutoplay {
                 QueueControlButton(
-                    title: repeatTitle, symbol: queue.repeatMode == .one ? "repeat.1" : "repeat",
-                    selected: queue.repeatMode != .off, color: color, value: repeatValue, compact: compact,
-                    hugsWords: hugsWords
-                ) { onRepeat(nextRepeatMode) }
-                if accounts?.musicFeatures.showsRadio != false {
-                    QueueControlButton(
-                        title: String(localized: "Autoplay"), symbol: "infinity", selected: queue.isAutoplayOn,
-                        color: color, compact: compact, hugsWords: hugsWords, holdAction: onRenewAutoplay,
-                        holdName: String(
-                            localized: "New Autoplay Songs",
-                            comment: "Replaces the songs Autoplay picked with new ones."),
-                        isBusy: isLoadingAutoplay
-                    ) {
-                        onAutoplay(!queue.isAutoplayOn)
-                    }
+                    title: String(localized: "Autoplay"), symbol: "infinity", selected: queue.isAutoplayOn,
+                    color: color, compact: compact, hugsWords: hugsWords, showsSymbol: showsSymbols,
+                    holdAction: onRenewAutoplay,
+                    holdName: String(
+                        localized: "New Autoplay Songs",
+                        comment: "Replaces the songs Autoplay picked with new ones."),
+                    isBusy: isLoadingAutoplay
+                ) {
+                    onAutoplay(!queue.isAutoplayOn)
                 }
             }
+            if !isStacked { earlierQueuesButton }
         }
-        .frame(maxWidth: hugsWords ? .infinity : nil, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var earlierQueuesButton: some View {
+        if !earlierQueues.isEmpty {
+            EarlierQueuesButton(
+                queues: earlierQueues, color: color, side: hugsWords ? 36 : 44, onBringBack: onBringBack)
+        }
     }
 
     private var repeatTitle: String {
@@ -298,6 +341,7 @@ private struct QueueControlButton: View {
     var value: String? = nil
     var compact = false
     var hugsWords = false
+    var showsSymbol = true
     /// Touch and hold: a second action (Autoplay's new list). The tap that ends the hold does nothing more.
     var holdAction: (@MainActor () -> Void)? = nil
     var holdName: String? = nil
@@ -370,12 +414,14 @@ private struct QueueControlButton: View {
     private var button: some View {
         Button(action: tap) {
             HStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-                    .symbolEffect(.bounce, options: .speed(1.3), value: presses)
-                    .modifier(DrawsWhileBusy(isBusy: isBusy))
-                    .symbolEffectsRemoved(reduceMotion)
-                    .accessibilityHidden(true)
+                if showsSymbol {
+                    Image(systemName: symbol)
+                        .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                        .symbolEffect(.bounce, options: .speed(1.3), value: presses)
+                        .modifier(DrawsWhileBusy(isBusy: isBusy))
+                        .symbolEffectsRemoved(reduceMotion)
+                        .accessibilityHidden(true)
+                }
                 // Side by side, three to a row, the word shrinks a little rather than break ("Auto-play" at the
                 // largest standard size); stacked at accessibility sizes, it has the row's width.
                 Text(title)
@@ -585,7 +631,7 @@ struct QueueSongRow: View, Equatable {
                     let subtitle = Text(
                         SongRowFormatting.subtitle(
                             MediaTitleFormatting.artist(entry.track.artist), duration: entry.track.duration))
-                    (chosenByAutoplay ? Text("\(Image(systemName: "infinity")) ") + subtitle : subtitle)
+                    (chosenByAutoplay ? Text("\(Image(systemName: "infinity")) \(subtitle)") : subtitle)
                         .font(.footnote)
                         .foregroundStyle(color.dimmed(0.65))
                         .lineLimit(1)

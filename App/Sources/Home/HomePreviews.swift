@@ -19,6 +19,7 @@ private enum HomePreviewData {
             id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", duration: 177,
             artworkURL: SampleCovers.url("Slow Weather")),
     ]
+    static let onPhone = Array(tracks.prefix(2))
     static let storedMixes: [HomeStoredMix] = [
         storedMix(
             "heavy-rotation", name: "Heavy Rotation", reason: "Your most played, last 30 days", state: .ready, count: 50
@@ -53,7 +54,7 @@ private enum HomePreviewData {
         HomeStoredMix(
             summary: AllstarrMix(
                 id: id, kind: id, name: name, description: reason, state: state, itemCount: count,
-                duration: Double(count) * 230.4, updatedAt: now.addingTimeInterval(-3_600),
+                duration: Double(count) * 230.4, updatedAt: now.addingTimeInterval(-180),
                 coverURL: nil, inApps: true, playlistId: nil
             ),
             coverURLs: []
@@ -122,32 +123,57 @@ private enum HomePreviewData {
                 song: LibraryTrack(track: track, isExplicit: index == 0),
                 playedAt: now.addingTimeInterval(-[0.0, 840, 3_600, 7_200][index])
             )
-        }
+        },
+        albums: HomeAlbums(
+            recentlyAdded: ["Night Drives", "Halcyon Days", "Low Tide Songs", "Paper Moons", "Ember Season"].map(album),
+            mostPlayed: ["Paper Moons", "Ember Season", "Halcyon Days", "Low Tide Songs", "Night Drives"].map(album))
     )
+    static let playNow = HomePlayNow(
+        songTotal: 151,
+        favorites: .init(count: 28, artworkURL: SampleCovers.url("Northern Lights")),
+        notHeardLately: .init(songs: tracks.reversed(), artworkURL: SampleCovers.url("Slow Weather")))
+
+    private static func album(_ title: String) -> AlbumSummary {
+        AlbumSummary(
+            id: title.lowercased().replacing(" ", with: "-"), title: title, artist: "Marlowe Kane",
+            artworkURL: SampleCovers.url(title), dateAdded: now)
+    }
 }
 
 #if DEBUG
 /// `fixture-home` and `fixture-made-for-you`: Home with allstarr's mixes, and the Made for you list, with made-up
-/// mixes and no server.
+/// mixes and no server. Words after `fixture-home:`, joined by `+`, ask for another state: `plain` (without allstarr),
+/// `light`, `loading` (every section's placeholder), `starting` (a card whose songs are being read), `offline`, `empty`,
+/// `edit` (the sheet over it) and `end` (scrolled to its end).
 struct HomeFixtureScreen: View {
     let showsMadeForYouList: Bool
-    /// The app's own mixes, as on plain Jellyfin, instead of allstarr's.
-    var showsPlainMixes = false
+    var query = ""
 
     var body: some View {
         if showsMadeForYouList {
             NavigationStack {
-                MadeForYouContent(
-                    storedMixes: showsPlainMixes ? [] : HomePreviewData.storedMixes,
-                    mixes: showsPlainMixes ? HomePreviewData.feed.madeForYou : []
-                )
+                MadeForYouContent(storedMixes: HomePreviewData.storedMixes)
             }
             .environment(\.locale, Locale(identifier: "en_US"))
             .preferredColorScheme(.dark)
+        } else if ThisDevice.isPad {
+            home.measuresWidePage().environment(\.usesTabletLayout, true)
         } else {
-            HomePreview(showsAllstarr: true)
-                .preferredColorScheme(.dark)
+            home
         }
+    }
+
+    private var home: some View {
+        let words = Set(query.split(separator: "+").map(String.init))
+        return HomePreview(
+            feed: words.isDisjoint(with: ["loading", "empty"])
+                ? HomePreviewData.feed : HomeFeed(madeForYou: [], jumpBackIn: [], recentlyPlayed: []),
+            isLoading: words.contains("loading"), showsAllstarr: !words.contains("plain"),
+            isEmpty: words.contains("empty"), isOffline: words.contains("offline"),
+            startingCard: words.contains("starting") ? "favorites" : nil, isEditing: words.contains("edit")
+        )
+        .defaultScrollAnchor(words.contains("end") ? .bottomLeading : nil)
+        .preferredColorScheme(words.contains("light") ? .light : .dark)
     }
 }
 #endif
@@ -157,8 +183,33 @@ private struct HomePreview: View {
     var isLoading = false
     var hasError = false
     var showsAllstarr = false
+    /// The server has no music.
+    var isEmpty = false
+    /// Two of the songs are on the phone.
+    var isOffline = false
+    var startingCard: HomePlayNowCard.ID?
+    @State var isEditing = false
+    @State private var arrangements = HomeArrangements.shared
+
+    private var available: Set<HomeLoadingSection> {
+        Set(HomeLoadingSection.allCases).subtracting(showsAllstarr ? [] : [.mixes, .releases])
+    }
+
+    private var cards: [HomePlayNowCard] {
+        guard let feed, !isLoading, !isEmpty else { return [] }
+        let mixes = showsAllstarr ? [] : feed.madeForYou
+        guard isOffline else {
+            return HomePlayNowCard.cards(
+                mixes: mixes, playNow: HomePreviewData.playNow, albums: feed.albums, now: HomePreviewData.now)
+        }
+        return HomePlayNowCard.cardsOnPhone(
+            mixes: mixes, playNow: HomePreviewData.playNow, albums: feed.albums, favorites: HomePreviewData.onPhone,
+            tracks: HomePreviewData.onPhone, listed: HomePreviewData.onPhone,
+            index: OnPhoneIndex(tracks: HomePreviewData.onPhone))
+    }
 
     var body: some View {
+        let order = arrangements.arrangement(for: nil).shown(of: available)
         NavigationStack {
             HomeContent(
                 feed: feed,
@@ -166,12 +217,16 @@ private struct HomePreview: View {
                 hasError: hasError,
                 now: HomePreviewData.now,
                 refresh: {},
-                playMix: { _ in },
                 playSong: { _ in },
                 showsSongContextMenus: false,
-                storedMixes: showsAllstarr ? HomePreviewData.storedMixes : nil,
-                releases: showsAllstarr ? HomePreviewData.releases : [],
-                followedArtistCount: showsAllstarr ? 12 : 0
+                storedMixes: showsAllstarr && !isEmpty ? HomePreviewData.storedMixes : nil,
+                releases: showsAllstarr && !isEmpty ? HomePreviewData.releases : [],
+                followedArtistCount: showsAllstarr ? 12 : 0,
+                playNow: cards,
+                loadingSections: isLoading ? available : [],
+                order: order,
+                hidesSections: order.count < available.count,
+                edit: { isEditing = true }
             )
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -179,8 +234,11 @@ private struct HomePreview: View {
                 }
             }
         }
+        .environment(\.onPhoneIndex, isOffline ? OnPhoneIndex(tracks: HomePreviewData.onPhone) : nil)
+        .environment(HomePlayNowStarter(loadingCard: startingCard))
         .environment(\.locale, Locale(identifier: "en_US"))
         .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
+        .sheet(isPresented: $isEditing) { HomeEditorSheet(available: available, accountID: nil) }
     }
 }
 
@@ -211,7 +269,7 @@ private struct HomePreview: View {
 }
 
 #Preview("Home · Empty") {
-    HomePreview(feed: HomeFeed(madeForYou: [], jumpBackIn: [], recentlyPlayed: []))
+    HomePreview(feed: HomeFeed(madeForYou: [], jumpBackIn: [], recentlyPlayed: []), isEmpty: true)
 }
 
 #Preview("Home · Error") {

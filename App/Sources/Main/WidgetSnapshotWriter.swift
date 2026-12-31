@@ -292,7 +292,8 @@ final class WidgetSnapshotWriter {
             let playlist = shownPlaylists.first { $0.id == id }
             prepend(
                 WidgetSnapshot.Item(
-                    id: id, title: title,
+                    // The queue's title may also name a genre chosen among the playlist's songs.
+                    id: id, title: playlist?.name ?? title,
                     subtitle: playlist.map { songCount($0.songCount) } ?? String(localized: "Playlist"),
                     kind: .playlist, artworkFile: imageFile(playlist?.artworkURL ?? track.artworkURL)))
         }

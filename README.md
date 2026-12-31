@@ -25,10 +25,10 @@ Jellyfin · OpenSubsonic (Navidrome and friends) · [allstarr](https://github.co
 
 <p align="center"><sub>The albums in the pictures are real: <a href="https://projects.joshpatra.me/songbird/credits/">who made them</a>.</sub></p>
 
-I wanted a music app for my own server that felt like it actually belonged on the iPhone, so I built one. It's
-native all the way through: Liquid Glass, Dynamic Type, VoiceOver, the Lock Screen and Dynamic Island, widgets, Siri,
-CarPlay and the Watch. It only talks to the server you sign in to, so there's no account to make, no analytics and no
-tracking.
+I wanted a music app for my own server that felt like it actually belonged on the iPhone, so I built one. It's native
+all the way through: Liquid Glass, Dynamic Type, VoiceOver, the Lock Screen and Dynamic Island, widgets, Siri, CarPlay
+and the Watch. It only talks to the server you sign in to and whatever else you turn on yourself, so there's no account
+to make, no analytics and no tracking.
 
 > **Get it:** Songbird is on its way to the App Store. It'll be free, with no ads and nothing to unlock.
 
@@ -44,6 +44,7 @@ tracking.
 **Lyrics**
 - Word-by-word synced lyrics with duets, singer labels and background vocals. Tap a line to jump to it
 - On-device lyrics translation, and the current line on the Lock Screen and in the Dynamic Island if you want it
+- Without allstarr, lyrics your server doesn't have can come from [LRCLIB](https://lrclib.net), once you turn that on
 
 **Now Playing**
 - A background made from the cover's colors that moves with the music
@@ -99,7 +100,7 @@ fits together.
 
 ## Privacy
 
-Songbird connects to the servers you add, and nothing else unless you use it (scrobbling, casting, song links).
+Songbird connects to the servers you add, and nothing else unless you use it (scrobbling, casting, lyrics from LRCLIB).
 No analytics, crash reporting or ad SDKs, and your passwords and tokens stay in the Keychain. Your music is your
 business!
 

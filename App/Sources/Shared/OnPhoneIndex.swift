@@ -65,10 +65,6 @@ struct OnPhoneIndex: Equatable, Sendable {
         songs.contains { songIDs.contains($0) }
     }
 
-    func holds(mix: Mix) -> Bool {
-        mix.tracks.contains { songIDs.contains($0.id) }
-    }
-
     func holds(_ item: JumpBackInItem) -> Bool {
         switch item {
         case .album(let album, _): holds(album: album)

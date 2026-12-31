@@ -234,10 +234,15 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
                 }
                 return nil
             }
-            restart?.cancel(byProducingResumeData: { [weak self] data in
-                self?.stallResumeDataArrived(data, task: task)
-            })
+            if let restart { stopWithResumeData(restart) }
         }
+    }
+
+    /// Doesn't wait for the resume data, so the other transfers go on at once.
+    private func stopWithResumeData(_ task: URLSessionDownloadTask) {
+        task.cancel(byProducingResumeData: { [weak self] data in
+            self?.stallResumeDataArrived(data, task: task)
+        })
     }
 
     func urlSession(

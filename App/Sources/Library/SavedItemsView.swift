@@ -13,6 +13,10 @@ struct SavedItemsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var items: [SearchHit] = []
     @State private var selection = SongSelection()
+    /// The genres of the favorite songs, and which of them are chosen.
+    @State private var genres = GenreFilter()
+    @State private var saving = SaveAsPlaylist()
+    @State private var showsGenreFailure = false
     @State private var isLoading = true
     @State private var failedOperation: SavedItemsOperation?
     @State private var generation = UUID()
@@ -53,6 +57,17 @@ struct SavedItemsView: View {
     }
     private var hasError: Bool { failedOperation != nil }
 
+    /// Without the songs whose star was just taken off.
+    private var visibleItems: [SearchHit] { items.filter { !unfavorited.contains($0.id) } }
+
+    /// What is left of them with a genre chosen.
+    private var shownItems: [SearchHit] {
+        genres.isOn ? visibleItems.filter { Self.song($0).map(genres.shows) == true } : visibleItems
+    }
+
+    /// Songs of the chosen genres may still come.
+    private var isLoadingChosenGenres: Bool { genres.isOn && isLoading && nextStartIndex < total }
+
     var body: some View {
         GeometryReader { page(height: $0.size.height) }
     }
@@ -62,9 +77,10 @@ struct SavedItemsView: View {
         let connection = accounts.currentMusicConnection
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         let isCurrent = loadedSource != nil && loadedSource?.accountID == source.accountID
-        let visibleItems = items.filter { !unfavorited.contains($0.id) }
+        let visibleItems = visibleItems
+        let shownItems = shownItems
         let showsPlaceholder = !isCurrent || (isLoading && !hasSnapshot)
-        let slots = PlaceholderRevealTiming.standard.slots(for: visibleItems.prefix(12).map(\.id))
+        let slots = PlaceholderRevealTiming.standard.slots(for: shownItems.prefix(12).map(\.id))
         // Offline mode, or a server that doesn't answer: the list is what it last saved, and a song that isn't on
         // the phone keeps its row, dimmed.
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
@@ -81,8 +97,13 @@ struct SavedItemsView: View {
                 PlaceholderReveal(isPlaceholder: showsPlaceholder) {
                     LazyVStack(spacing: 0) {
                         if isCurrent {
-                            ForEach(visibleItems) { hit in
-                                savedRow(hit, visibleItems: visibleItems, connection: connection, source: source)
+                            if !genres.chips.isEmpty {
+                                genreRow(shownItems, connection: connection, source: source, isOffline: isOffline)
+                                    .padding(.horizontal, -pageMargin)
+                                    .revealSlot(0)
+                            }
+                            ForEach(shownItems) { hit in
+                                savedRow(hit, shownItems: shownItems, connection: connection, source: source)
                                     .revealSlot(slots[hit.id])
                             }
                         }
@@ -158,13 +179,14 @@ struct SavedItemsView: View {
                         }
                     }
                     Button {
-                        shuffle(visibleItems, connection: connection, source: source)
+                        shuffle(shownItems, connection: connection, source: source)
                     } label: {
                         Image(systemName: "shuffle")
                             .accessibilityHidden(true)
                     }
                     .disabled(
-                        (connection == nil && !isOffline) || !isCurrent || visibleItems.isEmpty || isPreparingShuffle
+                        (connection == nil && !isOffline) || !isCurrent || shownItems.isEmpty || isPreparingShuffle
+                            || isLoadingChosenGenres
                     )
                     .accessibilityLabel("Shuffle favorites")
                 }
@@ -173,9 +195,7 @@ struct SavedItemsView: View {
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
         .songSelectionHost(
             selection,
-            songs: visibleItems.compactMap { hit in
-                if case .song(let song) = hit { song } else { nil }
-            }
+            songs: shownItems.compactMap(Self.song)
         )
         .onChange(of: source) { cancelShuffle() }
         .onChange(of: sortChoice) { items = ordered(items) }
@@ -185,6 +205,12 @@ struct SavedItemsView: View {
         } message: {
             Text("Try again.")
         }
+        .alert("Couldn't load all songs", isPresented: $showsGenreFailure) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The genre is off again. Check your connection and try again.")
+        }
+        .modifier(SaveAsPlaylistPrompt(saving: saving))
         .task(id: SavedItemsLoad(source: source, isOffline: isOffline)) {
             await AccountResponseCache.shared.use(accounts)
             await SavedPages.use(accounts)
@@ -200,6 +226,7 @@ struct SavedItemsView: View {
             }
         }
         .onChange(of: unfavorited, initial: true) {
+            if songsOnly { genres.take(GenreCounts(visibleItems.compactMap(Self.song))) }
             guard !unfavorited.isEmpty, loadedSource == source else { return }
             Task { await load(connection: connection, source: source) }
         }
@@ -207,11 +234,30 @@ struct SavedItemsView: View {
             if !loading, !hasError, visibleItems.isEmpty, nextStartIndex < total {
                 Task { await loadMore(connection: connection, source: source) }
             }
+            // Some of a genre's songs are never shown as if they were all of them.
+            if !loading, hasError, genres.isOn, nextStartIndex < total {
+                genres.showAll()
+                showsGenreFailure = true
+            }
         }
     }
 
+    private func genreRow(
+        _ shownItems: [SearchHit], connection: MusicAccountConnection?, source: LibrarySourceID, isOffline: Bool
+    ) -> some View {
+        GenreFilterRow(
+            filter: genres, songCount: shownItems.count, isLoadingRest: isLoadingChosenGenres,
+            toggle: { id in
+                genres.toggle(id)
+                // The end of the list may have failed to load.
+                if genres.isOn { Task { await loadMore(connection: connection, source: source) } }
+            },
+            save: accounts.musicFeatures.showsPlaylistEditing && !isOffline
+                ? { saving.ask(for: genres.title(of: title), songs: shownItems.compactMap(Self.song)) } : nil)
+    }
+
     private func savedRow(
-        _ hit: SearchHit, visibleItems: [SearchHit], connection: MusicAccountConnection?, source: LibrarySourceID
+        _ hit: SearchHit, shownItems: [SearchHit], connection: MusicAccountConnection?, source: LibrarySourceID
     ) -> some View {
         Group {
             if case .song(let song) = hit {
@@ -230,7 +276,7 @@ struct SavedItemsView: View {
             }
         }
         .onAppear {
-            guard !hasError, visibleItems.suffix(20).contains(where: { $0.id == hit.id }) else { return }
+            guard !hasError, shownItems.suffix(20).contains(where: { $0.id == hit.id }) else { return }
             Task { await loadMore(connection: connection, source: source) }
         }
     }
@@ -266,6 +312,7 @@ struct SavedItemsView: View {
         generation = request
         if loadedSource?.accountID != source.accountID {
             items = []
+            genres = GenreFilter()
             nextStartIndex = 0
             total = 0
             seen = []
@@ -279,8 +326,7 @@ struct SavedItemsView: View {
         if items.isEmpty,
             let cached = await ScreenResponseCache.loadPage(SearchHit.self, accountID: source.accountID, key: cacheKey)
         {
-            guard generation == request, !Task.isCancelled else { return }
-            items = ordered(cached.items)
+            guard await show(cached.items, request: request) else { return }
             hasSnapshot = true
             seen = Set(items.map(\.id))
             nextStartIndex = cached.nextStartIndex
@@ -294,8 +340,7 @@ struct SavedItemsView: View {
             if let saved = await SavedPages.list(SearchHit.self, accountID: source.accountID, key: savedKey).value,
                 saved.items.count > items.count
             {
-                guard generation == request, !Task.isCancelled else { return }
-                items = ordered(saved.items)
+                guard await show(saved.items, request: request) else { return }
                 hasSnapshot = true
                 seen = Set(items.map(\.id))
                 total = saved.total
@@ -322,7 +367,7 @@ struct SavedItemsView: View {
             // list first (887 favorites, five pages one after another) kept the page on placeholders for over
             // 15 s on the phone, and leaving before the end saved nothing for next time.
             if items.isEmpty, !firstItems.isEmpty {
-                items = ordered(firstItems)
+                guard await show(firstItems, request: request) else { return }
                 total = first.total
                 nextStartIndex = first.nextStartIndex
                 hasSnapshot = true
@@ -339,8 +384,8 @@ struct SavedItemsView: View {
                 if page.nextStartIndex <= offset { break }
                 offset = page.nextStartIndex
             }
-            refreshed = ordered(refreshed)
-            if items != refreshed { items = refreshed }
+            guard await show(refreshed, request: request) else { return }
+            refreshed = items
             seen = freshIDs
             nextStartIndex = offset
             total = refreshedTotal
@@ -358,12 +403,26 @@ struct SavedItemsView: View {
         }
     }
 
+    /// Puts the list on the page in its order, together with the genres to choose from: chips that came after the songs
+    /// would push them down. False when another load has taken over meanwhile.
+    private func show(_ hits: [SearchHit], request: UUID) async -> Bool {
+        let counts =
+            songsOnly
+            ? await Task.detached(priority: .userInitiated) { GenreCounts(hits.compactMap(Self.song)) }.value
+            : GenreCounts()
+        guard generation == request, !Task.isCancelled else { return false }
+        let hits = ordered(hits)
+        if items != hits { items = hits }
+        genres.take(counts)
+        return true
+    }
+
     /// The tapped song, and the favorites after it follow, as on the other pages of songs; offline those of them that
     /// are on this iPhone.
     /// Reads the page's state when tapped: a row keeps the action it was first given (`SavedSongRow`).
     private func play(_ song: LibraryTrack) {
         play(
-            song, among: items.filter { !unfavorited.contains($0.id) },
+            song, among: shownItems,
             source: LibrarySourceID(
                 accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection))
     }
@@ -379,8 +438,10 @@ struct SavedItemsView: View {
             (tracks, start) = here
         }
         guard let start else { return player.play([song.track]) }
-        player.play(tracks, startingAt: start, context: QueueContext(kind: .songs, title: title))
+        player.play(tracks, startingAt: start, context: context)
     }
+
+    private var context: QueueContext { QueueContext(kind: .songs, title: genres.title(of: title)) }
 
     private func cancelShuffle() {
         shuffleTask?.cancel()
@@ -388,21 +449,23 @@ struct SavedItemsView: View {
         isPreparingShuffle = false
     }
 
-    /// Shuffles every favorite song. The page holds the first ones only, so the rest are fetched first; a tap on
-    /// another song meanwhile takes over (the request token).
+    /// Shuffles every favorite song, or those of the chosen genres. The page holds the first ones only, so the rest are
+    /// fetched first; a tap on another song meanwhile takes over (the request token).
     private func shuffle(_ shown: [SearchHit], connection: MusicAccountConnection?, source: LibrarySourceID) {
         guard !isPreparingShuffle else { return }
-        let loaded = shown.compactMap { hit -> PlayableTrack? in
-            guard case .song(let song) = hit else { return nil }
-            return song.track
-        }
+        let context = context
+        let loaded = shown.compactMap { Self.song($0)?.track }
         // Offline, Shuffle plays the favorites that are on the phone; the rest of the list isn't fetched. Before
         // the connection is asked for: opened offline the app has none, and Shuffle did nothing.
         if OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
             let tracks = OnPhoneLibrary.shared.index(accountID: source.accountID).playable(loaded)
             guard !tracks.isEmpty else { return }
-            player.play(
-                tracks, context: QueueContext(kind: .songs, title: String(localized: "Favorites")), shuffle: true)
+            player.play(tracks, context: context, shuffle: true)
+            return
+        }
+        // Chosen genres wait for the whole list, so the page has all their songs.
+        if genres.isOn {
+            player.play(loaded, context: context, shuffle: true)
             return
         }
         guard let connection else { return }
@@ -426,10 +489,7 @@ struct SavedItemsView: View {
                 showsShuffleError = player.playbackRequestToken == token
                 return
             }
-            player.play(
-                tracks, context: QueueContext(kind: .songs, title: String(localized: "Favorites")),
-                shuffle: true, requestToken: token
-            )
+            player.play(tracks, context: context, shuffle: true, requestToken: token)
         }
     }
 

@@ -10,7 +10,7 @@ public struct PlaybackTimingAnchor: Equatable, Sendable {
     public let hostTime: TimeInterval
     /// Media seconds per host second; zero freezes paused or buffering playback.
     public let rate: Double
-    /// The output route's latency after a buffer starts playing, in seconds.
+    /// How long after its render time audio is heard, in seconds: the peak limiter's delay and the output route's.
     public let outputLatency: TimeInterval
     /// Changes on every seek or song replacement, including repeats of the same song.
     public let timelineID: UUID

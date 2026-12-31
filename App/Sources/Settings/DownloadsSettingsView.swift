@@ -472,7 +472,7 @@ private struct DownloadsSettingsContent: View {
                                     "Your library on the server isn't affected. New favorites are no longer downloaded by themselves."
                             )
                             : String(localized: "Your library on the server isn't affected."),
-                        isDisabled: false, action: removeAll
+                        isDisabled: false, action: { removeAll() }
                     )
                 }
                 .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 20, trailing: 16))

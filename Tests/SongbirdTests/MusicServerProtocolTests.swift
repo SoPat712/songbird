@@ -476,9 +476,9 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
 
     func deletePlaylist(id: String) async throws { throw URLError(.unsupportedURL) }
 
-    func pinnedPlaylistIds() async throws -> [String] { [] }
+    func pins() async throws -> [PinReference] { [] }
 
-    func setPinnedPlaylistIds(_ ids: [String]) async throws { throw URLError(.unsupportedURL) }
+    func setPins(_ pins: [PinReference]) async throws { throw URLError(.unsupportedURL) }
 
     func lyrics(itemId: String, allstarrRich: Bool) async throws -> Lyrics? { nil }
 }

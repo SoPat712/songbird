@@ -4,27 +4,38 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// Adds selected songs to a recent playlist, checking for existing entries before writing.
+/// Adds songs to one playlist or several, leaving out what each has already.
+///
+/// A tap on a playlist adds to it and closes the sheet: most songs go into one, and that takes no second tap. The
+/// circle at a row's end marks it instead; from then on a tap anywhere marks more, and Add sends to all of them.
 struct AddToPlaylistSheet: View {
     let songs: [LibraryTrack]
+    let style: SongDetailsStyle
     @Environment(AccountManager.self) private var accounts
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var model = AddToPlaylistModel()
     @State private var showsNewPlaylist = false
     @State private var name = ""
 
-    init(songs: [LibraryTrack]) {
+    init(songs: [LibraryTrack], style: SongDetailsStyle = .app) {
         self.songs = songs
+        self.style = style
     }
 
     var body: some View {
         let source = accounts.currentLibrarySource
         VStack(spacing: 0) {
-            header
+            AddToPlaylistHeader(
+                marked: model.isMarking ? model.marks.marked.count : 0, isSaving: model.isSaving, style: style
+            ) {
+                Task { if await model.addToMarked(songs) { finish(for: source) } }
+            } close: {
+                // Some may have the songs by now, after a failure or beside a new playlist.
+                finish(for: source)
+            }
             ScrollView {
                 VStack(spacing: 0) {
-                    SelectedPlaylistSongsCard(songs: songs)
+                    SelectedPlaylistSongsCard(songs: songs, fill: cardFill)
                         .padding(.top, 10)
                         .padding(.bottom, 8)
 
@@ -32,7 +43,7 @@ struct AddToPlaylistSheet: View {
                         name = ""
                         showsNewPlaylist = true
                     } label: {
-                        NewPlaylistRow(size: 48)
+                        NewPlaylistRow(size: 48, fill: cardFill)
                     }
                     .buttonStyle(.plain)
                     .disabled(model.isSaving || songs.isEmpty || accounts.currentMusicConnection == nil)
@@ -53,27 +64,16 @@ struct AddToPlaylistSheet: View {
                         LazyVStack(spacing: 0) {
                             ForEach(model.playlists) { playlist in
                                 let isAdded = model.alreadyContains(songs, playlistID: playlist.id)
-                                let subtitle = subtitle(of: playlist, isAdded: isAdded)
-                                let home = home(of: playlist)
-                                Button {
-                                    Task { @MainActor in
-                                        if let addedTo = await model.add(songs, to: playlist) {
-                                            guard source.accountID == accounts.currentAccountId else { return }
-                                            dismiss()
-                                            PlaylistConfirmation.show(String(localized: "Added to \(addedTo)"))
-                                        }
+                                AddToPlaylistRow(
+                                    playlist: playlist, subtitle: subtitle(of: playlist, isAdded: isAdded),
+                                    home: home(of: playlist), isAdded: isAdded,
+                                    isMarked: model.marks.isMarked(playlist.id), isMarking: model.isMarking,
+                                    mark: { model.marks.toggle(playlist) },
+                                    add: {
+                                        Task { if await model.add(songs, to: playlist) { finish(for: source) } }
                                     }
-                                } label: {
-                                    PlaylistSummaryRow(
-                                        summary: playlist, subtitle: subtitle, showsChevron: false, isAdded: isAdded,
-                                        home: home
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(model.isSaving || songs.isEmpty || isAdded)
-                                .accessibilityLabel(
-                                    [playlist.name, subtitle, home?.name].compactMap(\.self).joined(separator: ", ")
                                 )
+                                .disabled(model.isSaving || songs.isEmpty)
                                 .revealSlot(slots[playlist.id])
                                 .onAppear { model.comesIntoView(playlist.id) }
                                 .onDisappear { model.leavesView(playlist.id) }
@@ -101,8 +101,7 @@ struct AddToPlaylistSheet: View {
             }
         }
         .phoneLandscapeReadingWidth()
-        .background(Color(.systemBackground))
-        .tint(SongbirdColor.accent)
+        .modifier(AddToPlaylistTheme(style: style, artworkURL: songs.first?.track.artworkURL))
         .additionNoticeInSheet()
         .sheetShape(phone: [.large], cornerRadius: 22, pad: .form)
         .alert("New Playlist", isPresented: $showsNewPlaylist) {
@@ -111,13 +110,7 @@ struct AddToPlaylistSheet: View {
                 .accessibilityLabel("Playlist name")
             Button("Cancel", role: .cancel) {}
             Button("Create") {
-                Task { @MainActor in
-                    if let addedTo = await model.create(named: name, songs: songs) {
-                        guard source.accountID == accounts.currentAccountId else { return }
-                        dismiss()
-                        PlaylistConfirmation.show(String(localized: "Added to \(addedTo)"))
-                    }
-                }
+                Task { if await model.create(named: name, songs: songs) { finish(for: source) } }
             }
             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -151,6 +144,16 @@ struct AddToPlaylistSheet: View {
         }
     }
 
+    private var cardFill: Color {
+        style == .nowPlaying ? .white.opacity(0.1) : Color(.secondarySystemBackground)
+    }
+
+    private func finish(for source: LibrarySourceID) {
+        guard source.accountID == accounts.currentAccountId else { return }
+        dismiss()
+        if let notice = PlaylistMarks.notice(for: model.marks.added) { PlaylistConfirmation.show(notice) }
+    }
+
     private func subtitle(of playlist: PlaylistSummary, isAdded: Bool) -> String {
         guard isAdded else { return PlaylistFormatting.songs(playlist.songCount) }
         return songs.count == 1
@@ -164,32 +167,182 @@ struct AddToPlaylistSheet: View {
         return playlist.isKeptByAllstarr
             ? DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr") : capabilities.library?.provider
     }
+}
 
-    private var header: some View {
-        let layout =
-            dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(spacing: 0))
-        // A sheet to pick from: its name in the middle and the one ✕ at the right (`SheetCloseButton`).
-        return layout {
-            if !dynamicTypeSize.isAccessibilitySize {
-                Color.clear.frame(width: 44, height: 1).accessibilityHidden(true)
-            }
-            Text("Add to Playlist")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            SheetCloseButton(spokenLabel: String(localized: "Cancel adding to playlist")) { dismiss() }
+/// Over the player the sheet takes the song's colors, as the others there do.
+struct AddToPlaylistTheme: ViewModifier {
+    let style: SongDetailsStyle
+    let artworkURL: URL?
+
+    func body(content: Content) -> some View {
+        switch style {
+        case .nowPlaying: content.allstarrSheetTheme(artworkURL: artworkURL)
+        case .app: content.background(Color(.systemBackground)).tint(SongbirdColor.accent)
         }
+    }
+}
+
+/// The sheet's name with the one ✕ at the right while there is only a playlist to pick (`SheetCloseButton`). Once some
+/// are marked there is something to send: Cancel stands at the left and Add at the right.
+struct AddToPlaylistHeader: View {
+    /// How many playlists are marked.
+    let marked: Int
+    let isSaving: Bool
+    var style: SongDetailsStyle = .app
+    let add: @MainActor () -> Void
+    let close: @MainActor () -> Void
+    @Environment(\.allstarrSheetPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: marked > 0 ? SongbirdSpacing.s : 0) {
+                    title
+                    if marked > 0 {
+                        cancelButton
+                        addButton
+                    } else {
+                        closeButton
+                    }
+                }
+            } else {
+                HStack(spacing: SongbirdSpacing.s) {
+                    if marked > 0 {
+                        cancelButton
+                    } else {
+                        Color.clear.frame(width: 44, height: 1).accessibilityHidden(true)
+                    }
+                    title
+                    if marked > 0 { addButton } else { closeButton }
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: marked)
         // Where the ✕ sits on every other sheet: 16 points from the top and the side (it was 12, so 4 off).
         .padding(.top, 16)
         .padding(.horizontal, 16)
     }
+
+    private var addFill: Color { style == .nowPlaying ? palette.primaryText : SongbirdColor.accent }
+    private var onAddFill: Color { style == .nowPlaying ? palette.background : SongbirdColor.onAccent }
+
+    private var title: some View {
+        Text("Add to Playlist")
+            .font(.headline)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var closeButton: some View {
+        SheetCloseButton(spokenLabel: String(localized: "Cancel adding to playlist"), close: close)
+    }
+
+    private var cancelButton: some View {
+        Button(action: close) {
+            Text("Cancel").modifier(AddToPlaylistHeaderButton())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .accessibilityLabel("Cancel adding to playlist")
+    }
+
+    private var addButton: some View {
+        Button(action: add) {
+            Text("Add \(marked)")
+                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(marked)))
+                .fontWeight(.semibold)
+                .opacity(isSaving ? 0 : 1)
+                .overlay {
+                    if isSaving { LoadingDots(size: .small, color: onAddFill) }
+                }
+                .foregroundStyle(onAddFill)
+                .modifier(AddToPlaylistHeaderButton())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(addFill).interactive(), in: .capsule)
+        .disabled(isSaving)
+        .accessibilityLabel("Add to \(PlaylistFormatting.playlists(marked))")
+    }
 }
 
-private struct SelectedPlaylistSongsCard: View {
+private struct AddToPlaylistHeaderButton: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .fixedSize()
+            .padding(.horizontal, 14)
+            .frame(minWidth: 72, minHeight: 44)
+            .contentShape(.capsule)
+    }
+}
+
+/// A playlist to add to: the row adds and closes, the circle at its end marks it. While some are marked, both mark.
+struct AddToPlaylistRow: View {
+    let playlist: PlaylistSummary
+    let subtitle: String
+    let home: AllstarrProvider?
+    /// It has the songs already.
+    let isAdded: Bool
+    let isMarked: Bool
+    let isMarking: Bool
+    let mark: @MainActor () -> Void
+    let add: @MainActor () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 0) {
+            nameButton
+            if isAdded { addedMark } else { markButton }
+        }
+        .sensoryFeedback(.selection, trigger: isMarked)
+    }
+
+    private var nameButton: some View {
+        Button {
+            if isMarking { mark() } else { add() }
+        } label: {
+            PlaylistSummaryRow(summary: playlist, subtitle: subtitle, showsChevron: false, home: home)
+        }
+        .buttonStyle(.plain)
+        .disabled(isAdded)
+        .accessibilityLabel([playlist.name, subtitle, home?.name].compactMap(\.self).joined(separator: ", "))
+        .accessibilityAddTraits(isMarked ? .isSelected : [])
+    }
+
+    private var addedMark: some View {
+        Image(systemName: "checkmark")
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.tint)
+            .frame(width: 44, height: 44)
+            .reachesIntoMargin()
+            .accessibilityHidden(true)
+            .transition(.opacity)
+    }
+
+    private var markButton: some View {
+        Button(action: mark) {
+            Image(systemName: isMarked ? "checkmark.circle.fill" : "circle")
+                .font(.title2)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(isMarked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .reachesIntoMargin()
+        .accessibilityLabel("Select \(playlist.name)")
+        .accessibilityAddTraits(isMarked ? .isSelected : [])
+        .accessibilityHint(isMarked ? "Removes it from the selection" : "Adds it to the selection")
+    }
+}
+
+struct SelectedPlaylistSongsCard: View {
     let songs: [LibraryTrack]
+    var fill = Color(.secondarySystemBackground)
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
 
     var body: some View {
@@ -218,7 +371,7 @@ private struct SelectedPlaylistSongsCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(10)
-        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.control))
+        .background(fill, in: .rect(cornerRadius: SongbirdRadius.control))
         .accessibilityElement(children: .combine)
     }
 }
@@ -232,6 +385,10 @@ private final class AddToPlaylistModel {
     private(set) var hasSnapshot = false
     private(set) var isSaving = false
     var errorMessage: String?
+    let marks = PlaylistMarks()
+    /// A tap on one playlist is under way. It is marked meanwhile, but there is nothing more to choose.
+    private var addsToOne = false
+    var isMarking: Bool { !marks.isEmpty && !addsToOne }
     /// The chosen songs each playlist was found to hold.
     private var members: [String: Set<String>] = [:]
     /// allstarr is asked song by song; for a long selection the answer would come too late to be of use.
@@ -255,6 +412,7 @@ private final class AddToPlaylistModel {
         library = nil
         isSaving = false
         errorMessage = nil
+        marks.clear()
     }
 
     func load(connection: MusicAccountConnection?, accountID: UUID?) async {
@@ -373,57 +531,72 @@ private final class AddToPlaylistModel {
         withAnimation(.snappy) { members[playlistID, default: []].formUnion(found) }
     }
 
-    func add(_ songs: [LibraryTrack], to playlist: PlaylistSummary) async -> String? {
-        guard !isSaving, !songs.isEmpty, let library else { return nil }
+    /// True once the songs are in the playlist and the sheet can close. When that fails, the playlist stays marked, so
+    /// Add tries it again.
+    func add(_ songs: [LibraryTrack], to playlist: PlaylistSummary) async -> Bool {
+        guard !isSaving, marks.isEmpty else { return false }
+        addsToOne = true
+        defer { addsToOne = false }
+        marks.toggle(playlist)
+        return await addToMarked(songs)
+    }
+
+    /// True once none is left marked and at least one playlist got the songs.
+    func addToMarked(_ songs: [LibraryTrack]) async -> Bool {
+        guard !isSaving, !marks.isEmpty, !songs.isEmpty, let library else { return false }
         let request = generation
         isSaving = true
         defer { if generation == request { isSaving = false } }
+        await marks.addToAll { [weak self] in
+            await self?.addMissing(songs, to: $0, library: library, request: request)
+        }
+        guard generation == request, !Task.isCancelled else { return false }
+        errorMessage = PlaylistMarks.failure(for: marks.failed)
+        return marks.isEmpty && !marks.added.isEmpty
+    }
+
+    private func addMissing(
+        _ songs: [LibraryTrack], to playlist: PlaylistSummary, library: any MusicLibraryClient, request: UUID
+    ) async -> PlaylistMarks.Outcome? {
         do {
             let (membership, missing) = try await PlaylistAdditions.check(
                 songs.map(\.id), in: playlist.id, library: library)
             try Task.checkCancellation()
             guard generation == request else { return nil }
             members[playlist.id] = membership
-            guard !missing.isEmpty else { return nil }
+            guard !missing.isEmpty else { return .nothingToAdd }
             try await PlaylistAdditions.write(missing, to: playlist.id, library: library)
             guard generation == request else { return nil }
             members[playlist.id] = membership.union(missing)
-            return playlist.name
+            return .added
         } catch {
-            guard generation == request, !Task.isCancelled else { return nil }
-            errorMessage = String(localized: "The songs couldn't be added. Try again.")
-            return nil
+            return generation == request && !Task.isCancelled ? .failed : nil
         }
     }
 
-    func create(named name: String, songs: [LibraryTrack]) async -> String? {
+    /// True once the playlist is there with the songs and none is left marked. Those marked before still wait for Add.
+    func create(named name: String, songs: [LibraryTrack]) async -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isSaving, !name.isEmpty, !songs.isEmpty, let library else { return nil }
+        guard !isSaving, !name.isEmpty, !songs.isEmpty, let library else { return false }
         let request = generation
         isSaving = true
         defer { if generation == request { isSaving = false } }
         do {
-            var seen: Set<String> = []
-            let ids = songs.map(\.id).filter { seen.insert($0).inserted }
+            let ids = songs.map(\.id)
             // Only a list read from the server just now tells a playlist this makes from one that was there.
             let known = isLoading || hasLoadError ? nil : Set(playlists.map(\.id))
-            let result = try await PlaylistCreation.shared.create(
-                named: name, accountID: cacheAccountID, known: known,
-                list: { try await library.playlistsForAdding() },
-                make: { try await library.createPlaylist(named: name, itemIds: ids) })
-            if result.wasFound {
-                let (_, missing) = try await PlaylistAdditions.check(ids, in: result.playlist.id, library: library)
-                if !missing.isEmpty {
-                    try await PlaylistAdditions.write(missing, to: result.playlist.id, library: library)
-                }
-            }
-            PlaylistListChanges.shared.changed()
-            guard generation == request else { return nil }
-            return result.playlist.name
+            let playlist = try await PlaylistAdditions.create(
+                named: name, songIDs: ids, accountID: cacheAccountID, known: known, library: library)
+            guard generation == request else { return false }
+            members[playlist.id] = Set(ids)
+            if !playlists.contains(where: { $0.id == playlist.id }) { playlists.insert(playlist, at: 0) }
+            marks.unmark(playlist.id)
+            marks.noteAdded(playlist)
+            return marks.isEmpty
         } catch {
-            guard generation == request, !Task.isCancelled else { return nil }
+            guard generation == request, !Task.isCancelled else { return false }
             errorMessage = String(localized: "The playlist couldn't be created. Try again.")
-            return nil
+            return false
         }
     }
 }

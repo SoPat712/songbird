@@ -221,8 +221,11 @@ private struct DecadeContent: View {
     /// The same choice as on Albums.
     @AppStorage(CoverLayout.albumsKey) private var chosenLayout = CoverLayout.large
     @State private var place = CoverPlace()
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.widePage) private var widePage
+    @Environment(\.showsSideColumn) private var showsSideColumn
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @State private var barScroll = DetailBarScroll()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -230,42 +233,61 @@ private struct DecadeContent: View {
         chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
     }
 
+    /// The covers of its first albums. Nil until there are any to take them from.
+    private var coverURLs: [URL]? {
+        albums.isEmpty && isLoading ? nil : albums.prefix(12).compactMap(\.artworkURL)
+    }
+
+    /// "13 albums · 1990–1999".
+    private var facts: String {
+        let years = (decade.startYear, decade.startYear + 9)
+        let span =
+            "\(years.0.formatted(.number.grouping(.never)))–\(years.1.formatted(.number.grouping(.never)))"
+        return [total.map(AlbumFormatting.albumCount), span].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var canPlay: Bool { !(isLoading || hasError || albums.isEmpty) }
+
+    private var header: some View {
+        PlaylistHeader(kind: "", title: decade.title, facts: facts, coverURLs: coverURLs) {
+            DetailButtons(
+                title: String(localized: "the \(decade.title)"), canPlay: canPlay, isPreparing: isShuffling,
+                play: { _, shuffled in play(shuffled) })
+        }
+    }
+
     var body: some View {
-        GeometryReader { geometry in
-            ScrollViewReader { scroll in
-                page(width: geometry.size.width - 2 * pageMargin)
+        WideDetailColumns {
+            header
+        } content: {
+            GeometryReader { geometry in
+                ScrollViewReader { scroll in
+                    page(
+                        width: showsSideColumn
+                            ? widePage?.sideListWidth ?? 0 : geometry.size.width - 2 * pageMargin
+                    )
                     .keepsCoverPlace(place, layout: layout, ids: { albums.map(\.id) }, scroll: scroll)
+                    .followsDetailCover(scroll: barScroll)
+                }
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { layoutMenu }
+        .detailBar(
+            DetailBar(
+                title: decade.title, covers: coverURLs, canPlay: canPlay && !isShuffling,
+                // Its queue has an identity of its own each time it is played.
+                isPlaying: { [title = decade.title] in $0.kind == .songs && $0.id != nil && $0.title == title },
+                play: { _, shuffled in play(shuffled) }
+            ) { PlaylistMosaic(urls: coverURLs ?? []) }, scroll: barScroll
+        ) {
+            ToolbarItem(placement: .topBarTrailing) { layoutMenu.tint(nil) }
         }
-        .background(Color(.systemBackground))
-        .navigationTitle(decade.title)
-        .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
     }
 
     private func page(width: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                BrowseContentTitle(title: decade.title)
-                Text(
-                    "Albums from \(decade.startYear.formatted(.number.grouping(.never))) to \((decade.startYear + 9).formatted(.number.grouping(.never)))"
-                )
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-                // The pair every page about one thing has (a decade once had "Shuffle the …" alone).
-                PlaylistPlaybackButtons(
-                    title: String(localized: "the \(decade.title)"),
-                    canPlay: !(isLoading || hasError || albums.isEmpty),
-                    isPreparing: isShuffling, play: { _, shuffled in play(shuffled) }
-                )
-                .wideButtons()
-
-                count
+                if !showsSideColumn { header.padding(.horizontal, -pageMargin) }
 
                 PlaceholderReveal(isPlaceholder: isLoading && albums.isEmpty, alignment: .leading, spacing: 14) {
                     let slots = PlaceholderRevealTiming.standard.slots(for: albums.prefix(12).map(\.id))
@@ -298,6 +320,8 @@ private struct DecadeContent: View {
             .padding(.horizontal, pageMargin)
             .padding(.bottom, 20)
         }
+        // On a phone's side the header's colors go out to the screen's edges.
+        .scrollClipDisabled(isPhoneLandscape)
         .refreshesItself(automatically: albums.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
     }
 
@@ -320,16 +344,6 @@ private struct DecadeContent: View {
             ContentUnavailableView("No albums from the \(decade.title)", systemImage: "square.stack")
                 .revealSlot(0)
         }
-    }
-
-    private var count: some View {
-        // A blank line until the total arrives keeps the grid from moving down when it does.
-        Text(total.map(AlbumFormatting.albumCount) ?? " ")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .contentTransition(.numericText(value: Double(total ?? 0)))
-            .animation(reduceMotion ? nil : SongbirdMotion.list, value: total)
-            .accessibilityHidden(total == nil)
     }
 
     private var layoutMenu: some View {

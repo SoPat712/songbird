@@ -106,7 +106,8 @@ struct NowPlayingStageActions {
 /// made again several times while the phone turns, or lyrics and Up next change places, mostly for reasons that don't
 /// concern the pieces.
 struct NowPlayingStagePiece<Key: Equatable, Content: View>: View, Equatable {
-    let key: Key
+    /// SwiftUI compares views on the main thread, and so does the stage.
+    nonisolated(unsafe) let key: Key
     @ViewBuilder let content: @MainActor () -> Content
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
@@ -489,6 +490,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         shown[id] = Shown(piece: piece, surroundings: surroundings)
         var environment = environment
         if host === lyrics { sharpenLyrics(&environment) }
+        // Handed on as it comes, a button that can't be used looks dimmed but VoiceOver doesn't say so. Written once
+        // more, the same value is passed on to it.
+        let isEnabled = environment.isEnabled
+        environment.isEnabled = isEnabled
         // Hosting controllers start a new tree; forward the inherited objects and values together.
         let view = AnyView(piece.environment(\.self, environment))
         withTransaction(transaction) {

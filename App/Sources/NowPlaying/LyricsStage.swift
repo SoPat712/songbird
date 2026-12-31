@@ -35,6 +35,8 @@ struct LyricsStage: View {
     var trailingInset: CGFloat = 0
     /// Room above the first line, where the up-next card stands after a switch; phones in portrait only.
     var topInset: CGFloat = 0
+    /// A line was held, by its place in the lyrics.
+    var onHoldLine: (@MainActor (Int) -> Void)?
 
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.lyricsAreOnStage) private var isOnStage
@@ -150,7 +152,7 @@ struct LyricsStage: View {
                             onPanBegan: beginPan, onPanEnded: endPan,
                             onTap: tap, onAccessibilityFocus: focus,
                             onAccessibilityScroll: accessibilityScroll,
-                            onAccessibilityActivate: activateLine
+                            onAccessibilityActivate: activateLine, onHoldLine: onHoldLine
                         )
                         if loadingIsActive, firstSymbolsAreReady, let first = scene.entries.first,
                             scene.model.frame(at: 0).intersects(CGRect(origin: .zero, size: geometry.size))
@@ -674,14 +676,16 @@ struct LyricsStage: View {
         let glides =
             !catchesUp && !finishesScrub && !landsTap && !reduceMotion
             && (cancelsScrub || (resets && old != nil))
+        let targetRow = scene.row(at: value) ?? 0
         let motion: LyricsStageModel.Motion
         if catchesUp || reduceMotion || (resetsFollowing && !glides) {
             motion = .immediate
-        } else if glides {
+        } else if glides || (ripples && targetRow < scene.currentRow ?? 0) {
+            // Going back, the wave would push the upper rows onto the ones below, which move later.
             motion = .jump
         } else if ripples {
             motion = .wave(
-                currentRow: scene.row(at: value) ?? 0, firstVisibleRow: scene.firstVisibleRow, response: response)
+                currentRow: targetRow, firstVisibleRow: scene.firstVisibleRow, response: response)
         } else {
             motion = .follow
         }

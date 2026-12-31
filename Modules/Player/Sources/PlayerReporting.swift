@@ -36,7 +36,7 @@ enum PlayerReportEvent: Sendable {
 
 @MainActor
 final class PlayerReportSession {
-    let resolution: PlayerStreamSession
+    var resolution: PlayerStreamSession
     let reporter: any PlaybackReporting
     var pending: [PlayerReportEvent] = []
     var position: TimeInterval

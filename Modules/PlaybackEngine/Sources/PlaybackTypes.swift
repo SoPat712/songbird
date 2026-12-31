@@ -30,12 +30,36 @@ public protocol StreamFailureWrapping: Error {
 
 /// A resolver whose songs can play from a copy on this iPhone (the song cache or a download) and
 /// can give that copy up when it won't play, so the song streams instead.
-public protocol LocalCopyDiscarding: Sendable {
+public protocol LocalCopyDiscarding: StreamResolving {
     /// Whether the song is playing from such a copy, which a stream could replace.
     @MainActor func playsLocalCopy(of track: PlayableTrack) -> Bool
     /// Throws away the song's copy on this iPhone that just came back empty, short or unplayable;
     /// the next `source(for:)` for the song streams it.
     func discardLocalCopy(of track: PlayableTrack) async
+    /// The source the listener chose for the playing song. The song plays on from the one it has until
+    /// `chosenSourceSettled`, and no copy on this iPhone stands for the song any more.
+    func chosenSource(for track: PlayableTrack) async throws -> StreamSource
+    /// Whether the song goes on from the chosen source, or keeps the one it was playing from.
+    @MainActor func chosenSourceSettled(for track: PlayableTrack, isTaken: Bool)
+}
+
+extension LocalCopyDiscarding {
+    public func chosenSource(for track: PlayableTrack) async throws -> StreamSource {
+        await discardLocalCopy(of: track)
+        return try await source(for: track)
+    }
+
+    @MainActor public func chosenSourceSettled(for track: PlayableTrack, isTaken: Bool) {}
+}
+
+/// What became of the source a listener chose for the playing song. The song plays on from the one it has meanwhile.
+public enum SourceChange: Sendable, Equatable {
+    /// It is opening.
+    case opening
+    /// The song goes on from it.
+    case changed
+    /// It brought no audio, or not in time, and the song keeps the source it had.
+    case failed
 }
 
 /// Decoded float PCM, pulled from a decoding thread (reads may block on the network).

@@ -55,13 +55,16 @@ public struct AllstarrResolvedPlayback: Decodable, Equatable, Sendable {
     public var seek: String?
     public var source: Format?
     public var delivered: Format?
+    /// The service the audio comes from, or the library, under the id and name the server gives it.
+    public var provider: AllstarrProvider?
 
     /// Whether a transfer cut short can ask for the rest alone.
     public var answersByteRanges: Bool { seek == "bytes" }
 
     public init(
         url: URL, expiresAt: Date? = nil, cacheKey: String? = nil, transcoded: Bool = false,
-        contentLength: Int64? = nil, seek: String? = nil, source: Format? = nil, delivered: Format? = nil
+        contentLength: Int64? = nil, seek: String? = nil, source: Format? = nil, delivered: Format? = nil,
+        provider: AllstarrProvider? = nil
     ) {
         self.url = url
         self.expiresAt = expiresAt
@@ -71,10 +74,17 @@ public struct AllstarrResolvedPlayback: Decodable, Equatable, Sendable {
         self.seek = seek
         self.source = source
         self.delivered = delivered
+        self.provider = provider
     }
 
     private enum CodingKeys: String, CodingKey {
-        case url, expiresAt, cacheKey, transcoded, contentLength, seek, source, delivered
+        case url, expiresAt, cacheKey, transcoded, contentLength, seek, source, delivered, provider
+    }
+
+    /// The answer names the service without its icons, which the server has at addresses of its own.
+    private struct Provider: Decodable {
+        let id: String
+        let name: String
     }
 
     public init(from decoder: any Decoder) throws {
@@ -97,6 +107,8 @@ public struct AllstarrResolvedPlayback: Decodable, Equatable, Sendable {
         seek = try? fields.decodeIfPresent(String.self, forKey: .seek)
         source = try? fields.decodeIfPresent(Format.self, forKey: .source)
         delivered = try? fields.decodeIfPresent(Format.self, forKey: .delivered)
+        provider = (try? fields.decodeIfPresent(Provider.self, forKey: .provider))
+            .map { AllstarrProvider(id: $0.id, name: $0.name, iconURL: nil) }
     }
 }
 
@@ -105,10 +117,12 @@ public struct AllstarrResolvedPlayback: Decodable, Equatable, Sendable {
 public struct AllstarrPlaybackResolver: Sendable {
     static let path = "allstarr/v1/playback/resolve"
     private let client: AllstarrJSONClient
+    private let connection: JellyfinConnection
 
     /// Calls Allstarr with the connection's authorization and transport security.
     public init(connection: JellyfinConnection, session: URLSession = .api) {
         client = AllstarrJSONClient(connection: connection, session: session)
+        self.connection = connection
     }
 
     /// A link for `trackId`, which may be allstarr's track id, an older `ext-` id or a library item id. Asked once: a
@@ -116,13 +130,27 @@ public struct AllstarrPlaybackResolver: Sendable {
     public func resolve(
         trackId: String, tier: AllstarrPlaybackTier, purpose: AllstarrPlaybackPurpose
     ) async throws -> AllstarrResolvedPlayback {
-        try await client.post(
+        var answer = try await client.post(
             Self.path, body: ResolveBody(trackId: trackId, tier: tier.rawValue, purpose: purpose.rawValue),
             // For a download the server fetches a streamed song before it answers, so the answer's length and
             // format are true: up to about eight seconds for some services, and more on a slow line.
             timeout: purpose == .download ? 45 : nil,
             as: AllstarrResolvedPlayback.self
         )
+        if let provider = answer.provider {
+            answer.provider = AllstarrProvider(
+                id: provider.id, name: provider.name, iconURL: icon(of: provider.id),
+                glyphURL: icon(of: provider.id, variant: "glyph"))
+        }
+        return answer
+    }
+
+    /// Where the server has a service's icon, as its other answers write it.
+    private func icon(of id: String, variant: String? = nil) -> URL? {
+        var address = URLComponents()
+        address.path = "/allstarr/v1/providers/\(id)/icon"
+        address.queryItems = variant.map { [URLQueryItem(name: "variant", value: $0)] }
+        return connection.allstarrResourceURL(address.string)
     }
 }
 

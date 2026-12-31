@@ -266,6 +266,8 @@ private struct PlaylistsContent: View {
     private var playlists: [PlaylistSummary] { unpinned.filter { $0.source == nil } }
     private var feeds: [PlaylistSummary] { unpinned.filter { $0.source == .feed } }
     private var followed: [PlaylistSummary] { unpinned.filter { $0.source == .followed } }
+    /// Pinned albums and artists stand in Library alone.
+    private var pinned: [PlaylistPin] { pins.pins.filter { $0.reference.kind == .playlist } }
     private var unpinned: [PlaylistSummary] { allPlaylists.filter { !pins.isPinned($0.id) } }
 
     var body: some View {
@@ -289,8 +291,8 @@ private struct PlaylistsContent: View {
         return ScrollView {
             VStack(spacing: 0) {
                 header
-                PinnedPlaylistsGrid()
-                if !pins.pins.isEmpty, !playlists.isEmpty {
+                if !pinned.isEmpty { PinnedGridContent(pins: pinned) }
+                if !pinned.isEmpty, !playlists.isEmpty {
                     sectionTitle(String(localized: "All playlists"))
                 }
                 PlaceholderReveal(isPlaceholder: isLoading && allPlaylists.isEmpty, spacing: 0) {
@@ -342,7 +344,7 @@ private struct PlaylistsContent: View {
                 }
             }
             // Pinning or unpinning from a playlist's menu moves the shelf and the list along smoothly.
-            .animation(reduceMotion ? nil : SongbirdMotion.large, value: pins.pins)
+            .animation(reduceMotion ? nil : SongbirdMotion.large, value: pinned)
             // On everything under each other, so the later sections move with the covers above them.
             .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
             .padding(.bottom, 20)

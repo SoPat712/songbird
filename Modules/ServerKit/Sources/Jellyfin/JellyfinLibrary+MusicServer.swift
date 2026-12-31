@@ -8,13 +8,7 @@ extension JellyfinLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicLib
 
 extension JellyfinLibrary {
     /// The optional library features supported by Jellyfin and its Allstarr-compatible API.
-    public var capabilities: MusicServerCapabilities {
-        MusicServerCapabilities(
-            recentPlays: true, jumpBackIn: true, mixes: true, lyrics: true,
-            similarTracks: true, similarAlbums: true, playlistEditing: true,
-            playlistPins: true, musicFolders: true
-        )
-    }
+    public var capabilities: MusicServerCapabilities { .jellyfin }
 
     /// An opaque identity preserving the read scope and both playlist filters.
     public var scope: MusicLibraryScope {

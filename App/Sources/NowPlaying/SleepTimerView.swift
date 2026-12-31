@@ -52,7 +52,7 @@ struct SleepTimerView: View {
             ),
             isPopover: isPopover,
             // A sheet to pick from has the one ✕ at its top right; the popover on a tablet closes by a tap outside.
-            close: isPopover ? nil : { dismiss() }
+            close: isPopover ? nil : { @MainActor in dismiss() }
         )
     }
 }

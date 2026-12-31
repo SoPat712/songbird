@@ -27,7 +27,7 @@ extension CarPlayContext {
     func openAlbum(id: String, title: String, then done: @escaping () -> Void) {
         let source = self.source
         let opening = startOpening()
-        Task {
+        Task { [self] in
             if isOffline {
                 let tracks = await albumOnPhone(id: id, source: source)
                 guard isStillWanted(opening), isCurrentAccount(source) else { return done() }
@@ -144,7 +144,7 @@ extension CarPlayContext {
             }
             return showDownloadedPlaylist(collection, then: done)
         }
-        Task {
+        Task { [self] in
             let key = "carplay.playlist:\(summary.id)"
             let cached = await ScreenResponseCache.load(PlaylistDetail.self, accountID: source.accountID, key: key)
             let limit = min(CarPlayPagedList<PlaylistDetail.Entry>.pageSize, max(1, maximumItemCount - 1))
@@ -153,7 +153,7 @@ extension CarPlayContext {
                 detail = try? await library.playlist(id: summary.id, entryLimit: limit)
             }
             guard isStillWanted(opening), isCurrentAccount(source) else { return done() }
-            guard let library, let detail else {
+            guard library != nil, let detail else {
                 if let collection = playlistOnPhone(id: summary.id) {
                     return showDownloadedPlaylist(collection, then: done)
                 }

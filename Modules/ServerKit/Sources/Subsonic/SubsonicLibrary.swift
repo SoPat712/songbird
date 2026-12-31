@@ -125,11 +125,14 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
                 duration: song.duration.map { TimeInterval(max(0, $0)) },
                 artworkURL: artworkURL(itemId: song.id, tag: coverID),
                 trackGain: Self.gain(Self.replayGain(song)?.trackGain ?? song.replayGain?.fallbackGain),
-                albumGain: Self.gain(Self.replayGain(song)?.albumGain), container: song.suffix,
+                albumGain: Self.gain(Self.replayGain(song)?.albumGain),
+                trackPeak: Self.gain(Self.replayGain(song)?.trackPeak),
+                albumPeak: Self.gain(Self.replayGain(song)?.albumPeak), container: song.suffix,
                 bitrate: Self.bitrate(song.bitRate)
             ),
             playCount: song.playCount ?? 0, isFavorite: song.starred != nil,
-            featuring: featuring, isExplicit: explicit, favoritedAt: song.starred, dateAdded: song.created?.known
+            featuring: featuring, genres: Self.genres(song.genres, fallback: song.genre),
+            isExplicit: explicit, favoritedAt: song.starred, dateAdded: song.created?.known
         )
     }
 

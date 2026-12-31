@@ -100,6 +100,7 @@ struct MainView: View {
                 usesLiveCapabilities = true
             }
             .modifier(LyricsPrefetchSync(itemFacts: itemFacts, prefetcher: lyricsPrefetcher))
+            .modifier(LrclibPrefetchSync(lyricsPrefetcher: lyricsPrefetcher))
             .modifier(KeptWritesSync(itemFacts: itemFacts))
             // Its own view, so only it reads the added songs' library ids.
             .background {
@@ -140,10 +141,10 @@ struct MainView: View {
                         compactLibraryRoot = selectedDestination
                         libraryRouter.path.insert(AnyHashable(page), at: 0)
                         selectedDestination = .tab(.library)
-                    case .playlist(let id):
+                    case .pin(let id):
                         compactLibraryRoot = selectedDestination
-                        if let playlist = pins.playlists.first(where: { $0.id == id }) {
-                            libraryRouter.path.insert(AnyHashable(playlist), at: 0)
+                        if let pin = pins.sidebarPins.first(where: { $0.id == id }) {
+                            libraryRouter.path.insert(pin.page, at: 0)
                         }
                         selectedDestination = .tab(.library)
                     case .tab: break
@@ -156,20 +157,20 @@ struct MainView: View {
                     } else if let page = libraryRouter.path.first?.base as? LibraryListPage {
                         compactLibraryRoot = .list(page)
                         libraryRouter.path.removeFirst()
-                    } else if case .playlist(let id) = compactLibraryRoot,
-                        let playlist = libraryRouter.path.first?.base as? PlaylistSummary, playlist.id == id
+                    } else if case .pin(let id) = compactLibraryRoot, let page = libraryRouter.path.first,
+                        PlaylistPin.id(ofPage: page) == id
                     {
                         libraryRouter.path.removeFirst()
                     }
-                    if case .playlist(let id) = compactLibraryRoot, !pins.playlists.contains(where: { $0.id == id }) {
+                    if case .pin(let id) = compactLibraryRoot, !pins.isPinned(id) {
                         selectedDestination = .section(.playlists)
                     } else {
                         selectedDestination = compactLibraryRoot
                     }
                 }
             }
-            .onChange(of: pins.playlists.map(\.id)) {
-                if case .playlist(let id) = selectedDestination, !pins.playlists.contains(where: { $0.id == id }) {
+            .onChange(of: pins.sidebarPins.map(\.id)) {
+                if case .pin(let id) = selectedDestination, !pins.isPinned(id) {
                     libraryRouter.path = []
                     selectedDestination = .section(.playlists)
                 }
@@ -661,34 +662,9 @@ struct MainView: View {
                         Button("New Playlist", systemImage: "plus") { asksForNewPlaylist = true }
                     }
                 }
-                if !pins.sidebarPlaylists.isEmpty {
+                if !pins.sidebarPins.isEmpty {
                     TabSection("Pinned") {
-                        ForEach(pins.sidebarPlaylists) { playlist in
-                            Tab(value: MainDestination.playlist(playlist.id)) {
-                                NavigationStack(path: $libraryRouter.path) {
-                                    // Offline it stays the saved playlist under the notice, as when opened from
-                                    // Library, rather than giving way to everything on the iPad.
-                                    PlaylistView(summary: playlist, showsBackButton: false)
-                                        .offlineContent(.library)
-                                        .browseDestinations()
-                                }
-                                .environment(libraryRouter)
-                            } label: {
-                                Label {
-                                    Text(playlist.name)
-                                } icon: {
-                                    if let cover = pins.sidebarCovers[playlist.id] {
-                                        Image(uiImage: cover)
-                                    } else {
-                                        Image(systemName: "music.note.list")
-                                    }
-                                }
-                            }
-                            .tabPlacement(.sidebarOnly)
-                            .customizationID("playlist.\(playlist.id)")
-                            // The pins keep their own order everywhere, and are taken away by unpinning.
-                            .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-                        }
+                        ForEach(pins.sidebarPins) { pinTab($0) }
                     }
                     .customizationID("pinned")
                 }
@@ -770,7 +746,7 @@ struct MainView: View {
             // Clear only for a sidebar tap; resizing and incoming links retain their paths.
             if destination != selectedDestination {
                 switch destination {
-                case .section, .list, .playlist: libraryRouter.path = []
+                case .section, .list, .pin: libraryRouter.path = []
                 case .tab: break
                 }
             }
@@ -839,6 +815,33 @@ struct MainView: View {
         }
         .tabPlacement(.sidebarOnly)
         .customizationID("library.\(section)")
+    }
+
+    private func pinTab(_ pin: PlaylistPin) -> some TabContent<MainDestination> {
+        Tab(value: MainDestination.pin(pin.id)) {
+            NavigationStack(path: $libraryRouter.path) {
+                // Offline it stays the saved page under the notice, as when opened from Library, rather than giving way
+                // to everything on the iPad.
+                PinPage(pin: pin)
+                    .offlineContent(.library)
+                    .browseDestinations()
+            }
+            .environment(libraryRouter)
+        } label: {
+            Label {
+                Text(pin.title)
+            } icon: {
+                if let cover = pins.sidebarCovers[pin.id] {
+                    Image(uiImage: cover)
+                } else {
+                    Image(systemName: pin.symbol)
+                }
+            }
+        }
+        .tabPlacement(.sidebarOnly)
+        .customizationID("\(pin.reference.kind == .playlist ? "playlist" : "pin").\(pin.id)")
+        // The pins keep their own order everywhere, and are taken away by unpinning.
+        .customizationBehavior(.disabled, for: .sidebar, .tabBar)
     }
 
     private func listTab(_ page: LibraryListPage) -> some TabContent<MainDestination> {
@@ -950,6 +953,37 @@ private struct LyricsPrefetchSync: ViewModifier {
     }
 }
 
+/// Looks up the next two songs on LRCLIB while it is switched on. The server is asked first: LRCLIB hears only of songs
+/// without timed lyrics there.
+private struct LrclibPrefetchSync: ViewModifier {
+    let lyricsPrefetcher: LyricsPrefetcher
+    @State private var prefetcher = LrclibPrefetcher()
+    @Environment(PlayerController.self) private var player
+    @Environment(AccountManager.self) private var accounts
+
+    func body(content: Content) -> some View {
+        content.onChange(of: songs, initial: true) { _, songs in
+            prefetcher.update(songs: songs) { [accounts, lyricsPrefetcher] itemID in
+                if accounts.currentServerKind == .subsonic {
+                    // No connection yet says nothing about the server's lyrics, and LRCLIB would be asked for no reason.
+                    guard let connection = accounts.currentMusicConnection else { throw CancellationError() }
+                    return try await connection.musicLibrary.lyrics(itemId: itemID, allstarrRich: false)
+                }
+                return try await lyricsPrefetcher.lyrics(itemId: itemID, allstarrRich: false)
+            }
+        }
+    }
+
+    private var songs: [LrclibSong] {
+        let downloads = DownloadManager.shared
+        guard LrclibLyrics.shared.isOn, player.accountId == accounts.currentAccountId, player.isPlaying,
+            player.status == .playing, !(downloads.accountId == accounts.currentAccountId && downloads.isOffline),
+            let target = LyricsPrefetchTarget(queue: player.queue)
+        else { return [] }
+        return [target.track, target.following].compactMap { accounts.lrclibSong(for: $0) }
+    }
+}
+
 /// Tells the facts store which entry is playing. Its own modifier, so queue changes don't redraw the tab view.
 private struct CurrentItemFactsSync: ViewModifier {
     let itemFacts: ItemFactsStore
@@ -1027,18 +1061,22 @@ private struct PlayingLyricsLoading: ViewModifier {
             generation: itemFacts.generation,
             revision: lyricsPrefetcher.revision,
             isOffline: usesCurrentDownloads && downloads.isOffline,
-            isDownloaded: usesCurrentDownloads && player.currentTrack.map { downloads.isDownloaded($0.id) } == true
+            isDownloaded: usesCurrentDownloads && player.currentTrack.map { downloads.isDownloaded($0.id) } == true,
+            lrclib: accounts.lrclibSong(for: player.currentTrack)
         )
     }
 
     private var subsonicLyricsRequest: SubsonicLyricsRequest {
-        SubsonicLyricsRequest(
+        let downloads = DownloadManager.shared
+        let usesCurrentDownloads = downloads.accountId == accounts.currentAccountId
+        return SubsonicLyricsRequest(
             itemID: player.currentTrack?.id,
             source: accounts.currentLibrarySource,
             isEnabled: accounts.currentServerKind == .subsonic && accounts.musicFeatures.showsLyrics,
-            isOffline: DownloadManager.shared.accountId == accounts.currentAccountId
-                && DownloadManager.shared.isOffline,
-            networkRevision: DownloadManager.shared.networkChanges
+            isOffline: usesCurrentDownloads && downloads.isOffline,
+            networkRevision: downloads.networkChanges,
+            isDownloaded: usesCurrentDownloads && player.currentTrack.map { downloads.isDownloaded($0.id) } == true,
+            lrclib: accounts.lrclibSong(for: player.currentTrack)
         )
     }
 
@@ -1080,12 +1118,12 @@ private enum MainDestination: Hashable {
     case tab(BrowseTab)
     case section(LibrarySection)
     case list(LibraryListPage)
-    case playlist(String)
+    case pin(String)
 
     var browseTab: BrowseTab {
         switch self {
         case .tab(let tab): tab
-        case .section, .list, .playlist: .library
+        case .section, .list, .pin: .library
         }
     }
 }
@@ -1098,7 +1136,7 @@ extension MainDestination {
         case .tab(let tab): "\(tab)"
         case .section(let section): "library \(section)"
         case .list(let page): "library \(page)"
-        case .playlist: "pinned playlist"
+        case .pin: "pin"
         }
     }
 }

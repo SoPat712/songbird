@@ -55,6 +55,7 @@ struct StorageSettingsView: View {
         await SongCache.shared.removeAll()
         await ArtworkStorage.removeAll()
         try? await ResponseCache.shared.removeAll()
+        LrclibLyrics.shared.forget()
         await measure()
     }
 }
@@ -151,7 +152,7 @@ private struct StorageSettingsContent: View {
                             message: isOffline
                                 ? String(localized: "Downloads stay. Other songs won't play until you're back online.")
                                 : String(localized: "Your downloads stay."),
-                            isDisabled: usage.cacheBytes == 0, action: clearCache
+                            isDisabled: usage.cacheBytes == 0, action: { clearCache() }
                         )
                     }
                 }

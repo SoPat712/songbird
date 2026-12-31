@@ -137,6 +137,29 @@ struct AdditionNoticeBoardTests {
         #expect(added.shown == nil)
     }
 
+    @Test func aLibraryThatNeverShowsTheFileEndsTheAddOnce() throws {
+        var scanning = ended("A", .added)
+        scanning.libraryItemId = nil
+        scanning.steps.step = .scanning
+        var board = AdditionNoticeBoard()
+        board.receive(scanning)
+        #expect(board.shown?.notice.isResult == false)
+
+        let end = try #require(scanning.endedUnseen)
+        board.receive(end)
+        let done = try #require(board.shown)
+        #expect(done.notice.kind == .done && done.notice.title == "A was added")
+        #expect(done.notice.detail == "Your library doesn't show it yet")
+        board.leave(done)
+        // Hearing the same again changes nothing, but that the library shows it after all is news.
+        board.receive(end)
+        #expect(board.shown == nil)
+        board.receive(ended("A", .added))
+        #expect(board.shown?.notice.title == "A is in your library")
+
+        #expect(working("A").endedUnseen == nil && ended("A", .added).endedUnseen == nil && end.endedUnseen == nil)
+    }
+
     @Test func aReasonThatIsACodeIsNeverShown() throws {
         let known = try #require(AdditionNotice(ended("A", .failed, reason: "noSource")))
         #expect(known.detail == "allstarr couldn't find this on any of your services.")

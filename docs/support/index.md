@@ -102,13 +102,17 @@ what you play, so scrobbling you set up there keeps working.
 
 ### Why do some songs have no lyrics, or no word-by-word timing?
 
-Lyrics come from your server. On Jellyfin, songs show word-by-word timing when the lyrics have it, and line by line
-otherwise. Navidrome and other OpenSubsonic servers send the timing of whole lines only. With
-[allstarr](../guides/allstarr/), Songbird can look in more places.
+Lyrics come from your server first. On Jellyfin, songs show word-by-word timing when the lyrics have it, and line by
+line otherwise. Navidrome and other OpenSubsonic servers send the timing of whole lines only.
+
+For songs without timed lyrics, Songbird can also look on LRCLIB, a free collection anyone can add to. Many of its
+lyrics go word by word. Turn on Lyrics from LRCLIB in Settings, under Now Playing & lyrics. With
+[allstarr](../guides/allstarr/) you won't see that switch, because your server looks in more places by itself.
 
 ### Can I see lyrics on the Lock Screen?
 
-Yes. Turn on Lyrics on the Lock Screen in Settings. They show in the Dynamic Island too.
+Yes. In Settings, set Lyrics on the Lock Screen to Always, or to With CarPlay to see them only while you're in the car.
+They show in the Dynamic Island too.
 
 ### Can lyrics be translated?
 
@@ -153,5 +157,5 @@ No. Songbird is free, with every feature for everyone.
 
 ### Does Songbird collect anything about me?
 
-No. It talks only to the servers you add, plus scrobbling, casting or song links if you use them. There's no analytics
-or tracking. The [privacy policy](../privacy/) has the details.
+No. It talks only to the servers you add, plus scrobbling, casting or lyrics from LRCLIB if you use them. There's no
+analytics or tracking. The [privacy policy](../privacy/) has the details.

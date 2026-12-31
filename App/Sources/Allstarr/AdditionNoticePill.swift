@@ -84,6 +84,7 @@ final class AdditionNoticeCenter {
 struct AdditionNoticeOverlay: ViewModifier {
     let updates: [AllstarrAdditionUpdate]
     var playback: PlayerController.PlaybackNotice?
+    var isOnSheet = false
     private var center: AdditionNoticeCenter { .shared }
     /// The player's notice on screen; it leaves by itself, or at a tap.
     @State private var playbackShown: PlayerController.PlaybackNotice?
@@ -92,8 +93,8 @@ struct AdditionNoticeOverlay: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The toolbar's height and a little air: the pill sits under the page's title and the profile button, not
-    /// over them.
-    private static let toolbarClearance: CGFloat = 52
+    /// over them. A sheet's toolbar stands lower, and the small circle covered a part of its Close button.
+    private var toolbarClearance: CGFloat { isOnSheet ? 72 : 52 }
 
     func body(content: Content) -> some View {
         content
@@ -110,7 +111,7 @@ struct AdditionNoticeOverlay: ViewModifier {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, Self.toolbarClearance)
+                .padding(.top, toolbarClearance)
             }
             .animation(reduceMotion ? nil : SongbirdMotion.list, value: center.board.shown)
             .animation(reduceMotion ? nil : SongbirdMotion.large, value: center.isSmall)
@@ -138,6 +139,11 @@ struct AdditionNoticeOverlay: ViewModifier {
                 guard wholeNotice != nil else { return }
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
                 center.setSmall(true)
+            }
+            .task(id: center.board.shown?.update.endedUnseen) {
+                guard let ended = center.board.shown?.update.endedUnseen else { return }
+                do { try await Task.sleep(for: AllstarrAdditionUpdate.patienceWithTheLibrary) } catch { return }
+                center.show(ended)
             }
             .sheet(item: $details) { SongDetailsSheet(song: $0) }
             #if DEBUG
@@ -342,6 +348,6 @@ extension View {
     /// Shows the same notices on a sheet, which covers the ones on the screen under it. That screen goes on taking
     /// in the store's updates; the board is shared, so a notice put away in one place is gone from both.
     func additionNoticeInSheet() -> some View {
-        additionNotice([])
+        modifier(AdditionNoticeOverlay(updates: [], isOnSheet: true))
     }
 }

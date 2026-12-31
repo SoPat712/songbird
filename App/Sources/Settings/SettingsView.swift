@@ -62,8 +62,17 @@ struct SettingsView: View {
             musicLibraries: musicLibraries,
             supportsMusicFolders: accounts.musicFeatures.showsMusicFolders,
             supportsLyrics: accounts.musicFeatures.showsLyrics,
+            usesLrclib: accounts.canUseLrclib
+                ? Binding {
+                    LrclibLyrics.shared.isOn
+                } set: {
+                    LrclibLyrics.shared.switchOn($0)
+                } : nil,
             supportsSimilarTracks: accounts.musicFeatures.showsRadio,
             hasHiddenPlaylists: !accounts.hiddenPlaylists.playlists(for: accounts.currentAccountId).isEmpty,
+            homeSource: HomeSourceID(
+                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+                capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities),
             canChangeOfflineMode: downloads.accountId != nil && downloads.accountId == accounts.currentAccountId,
             isAllstarrConnected: isAllstarr,
             status: AccountConnectionStatus(
@@ -241,8 +250,12 @@ private struct SettingsContent: View {
     var musicLibraries: [MusicLibrary]? = nil
     var supportsMusicFolders = true
     var supportsLyrics = true
+    /// Nil with allstarr, which looks for lyrics by itself.
+    var usesLrclib: Binding<Bool>? = nil
     var supportsSimilarTracks = true
     var hasHiddenPlaylists = false
+    /// What the account's Home can show.
+    var homeSource: HomeSourceID? = nil
     /// False until this account's downloads are set up, when the Offline mode switch couldn't save.
     var canChangeOfflineMode = true
     let isAllstarrConnected: Bool
@@ -275,7 +288,8 @@ private struct SettingsContent: View {
     @Environment(\.isPadDevice) private var isPadDevice
     @AppStorage(NowPlayingBeatLevels.settingKey) private var colorsMoveWithMusic = true
     @AppStorage(LyricsUpNextCard.settingKey) private var showsUpNextOverLyrics = true
-    @AppStorage(LyricsActivityBridge.settingKey) private var lyricsOnLockScreen = false
+    @AppStorage(LyricsCardSetting.isOnKey) private var lyricsOnLockScreen = false
+    @AppStorage(LyricsCardSetting.onlyInCarKey) private var lyricsOnlyInCar = false
     /// The same switch as the translate button on the lyrics.
     @AppStorage("lyricsShowsTranslations") private var translatesLyrics = false
     /// An iPad's sheet has room for two columns, each as wide as this page is on a phone. It starts with them, so the
@@ -442,6 +456,16 @@ private struct SettingsContent: View {
                 .accessibilityLabel("Library")
                 .accessibilityValue(library)
             }
+            if let homeSource {
+                SettingsDivider()
+                NavigationLink {
+                    HomeEditor(available: homeSource.visibleSections, accountID: homeSource.accountID)
+                } label: {
+                    SettingsValueRow(
+                        title: String(localized: "Edit Home"), value: "", showsDisclosure: true, symbol: "house")
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -540,7 +564,8 @@ private struct SettingsContent: View {
 
     private var nowPlaying: some View {
         SettingsSection(
-            title: supportsLyrics ? String(localized: "Now Playing & lyrics") : String(localized: "Now Playing")
+            title: supportsLyrics || usesLrclib != nil
+                ? String(localized: "Now Playing & lyrics") : String(localized: "Now Playing")
         ) {
             if supportsLyrics {
                 settingsToggle(
@@ -569,15 +594,7 @@ private struct SettingsContent: View {
             .accessibilityHint("They stay still while Reduce Motion is on.")
             if supportsLyrics {
                 SettingsDivider()
-                settingsToggle(
-                    String(localized: "Lyrics on the Lock Screen"), symbol: "lock.fill", isOn: $lyricsOnLockScreen
-                )
-                .accessibilityHint(
-                    isPadDevice
-                        ? String(localized: "Shows the line being sung.")
-                        : String(localized: "Shows the line being sung, in the Dynamic Island too.")
-                )
-                .onChange(of: lyricsOnLockScreen) { LyricsActivityBridge.current?.settingChanged() }
+                lyricsCardRow
             }
             SettingsDivider()
             pageRow(
@@ -595,6 +612,69 @@ private struct SettingsContent: View {
                 )
                 .accessibilityHint("Fills each line in as it plays.")
             }
+            // Also on a server without lyrics of its own, where this is the only way to any.
+            if let usesLrclib {
+                SettingsDivider()
+                lrclibRow(usesLrclib)
+            }
+        }
+    }
+
+    private func lrclibRow(_ isOn: Binding<Bool>) -> some View {
+        let title = String(localized: "Lyrics from LRCLIB")
+        let explanation = String(
+            localized: "Sends lrclib.net the title, artist, album and length of songs without timed lyrics.")
+        return Toggle(isOn: isOn) {
+            HStack(spacing: 12) {
+                SettingsSymbol(name: "text.magnifyingglass")
+                VStack(alignment: .leading, spacing: 0) {
+                    SettingsRowText(text: title)
+                    Text(explanation)
+                        .font(.footnote)
+                        .foregroundStyle(.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .frame(minHeight: 46)
+        .accessibilityLabel(title)
+        .accessibilityHint(explanation)
+    }
+
+    /// An iPad has no CarPlay, so a switch says it all there.
+    @ViewBuilder private var lyricsCardRow: some View {
+        let title = String(localized: "Lyrics on the Lock Screen")
+        let setting = Binding {
+            LyricsCardSetting(isOn: lyricsOnLockScreen, onlyInCar: lyricsOnlyInCar)
+        } set: { chosen in
+            lyricsOnLockScreen = chosen.isOn
+            lyricsOnlyInCar = chosen.onlyInCar
+            LyricsActivityBridge.current?.settingChanged()
+        }
+        if isPadDevice {
+            settingsToggle(
+                title, symbol: "lock.fill",
+                isOn: Binding {
+                    setting.wrappedValue.isOn
+                } set: {
+                    setting.wrappedValue = $0 ? .always : .off
+                }
+            )
+            .accessibilityHint("Shows the line being sung.")
+        } else {
+            Menu {
+                Picker(title, selection: setting) {
+                    ForEach(LyricsCardSetting.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+            } label: {
+                SettingsValueRow(title: title, value: setting.wrappedValue.name, opensMenu: true, symbol: "lock.fill")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityValue(setting.wrappedValue.name)
+            .accessibilityHint("Shows the line being sung, in the Dynamic Island and in the car too.")
         }
     }
 
@@ -870,6 +950,7 @@ private struct AccountStatusLine: View {
                 serverId: "preview", serverName: "Music", userId: "guest", userName: "guest",
                 addresses: [URL(string: "https://music.example.test")!]
             ),
+            usesLrclib: .constant(true),
             isAllstarrConnected: false,
             status: .offlineMode,
             sections: YouSheetSections(isAllstarr: false, supportsReleases: false),
@@ -884,6 +965,26 @@ private struct AccountStatusLine: View {
         )
     }
 }
+
+#if DEBUG
+/// fixture-settings: the page for a Jellyfin server without allstarr, whose rows allstarr's own replace.
+struct SettingsFixtureScreen: View {
+    @State private var usesLrclib = false
+
+    var body: some View {
+        NavigationStack {
+            SettingsContent(
+                account: Account(
+                    serverId: "preview", serverName: "Music", userId: "guest", userName: "guest",
+                    addresses: [URL(string: "https://music.example.test")!]),
+                usesLrclib: $usesLrclib, isAllstarrConnected: false, status: .online,
+                sections: YouSheetSections(isAllstarr: false, supportsReleases: false), quality: .original,
+                preset: .flat, downloadBytes: 0, offlineMode: .constant(false), isAutoplayOn: .constant(true),
+                opensInLyrics: .constant(true), sweepsLineTimed: .constant(false), close: {})
+        }
+    }
+}
+#endif
 
 /// The stats page, from Settings, for a server whose For You doesn't show them.
 private struct ListeningSettingsRow: View {

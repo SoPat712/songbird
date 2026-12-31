@@ -198,25 +198,19 @@ private struct MixContent: View {
     /// Play Next when true, Play Last when false.
     let addToQueue: @MainActor (_ next: Bool) -> Void
     var showsSongContextMenus = true
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.readingContentWidth) private var readingContentWidth
-    @Environment(\.widePage) private var widePage
     @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.locale) private var locale
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.onPhoneIndex) private var onPhone
-    @State private var pullDown: CGFloat = 0
-    @State private var palette: ArtworkPalette?
+    @State private var barScroll = DetailBarScroll()
+    /// The playlist allstarr keeps of the mix, which is what a download of it holds.
+    @State private var playlist: PlaylistSummary?
     @State private var loadedCoverURLs: [URL] = []
     @State private var loadedArtworkRequest: MixHeaderArtworkRequest?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var coverIsUnderStatusBar = true
-    /// What the phone's top buttons stand on.
-    @State private var headerUnderBar = HeaderUnderBar.picture(eighth: 1)
 
     private var artworkRequest: MixHeaderArtworkRequest {
         let songCovers = mix.tracks.compactMap(\.artworkURL)
@@ -240,21 +234,6 @@ private struct MixContent: View {
         onPhone.map { !$0.playable(mix.tracks).isEmpty } ?? !mix.tracks.isEmpty
     }
 
-    /// The cover's colors, at once when the cover was on screen before, so a wide page's header opens in them.
-    private var shownPalette: ArtworkPalette? {
-        palette ?? (widePage == nil ? nil : ArtworkPalette.known(for: coverURLs.first))
-    }
-
-    private var navigationColorScheme: ColorScheme? {
-        guard !showsSideColumn, !isPhoneLandscape else { return nil }
-        if widePage != nil { return coverIsUnderStatusBar ? CoverTint(shownPalette).colorScheme : nil }
-        // The cover fades into the page's own color.
-        guard case .picture(let eighth) = headerUnderBar, loadedArtworkRequest == artworkRequest, let palette else {
-            return nil
-        }
-        return palette.isDark(inEighth: eighth) ? .dark : .light
-    }
-
     /// Opened with nothing saved, the mix has no count to give until its songs come.
     private var headerSubtitle: String {
         mix.tracks.isEmpty && (isOffline || songsAnswer != .come)
@@ -264,87 +243,35 @@ private struct MixContent: View {
                 .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private var wideHeader: some View {
-        PlaylistWideHeader(
-            eyebrow: String(localized: "MADE FOR YOU"), title: mix.title, subtitle: headerSubtitle,
-            coverURLs: coverURLs, palette: shownPalette, canPlay: canPlay, play: play)
+    private var header: some View {
+        PlaylistHeader(
+            kind: String(localized: "MADE FOR YOU"), title: mix.title, facts: headerSubtitle, coverURLs: coverURLs
+        ) {
+            DetailButtons(title: mix.title, canPlay: canPlay, play: play) {
+                if let playlist { PlaylistDownloadButton(playlist: playlist, detail: nil) }
+            }
+        }
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            let headerEnd =
-                widePage.map(\.headerCoverSize)
-                ?? PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width) - geometry.safeAreaInsets.top
-            WideDetailColumns(tint: CoverTint(shownPalette).background) {
-                wideHeader
-            } content: {
-                content(width: geometry.size.width, topInset: geometry.safeAreaInsets.top)
-                    .contentMargins(.top, 0, for: .scrollContent)
-                    .scrollBarBelowTopBar(usesTabletLayout || isPhoneLandscape ? 0 : geometry.safeAreaInsets.top)
-                    .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
-                    .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
-                        !isPhoneLandscape
-                            && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
-                    } action: { _, isUnderStatusBar in
-                        coverIsUnderStatusBar = isUnderStatusBar
-                    }
-                    .onScrollGeometryChange(for: HeaderUnderBar.self) {
-                        [isPhonePage = widePage == nil && !isPhoneLandscape] scrollGeometry in
-                        guard isPhonePage else { return .picture(eighth: 1) }
-                        return HeaderUnderBar(
-                            scrolled: scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top,
-                            topInset: geometry.safeAreaInsets.top,
-                            height: PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width),
-                            pictureEnds: PlaylistCoverHeader.pictureEnds)
-                    } action: { _, part in
-                        // Eased: the buttons turned black in one frame.
-                        withAnimation(reduceMotion ? nil : SongbirdMotion.quick) { headerUnderBar = part }
-                    }
-                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                        max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
-                    } action: { _, distance in
-                        // Only the phone's cover grows with a pull.
-                        if !usesTabletLayout { pullDown = distance }
-                    }
-            }
-            .navigationTitle(mix.title)
-            .hiddenNavigationTitle()
-            .toolbar { navigationControls }
-            .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
+        WideDetailColumns {
+            header
+        } content: {
+            content.followsDetailCover(scroll: barScroll)
         }
-        .background(Color(.systemBackground))
+        .detailBar(
+            DetailBar(
+                title: mix.title, covers: coverURLs, canPlay: canPlay,
+                isPlaying: { [id = mix.id] in $0.kind == .mix && $0.id == id }, play: play
+            ) { PlaylistMosaic(urls: coverURLs) }, scroll: barScroll
+        ) { navigationControls }
         .task(id: artworkRequest) { await loadHeaderArtwork(artworkRequest) }
     }
 
-    private func phoneHeader(width: CGFloat, topInset: CGFloat) -> some View {
-        VStack(spacing: 10) {
-            PlaylistCoverHeader(
-                eyebrow: String(localized: "MADE FOR YOU"),
-                title: mix.title,
-                subtitle: headerSubtitle,
-                coverURLs: coverURLs,
-                width: width,
-                topInset: topInset,
-                pullDown: pullDown,
-                titleMoved: { _ in },
-                canPlayInLandscape: canPlay,
-                playInLandscape: play
-            )
-            if !isPhoneLandscape {
-                PlaylistPlaybackButtons(title: mix.title, canPlay: canPlay, play: play)
-                    .padding(.horizontal, 16)
-            }
-        }
-    }
-
-    private func content(width: CGFloat, topInset: CGFloat) -> some View {
+    private var content: some View {
         ScrollView {
             VStack(spacing: 0) {
-                if widePage == nil {
-                    phoneHeader(width: width, topInset: topInset)
-                } else if !showsSideColumn {
-                    wideHeader
-                }
+                if !showsSideColumn { header }
                 if mix.tracks.isEmpty, isOffline || songsAnswer == .waiting {
                     SavedPagePlaceholder(count: 8)
                         .padding(.horizontal, pageMargin)
@@ -395,10 +322,11 @@ private struct MixContent: View {
             }
             .padding(.bottom, 20)
         }
+        // On a phone's side the header's colors go out to the screen's edges.
+        .scrollClipDisabled(isPhoneLandscape)
     }
 
     private func loadHeaderArtwork(_ request: MixHeaderArtworkRequest) async {
-        palette = nil
         var covers = request.fallbackURLs
         if let accounts, let connection = accounts.currentMusicConnection?.jellyfin, connection.isAllstarr,
             request.source.supportsMixes
@@ -415,6 +343,11 @@ private struct MixContent: View {
             .mixes(timeZoneId: TimeZone.current.identifier)
             guard !Task.isCancelled, artworkRequest == request else { return }
             if let summary = summaries?.first(where: { AllstarrMixID.matches($0.id, request.mixID) }) ?? cached {
+                playlist = summary.playlistId.map {
+                    PlaylistSummary(
+                        id: $0, name: summary.name, songCount: summary.itemCount, duration: summary.duration,
+                        artworkURL: summary.coverURL, isKeptByAllstarr: true)
+                }
                 covers = await MixArtworkCache.shared.covers(
                     for: MixArtworkRequest(source: request.source, summary: summary),
                     connection: connection, capabilities: request.source.capabilities
@@ -424,9 +357,6 @@ private struct MixContent: View {
         guard !Task.isCancelled, artworkRequest == request else { return }
         loadedCoverURLs = covers
         loadedArtworkRequest = request
-        let loaded = await PlaylistMosaic.palette(for: covers)
-        guard !Task.isCancelled, artworkRequest == request else { return }
-        palette = loaded
     }
 
     @ToolbarContentBuilder

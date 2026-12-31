@@ -178,7 +178,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private let completion: (@Sendable (URL?) -> Void)?
     private let typeHint: AudioFileTypeID
     private let fileExtension: String
-    private let timeout: TimeInterval
+    private let ordinaryTimeout: TimeInterval
+    private let standIn: StreamStandIn?
     private let expectedDuration: TimeInterval?
     private let songID: String
     private let offsetMemory: ProgressiveOffsetMemory
@@ -299,7 +300,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         self.validateURL = validateURL
         reconnectRequest = StreamCache.currentReconnectRequest
         completion = StreamCache.currentCompletion
-        self.timeout = timeout
+        ordinaryTimeout = timeout
+        standIn = StreamCache.currentPlaybackContext?.standIn
         self.expectedDuration = expectedDuration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.songID = songID
         let offsetMemory = ProgressiveOffsetMemory.current(for: url)
@@ -860,6 +862,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         responseStartedAt = nil
     }
 
+    private var timeout: TimeInterval { standIn?.startupTimeout(insteadOf: ordinaryTimeout) ?? ordinaryTimeout }
+
     private func waitUntilReady(lease: UInt64) throws {
         let openingGeneration = generation
         while true {
@@ -922,8 +926,9 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
 
     /// Gives the running conversion its time, from now on.
     private func startConversionDeadline() {
-        let time = canStartOver && conversion.stuck.hasRoom ? min(timeout, Self.stuckAfter) : timeout
-        conversionExtension = timeout - time
+        let time =
+            canStartOver && conversion.stuck.hasRoom ? min(ordinaryTimeout, Self.stuckAfter) : ordinaryTimeout
+        conversionExtension = ordinaryTimeout - time
         setConversionDeadline(after: time)
     }
 
@@ -1997,7 +2002,7 @@ extension ProgressiveStream: URLSessionDataDelegate {
             completionHandler(.cancel)
             return
         }
-        StreamDiagnostics.recordPlaybackRequest(http)
+        StreamDiagnostics.recordPlaybackRequest(http, standIn: standIn)
         message = nil
         if StreamResponse.isWebPage(http) {
             log(event: "status", reason: "page")

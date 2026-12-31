@@ -50,10 +50,41 @@ struct SongSwipeSettingsTests {
         #expect(settings.trailing == [.addToLibrary, .goToAlbum])
         let changed3 = settings.add(.goToArtist, to: .trailing)
         #expect(!changed3)
-        // Lists that come in too long are cut, keeping the first two.
+        // A longer list shows its first two.
         let long = SongSwipeSettings(leading: [.songDetails, .playLast, .favorite], trailing: [])
-        #expect(long.leading == [.songDetails, .playLast])
-        #expect(long.trailing.isEmpty)
+        #expect(long.shown { _ in true }.leading == [.songDetails, .playLast])
+    }
+
+    @Test func aHiddenActionSurvivesAChangeOfTheOthers() {
+        let noLibrary = { (action: SongSwipeAction) in action != .addToLibrary }
+        var settings = SongSwipeSettings.standard
+        #expect(settings.shown(where: noLibrary).trailing == [.download])
+
+        // It isn't shown, so there is room for a second one, and it comes back in its place on a server that has it.
+        settings.changeShown(where: noLibrary) { $0.add(.favorite, to: .trailing) }
+        #expect(settings.shown(where: noLibrary).trailing == [.download, .favorite])
+        #expect(settings.shown { _ in true }.trailing == [.addToLibrary, .download])
+
+        settings.changeShown(where: noLibrary) { $0.move(.favorite, by: -1) }
+        #expect(settings.trailing == [.addToLibrary, .favorite, .download])
+        settings.changeShown(where: noLibrary) { $0.replace(.favorite, with: .songDetails) }
+        #expect(settings.trailing == [.addToLibrary, .songDetails, .download])
+        settings.changeShown(where: noLibrary) { $0.remove(.songDetails) }
+        #expect(settings == .standard)
+
+        // The only one left on its side: nothing is shown there, and it's still saved.
+        settings.changeShown(where: noLibrary) { $0.remove(.download) }
+        #expect(settings.shown(where: noLibrary).trailing.isEmpty)
+        #expect(settings.trailing == [.addToLibrary])
+    }
+
+    @Test func aThirdActionThatIsntShownCanBeMovedToTheOtherSide() {
+        var settings = SongSwipeSettings(leading: [.playLast], trailing: [.addToLibrary, .download, .favorite])
+
+        settings.changeShown(where: { _ in true }) { $0.add(.favorite, to: .leading) }
+
+        #expect(settings.leading == [.playLast, .favorite])
+        #expect(settings.trailing == [.addToLibrary, .download])
     }
 
     @Test func noActionSitsOnBothSidesOrTwiceOnOne() {
@@ -190,13 +221,15 @@ struct SongSwipeSettingsTests {
             let store = SongSwipeSettingsStore(defaults: defaults)
             #expect(store.settings == .standard)
             // A change that changes nothing saves nothing.
-            store.update { $0.move(.playLast, by: -1) }
+            store.update(where: { _ in true }) { $0.move(.playLast, by: -1) }
             #expect(defaults.object(forKey: SongSwipeSettings.leadingKey) == nil)
 
-            store.update { $0.remove(.playLast) }
+            store.update(where: { _ in true }) { $0.remove(.playLast) }
             #expect(defaults.stringArray(forKey: SongSwipeSettings.leadingKey) == ["playNext"])
             #expect(SongSwipeSettingsStore(defaults: defaults).settings == store.settings)
 
+            // A reset takes off what isn't shown as well.
+            store.update(where: { $0 != .addToLibrary }) { $0.add(.favorite, to: .trailing) }
             store.reset()
             #expect(store.settings == .standard)
             #expect(SongSwipeSettings(defaults: defaults) == .standard)

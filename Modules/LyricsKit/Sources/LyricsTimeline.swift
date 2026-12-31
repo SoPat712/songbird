@@ -9,6 +9,12 @@ public struct LyricsTimeline: Sendable {
     private let sungOver: [Int: TimeInterval]
     /// An end this much past the next line's beginning is loose timing, not a second voice.
     private static let looseEnd: TimeInterval = 0.4
+    /// A voice still sung when a later one ends is gone back to only when it has this much left to itself.
+    private static let briefReturn: TimeInterval = 2
+    /// The lead lines that begin and end while another lead line goes on.
+    private let innerLeads: [Int: [Int]]
+    /// The moment the voice of each lead line with an end is done.
+    private let voiceEnds: [Int: TimeInterval]
 
     private struct Interval: Sendable {
         let start: TimeInterval?
@@ -39,21 +45,36 @@ public struct LyricsTimeline: Sendable {
         }
         self.intervals = intervals
         let leads = lyrics.lines.indices.filter { lyrics.lines[$0].part == .lead && intervals[$0].hasText }
+        var voiceEnds: [Int: TimeInterval] = [:]
         var sungOver: [Int: TimeInterval] = [:]
         for index in leads {
             guard let start = intervals[index].start, let lineEnd = intervals[index].end else { continue }
             // Some sources let a line end well after its last word; the voice is what counts here.
             let end = lyrics.lines[index].words.map(\.end).filter(\.isFinite).max().map { min($0, lineEnd) } ?? lineEnd
+            voiceEnds[index] = end
             let isSungOver = leads.contains { other in
                 guard other != index, let next = intervals[other].start else { return false }
                 return next >= start && end - next > Self.looseEnd
             }
             if isSungOver { sungOver[index] = end }
         }
+        var innerLeads: [Int: [Int]] = [:]
+        for outer in leads {
+            guard let start = intervals[outer].start, let end = intervals[outer].end else { continue }
+            let inner = leads.filter { index in
+                guard let innerStart = intervals[index].start, let innerEnd = intervals[index].end else { return false }
+                return innerStart > start && innerEnd < end
+            }
+            if !inner.isEmpty { innerLeads[outer] = inner }
+        }
+        self.innerLeads = innerLeads
+        self.voiceEnds = voiceEnds
         self.sungOver = sungOver
     }
 
-    /// Returns the latest active lead line, or a background line when no lead is active.
+    /// Returns the latest active lead line, or a background line when no lead is active. When a voice ends inside a
+    /// longer one, its line stays the current one unless the longer one goes on alone for a while: the page went back
+    /// and forth between the two.
     /// Intervals include their start and exclude their end; untimed lyrics and silence return nil.
     public func currentLineIndex(at position: TimeInterval) -> Int? {
         guard position.isFinite, lyrics.timing != .plain else { return nil }
@@ -74,7 +95,29 @@ public struct LyricsTimeline: Sendable {
                 }
             }
         }
-        return lead ?? background
+        guard let lead else { return background }
+        return laterLeadToStayWith(insteadOf: lead, at: position) ?? lead
+    }
+
+    /// The lead that began after `lead` and has ended inside it, while going back to `lead` isn't worth the way.
+    private func laterLeadToStayWith(insteadOf lead: Int, at position: TimeInterval) -> Int? {
+        let ended = innerLeads[lead]?.filter { (intervals[$0].end ?? .infinity) <= position }
+            .max { (intervals[$0].start ?? 0, $0) < (intervals[$1].start ?? 0, $1) }
+        guard let ended, let end = intervals[ended].end else { return nil }
+        let nextStart = voiceEnds.keys.compactMap { intervals[$0].start }.filter { $0 > position }.min()
+        let leftToSing = min(voiceEnds[lead] ?? .infinity, nextStart ?? .infinity) - end
+        return leftToSing < Self.briefReturn ? ended : nil
+    }
+
+    /// In silence between two lines, the lead line that was the current one until the last voice ended.
+    public func lastLeadIndex(at position: TimeInterval) -> Int? {
+        let ends = voiceEnds.keys.compactMap { index in
+            intervals[index].start.flatMap { $0 <= position ? intervals[index].end : nil }
+        }
+        guard let end = ends.filter({ $0 <= position }).max(), let last = currentLineIndex(at: end.nextDown),
+            lyrics.lines[last].part == .lead
+        else { return nil }
+        return last
     }
 
     /// Whether a nonempty line is active, including while another vocal part overlaps it.

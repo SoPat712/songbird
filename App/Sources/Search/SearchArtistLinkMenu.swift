@@ -4,9 +4,23 @@ import SwiftUI
 
 extension EnvironmentValues {
     /// Runs the search again, after a fix changed which artists the server shows together.
-    @Entry var searchRefresh: (@MainActor () -> Void)? = nil
+    var searchRefresh: (@MainActor () -> Void)? {
+        get { self[SearchRefreshKey.self] }
+        set { self[SearchRefreshKey.self] = newValue }
+    }
     /// Opens the sheet that compares one of the library's artists with everyone of that name.
-    @Entry var searchArtistReview: (@MainActor (ArtistSummary) -> Void)? = nil
+    var searchArtistReview: (@MainActor (ArtistSummary) -> Void)? {
+        get { self[SearchArtistReviewKey.self] }
+        set { self[SearchArtistReviewKey.self] = newValue }
+    }
+}
+
+private struct SearchRefreshKey: EnvironmentKey {
+    static let defaultValue: (@MainActor () -> Void)? = nil
+}
+
+private struct SearchArtistReviewKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (ArtistSummary) -> Void)? = nil
 }
 
 /// "Same artist?" on a service artist that shares a name with one of the listener's library artists but isn't

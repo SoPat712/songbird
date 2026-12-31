@@ -78,16 +78,52 @@ private struct GenreContent: View {
     let play: @MainActor (Int?, Bool) -> Void
     var showsSongContextMenus = true
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.showsSideColumn) private var showsSideColumn
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @State private var barScroll = DetailBarScroll()
+
+    /// The covers of its first songs. Nil until there are any to take them from.
+    private var coverURLs: [URL]? {
+        songs.isEmpty && isLoading ? nil : songs.compactMap(\.track.artworkURL)
+    }
+
+    private var facts: String {
+        // Of a genre with more songs than are listed neither the count nor the length is known.
+        guard !songs.isEmpty, !isPart else { return songs.isEmpty ? "" : partText }
+        let duration = songs.reduce(0) { $0 + ($1.track.duration ?? 0) }
+        return AlbumFormatting.songs(songs.count)
+            + (duration > 0 ? " · \(AlbumFormatting.albumDuration(duration))" : "")
+    }
+
+    private var partText: String { String(localized: "Showing \(songs.count) songs from this genre") }
+
+    private var header: some View {
+        PlaylistHeader(
+            kind: "", title: genre.title, facts: facts, isLoadingFacts: isLoading, coverURLs: coverURLs
+        ) {
+            DetailButtons(title: genre.title, canPlay: !songs.isEmpty, play: play)
+        }
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                BrowseContentTitle(title: genre.title)
-                    .padding(.horizontal, pageMargin)
+        WideDetailColumns {
+            header
+        } content: {
+            content.followsDetailCover(scroll: barScroll)
+        }
+        .detailBar(
+            DetailBar(
+                title: genre.title, covers: coverURLs, canPlay: !songs.isEmpty,
+                isPlaying: { [title = genre.title] in $0 == QueueContext(kind: .songs, title: title) }, play: play
+            ) { PlaylistMosaic(urls: coverURLs ?? []) }, scroll: barScroll
+        )
+        .tint(SongbirdColor.accent)
+    }
 
-                PlaylistPlaybackButtons(title: genre.title, canPlay: !songs.isEmpty, play: play)
-                    .wideButtons()
-                    .padding(.horizontal, pageMargin)
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if !showsSideColumn { header }
 
                 PlaceholderReveal(isPlaceholder: isLoading && songs.isEmpty, alignment: .leading) {
                     let slots = PlaceholderRevealTiming.standard.slots(for: songs.prefix(12).map(\.id))
@@ -110,16 +146,15 @@ private struct GenreContent: View {
                         .padding(.horizontal, pageMargin)
                         .accessibilityLabel("Loading songs")
                 }
+                .padding(.top, showsSideColumn ? 4 : 6)
+                .phoneLandscapeReadingWidth()
             }
             .padding(.bottom, 20)
-            .phoneLandscapeReadingWidth()
             .frame(maxWidth: .infinity)
         }
+        // On a phone's side the header's colors go out to the screen's edges.
+        .scrollClipDisabled(isPhoneLandscape)
         .refreshable { await refresh() }
-        .background(Color(.systemBackground))
-        .navigationTitle(genre.title)
-        .hiddenNavigationTitle()
-        .tint(SongbirdColor.accent)
     }
 
     @ViewBuilder
@@ -137,7 +172,7 @@ private struct GenreContent: View {
             ContentUnavailableView("No songs in this genre", systemImage: "music.note")
                 .revealSlot(0)
         } else if isPart {
-            Text("Showing \(songs.count) songs from this genre")
+            Text(partText)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)

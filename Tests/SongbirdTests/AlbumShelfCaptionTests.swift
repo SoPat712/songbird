@@ -57,6 +57,18 @@ struct AlbumShelfCaptionTests {
                 == "2 albums · 7 songs")
     }
 
+    /// The server counts singles and releases of others too: "4 albums" stood over a shelf of three.
+    @Test func anArtistsLineCountsTheAlbumsThePageLists() {
+        func line(_ shown: Int?) -> String {
+            ArtistFormatting.subtitle(
+                summary: ArtistSummary(id: "a", name: "A", albumCount: 4), detail: nil, shownAlbums: shown,
+                showsPlays: false)
+        }
+        #expect(line(nil) == "4 albums")
+        #expect(line(3) == "3 albums")
+        #expect(line(0).isEmpty)
+    }
+
     @Test func anUnknownCountLeavesTheYearAlone() {
         #expect(AlbumFormatting.yearAndSongs(album(year: 2024, songs: nil)) == "2024")
         #expect(AlbumFormatting.yearAndSongs(album(year: 2024, songs: 0)) == "2024")

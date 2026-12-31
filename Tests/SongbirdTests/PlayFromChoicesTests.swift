@@ -46,6 +46,23 @@ struct PlayFromChoicesTests {
         #expect(!offer.isLoading && !offer.hasFailed && offer.choices == nil)
     }
 
+    /// "No other sources" takes the place of "Looking for sources…", which can count as the list opening once more.
+    @Test func oneOpeningAsksOnce() {
+        let opened = ContinuousClock.now
+        var offer = PlayFromOffer()
+        #expect(offer.canAsk(now: opened))
+        offer.ask(UUID())
+        #expect(!offer.canAsk(now: opened) && !offer.canAsk(isRetry: true, now: opened))
+        offer.answer(nil, now: opened)
+        #expect(!offer.canAsk(now: opened + .milliseconds(50)))
+        #expect(offer.canAsk(now: opened + .seconds(2)))
+
+        offer.ask(UUID())
+        offer.fail(now: opened)
+        #expect(!offer.canAsk(now: opened + .milliseconds(50)))
+        #expect(offer.canAsk(isRetry: true, now: opened + .milliseconds(50)))
+    }
+
     @Test func eachServiceIsListedOnceWithTheCopyThatPlaysNow() {
         let playing = candidate("b2", "orbit")
         let choices = PlayFromChoices(
@@ -167,6 +184,20 @@ struct SourcePickNoticeTests {
         #expect(
             SourcePickNotice.text(wanted: tide, attempts: attempts(.notFound, failed: true))
                 == "Tide doesn't have this song.")
+    }
+
+    @Test func aSourceGivenUpSaysThatTheOldOnePlaysOn() {
+        #expect(
+            SourcePickNotice.text(wanted: tide, givenUpAfter: nil, playing: orbit)
+                == "Couldn't play from Tide. Still playing from Orbit.")
+        // The server delivered it, and nothing of it could be played.
+        #expect(
+            SourcePickNotice.text(wanted: tide, givenUpAfter: attempts(.timedOut, provider: tide), playing: orbit)
+                == "Couldn't play from Tide. Still playing from Orbit.")
+        #expect(
+            SourcePickNotice.text(wanted: tide, givenUpAfter: attempts(.notFound, failed: true), playing: orbit)
+                == "Tide doesn't have this song. Still playing from Orbit.")
+        #expect(SourcePickNotice.text(wanted: tide, givenUpAfter: nil, playing: nil) == "Couldn't play from Tide.")
     }
 
     @Test func theBuiltInAppleMusicIsOneServiceUnderEachOfItsIDs() {

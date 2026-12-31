@@ -75,11 +75,22 @@ public actor ResponseCache {
         try? FileManager.default.removeItem(at: fileURL(accountID: accountID, key: key))
     }
 
-    private func trim(_ group: Group, in folder: URL) {
-        let files =
-            ((try? FileManager.default.contentsOfDirectory(
-                at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+    /// Removes every account's snapshots of these groups.
+    func removeAll(in groups: [Group]) {
+        for accountID in (try? cachedAccountIDs()) ?? [] {
+            let folder = directory.appending(path: accountID.uuidString, directoryHint: .isDirectory)
+            for file in groups.flatMap({ files(of: $0, in: folder) }) { try? FileManager.default.removeItem(at: file) }
+        }
+    }
+
+    private func files(of group: Group, in folder: URL) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
             .filter { $0.lastPathComponent.hasSuffix(".\(group.name).json") }
+    }
+
+    private func trim(_ group: Group, in folder: URL) {
+        let files = files(of: group, in: folder)
         guard files.count > group.limit else { return }
         let dated = files.map { file in
             (

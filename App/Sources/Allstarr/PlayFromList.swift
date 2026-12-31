@@ -63,7 +63,7 @@ struct PlayFromList: View {
     private func waiting(_ offer: PlayFromOffer?) -> some View {
         if offer?.hasFailed == true {
             MarkedChoiceRow(name: String(localized: "Try Again")) {
-                picker.load(track.id, in: context)
+                picker.load(track.id, isRetry: true, in: context)
             } mark: {
                 MarkedChoice.symbol("arrow.clockwise")
             }
@@ -73,7 +73,7 @@ struct PlayFromList: View {
                 .accessibilityLabel("Loading song versions")
         } else {
             Text("No other sources")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary.opacity(0.85))
                 .frame(maxWidth: .infinity, minHeight: MarkedChoice.rowHeight)
         }
     }
@@ -116,8 +116,7 @@ struct PlayFromMenu: View {
             ForEach(choices.places) { place in
                 row(
                     choices.name(of: place), .candidate(place.id),
-                    mark: picker.menuMarks[place.provider.id].map(Image.init(uiImage:))
-                        ?? Image(systemName: "music.note"), in: choices)
+                    mark: picker.menuMarks.mark(of: place.provider), in: choices)
             }
         } else if offer?.hasFailed == true {
             Text("Couldn't load versions")

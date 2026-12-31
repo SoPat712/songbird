@@ -6,6 +6,8 @@ import SwiftUI
 /// A download's quality: the account's usual one first, then the others this account's server makes, for one download
 /// apart from the account's setting. Each says about what the songs would take on the phone.
 struct DownloadQualityMenu: View {
+    /// The rows alone, inside a menu of their own.
+    var isWholeMenu = false
     var title = String(localized: "Download at…")
     var symbol = "arrow.down.circle.dotted"
     /// The songs the download would bring, where the page knows them. Without them the list shows no sizes.
@@ -16,21 +18,29 @@ struct DownloadQualityMenu: View {
     @Environment(AccountManager.self) private var accounts
 
     var body: some View {
+        if isWholeMenu {
+            rows
+        } else {
+            Menu {
+                rows
+            } label: {
+                Label(title, systemImage: symbol)
+            }
+            .disabled(accounts.currentAccountId == nil)
+        }
+    }
+
+    @ViewBuilder private var rows: some View {
         let capabilities = accounts.currentCapabilities
         let offered = DownloadQuality.offered(for: capabilities)
         let usual = usualQuality.flatMap { offered.contains($0) ? $0 : nil }
-        Menu {
-            if let usual {
-                Section("Your usual quality") { row(usual, capabilities: capabilities) }
-            }
-            ForEach(offered.filter { $0 != usual }, id: \.self) { row($0, capabilities: capabilities) }
-            if let remove {
-                Section { Button("Remove Download", systemImage: "trash", action: remove) }
-            }
-        } label: {
-            Label(title, systemImage: symbol)
+        if let usual {
+            Section("Your usual quality") { row(usual, capabilities: capabilities) }
         }
-        .disabled(accounts.currentAccountId == nil)
+        ForEach(offered.filter { $0 != usual }, id: \.self) { row($0, capabilities: capabilities) }
+        if let remove {
+            Section { Button("Remove Download", systemImage: "trash", action: remove) }
+        }
     }
 
     /// The account's own setting, once its downloads are loaded.
@@ -73,6 +83,8 @@ struct CollectionDownloadMenuItems: View {
     let tracks: [PlayableTrack]?
     /// For VoiceOver's actions: downloading at the usual quality and removing are each an action of their own.
     var accessibilityOnly = false
+    /// These items are all of a menu, whose button says Download.
+    var isWholeMenu = false
     /// Downloads at the quality picked, or at the account's when nil.
     let download: @MainActor (DownloadQuality?) -> Void
     let remove: @MainActor () -> Void
@@ -89,7 +101,8 @@ struct CollectionDownloadMenuItems: View {
             removeButton
         } else if canDownload {
             DownloadQualityMenu(
-                title: String(localized: "Download"), symbol: "arrow.down.circle", tracks: tracks,
+                isWholeMenu: isWholeMenu, title: String(localized: "Download"), symbol: "arrow.down.circle",
+                tracks: tracks,
                 remove: hasDownload ? remove : nil
             ) { download($0) }
         } else {

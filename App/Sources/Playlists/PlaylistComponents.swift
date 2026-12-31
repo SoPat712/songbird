@@ -33,17 +33,6 @@ struct PlaylistMosaic: View {
         .accessibilityHidden(true)
     }
 
-    /// The colors of the picture as it is drawn: of the first cover, with how light or dark all of its covers are.
-    static func palette(for urls: [URL]) async -> ArtworkPalette? {
-        let covers = MixPresentation.mosaicCovers(urls)
-        guard covers.count == 4 else { return await ArtworkPalette.load(from: covers.first) }
-        async let first = ArtworkPalette.load(from: covers[0])
-        async let second = ArtworkPalette.load(from: covers[1])
-        async let third = ArtworkPalette.load(from: covers[2])
-        async let fourth = ArtworkPalette.load(from: covers[3])
-        return await .mosaic([first, second, third, fourth])
-    }
-
     private func cover(_ index: Int) -> some View {
         ArtworkImage(url: covers[index], cornerRadius: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -89,7 +78,6 @@ struct PlaylistSummaryRow: View {
     let summary: PlaylistSummary
     var subtitle: String? = nil
     var showsChevron = true
-    var isAdded = false
     /// Where the playlist lives, on a page that offers playlists of more than one place.
     var home: AllstarrProvider? = nil
     /// Library lists draw a divider from the name, never under the picture.
@@ -100,15 +88,7 @@ struct PlaylistSummaryRow: View {
             title: summary.name, subtitle: subtitle ?? PlaylistFormatting.metadata(summary), showsDivider: showsDivider,
             picture: { PlaylistMosaic(urls: [summary.artworkURL].compactMap { $0 }) },
             trailing: {
-                if isAdded {
-                    Image(systemName: "checkmark")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(SongbirdColor.accent)
-                        .accessibilityHidden(true)
-                        .transition(.opacity)
-                } else if showsChevron {
-                    RowChevron()
-                }
+                if showsChevron { RowChevron() }
                 if let home {
                     SongProviderIcon(provider: home, size: 26)
                         .accessibilityHidden(true)
@@ -121,6 +101,7 @@ struct PlaylistSummaryRow: View {
 
 struct NewPlaylistRow: View {
     var size: CGFloat = 56
+    var fill = Color(.secondarySystemBackground)
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
 
     var body: some View {
@@ -128,17 +109,15 @@ struct NewPlaylistRow: View {
             Image(systemName: "plus")
                 .font(.system(size: size == 56 ? 24 : 22, weight: .semibold))
                 .frame(width: size, height: size)
-                .background(
-                    Color(.secondarySystemBackground),
-                    in: .rect(cornerRadius: size == 56 ? SongbirdRadius.cover : SongbirdRadius.coverRow)
-                )
+                .background(fill, in: .rect(cornerRadius: size == 56 ? SongbirdRadius.cover : SongbirdRadius.coverRow))
                 .accessibilityHidden(true)
             Text("New Playlist…")
                 .font(.system(size: titleSize, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .foregroundStyle(SongbirdColor.accent)
+        // The accent, or the song's color over the player.
+        .foregroundStyle(.tint)
         .padding(.vertical, size == 56 ? 7 : 8)
         .frame(minHeight: 44)
         .contentShape(.rect)
@@ -146,16 +125,18 @@ struct NewPlaylistRow: View {
 }
 
 extension View {
-    func playlistContextMenu(_ playlist: PlaylistSummary) -> some View {
-        modifier(PlaylistContextMenu(playlist: playlist))
+    /// `opensPage` puts Open before Play, for a pin a tap plays.
+    func playlistContextMenu(_ playlist: PlaylistSummary, opensPage: Bool = false) -> some View {
+        modifier(PlaylistContextMenu(playlist: playlist, opensPage: opensPage))
     }
 }
 
 private struct PlaylistContextMenu: ViewModifier {
     let playlist: PlaylistSummary
+    let opensPage: Bool
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
-    @Environment(PinnedPlaylists.self) private var pins
+    @Environment(BrowseRouter.self) private var router: BrowseRouter?
     @State private var isLoading = false
     @State private var showsError = false
     @State private var showsNotOnPhone = false
@@ -191,7 +172,7 @@ private struct PlaylistContextMenu: ViewModifier {
         ControlGroup { queueButtons }
         Section { playButtons }
         Section {
-            pinButtons
+            PinMenuItems(pin: .playlist(playlist))
             PlaylistHideMenuItem(playlist: playlist)
             PlaylistDownloadMenuItems(playlist: playlist, detail: nil)
         }
@@ -202,13 +183,14 @@ private struct PlaylistContextMenu: ViewModifier {
     private var accessibilityButtons: some View {
         playButtons
         queueButtons
-        pinButtons
+        PinMenuItems(pin: .playlist(playlist))
         PlaylistHideMenuItem(playlist: playlist)
         PlaylistDownloadMenuItems(playlist: playlist, detail: nil, accessibilityOnly: true)
     }
 
     @ViewBuilder
     private var playButtons: some View {
+        if opensPage { OpenPageMenuItem(page: AnyHashable(playlist), router: router) }
         Button("Play", systemImage: "play.fill") { perform(.play) }
             .disabled(isLoading)
         Button("Shuffle", systemImage: "shuffle") { perform(.shuffle) }
@@ -221,21 +203,6 @@ private struct PlaylistContextMenu: ViewModifier {
             .disabled(isLoading)
         Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
             .disabled(isLoading)
-    }
-
-    @ViewBuilder
-    private var pinButtons: some View {
-        if accounts.musicFeatures.showsPlaylistPins {
-            Button(
-                pins.isPinned(playlist.id) ? String(localized: "Unpin") : String(localized: "Pin to Top"),
-                systemImage: pins.isPinned(playlist.id) ? "pin.slash" : "pin"
-            ) {
-                if pins.isPinned(playlist.id) { pins.unpin(playlist.id) } else { pins.pin(playlist) }
-            }
-            if pins.isPinned(playlist.id) {
-                Button("Edit Pins", systemImage: "arrow.up.arrow.down") { pins.showsEditor = true }
-            }
-        }
     }
 
     private func perform(_ action: PlaylistPlaybackAction) {

@@ -271,7 +271,6 @@ struct RootView: View {
     #endif
 
     var body: some View {
-        let account = accounts.currentAccount
         let artworkAuthorization = ArtworkAuthorization.current(accounts)
         Group {
             #if DEBUG

@@ -255,5 +255,9 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// The server settles a search's order and its top match itself: the last snapshot's `top` is final, also when
         /// it is nil, and may correct what was typed.
         case rankedSearch
+        /// A link that opens a song for somebody without this server (`GET /allstarr/v1/tracks/{id}/share`).
+        case trackShare
+        /// "More like this" and "Not for me" on one song (`GET`/`PUT`/`DELETE /allstarr/v1/tracks/{id}/feedback`).
+        case trackFeedback
     }
 }

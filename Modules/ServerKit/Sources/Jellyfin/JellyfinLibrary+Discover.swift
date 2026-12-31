@@ -73,9 +73,7 @@ extension JellyfinLibrary {
 
     /// Loads generated Home mixes independently, using a bounded set of the listener's most-played songs.
     public func homeMixes(now: Date = .now) async throws -> [Mix] {
-        // Four times one mix's 50-song cap leaves candidates for both listening windows.
-        let items = try await discoverPlayedItems(sort: .playCount, limit: 200)
-        return try discoverMixes(from: items, now: now)
+        try discoverMixes(from: try await mostPlayedItems(), now: now)
     }
 
     /// Loads recent collections, falling back to Jellyfin when allstarr supplies no collection contexts.
@@ -90,12 +88,17 @@ extension JellyfinLibrary {
     }
 
     /// Loads both history shelves from one request, falling back to Jellyfin for this load if history fails.
+    /// Jump back in takes more requests of its own, so a Home without it leaves it out.
     public func homeListeningHistory(
-        _ history: AllstarrHistory, service: AllstarrService? = nil
+        _ history: AllstarrHistory, service: AllstarrService? = nil, includesJumpBackIn: Bool = true
     ) async -> HomeSectionResults {
         let plays = try? await history.recentPlays().plays
         guard !Task.isCancelled else {
             return HomeSectionResults(madeForYou: nil, jumpBackIn: nil, recentlyPlayed: nil)
+        }
+        guard includesJumpBackIn else {
+            return HomeSectionResults(
+                madeForYou: nil, jumpBackIn: nil, recentlyPlayed: try? await homeRecentPlays(history: plays))
         }
         let mixes: [AllstarrMix]
         if plays?.contains(where: { $0.context?.kind == .mix }) == true, let service {
@@ -500,13 +503,14 @@ extension JellyfinLibrary {
         return query
     }
 
-    fileprivate func discoverPlayedItems(
-        sort: Components.Schemas.ItemSortBy, limit: Int32?, startIndex: Int32? = nil
+    func discoverPlayedItems(
+        sort: Components.Schemas.ItemSortBy, order: Components.Schemas.SortOrder = .descending, limit: Int32?,
+        startIndex: Int32? = nil
     ) async throws -> [Components.Schemas.BaseItemDto] {
         var query = discoverQuery()
         query.includeItemTypes = [.audio]
         query.sortBy = [sort]
-        query.sortOrder = [.descending]
+        query.sortOrder = [order]
         query.filters = [.isPlayed]
         query.limit = limit
         query.startIndex = startIndex
@@ -646,7 +650,7 @@ extension JellyfinLibrary {
             track: try playableTrack(from: item),
             playCount: item.userData?.value1.playCount.map(Int.init) ?? 0,
             isFavorite: item.userData?.value1.isFavorite ?? false,
-            featuring: featuring
+            featuring: featuring, hasLyrics: item.hasLyrics ?? false
         )
     }
 

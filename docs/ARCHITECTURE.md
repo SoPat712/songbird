@@ -19,11 +19,11 @@ and workspace get generated from that, so they're never committed.
 | Module | Responsibility |
 | --- | --- |
 | `SongbirdModels` | Protocol-neutral domain types shared by everything: songs, albums, artists, playlists, lyrics, server capabilities, widget snapshots. |
-| `ServerKit` | Talking to servers: the `MusicServer` abstraction with Jellyfin, OpenSubsonic and allstarr implementations, sign-in and Quick Connect, address probing, certificate trust, the keychain token store, network monitoring, and caches for lyrics and item details. |
+| `ServerKit` | Talking to servers: the `MusicServer` abstraction with Jellyfin, OpenSubsonic and allstarr implementations, sign-in and Quick Connect, address probing, certificate trust, the keychain token store, network monitoring, lyrics from LRCLIB, and caches for lyrics and item details. |
 | `JellyfinAPI` | Jellyfin client generated from Jellyfin's OpenAPI document (`APIs/jellyfin`). |
 | `AllstarrAPI` | allstarr client generated from its OpenAPI document (`APIs/allstarr`). |
 | `SubsonicAPI` | Subsonic and OpenSubsonic client, adapted from [SwiftSonic](https://github.com/MathieuDubart/SwiftSonic) (MIT, license in the folder). |
-| `Persistence` | SQLite through GRDB: accounts, settings, downloads and cached item details. |
+| `Persistence` | SQLite through GRDB: accounts, settings, downloads, earlier queues and cached item details. |
 | `PlaybackEngine` | The audio engine on `AVAudioEngine`: progressive streaming into a cache with byte-range seeking, gapless playback, crossfade, loudness normalization, the 10-band equalizer, and karaoke stem playback. |
 | `Player` | Everything above the engine: the queue, playback state, Now Playing and remote commands, downloads and offline mode, scrobbling, and library browsing requests. |
 | `LyricsKit` | Lyric parsing (line, word and syllable timing, singers, background vocals), the timeline, and the motion model the lyrics view animates with. |

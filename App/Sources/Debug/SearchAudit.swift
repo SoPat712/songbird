@@ -101,7 +101,7 @@ enum SearchAudit {
         let leadName =
             switch lead {
             case .result: "result"
-            case .lyric(let hit): "lyric: \(hit.title) - \(hit.artist ?? "")"
+            case .lyric(let hit): "lyric: \(hit.title) - \(hit.artist)"
             case nil: "none"
             }
         return Answer(
@@ -111,7 +111,7 @@ enum SearchAudit {
             proposed: model.results?.top.map { row($0, source: sources[$0.id]) },
             raw: model.rankedSnapshot?.top.map { row($0, source: sources[$0.id]) }, songs: first("song", 40),
             albums: first("album", 40), artists: first("artist", 12), playlists: first("playlist", 6),
-            lyricSongs: model.allLyricHits.prefix(5).map { "\($0.title) - \($0.artist ?? "")" },
+            lyricSongs: model.allLyricHits.prefix(5).map { "\($0.title) - \($0.artist)" },
             counts: ["song", "album", "artist", "playlist"].map { kind in rows.count { $0.kind == kind } })
     }
 

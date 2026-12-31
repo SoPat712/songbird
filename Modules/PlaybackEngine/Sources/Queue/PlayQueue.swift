@@ -172,6 +172,15 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     /// The number of retained earlier songs.
     public var earlierCount: Int { history.count }
 
+    /// How many songs the listener asked for: the album's, playlist's or other list's, and the ones queued by hand since
+    /// it started, played or not. What Autoplay found isn't among them.
+    public var chosenCount: Int {
+        let start = history.lastIndex { $0.id == lastBeforeContext }.map { $0 + 1 } ?? 0
+        let queued = [history[start...], playingNext[...], continuePlaying[...], autoplay[...]].joined()
+            .count { $0.origin == .user }
+        return originalContext.count + queued + (current?.origin == .user ? 1 : 0)
+    }
+
     /// Whether the app should fetch more similar songs for Autoplay.
     public var needsAutoplay: Bool {
         isAutoplayOn && repeatMode == .off && upcomingCount < 3
@@ -217,7 +226,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
                 continuePlaying = originalContext.enumerated().compactMap { offset, entry in
                     offset == startIndex ? nil : entry
                 }
-                continuePlaying.shuffle(using: &generator)
+                shuffleContinuePlaying(using: &generator)
             } else {
                 continuePlaying = Array(originalContext.dropFirst(startIndex + 1))
             }
@@ -249,15 +258,15 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     }
 
     /// Extends the context using the supplied generator for shuffled insertion and repeat order.
-    /// Existing upcoming entries and the next repeat cycle retain their relative order.
+    /// Existing upcoming entries and the next repeat cycle retain their relative order; an added song goes beside its
+    /// own artist only when there's no other place nearby.
     public mutating func appendToContext(_ tracks: [PlayableTrack], using generator: inout some RandomNumberGenerator) {
         guard !tracks.isEmpty else { return }
         let entries = tracks.map { QueueEntry(track: $0, origin: .context) }
         let appendedIndices = originalContext.count..<(originalContext.count + entries.count)
         originalContext.append(contentsOf: entries)
         if isShuffled {
-            continuePlaying = Self.insertingShuffled(entries, into: continuePlaying, using: &generator)
-            restartIndices.insertShuffled(Array(appendedIndices), using: &generator)
+            insertShuffled(entries, at: Array(appendedIndices), using: &generator)
         } else {
             continuePlaying.append(contentsOf: entries)
             restartIndices.append(contentsOf: Array(appendedIndices))
@@ -290,8 +299,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         originalContext.insert(contentsOf: entries, at: index)
         restartOrder = restartOrder.map { $0 >= index ? $0 + entries.count : $0 }
         if isShuffled {
-            continuePlaying = Self.insertingShuffled(entries, into: continuePlaying, using: &generator)
-            restartIndices.insertShuffled(Array(insertedIndices), using: &generator)
+            insertShuffled(entries, at: Array(insertedIndices), using: &generator)
         } else {
             continuePlaying.append(contentsOf: entries)
             leaveOutEarlierSongs(remembering: leftOutByOrder != nil)
@@ -485,7 +493,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
                 continuePlaying += originalContext.filter { leftOut.contains($0.id) }
             }
             leftOutByOrder = nil
-            continuePlaying.shuffle(using: &generator)
+            shuffleContinuePlaying(using: &generator)
         } else {
             leaveOutEarlierSongs(remembering: true)
         }
@@ -612,41 +620,51 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         return result
     }
 
-    private mutating func prepareRestart(using generator: inout some RandomNumberGenerator) {
-        var order = Array(originalContext.indices)
-        if isShuffled { order.shuffle(using: &generator) }
-        restartOrder = order
+    /// The song that plays before Continue Playing.
+    private var beforeContinuePlaying: PlayableTrack? { (playingNext.last ?? current)?.track }
+
+    private mutating func shuffleContinuePlaying(using generator: inout some RandomNumberGenerator) {
+        let order = BalancedShuffle.order(
+            of: continuePlaying.map(\.track), after: beforeContinuePlaying, using: &generator)
+        continuePlaying = order.map { continuePlaying[$0] }
     }
 
-    private static func insertingShuffled<Element>(
-        _ additions: [Element],
-        into existing: [Element],
-        using generator: inout some RandomNumberGenerator
-    ) -> [Element] {
-        let count = existing.count + additions.count
-        var positions: Set<Int> = []
-        positions.reserveCapacity(additions.count)
-        // Floyd sampling chooses a uniform subset with one draw per new entry.
-        for upper in existing.count..<count {
-            let position = Int.random(in: 0...upper, using: &generator)
-            if !positions.insert(position).inserted { positions.insert(upper) }
+    private mutating func prepareRestart(using generator: inout some RandomNumberGenerator) {
+        restartOrder =
+            isShuffled
+            ? BalancedShuffle.round(
+                of: originalContext.map(\.track), after: continuePlaying.last?.track ?? beforeContinuePlaying,
+                using: &generator)
+            : Array(originalContext.indices)
+    }
+
+    /// Adds the context's new `entries`, found there at `indices`, to what's left of this round and to the next one.
+    private mutating func insertShuffled(
+        _ entries: [QueueEntry], at indices: [Int], using generator: inout some RandomNumberGenerator
+    ) {
+        let existing = continuePlaying
+        let before = beforeContinuePlaying?.shuffleArtist
+        let nextRound = restartIndices.first.flatMap { originalContext[$0].track.shuffleArtist }
+        let places = BalancedShuffle.places(
+            for: entries, among: existing.count, artistOf: \.track.shuffleArtist,
+            artistAt: { index in
+                if index < 0 { return before }
+                return index < existing.count ? existing[index].track.shuffleArtist : nextRound
+            }, using: &generator)
+        continuePlaying = []
+        continuePlaying.reserveCapacity(existing.count + entries.count)
+        var taken = 0
+        for (place, entry) in places {
+            continuePlaying.append(contentsOf: existing[taken..<place])
+            continuePlaying.append(entry)
+            taken = place
         }
-        var shuffled = additions
-        shuffled.shuffle(using: &generator)
-        var result: [Element] = []
-        result.reserveCapacity(count)
-        var existingIndex = 0
-        var additionIndex = 0
-        for position in 0..<count {
-            if positions.contains(position) {
-                result.append(shuffled[additionIndex])
-                additionIndex += 1
-            } else {
-                result.append(existing[existingIndex])
-                existingIndex += 1
-            }
-        }
-        return result
+        continuePlaying.append(contentsOf: existing[taken...])
+
+        let context = originalContext
+        restartIndices.insertShuffled(
+            indices, artistOf: { context[$0].track.shuffleArtist },
+            after: continuePlaying.last?.track.shuffleArtist, using: &generator)
     }
 
     private mutating func leaveOutEarlierSongs(remembering: Bool) {

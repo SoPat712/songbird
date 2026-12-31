@@ -392,7 +392,7 @@ enum UITestSupport {
                             say(
                                 "lengths \(withLength) of \(songs.count); first: "
                                     + songs.prefix(5).map {
-                                        "\($0.title)|\($0.artist ?? "-")|\($0.album ?? "-")|\(Int($0.duration ?? 0))"
+                                        "\($0.title)|\($0.artist)|\($0.album ?? "-")|\(Int($0.duration ?? 0))"
                                     }.joined(separator: "; "))
                         } catch {
                             FileHandle.standardError.write(Data("MIXPROBE failed \(error)\n".utf8))
@@ -509,12 +509,26 @@ enum UITestSupport {
                 try await Task.sleep(for: .seconds(1))
                 session.finish(status: "ready")
                 return
+            case "mix-first", "genre-first", "decade-first":
+                let library = try await routeLibrary(accounts, session: session)
+                let page = try await collection(route, library: library, accounts: accounts)
+                guard !session.isFinished else { return }
+                showLibrary(.albums)
+                libraryRouter.path.append(page)
+                // These pages have no word of their own for the tour: they get the time their songs and covers take.
+                try await Task.sleep(for: .seconds(3))
+                session.finish(status: "ready")
+                return
             case "playlist-first", "artist-first", "album-first", "song-details-first":
                 let library = try await routeLibrary(accounts, session: session)
                 switch route.name {
                 case "playlist-first":
                     showLibrary(.playlists)
-                    guard let first = try await library.playlists().first else { throw RouteError.empty }
+                    // `playlist-first:<n>` opens the playlist n places down the list instead.
+                    let playlists = try await library.playlists()
+                    let place = max(0, Int(route.query) ?? 0)
+                    guard playlists.indices.contains(place) else { throw RouteError.empty }
+                    let first = playlists[place]
                     guard !session.isFinished else { return }
                     libraryRouter.show(first)
                     // `-SongbirdDebugPlaylistProbe`: reads the playlist as its page does and as a download does, and
@@ -529,7 +543,7 @@ enum UITestSupport {
                                 let featuring = songs.filter { !$0.featuring.isEmpty }.count
                                 say(
                                     "\(way): \(songs.count) songs, \(albums) with an album, \(featuring) with featured artists; first: "
-                                        + songs.prefix(3).map { "\($0.track.artist ?? "-")|\($0.track.album ?? "-")" }
+                                        + songs.prefix(3).map { "\($0.track.artist)|\($0.track.album ?? "-")" }
                                         .joined(separator: "; "))
                             }
                             do {
@@ -715,6 +729,36 @@ enum UITestSupport {
         }
         guard let connection = accounts.currentMusicConnection, !session.isFinished else { throw RouteError.connection }
         return connection.musicLibrary
+    }
+
+    /// `mix-first:<n>` is the listener's nth mix, allstarr's or the one the app makes itself; `genre-first:<name>` and
+    /// `decade-first:<first year>` are what they say, or a genre and a decade most libraries have.
+    @MainActor
+    private static func collection(
+        _ route: Route, library: any MusicLibraryClient, accounts: AccountManager
+    ) async throws -> AnyHashable {
+        switch route.name {
+        case "genre-first":
+            let name = route.query.isEmpty ? try await library.musicGenres(matching: "").first : route.query
+            guard let name else { throw RouteError.empty }
+            return MusicGenre(name: name)
+        case "decade-first":
+            return Decade(startYear: Int(route.query) ?? 2010)
+        default:
+            let place = max(0, Int(route.query) ?? 0)
+            if let connection = accounts.currentConnection, accounts.currentCapabilities?.supports(.mixes) == true {
+                let service = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
+                let mixes = try await service.mixes().filter { $0.state == .ready && $0.itemCount > 0 }
+                guard mixes.indices.contains(place) else { throw RouteError.empty }
+                let songs = try await service.mixItems(mixId: mixes[place].id)
+                return Mix(
+                    id: mixes[place].id, title: mixes[place].name, reason: mixes[place].description, tracks: songs,
+                    coverURLs: MixPresentation.mosaicCovers(songs.compactMap(\.artworkURL)))
+            }
+            let mixes = try await library.homeMixes()
+            guard mixes.indices.contains(place) else { throw RouteError.empty }
+            return mixes[place]
+        }
     }
 
     private enum RouteError: Error {

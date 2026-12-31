@@ -20,6 +20,10 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
     public var trackGain: Float?
     /// Loudness correction in dB for its album (Jellyfin `NormalizationGain` on the album).
     public var albumGain: Float?
+    /// The song's loudest sample, 1 being full scale, when the server knows it.
+    public var trackPeak: Float?
+    /// The loudest sample of its album.
+    public var albumPeak: Float?
     /// The file's container as the server reports it ("flac", "m4a", "mp3", …).
     public var container: String?
     /// The file's bitrate in bits per second, when known.
@@ -39,6 +43,8 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
         artworkURL: URL? = nil,
         trackGain: Float? = nil,
         albumGain: Float? = nil,
+        trackPeak: Float? = nil,
+        albumPeak: Float? = nil,
         container: String? = nil,
         bitrate: Int? = nil
     ) {
@@ -55,8 +61,38 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
         self.artworkURL = artworkURL
         self.trackGain = trackGain
         self.albumGain = albumGain
+        self.trackPeak = trackPeak
+        self.albumPeak = albumPeak
         self.container = container
         self.bitrate = bitrate
+    }
+
+    /// Whether both songs are on one album. An album can be put together from the library and a service, and each song
+    /// keeps the id of the place it comes from: such songs belong together by the album's name and an artist in common.
+    /// Two albums of a library are always two, whatever they are called.
+    public func isOnSameAlbum(as other: PlayableTrack) -> Bool {
+        if let albumId, let otherID = other.albumId {
+            if albumId == otherID { return true }
+            guard Self.isStreamedAlbum(albumId) || Self.isStreamedAlbum(otherID) else { return false }
+        }
+        guard let album, let otherAlbum = other.album, !album.isEmpty, Self.isSameName(album, otherAlbum) else {
+            return false
+        }
+        return isCredited(other.mainArtist) || other.isCredited(mainArtist)
+    }
+
+    private var mainArtist: String { artists?.first?.name ?? artist }
+
+    private func isCredited(_ name: String) -> Bool {
+        guard !name.isEmpty else { return artist.isEmpty }
+        return artist.range(of: name, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            || artists?.contains { Self.isSameName($0.name, name) } == true
+    }
+
+    private static func isStreamedAlbum(_ id: String) -> Bool { id.hasPrefix("ext-") || id.hasPrefix("alb_") }
+
+    private static func isSameName(_ first: String, _ second: String) -> Bool {
+        first.compare(second, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) == .orderedSame
     }
 }
 

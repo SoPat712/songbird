@@ -87,6 +87,8 @@ final class PlayerStreamSession {
     var isFullyLoaded = false
     /// The engine already replaced a failed local copy with a fresh stream for this play.
     var discardedLocalCopy = false
+    /// No copy on this iPhone is of the source this play is to have, so its first address is the server's.
+    var streams = false
 
     init(track: PlayableTrack, playSessionId: String? = nil) {
         self.track = track
@@ -120,6 +122,9 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     var onReplacedCopy: ((_ itemId: String, _ justOpened: Bool) -> Void)?
     private(set) var current: PlayerStreamSession?
     private(set) var next: PlayerStreamSession?
+    /// The playing song from the source the listener chose, while that opens and the song plays on as `current`. It
+    /// takes the place of `current` when the song goes on from it, and leaves without a trace when it doesn't open.
+    private(set) var chosen: PlayerStreamSession?
     private var connection: MusicAccountConnection?
     private var library: (any MusicLibraryClient)?
     private var settings = StreamingQualitySettings()
@@ -142,7 +147,8 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     /// The songs after the playing one, whose first seconds `heads` fetches.
     private var upcoming: [PlayableTrack] = []
     private var cacheActivity: Task<Void, Never>?
-    /// Songs whose copy on this iPhone just failed to play, so their next resolution streams.
+    /// Songs whose copies on this iPhone are on their way out, which stream until those have gone. One that comes later
+    /// is a new one.
     private var streamsOnly: Set<String> = []
     /// Songs that have another recording on the server now, whose copies on this iPhone still have to go.
     private var outdated: Set<String> = []
@@ -233,6 +239,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     /// `playSessionId` is the id of the play this load goes on with, when the song is loaded again mid-play.
     func prepare(_ track: PlayableTrack, next: PlayableTrack?, playSessionId: String? = nil) {
         current = PlayerStreamSession(track: track, playSessionId: playSessionId)
+        chosen = nil
         self.next = next.map { PlayerStreamSession(track: $0) }
         songCacheDidChange()
         headsDidChange()
@@ -252,6 +259,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
 
     func advance(to track: PlayableTrack) {
         current = next?.track.id == track.id ? next : PlayerStreamSession(track: track)
+        chosen = nil
         next = nil
         songCacheDidChange()
         headsDidChange()
@@ -259,6 +267,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
 
     func clear() {
         current = nil
+        chosen = nil
         next = nil
         upcoming = []
         streamPolicies.values.withLock { $0.removeAll() }
@@ -282,6 +291,10 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         } else {
             session = PlayerStreamSession(track: track)
         }
+        return try await source(for: track, in: session)
+    }
+
+    private func source(for track: PlayableTrack, in session: PlayerStreamSession) async throws -> StreamSource {
         session.isResolving = true
         do {
             let source: StreamSource
@@ -289,9 +302,10 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
                 source = pinned
             } else {
                 // Not asked for yet, or all of it has arrived: then the copy on this iPhone plays from here on.
-                let resolved = try await resolve(track, sessionId: session.playSessionId)
+                let resolved = try await resolve(track, sessionId: session.playSessionId, streams: session.streams)
                 try Task.checkCancellation()
                 source = resolved.source
+                session.streams = false
                 session.source = source
                 session.sound = resolved.sound
                 session.connection = resolved.connection
@@ -303,7 +317,8 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             case .file: session.method = .directPlay
             }
             session.format = PlayerStreamFormat(source: source, track: track, sound: session.sound)
-            onResolved?(session)
+            // What is said about the song is about what is heard: the chosen source is told of once it plays.
+            if session !== chosen { onResolved?(session) }
             // Downloads and cached songs need no network from here on.
             if source.isLocalFile { songFinishedLoading(session) }
             let identified = tracksPlaybackFailures ? source.identifyingPlayerSession(session.id) : source
@@ -365,6 +380,50 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         await discardFailedSource(of: track).value
     }
 
+    /// Asks for the playing song again, in a session of its own, so that the one it plays from stays whole: its quality,
+    /// its place in the song cache and whether all of it has arrived.
+    func chosenSource(for track: PlayableTrack) async throws -> StreamSource {
+        try Task.checkCancellation()
+        guard let playing = current, playing.track.id == track.id else {
+            await discardLocalCopy(of: track)
+            return try await source(for: track)
+        }
+        supersede(chosen)
+        let session = PlayerStreamSession(track: track, playSessionId: playing.playSessionId)
+        session.discardedLocalCopy = playing.discardedLocalCopy || playing.source?.isLocalFile == true
+        session.streams = true
+        chosen = session
+        heads?.discard(track.id)
+        let discarded = discardCopies(of: track.id, played: playing.source, cacheKey: playing.cacheKey)
+        supersede(playing)
+        // The file it plays from is on its way out; a rebuilt output has to ask for the song again.
+        if playing.source?.isLocalFile == true { playing.source = nil }
+        songCacheDidChange()
+        await discarded.value
+        try Task.checkCancellation()
+        return try await source(for: track, in: session)
+    }
+
+    func chosenSourceSettled(for track: PlayableTrack, isTaken: Bool) {
+        guard let session = chosen, session.track.id == track.id else { return }
+        chosen = nil
+        if isTaken {
+            // Opened anew before it had an address, the song asks for one itself.
+            session.isResolving = session.source != nil
+            current = session
+            if session.source != nil { onResolved?(session) }
+        } else {
+            supersede(session)
+        }
+        songCacheDidChange()
+    }
+
+    /// The session's stream may play on, but what it brings is no longer to be kept: the listener chose another source.
+    private func supersede(_ session: PlayerStreamSession?) {
+        guard let caching = session?.caching else { return }
+        streamPolicies.superseded.withLock { _ = $0.insert(caching) }
+    }
+
     /// Captures the failed source before the controller clears its session for a fresh retry.
     func discardFailedSource(of track: PlayableTrack) -> Task<Void, Never> {
         let session = [current, next].compactMap { $0 }.first { $0.track.id == track.id }
@@ -375,20 +434,34 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             session.source = nil
             session.cacheKey = nil
             session.isFullyLoaded = false
-            if let caching = session.caching { _ = streamPolicies.superseded.withLock { $0.insert(caching) } }
+            supersede(session)
+            session.caching = nil
+            // The song's next address is this play's, also while the same song waits to be repeated after it.
+            session.isResolving = false
         }
         streamsOnly.insert(track.id)
-        // Of a file the server has replaced nothing on this iPhone is of use, whichever copy was playing.
-        let isOutdated = outdated.remove(track.id) != nil
+        let discarded = discardCopies(of: track.id, played: source, cacheKey: cacheKey)
+        return Task {
+            await discarded.value
+            streamsOnly.remove(track.id)
+        }
+    }
+
+    /// Removes the copy a song played from: the cached file, or the download, which comes again. Of a file the server has
+    /// replaced nothing on this iPhone is of use, whichever copy was playing.
+    private func discardCopies(
+        of itemId: String, played source: StreamSource?, cacheKey: SongCacheKey?
+    ) -> Task<Void, Never> {
+        let isOutdated = outdated.remove(itemId) != nil
         return Task { [songCache, downloads, connection] in
             if isOutdated, let accountId = await downloads?.resolverAccountId(musicConnection: connection) {
-                await self.dropCopies(of: track.id, accountId: accountId, downloads: downloads)
+                await self.dropCopies(of: itemId, accountId: accountId, downloads: downloads)
             } else if let cacheKey {
                 await songCache?.discard(cacheKey)
             } else if source?.isLocalFile == true, let downloads,
                 let accountId = await downloads.resolverAccountId(musicConnection: connection)
             {
-                await downloads.discardBrokenDownload(accountId: accountId, itemId: track.id)
+                await downloads.discardBrokenDownload(accountId: accountId, itemId: itemId)
             }
         }
     }
@@ -421,6 +494,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         }
         let previous = cacheActivity
         cacheActivity = Task { [downloads, connection] in
+            defer { streamsOnly.subtract(ids) }
             await previous?.value
             guard let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) else {
                 return
@@ -478,13 +552,13 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         var sound: AudioQuality? = nil
     }
 
-    private func resolve(_ track: PlayableTrack, sessionId: String) async throws -> Resolution {
+    /// `streams` leaves the copies on this iPhone out.
+    private func resolve(_ track: PlayableTrack, sessionId: String, streams: Bool) async throws -> Resolution {
         let connection = self.connection
         let settings = settingsForTheLine()
         let network = networkKind()
         var cacheAccount: UUID?
-        // A copy on this iPhone that just failed to play has gone; this play streams.
-        let streams = streamsOnly.remove(track.id) != nil
+        let streams = streams || streamsOnly.contains(track.id)
         if let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) {
             if !streams, let source = await downloads.localSource(accountId: accountId, itemId: track.id) {
                 let copy = await Self.inspect(source, duration: track.duration)
@@ -675,7 +749,9 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             await previous?.value
             await songCache.setActive(playing: playing, held: held)
         }
-        prefetcher.update(next: next?.track, playingIsLoaded: current?.isFullyLoaded == true) { [weak self] track in
+        // A source that is opening for the playing song has the line to itself.
+        let playingIsLoaded = current?.isFullyLoaded == true && chosen == nil
+        prefetcher.update(next: next?.track, playingIsLoaded: playingIsLoaded) { [weak self] track in
             try await self?.prefetchRequest(for: track)
         }
     }
@@ -693,8 +769,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         songCacheDidChange()
     }
 
-    private func songFinishedLoading(sessionId: String) {
-        for session in [current, next].compactMap({ $0 }) where session.id == sessionId {
+    /// All of a stream has arrived. A session given another stream since then still waits for that one.
+    private func songFinishedLoading(sessionId: String, caching: UUID) {
+        let isSuperseded = streamPolicies.superseded.withLock { $0.contains(caching) }
+        for session in [current, chosen, next].compactMap({ $0 })
+        where session.id == sessionId && (!isSuperseded || session.caching == caching) {
             songFinishedLoading(session)
         }
     }
@@ -733,9 +812,9 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             guard PlaybackFailureCause(error) == .song, !PlaybackFailureCause.isDecodeFailure(error) else { return }
             policies.definiteSongFailures.withLock { _ = $0.insert(sessionId) }
         }
-        let finished: @Sendable (String) -> Void = { [weak self] sessionId in
+        let finished: @Sendable (PlayerSongCaching) -> Void = { [weak self] caching in
             guard let self else { return }
-            Task { @MainActor in self.songFinishedLoading(sessionId: sessionId) }
+            Task { @MainActor in self.songFinishedLoading(sessionId: caching.sessionId, caching: caching.id) }
         }
         return PCMSourceFactory { source, startTime in
             let snapshot = policies.values.withLock { $0[source] }
@@ -757,7 +836,8 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             guard let caching = snapshot?.caching else { return try open() }
             return try StreamCache.withCompletion(
                 { file in
-                    guard !policies.superseded.withLock({ $0.contains(caching.id) }) else { return }
+                    // The song has arrived, but not from where it is to come the next time.
+                    if policies.superseded.withLock({ $0.contains(caching.id) }) { return finished(caching) }
                     // Linked before the stream can delete its file, and only when it plays as the whole song:
                     // a server can end a stream early without saying so. The song finishes loading either way.
                     let staged = file.flatMap { file in
@@ -769,7 +849,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
                             await caching.cache.insert(
                                 staged, for: caching.key, container: caching.container, track: caching.track)
                         }
-                        finished(caching.sessionId)
+                        finished(caching)
                     }
                 }, operation: open)
         }

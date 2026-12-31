@@ -14,6 +14,8 @@ extension PlayerController {
 
     /// Clears the listener's Playing Next section and refreshes the following song.
     public func clearPlayingNext() {
+        guard !queue.playingNext.isEmpty else { return }
+        keepBeforeClear()
         remove(Set(queue.playingNext.map(\.id)))
     }
 

@@ -31,7 +31,6 @@ struct ArtistSongsView: View {
 
     var body: some View {
         let source = accounts.currentLibrarySource
-        let connection = accounts.currentMusicConnection
         let isOffline = OfflinePages.isOffline(accounts: accounts)
         let page = page
         let shown = model.listed(by: sort, finding: typed)

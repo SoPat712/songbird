@@ -58,6 +58,20 @@ struct PlayerSleepTimerBoundaryTests {
         #expect(fixture.controller.isPlaying)
     }
 
+    @Test func anAlbumFromTheLibraryAndAServiceEndsWithItsLastSong() async throws {
+        var own = track("one", album: "album")
+        var streamed = track("ext-deezer-song-2", album: "ext-deezer-album-1")
+        own.album = "So Close to What"
+        streamed.album = "So Close To What"
+        let fixture = try PlayerRegressionFixture(tracks: [own, streamed])
+        defer { fixture.cleanUp() }
+        fixture.controller.play([own, streamed])
+        fixture.controller.startSleepTimerAtEndOfAlbum()
+        #expect(!fixture.audio.holdsNextSong)
+        fixture.controller.remove(try #require(fixture.controller.queue.continuePlaying.first).id)
+        try await playerEventually { fixture.audio.holdsNextSong }
+    }
+
     @Test func removingTheAlbumsLastSongMovesTheEndToTheOneBeforeIt() async throws {
         let songs = [track("one", album: "album"), track("two", album: "album"), track("other")]
         let fixture = try PlayerRegressionFixture(tracks: songs)

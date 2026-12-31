@@ -13,9 +13,18 @@ struct PlayFromOffer {
     /// The question on its way to the server.
     private(set) var request: UUID?
     private(set) var hasFailed = false
+    private var answeredAt: ContinuousClock.Instant?
 
     var choices: PlayFromChoices? { match.map(PlayFromChoices.init) }
     var isLoading: Bool { request != nil }
+
+    /// Whether a list that opens asks the server. Rows that trade places as the answer comes in can count as a list
+    /// opening again: with an answer that names no places, that would ask for ever.
+    func canAsk(isRetry: Bool = false, now: ContinuousClock.Instant = .now) -> Bool {
+        guard !isLoading else { return false }
+        guard !isRetry, let answeredAt else { return true }
+        return answeredAt.duration(to: now) >= .seconds(1)
+    }
 
     mutating func ask(_ request: UUID) {
         self.request = request
@@ -23,14 +32,16 @@ struct PlayFromOffer {
     }
 
     /// Nil for a song the server knows nowhere else.
-    mutating func answer(_ match: AllstarrMatch?) {
+    mutating func answer(_ match: AllstarrMatch?, now: ContinuousClock.Instant = .now) {
         request = nil
+        answeredAt = now
         self.match = match
     }
 
     /// The places it named before stay.
-    mutating func fail() {
+    mutating func fail(now: ContinuousClock.Instant = .now) {
         request = nil
+        answeredAt = now
         hasFailed = match == nil
     }
 }
