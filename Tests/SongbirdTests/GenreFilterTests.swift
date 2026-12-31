@@ -73,6 +73,11 @@ struct GenreFilterTests {
         #expect(songs.filter(dance.shows).map(\.id) == ["a"])
     }
 
+    @Test func aGenreWithASlashInItsNameStaysWholeInAList() {
+        let songs = [song("a", "Folk; Singer/Songwriter"), song("b", "singer / songwriter, Pop")]
+        #expect(names(songs + self.songs(2, "Jazz")) == ["Jazz", "Singer-Songwriter", "Folk", "Pop"])
+    }
+
     @Test func tagsThatSayNothingAreNoGenre() {
         #expect(names([song("a", "<Unknown>", " ", ";"), song("b", "Jazz"), song("c", "Soul")]) == ["Jazz", "Soul"])
     }
