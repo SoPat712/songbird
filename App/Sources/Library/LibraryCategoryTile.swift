@@ -69,7 +69,7 @@ struct LibraryCategoryTile: View {
         Text(title)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.primary)
-            .lineLimit(1)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
             .minimumScaleFactor(0.75)
     }
 
