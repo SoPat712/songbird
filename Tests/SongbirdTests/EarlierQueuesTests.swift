@@ -25,7 +25,8 @@ struct EarlierQueuesTests {
 
     private func songs(_ name: String, _ count: Int = 4) -> [PlayableTrack] {
         (1...count).map {
-            PlayableTrack(id: "\(name)-\($0)", title: "\(name) \($0)", artist: "Artist", duration: 60, container: "flac")
+            PlayableTrack(
+                id: "\(name)-\($0)", title: "\(name) \($0)", artist: "Artist", duration: 60, container: "flac")
         }
     }
 

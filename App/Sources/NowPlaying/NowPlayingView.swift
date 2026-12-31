@@ -711,7 +711,8 @@ struct NowPlayingView: View {
     /// The song without lyrics that LRCLIB is being asked about. The page says so at once, but keeps its shape a moment
     /// longer: LRCLIB's lyrics mostly come within half a second, and the cover grew and shrank again for them.
     private var songWaitingForLrclib: String? {
-        guard usesStage, stageLyricsResolution == .none, let track = player.currentTrack, lrclibHadItsMoment != track.id,
+        guard usesStage, stageLyricsResolution == .none, let track = player.currentTrack,
+            lrclibHadItsMoment != track.id,
             let song = accounts.lrclibSong(for: track), !LrclibLyrics.shared.isSettled(song, beside: nil)
         else { return nil }
         return track.id

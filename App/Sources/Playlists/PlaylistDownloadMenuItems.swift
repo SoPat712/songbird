@@ -8,30 +8,18 @@ struct PlaylistDownloadMenuItems: View {
     let playlist: PlaylistSummary
     let detail: PlaylistDetail?
     var accessibilityOnly = false
+    /// The whole menu of a button that says Download itself: the qualities stand in it, not one level down.
+    var isWholeMenu = false
     @Environment(AccountManager.self) private var accounts
     @State private var downloads = DownloadManager.shared
 
-    /// The playlist's downloads, whole or in part.
-    private var collection: DownloadCollection? {
-        guard downloads.accountId == accounts.currentAccountId else { return nil }
-        return downloads.collections.first(where: { $0.kind == .playlist && $0.itemId == playlist.id })
-    }
-
-    private var isKept: Bool {
-        guard let collection else { return false }
-        guard let detail else { return collection.holdsPlaylist(songCount: playlist.songCount) }
-        let ids = Set(collection.tracks.map(\.id))
-        return !detail.entries.isEmpty && detail.entries.allSatisfy { ids.contains($0.song.id) }
-    }
-
     var body: some View {
+        let download = PlaylistDownload(playlist: playlist, detail: detail, accounts: accounts, downloads: downloads)
         CollectionDownloadMenuItems(
             // Remove Download shows also while a song is missing, such as one whose own download was removed: the rest
             // could only be removed in Settings.
-            isKept: isKept, hasDownload: collection != nil,
-            // A download asks the server for the whole playlist, which can't happen offline: the tap did nothing.
-            canDownload: accounts.currentAccountId != nil && !OfflinePages.isOffline(accounts: accounts),
-            tracks: wholeTrackList, accessibilityOnly: accessibilityOnly
+            isKept: download.isKept, hasDownload: download.collection != nil, canDownload: download.canDownload,
+            tracks: wholeTrackList, accessibilityOnly: accessibilityOnly, isWholeMenu: isWholeMenu
         ) { quality in
             act { await downloads.download(playlist: playlist, quality: quality) }
         } remove: {

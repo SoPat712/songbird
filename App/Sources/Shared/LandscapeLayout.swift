@@ -74,13 +74,12 @@ struct PhoneLandscapeHeader<Artwork: View, Information: View>: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: 24))
         layout {
             artwork
-                .frame(width: 180, height: 180)
-                .accessibilityHidden(true)
+                .frame(width: DetailCoverShape.sidewaysSide, height: DetailCoverShape.sidewaysSide)
             information
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(20)
+        .padding(DetailCoverShape.sidewaysMargin)
         .phoneLandscapeReadingWidth()
     }
 }

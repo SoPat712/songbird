@@ -33,17 +33,6 @@ struct PlaylistMosaic: View {
         .accessibilityHidden(true)
     }
 
-    /// The colors of the picture as it is drawn: of the first cover, with how light or dark all of its covers are.
-    static func palette(for urls: [URL]) async -> ArtworkPalette? {
-        let covers = MixPresentation.mosaicCovers(urls)
-        guard covers.count == 4 else { return await ArtworkPalette.load(from: covers.first) }
-        async let first = ArtworkPalette.load(from: covers[0])
-        async let second = ArtworkPalette.load(from: covers[1])
-        async let third = ArtworkPalette.load(from: covers[2])
-        async let fourth = ArtworkPalette.load(from: covers[3])
-        return await .mosaic([first, second, third, fourth])
-    }
-
     private func cover(_ index: Int) -> some View {
         ArtworkImage(url: covers[index], cornerRadius: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

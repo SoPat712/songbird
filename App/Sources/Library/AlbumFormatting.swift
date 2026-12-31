@@ -53,14 +53,14 @@ enum AlbumFormatting {
         String(AttributedString(localized: "^[\(count) song](inflect: true)").characters)
     }
 
-    static func eyebrow(_ album: AlbumSummary, genres: [String]) -> String {
+    /// The line under an album's name on its page: "Indie Folk · 2026 · 41 min". What isn't known is left out.
+    static func facts(genres: [String], year: Int?, duration: TimeInterval?) -> String {
         [
-            String(localized: "ALBUM", comment: "Album detail header."),
-            genres.lazy.compactMap(MediaTitleFormatting.knownGenre).first?.uppercased(),
-            album.year.map { $0.formatted(.number.grouping(.never)) },
+            genres.lazy.compactMap { MediaTitleFormatting.shownGenre($0) }.first,
+            year.map { $0.formatted(.number.grouping(.never)) },
+            duration.flatMap { $0 > 0 ? albumDuration($0) : nil },
         ]
         .compactMap { $0 }
-        .filter { !$0.isEmpty }
         .joined(separator: " · ")
     }
 

@@ -73,7 +73,8 @@ struct PlaylistSuggestionRows: View {
             .moveDisabled(true)
             .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
             .listRowSeparator(.hidden)
-            .listRowBackground(Color(.systemBackground))
+            // Under a short playlist the page's colors reach this far.
+            .listRowBackground(Color.clear)
     }
 
     private var heading: some View {

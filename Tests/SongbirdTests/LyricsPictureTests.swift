@@ -18,7 +18,8 @@ struct LyricsPictureTests {
         let lines = texts.enumerated().map { LyricLine(id: $0.offset, start: nil, end: nil, text: $0.element) }
         return LyricsPicture(
             title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren",
-            lines: LyricsPictureLine.lines(of: Lyrics(timing: .plain, lines: lines)), hasCover: hasCover, layout: layout)
+            lines: LyricsPictureLine.lines(of: Lyrics(timing: .plain, lines: lines)), hasCover: hasCover, layout: layout
+        )
     }
 
     /// A cover of four colors, one in each corner.

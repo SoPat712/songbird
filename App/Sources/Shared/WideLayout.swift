@@ -56,11 +56,6 @@ extension View {
         modifier(SongListMargins())
     }
 
-    /// Keeps a page's Play and Shuffle at the left margin of a wide page, no wider than `WidePage.widestButtons`.
-    func wideButtons() -> some View {
-        modifier(WideButtons())
-    }
-
     /// A phone's page margin at the end of a row; none on a wide page, where the list has it.
     func songRowEnd() -> some View {
         modifier(SongRowEnd())
@@ -189,16 +184,6 @@ private struct SongListMargins: ViewModifier {
         content
             .padding(.leading, widePage?.margin ?? SongbirdSpacing.page)
             .padding(.trailing, widePage?.margin ?? 0)
-    }
-}
-
-private struct WideButtons: ViewModifier {
-    @Environment(\.widePage) private var widePage
-
-    func body(content: Content) -> some View {
-        content
-            .frame(maxWidth: widePage == nil ? .infinity : WidePage.widestButtons, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

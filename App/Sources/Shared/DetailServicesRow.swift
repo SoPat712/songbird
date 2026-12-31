@@ -42,6 +42,7 @@ struct DetailServicesRow: View {
     var open: (@MainActor (AllstarrProvider, String) -> Void)? = nil
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.detailSearchOrigin) private var searchOrigin
+    @Environment(\.detailAlignment) private var alignment
     @State private var resolvedLinks: ResolvedLinks?
 
     private struct Request: Hashable {
@@ -187,13 +188,15 @@ struct DetailServicesRow: View {
                 // rows above the artist's music.
                 // Each opens the artist at that place alone, unless there is only the one.
                 let opens = providers.count > 1 && open != nil
-                DetailServicesFlow(spacing: 12, lineSpacing: opens ? 0 : 6) { labels(providers, opens: opens) }
-                    .font(.caption)
-                    // The labels bring this much of their own to be touched by.
-                    .padding(.top, opens ? 8 - Self.touchPadding : 8)
-                    .modifier(
-                        SpokenServices(
-                            names: opens ? nil : providers.map(\.name).joined(separator: ", ")))
+                DetailServicesFlow(spacing: 12, lineSpacing: opens ? 0 : 6, isCentered: alignment == .center) {
+                    labels(providers, opens: opens)
+                }
+                .font(.caption)
+                // The labels bring this much of their own to be touched by.
+                .padding(.top, opens ? 8 - Self.touchPadding : 8)
+                .modifier(
+                    SpokenServices(
+                        names: opens ? nil : providers.map(\.name).joined(separator: ", ")))
             }
         }
         .task(id: request) {
@@ -272,6 +275,7 @@ private struct SpokenServices: ViewModifier {
 private struct DetailServicesFlow: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
+    var isCentered = false
 
     /// The line is as wide as its longest row, and its place on the screen is rounded to whole pixels. Rounded down, that
     /// row no longer fitted and broke once more: there was a row more than room for it, over what stood beneath.
@@ -288,7 +292,7 @@ private struct DetailServicesFlow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for line in lines(in: bounds.width, subviews) {
-            var x = bounds.minX
+            var x = bounds.minX + (isCentered ? max(0, (bounds.width - line.width) / 2) : 0)
             for index in line.indices {
                 let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
                 subviews[index].place(

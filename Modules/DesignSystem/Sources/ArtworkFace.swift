@@ -2,17 +2,20 @@ import CoreGraphics
 import Foundation
 import Vision
 
-/// Where the topmost head sits in a picture, as fractions of its height, and the picture's shape: what a photo that
-/// runs under the status bar needs to keep a head, hair included, clear of the Dynamic Island. Found on the device
-/// with Apple's Vision framework; the picture goes nowhere.
+/// Where the heads are in a picture, as fractions of its size: what a round photo needs to have them in it. Found on
+/// the device with Apple's Vision framework; the picture goes nowhere.
 public struct ArtworkFace: Equatable, Sendable {
-    /// The top of the head from the picture's top edge: the face's own top raised by six tenths of its height for
-    /// the hair above it (so the hair and everything below is in frame).
+    /// The top of the topmost head from the picture's top edge: the face's own top raised by six tenths of its height
+    /// for the hair above it.
     public var top: CGFloat
     /// The chin, from the picture's top edge.
     public var bottom: CGFloat
-    /// The picture's width over its height.
-    public var aspect: CGFloat
+    /// The middle between the leftmost face and the rightmost, from the picture's left edge.
+    public var center: CGFloat
+
+    /// What belongs in the middle of a frame that can't hold the whole picture. A little below the middle of the head,
+    /// which then stands as high in the frame as in a portrait.
+    public var middle: CGPoint { CGPoint(x: center, y: top + (bottom - top) * 0.62) }
 
     /// What an earlier look at this picture found, without loading or looking again; nil when it hasn't been
     /// looked at. `.some(nil)` is a picture known to show no face.
@@ -25,7 +28,7 @@ public struct ArtworkFace: Equatable, Sendable {
         }
         let face =
             stored.count == 3
-            ? ArtworkFace(top: CGFloat(stored[0]), bottom: CGFloat(stored[1]), aspect: CGFloat(stored[2])) : nil
+            ? ArtworkFace(top: CGFloat(stored[0]), bottom: CGFloat(stored[1]), center: CGFloat(stored[2])) : nil
         cache.setObject(Found(face), forKey: key as NSString)
         return .some(face)
     }
@@ -68,10 +71,13 @@ public struct ArtworkFace: Equatable, Sendable {
                     .utf8))
         #endif
         // Vision measures from the bottom-left corner, so the topmost face has the largest upper edge.
-        guard let box = request.results?.map(\.boundingBox).max(by: { $0.maxY < $1.maxY }) else { return nil }
+        let boxes = request.results?.map(\.boundingBox) ?? []
+        guard let box = boxes.max(by: { $0.maxY < $1.maxY }) else { return nil }
+        let left = boxes.map(\.minX).min() ?? box.minX
+        let right = boxes.map(\.maxX).max() ?? box.maxX
         return ArtworkFace(
             top: max(0, 1 - box.maxY - box.height * 0.6), bottom: min(1, 1 - box.minY),
-            aspect: CGFloat(image.width) / CGFloat(image.height)
+            center: (left + right) / 2
         )
     }
 
@@ -81,13 +87,15 @@ public struct ArtworkFace: Equatable, Sendable {
         var stored = (UserDefaults.standard.dictionary(forKey: storeKey) as? [String: [Double]]) ?? [:]
         // A few hundred pictures is a few kilobytes; past that the oldest answers aren't worth keeping apart.
         if stored.count >= 400 { stored.removeAll() }
-        stored[key] = face.map { [Double($0.top), Double($0.bottom), Double($0.aspect)] } ?? []
+        stored[key] = face.map { [Double($0.top), Double($0.bottom), Double($0.center)] } ?? []
         UserDefaults.standard.set(stored, forKey: storeKey)
+        // The answers of before had the picture's shape where the middle is now.
+        UserDefaults.standard.removeObject(forKey: "artwork.faces.v1")
     }
 
     private static func key(for url: URL) -> String { ArtworkCacheIdentity.url(for: url).absoluteString }
 
-    private static let storeKey = "artwork.faces.v1"
+    private static let storeKey = "artwork.faces.v2"
 
     private final class Found {
         let face: ArtworkFace?

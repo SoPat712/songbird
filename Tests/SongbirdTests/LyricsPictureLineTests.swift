@@ -55,7 +55,8 @@ struct LyricsPictureLineTests {
 
     @Test func aHeldLineIsFoundAmongTheOnesToPick() {
         let picked = lines([
-            line(0, "Meet me"), line(1, "(meet me)", part: .background), line(2, ""), line(3, "Two moons"), line(4, "♪"),
+            line(0, "Meet me"), line(1, "(meet me)", part: .background), line(2, ""), line(3, "Two moons"),
+            line(4, "♪"),
         ])
         #expect((0...4).map { LyricsPictureLine.position(of: $0, in: picked) } == [0, 0, 1, 1, 1])
     }
