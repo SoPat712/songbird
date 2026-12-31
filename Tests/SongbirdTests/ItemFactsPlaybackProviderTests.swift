@@ -128,12 +128,15 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem("song")
         await store.playbackCompletion?.value
         #expect(store.playback(for: "song")?.provider == provider("first"))
+        #expect(store.isPlaybackOfCurrentStream(for: "song"))
 
         stream = "two"
         store.streamAnswered(for: "song")
         #expect(store.playback(for: "song")?.provider == provider("first"))
+        #expect(!store.isPlaybackOfCurrentStream(for: "song"))
         await store.playbackCompletion?.value
         #expect(store.playback(for: "song")?.provider == provider("picked"))
+        #expect(store.isPlaybackOfCurrentStream(for: "song"))
         let asked = await transport.playbackCount
 
         store.streamAnswered(for: "song")

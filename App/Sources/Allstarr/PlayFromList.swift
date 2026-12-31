@@ -26,18 +26,19 @@ struct PlayFromList: View {
         let offer = picker.offers[track.id]
         let choices = offer?.choices
         let places = choices?.places ?? []
+        let ticked = picker.ticked(for: track.id, in: context)
         let names = [Self.automatic] + places.map { choices?.name(of: $0) ?? $0.provider.name } + [Self.details]
         // One row stands in for the places until the server has named them.
         let rows = places.isEmpty ? 2 : places.count + 2
         MarkedChoiceList(names: names, usualHeight: CGFloat(rows) * MarkedChoice.rowHeight + 13) {
             if let choices, !places.isEmpty {
-                MarkedChoiceRow(name: Self.automatic, isChosen: choices.chosen == .automatic) {
+                MarkedChoiceRow(name: Self.automatic, isChosen: ticked == .automatic) {
                     choose(.automatic)
                 } mark: {
                     MarkedChoice.symbol("wand.and.sparkles")
                 }
                 ForEach(places) { place in
-                    MarkedChoiceRow(name: choices.name(of: place), isChosen: choices.chosen == .candidate(place.id)) {
+                    MarkedChoiceRow(name: choices.name(of: place), isChosen: ticked == .candidate(place.id)) {
                         choose(.candidate(place.id))
                     } mark: {
                         SongProviderIcon(provider: place.provider, size: MarkedChoice.markSize)
@@ -117,13 +118,14 @@ struct PlayFromMenu: View {
     private var rows: some View {
         let offer = picker.offers[track.id]
         if let choices = offer?.choices, !choices.places.isEmpty {
+            let ticked = picker.ticked(for: track.id, in: context)
             row(
                 String(localized: "Automatic", comment: "The server picks a song's source."), .automatic,
-                mark: Image(systemName: "wand.and.sparkles"), in: choices)
+                mark: Image(systemName: "wand.and.sparkles"), isTicked: ticked == .automatic)
             ForEach(choices.places) { place in
                 row(
                     choices.name(of: place), .candidate(place.id),
-                    mark: picker.menuMarks.mark(of: place.provider), in: choices)
+                    mark: picker.menuMarks.mark(of: place.provider), isTicked: ticked == .candidate(place.id))
             }
         } else if offer?.hasFailed == true {
             Text("Couldn't load versions")
@@ -134,13 +136,13 @@ struct PlayFromMenu: View {
         }
     }
 
-    private func row(_ name: String, _ choice: PlayFromChoice, mark: Image, in choices: PlayFromChoices) -> some View {
+    private func row(_ name: String, _ choice: PlayFromChoice, mark: Image, isTicked: Bool) -> some View {
         Button {
             picker.choose(choice, for: track, startsSong: true, in: context)
         } label: {
             Label {
                 // A menu's own checkmark takes the place of the logos.
-                Text(verbatim: choices.chosen == choice ? "\(name)  ✓" : name)
+                Text(verbatim: isTicked ? "\(name)  ✓" : name)
             } icon: {
                 mark
             }

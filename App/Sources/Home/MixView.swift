@@ -213,7 +213,7 @@ private struct MixContent: View {
     @State private var loadedArtworkRequest: MixHeaderArtworkRequest?
 
     private var artworkRequest: MixHeaderArtworkRequest {
-        let songCovers = mix.tracks.compactMap(\.artworkURL)
+        let songCovers = MixPresentation.albumCovers(mix.tracks)
         return MixHeaderArtworkRequest(
             source: ForYouSourceID(
                 accountID: accounts?.currentAccountId, musicConnection: accounts?.currentMusicConnection,

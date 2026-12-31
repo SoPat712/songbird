@@ -63,4 +63,16 @@ public enum MixPresentation {
         let distinct = urls.filter { seen.insert($0).inserted }
         return distinct.count >= 4 ? Array(distinct.prefix(4)) : Array(distinct.prefix(1))
     }
+
+    /// One cover for each album among the songs, in their order. Navidrome gives every song an address of its own for
+    /// the same picture, so by the addresses alone one album filled a whole mosaic.
+    public static func albumCovers(_ tracks: some Sequence<PlayableTrack>) -> [URL] {
+        var albums: Set<String> = []
+        return tracks.compactMap { track in
+            guard let url = track.artworkURL, albums.insert(track.albumId ?? url.absoluteString).inserted else {
+                return nil
+            }
+            return url
+        }
+    }
 }
