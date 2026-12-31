@@ -45,8 +45,6 @@ struct GenreFilterRow: View {
             }
             .scrollIndicators(.hidden)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Genres")
     }
 
     private var result: some View {
