@@ -146,16 +146,18 @@ struct NewPlaylistRow: View {
 }
 
 extension View {
-    func playlistContextMenu(_ playlist: PlaylistSummary) -> some View {
-        modifier(PlaylistContextMenu(playlist: playlist))
+    /// `opensPage` puts Open before Play, for a pin a tap plays.
+    func playlistContextMenu(_ playlist: PlaylistSummary, opensPage: Bool = false) -> some View {
+        modifier(PlaylistContextMenu(playlist: playlist, opensPage: opensPage))
     }
 }
 
 private struct PlaylistContextMenu: ViewModifier {
     let playlist: PlaylistSummary
+    let opensPage: Bool
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
-    @Environment(PinnedPlaylists.self) private var pins
+    @Environment(BrowseRouter.self) private var router: BrowseRouter?
     @State private var isLoading = false
     @State private var showsError = false
     @State private var showsNotOnPhone = false
@@ -191,7 +193,7 @@ private struct PlaylistContextMenu: ViewModifier {
         ControlGroup { queueButtons }
         Section { playButtons }
         Section {
-            pinButtons
+            PinMenuItems(pin: .playlist(playlist))
             PlaylistHideMenuItem(playlist: playlist)
             PlaylistDownloadMenuItems(playlist: playlist, detail: nil)
         }
@@ -202,13 +204,14 @@ private struct PlaylistContextMenu: ViewModifier {
     private var accessibilityButtons: some View {
         playButtons
         queueButtons
-        pinButtons
+        PinMenuItems(pin: .playlist(playlist))
         PlaylistHideMenuItem(playlist: playlist)
         PlaylistDownloadMenuItems(playlist: playlist, detail: nil, accessibilityOnly: true)
     }
 
     @ViewBuilder
     private var playButtons: some View {
+        if opensPage { OpenPageMenuItem(page: AnyHashable(playlist), router: router) }
         Button("Play", systemImage: "play.fill") { perform(.play) }
             .disabled(isLoading)
         Button("Shuffle", systemImage: "shuffle") { perform(.shuffle) }
@@ -221,21 +224,6 @@ private struct PlaylistContextMenu: ViewModifier {
             .disabled(isLoading)
         Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
             .disabled(isLoading)
-    }
-
-    @ViewBuilder
-    private var pinButtons: some View {
-        if accounts.musicFeatures.showsPlaylistPins {
-            Button(
-                pins.isPinned(playlist.id) ? String(localized: "Unpin") : String(localized: "Pin to Top"),
-                systemImage: pins.isPinned(playlist.id) ? "pin.slash" : "pin"
-            ) {
-                if pins.isPinned(playlist.id) { pins.unpin(playlist.id) } else { pins.pin(playlist) }
-            }
-            if pins.isPinned(playlist.id) {
-                Button("Edit Pins", systemImage: "arrow.up.arrow.down") { pins.showsEditor = true }
-            }
-        }
     }
 
     private func perform(_ action: PlaylistPlaybackAction) {

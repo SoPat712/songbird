@@ -6,14 +6,16 @@ import SwiftUI
 
 extension View {
     /// Touch and hold an album anywhere it is listed. In the order of a song's menu: Favorite, Add to Library, Play
-    /// Next and Play Last as icons, then Play and Shuffle, where the album can go, and its download in one row.
-    func albumContextMenu(_ album: AlbumSummary) -> some View {
-        modifier(AlbumContextMenu(album: album))
+    /// Next and Play Last as icons, then Play and Shuffle, where the album can go, its pin, and its download in one
+    /// row. `opensPage` puts Open before Play, for a pin a tap plays.
+    func albumContextMenu(_ album: AlbumSummary, opensPage: Bool = false) -> some View {
+        modifier(AlbumContextMenu(album: album, opensPage: opensPage))
     }
 }
 
 private struct AlbumContextMenu: ViewModifier {
     let album: AlbumSummary
+    let opensPage: Bool
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
     @Environment(BrowseRouter.self) private var router: BrowseRouter?
@@ -67,6 +69,7 @@ private struct AlbumContextMenu: ViewModifier {
         Section { playButtons }
         Section { destinationButtons }
         Section {
+            PinMenuItems(pin: .album(album))
             AlbumDownloadMenuItems(album: album, detail: nil)
             libraryItem(.row)
         }
@@ -80,11 +83,13 @@ private struct AlbumContextMenu: ViewModifier {
         libraryItem(.actions)
         queueButtons
         destinationButtons
+        PinMenuItems(pin: .album(album))
         AlbumDownloadMenuItems(album: album, detail: nil, accessibilityOnly: true)
     }
 
     @ViewBuilder
     private var playButtons: some View {
+        if opensPage { OpenPageMenuItem(page: AnyHashable(album), router: router) }
         Button("Play", systemImage: "play.fill") { perform(.play) }
             .disabled(isLoading)
         Button("Shuffle", systemImage: "shuffle") { perform(.shuffle) }
