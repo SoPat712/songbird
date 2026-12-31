@@ -3136,6 +3136,8 @@ struct NowPlayingLyricsContent: View, Equatable {
     @State private var frozenAt: Date?
     @State private var firstRow: LyricsFirstRowFrame?
     @State private var loadingReveal: LyricsLoadingReveal?
+    /// The cue is on its way into the first row. It ends with the lyrics it was meant for.
+    @State private var isHandingOff = false
     @State private var loadingDotMotion = LyricsLoadingDotMotion()
     @State private var cueOpacity = 0.0
     @State private var cueScale: CGFloat = 1
@@ -3159,7 +3161,10 @@ struct NowPlayingLyricsContent: View, Equatable {
             // page was being arranged, and stayed over the lyrics until something else on the page changed.
             .overlay { loadingCue }
             .modifier(KaraokeLyricsControls())
-            .task(id: LoadingRequest(resolution: resolution, reduceMotion: reduceMotion)) {
+            .task(
+                id: LoadingRequest(
+                    resolution: resolution, lyrics: usableLyrics, reduceMotion: reduceMotion)
+            ) {
                 do { try await updateLoadingPresentation() } catch { return }
             }
     }
@@ -3259,7 +3264,10 @@ struct NowPlayingLyricsContent: View, Equatable {
             Color.clear
                 // Only the loading cue uses the first row; following it otherwise wrote state on every scroll frame.
                 .onChange(of: frame, initial: true) { _, frame in
-                    if loadingStartedAt != nil { firstRow = frame }
+                    guard loadingStartedAt != nil else { return }
+                    // Rows that are built anew have no place for a moment, and the cue goes on to where the line was.
+                    if merge > 0, frame?.isTextLine != true { return }
+                    firstRow = frame
                 }
         }
         .allowsHitTesting(false)
@@ -3310,8 +3318,12 @@ struct NowPlayingLyricsContent: View, Equatable {
                 }
                 return
             }
+            // Other lyrics came while the cue was on its way into the first row of the ones before.
+            guard !isHandingOff else { return finishHandoff() }
+            isHandingOff = true
             do {
                 try await handOffToLyrics(from: loadingStartedAt)
+                isHandingOff = false
             } catch {
                 // Interrupted part way (the lyrics loading again after a reconnect, or Now Playing going away): the
                 // cue must never stay over the lyrics, so the handoff finishes at once.
@@ -3343,7 +3355,7 @@ struct NowPlayingLyricsContent: View, Equatable {
     private func handOffToLyrics(from loadingStartedAt: Date) async throws {
         // The hidden text still renders to publish its first visual line's anchor.
         if !reduceMotion {
-            for _ in 0..<10 where firstRow == nil {
+            for _ in 0..<10 where firstRow?.isMeasured != true {
                 try await Task.sleep(for: .milliseconds(20))
             }
         }
@@ -3353,7 +3365,7 @@ struct NowPlayingLyricsContent: View, Equatable {
         // so it fades instead.
         let playhead = player?.lyricsClock.position(at: LyricsFrameTime.hostTime) ?? position ?? 0
         let isPastFirstRow = usableLyrics?.lines.first(where: { $0.start != nil })?.start.map { playhead > $0 } ?? false
-        if reduceMotion || firstRow == nil || isPastFirstRow {
+        if reduceMotion || firstRow?.isMeasured != true || isPastFirstRow {
             withAnimation(SongbirdMotion.quickOut) {
                 cueOpacity = 0
                 loadingReveal?.firstRowProgress = 1
@@ -3402,6 +3414,7 @@ struct NowPlayingLyricsContent: View, Equatable {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
+            isHandingOff = false
             cueOpacity = 0
             loadingStartedAt = nil
             loadingReveal?.firstRowProgress = 1
@@ -3416,8 +3429,9 @@ struct NowPlayingLyricsContent: View, Equatable {
         case empty
     }
 
-    private struct LoadingRequest: Hashable {
+    private struct LoadingRequest: Equatable {
         let resolution: LoadingResolution
+        let lyrics: Lyrics?
         let reduceMotion: Bool
     }
 
