@@ -177,6 +177,61 @@ extension SubsonicLibrary {
         }
     }
 
+    /// Counts the favorites, and works out the rest from the list of all albums: Subsonic neither counts songs nor
+    /// lists the ones played longest ago. That list takes a request for each 500 albums, so `known` stands until the
+    /// server has scanned its library again, or for a day. Without word of its scans it stands ten minutes.
+    public func homePlayNow(known: HomePlayNow?, now: Date) async throws -> HomePlayNow {
+        try await prepare()
+        async let favorites = try? favoriteSongs(startIndex: 0, limit: 1)
+        let mark = await libraryMark()
+        var answer: HomePlayNow
+        if let known, let catalog = known.catalog, catalog.mark == mark,
+            now.timeIntervalSince(catalog.readAt) < (mark == nil ? 600 : 24 * 60 * 60)
+        {
+            answer = known
+        } else {
+            answer = playNow(from: try await allAlbums(), now: now)
+            answer.catalog = .init(mark: mark, readAt: now)
+        }
+        answer.favorites = await favorites.flatMap { favorites in
+            favorites.total > 0
+                ? .init(count: favorites.total, artworkURL: favorites.songs.first?.track.artworkURL) : nil
+        }
+        return answer
+    }
+
+    private func playNow(from albums: [AlbumID3], now: Date) -> HomePlayNow {
+        let songs = albums.reduce(0) { $0 + max(0, $1.songCount) }
+        let cutoff = now.addingTimeInterval(-HomePlayNow.notHeardAfter)
+        let notHeard = albums.compactMap { album in
+            album.played?.known.flatMap { $0 < cutoff ? (album: album, playedAt: $0) : nil }
+        }.sorted { $0.playedAt < $1.playedAt }.prefix(20).map(\.album)
+        return HomePlayNow(
+            // Albums that don't say how many songs they have leave the total unknown.
+            songTotal: songs > 0 || albums.isEmpty ? songs : nil,
+            notHeardLately: notHeard.isEmpty
+                ? nil
+                : .init(
+                    albumIDs: notHeard.map(\.id),
+                    artworkURL: notHeard.lazy.compactMap { albumSummary($0).artworkURL }.first)
+        )
+    }
+
+    /// Reads the card's albums and keeps the songs that were played, and not lately.
+    public func songsNotHeardLately(_ found: HomePlayNow.NotHeard, now: Date) async throws -> [PlayableTrack] {
+        try await prepare()
+        let cutoff = now.addingTimeInterval(-HomePlayNow.notHeardAfter)
+        return try await songs(ofAlbums: found.albumIDs).compactMap { song in
+            song.played?.known.flatMap { $0 < cutoff ? (song: song, playedAt: $0) : nil }
+        }.sorted { $0.playedAt < $1.playedAt }.map { libraryTrack($0.song).track }
+    }
+
+    /// The songs of several albums, each read from its album.
+    public func albumSongs(ids: [String]) async throws -> [LibraryTrack] {
+        try await prepare()
+        return try await songs(ofAlbums: ids).map { libraryTrack($0) }
+    }
+
     /// Discovers features before loading supported Home shelves independently.
     public func homeSections(now: Date) async -> HomeSectionResults {
         guard (try? await connection.loadCapabilities()) != nil else {
