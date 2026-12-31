@@ -26,6 +26,25 @@ enum PlaylistAdditions {
         announce(playlistID)
     }
 
+    /// Makes a playlist of these songs, in this order and each once. `known` is for `PlaylistCreation`: one it finds
+    /// instead of making gets the songs it lacks.
+    static func create(
+        named name: String, songIDs: [String], accountID: UUID?, known: Set<String>?, library: any MusicLibraryClient
+    ) async throws -> PlaylistSummary {
+        var seen: Set<String> = []
+        let ids = songIDs.filter { seen.insert($0).inserted }
+        let result = try await PlaylistCreation.shared.create(
+            named: name, accountID: accountID, known: known,
+            list: { try await library.playlistsForAdding() },
+            make: { try await library.createPlaylist(named: name, itemIds: ids) })
+        if result.wasFound {
+            let (_, missing) = try await check(ids, in: result.playlist.id, library: library)
+            if !missing.isEmpty { try await write(missing, to: result.playlist.id, library: library) }
+        }
+        PlaylistListChanges.shared.changed()
+        return result.playlist
+    }
+
     /// Tells the lists of playlists and the playlist's download that its songs changed.
     static func announce(_ playlistID: String) {
         PlaylistChanges.record(playlistID)

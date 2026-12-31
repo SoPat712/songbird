@@ -22,7 +22,7 @@ struct JellyfinFavoritesTests {
     @Test func favoriteSongsRequestFilteredPageAndMapListenerMetadata() async throws {
         let transport = JellyfinFavoritesTransport(
             json:
-                #"{"Items":[{"Id":"song-1","Name":"Northbound","Artists":["Juno Reyes","Ada Mirren"],"ArtistItems":[{"Id":"artist-1","Name":"Juno Reyes"},{"Id":"artist-2","Name":"Ada Mirren"}],"AlbumArtists":[{"Id":"album-artist","Name":"Juno Reyes"}],"AlbumArtist":"Juno Reyes","Album":"Open Roads","AlbumId":"album-1","AlbumPrimaryImageTag":"cover","ParentIndexNumber":2,"IndexNumber":3,"RunTimeTicks":2052500000,"NormalizationGain":-3.25,"HasLyrics":true,"UserData":{"PlayCount":14,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":2304000}]}],"TotalRecordCount":98}"#
+                #"{"Items":[{"Id":"song-1","Name":"Northbound","Artists":["Juno Reyes","Ada Mirren"],"ArtistItems":[{"Id":"artist-1","Name":"Juno Reyes"},{"Id":"artist-2","Name":"Ada Mirren"}],"AlbumArtists":[{"Id":"album-artist","Name":"Juno Reyes"}],"AlbumArtist":"Juno Reyes","Album":"Open Roads","AlbumId":"album-1","AlbumPrimaryImageTag":"cover","ParentIndexNumber":2,"IndexNumber":3,"RunTimeTicks":2052500000,"NormalizationGain":-3.25,"HasLyrics":true,"Genres":["Folk","Dream Pop"],"UserData":{"PlayCount":14,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":2304000}]}],"TotalRecordCount":98}"#
         )
         let result = try await JellyfinLibrary(connection: connection(), transport: transport).favoriteSongs(
             startIndex: 20, limit: 40)
@@ -48,6 +48,7 @@ struct JellyfinFavoritesTests {
         #expect(song.isFavorite)
         #expect(song.featuring == ["Ada Mirren"])
         #expect(song.hasLyrics)
+        #expect(song.genres == ["Folk", "Dream Pop"])
         let requests = await transport.requests
         #expect(requests.count == 1)
         let request = try #require(requests.first)
@@ -67,8 +68,9 @@ struct JellyfinFavoritesTests {
         #expect(query["enableUserData"] == ["true"])
         #expect(query["enableTotalRecordCount"] == ["true"])
         #expect(query["enableImageTypes"] == ["Primary"])
-        // The file's library date rides along: "Recently favorited" falls back to it.
-        #expect(query["fields"] == ["MediaSources,DateCreated"] || query["fields"] == ["MediaSources", "DateCreated"])
+        // The file's library date rides along: "Recently favorited" falls back to it. The genres are for the chips.
+        #expect(
+            query["fields"]?.joined(separator: ",").split(separator: ",") == ["MediaSources", "DateCreated", "Genres"])
         #expect(query["startIndex"] == ["20"])
         #expect(query["limit"] == ["40"])
         // The order allstarr pages exactly; a list on screen is ordered on the phone.

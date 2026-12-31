@@ -28,6 +28,7 @@ struct PlaylistView: View {
     @State private var showsPlaybackError = false
     @State private var factsPrefetch = FactsPrefetcher()
     @State private var selection = SongSelection()
+    @State private var saving = SaveAsPlaylist()
     @State private var showsRename = false
     @State private var renameText = ""
     @State private var showsDeleteConfirmation = false
@@ -47,7 +48,9 @@ struct PlaylistView: View {
             summary: model.detail?.summary ?? summary,
             headerTitle: model.detail?.summary.name ?? summary.name,
             detail: model.detail,
-            rows: model.rows,
+            rows: model.shownRows,
+            allRows: model.rows,
+            genres: model.genres,
             source: source,
             headerSubtitle: model.headerSubtitle ?? initialSubtitle,
             coverURLs: model.coverURLs.isEmpty
@@ -60,25 +63,33 @@ struct PlaylistView: View {
                     withAnimation(reduceMotion ? nil : SongbirdMotion.quick) { model.changeSort(preference) }
                 }),
             isPreparingSort: model.isPreparingSort,
-            isOrderReady: model.hasRestoredSort && !model.isPreparingSort && (!model.hasError || model.sort.isDefault),
+            isOrderReady: model.hasRestoredSort && !model.isPreparingSort && !model.isLoadingChosenGenres
+                && (!model.hasError || model.sort.isDefault),
+            isLoadingChosenGenres: model.isLoadingChosenGenres,
             isLoading: model.isLoading,
             hasError: model.hasError,
             isOffline: OfflinePages.isOffline(accounts: accounts),
-            hasPlayableSongs: OfflinePages.canPlay(model.displayedTracks, accounts: accounts),
+            hasPlayableSongs: OfflinePages.canPlay(model.shownTracks, accounts: accounts),
             isSaving: model.isSaving,
             isPinned: pins.isPinned(summary.id),
             isEditing: $isEditing,
             play: { index, shuffle in
-                guard openedSource == source, !model.isSaving, !model.isPreparingSort,
+                guard openedSource == source, !model.isSaving, !model.isPreparingSort, !model.isLoadingChosenGenres,
                     let detail = model.detail, !model.rows.isEmpty
                 else { return }
                 startPlayback(detail: detail, index: index, shuffle: shuffle, source: source, connection: connection)
             },
             addToQueue: { next in
-                guard openedSource == source, !model.isSaving, !model.isPreparingSort,
+                guard openedSource == source, !model.isSaving, !model.isPreparingSort, !model.isLoadingChosenGenres,
                     let detail = model.detail, !model.rows.isEmpty
                 else { return }
                 enqueue(detail: detail, source: source, connection: connection, next: next)
+            },
+            toggleGenre: model.toggleGenre,
+            saveAsPlaylist: {
+                saving.ask(
+                    for: model.genres.title(of: model.detail?.summary.name ?? summary.name),
+                    songs: model.shownRows.map(\.entry.song))
             },
             togglePin: {
                 guard openedSource == source else { return }
@@ -133,7 +144,7 @@ struct PlaylistView: View {
             supportsPins: accounts.musicFeatures.showsPlaylistPins,
             pageSongs: model.pageSongs
         )
-        .songSelectionHost(selection, songs: model.rows.map(\.entry.song))
+        .songSelectionHost(selection, songs: model.shownRows.map(\.entry.song))
         .task(id: source) {
             await AccountResponseCache.shared.use(accounts)
             guard !Task.isCancelled else { return }
@@ -159,7 +170,7 @@ struct PlaylistView: View {
             guard let openedSource, openedSource.accountID == accounts.currentAccountId else { return }
             Task { await model.load(id: summary.id, connection: connection, accountID: openedSource.accountID) }
         }
-        .onChange(of: PlaylistFactsWindow(rows: model.rows, generation: factsStore?.generation), initial: true) {
+        .onChange(of: PlaylistFactsWindow(rows: model.shownRows, generation: factsStore?.generation), initial: true) {
             factsPrefetch.reset()
             prefetchFacts(around: factsPrefetch.index)
         }
@@ -187,6 +198,7 @@ struct PlaylistView: View {
             }
             .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+        .modifier(SaveAsPlaylistPrompt(saving: saving))
         .alert("Couldn't delete playlist", isPresented: $model.showsDeleteError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -212,6 +224,11 @@ struct PlaylistView: View {
         } message: {
             Text("Some of its songs couldn't be loaded. Check your connection and try again.")
         }
+        .alert("Couldn't load all songs", isPresented: $model.showsGenreFailure) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The genre is off again. Check your connection and try again.")
+        }
     }
 
     private func deletePlaylist() async {
@@ -225,11 +242,12 @@ struct PlaylistView: View {
     private func startPlayback(
         detail: PlaylistDetail, index: Int?, shuffle: Bool, source: LibrarySourceID, connection: MusicAccountConnection?
     ) {
-        let context = QueueContext(kind: .playlist, id: summary.id, title: detail.summary.name)
+        let context = QueueContext(
+            kind: .playlist, id: summary.id, title: model.genres.title(of: detail.summary.name))
         // Before the connection is asked for: opened offline, the app has none, and Play did nothing.
         if OfflinePages.isOffline(accounts: accounts) {
             // Offline only the playlist's songs on this iPhone play, and no more of it is fetched.
-            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: index, accountID: source.accountID)
+            guard let here = OfflinePages.onPhone(model.shownTracks, startingAt: index, accountID: source.accountID)
             else { return }
             playbackTask?.cancel()
             enqueueTask?.cancel()
@@ -247,8 +265,8 @@ struct PlaylistView: View {
         let operation = UUID()
         playbackRequest = operation
         let requestToken = player.beginPlaybackRequest()
-        if !model.sort.isDefault || model.nextStartIndex >= model.total {
-            let tracks = model.displayedTracks
+        if !model.sort.isDefault || model.genres.isOn || model.nextStartIndex >= model.total {
+            let tracks = model.shownTracks
             let start = index ?? (shuffle ? Int.random(in: tracks.indices) : 0)
             player.play(tracks, startingAt: start, context: context, shuffle: shuffle, requestToken: requestToken)
             return
@@ -316,7 +334,7 @@ struct PlaylistView: View {
             // here goes to the queue, in the order shown, as Play does.
             enqueueTask?.cancel()
             enqueueRequest = UUID()
-            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: nil, accountID: source.accountID)
+            guard let here = OfflinePages.onPhone(model.shownTracks, startingAt: nil, accountID: source.accountID)
             else { return }
             next ? player.playNext(here.tracks) : player.playLast(here.tracks)
             QueueConfirmation.show(next: next)
@@ -327,12 +345,12 @@ struct PlaylistView: View {
         let operation = UUID()
         enqueueRequest = operation
         let previousContext = player.queue.context
-        let displayedTracks = model.sort.isDefault ? nil : model.displayedTracks
+        let shownTracks = model.sort.isDefault && !model.genres.isOn ? nil : model.shownTracks
         enqueueTask = Task {
             do {
                 let tracks: [PlayableTrack]
-                if let displayedTracks {
-                    tracks = displayedTracks
+                if let shownTracks {
+                    tracks = shownTracks
                 } else {
                     let playlist = try await connection.musicLibrary.playlist(id: detail.summary.id)
                     tracks = await Task.detached(priority: .userInitiated) { playlist.entries.map(\.song.track) }.value
@@ -350,7 +368,7 @@ struct PlaylistView: View {
     }
 
     private func prefetchFacts(around index: Int) {
-        let rows = model.rows
+        let rows = model.shownRows
         factsPrefetch.prefetch(count: rows.count, around: index, into: factsStore) { rows[$0].entry.song.id }
     }
 
@@ -379,11 +397,14 @@ private struct PlaylistFactsWindow: Equatable {
     }
 }
 
-private struct PlaylistContent: View {
+struct PlaylistContent: View {
     let summary: PlaylistSummary
     let headerTitle: String
     let detail: PlaylistDetail?
+    /// The songs on the page: with a genre chosen, only that genre's.
     let rows: [PlaylistDisplayRow]
+    let allRows: [PlaylistDisplayRow]
+    var genres = GenreFilter()
     let source: LibrarySourceID
     let headerSubtitle: String
     /// Nil while they aren't known.
@@ -391,6 +412,7 @@ private struct PlaylistContent: View {
     @Binding var sort: PlaylistSortPreference
     let isPreparingSort: Bool
     let isOrderReady: Bool
+    var isLoadingChosenGenres = false
     let isLoading: Bool
     let hasError: Bool
     /// Offline, a playlist nothing was kept of shows its rows' places empty and still, not an error to retry.
@@ -403,6 +425,8 @@ private struct PlaylistContent: View {
     let play: @MainActor (Int?, Bool) -> Void
     /// Play Next when true, Play Last when false.
     let addToQueue: (_ next: Bool) -> Void
+    var toggleGenre: (SongGenre.ID) -> Void = { _ in }
+    var saveAsPlaylist: () -> Void = {}
     let togglePin: () -> Void
     let retry: @MainActor @Sendable () async -> Void
     let rowAppeared: (Int) -> Void
@@ -439,7 +463,10 @@ private struct PlaylistContent: View {
         .detailBar(
             DetailBar(
                 title: headerTitle, covers: coverURLs, canPlay: canPlay,
-                isPlaying: { [id = summary.id] in $0.kind == .playlist && $0.id == id }, play: play
+                isPlaying: { [id = summary.id, chosen = genres.isOn ? genres.title(of: headerTitle) : nil] in
+                    // With a genre chosen, Play starts its songs, also while the whole playlist plays.
+                    $0.kind == .playlist && $0.id == id && (chosen == nil || $0.title == chosen)
+                }, play: play
             ) { PlaylistMosaic(urls: coverURLs ?? []) }, scroll: barScroll
         ) { navigationControls }
         .modifier(
@@ -499,6 +526,9 @@ private struct PlaylistContent: View {
             }
 
             if detail != nil {
+                if !genres.chips.isEmpty {
+                    genreRow
+                }
                 ForEach(rows) { row in
                     // One view per song by its type alone. A list counts the views of every row before it changes
                     // anything, and a row whose modifiers decide what to show can only be counted by building it:
@@ -531,18 +561,18 @@ private struct PlaylistContent: View {
                     .listRowBackground(isEditing ? Color(.systemBackground) : Color.clear)
                     .onAppear {
                         rowAppeared(row.index)
-                        adding.rowAppeared(row.index)
+                        if !genres.isOn { adding.rowAppeared(row.index) }
                     }
                 }
                 .onMove(perform: canEditEntries ? move : nil)
                 .onDelete(perform: canEditEntries ? delete : nil)
-                if rows.isEmpty, !isRefreshing, !isPreparingSort, !hasError {
+                if allRows.isEmpty, !isRefreshing, !isPreparingSort, !hasError {
                     PlaylistWithoutSongs(adding: adding)
                         .padding(.top, 24)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 }
-                PlaylistSuggestionRows(adding: adding, isEditing: isEditing)
+                PlaylistSuggestionRows(adding: adding, isHidden: isEditing || genres.isOn)
                 if hasError {
                     InlineLoadError(
                         message: String(localized: "Couldn't load playlist"),
@@ -597,8 +627,23 @@ private struct PlaylistContent: View {
         .tint(SongbirdColor.accent)
     }
 
+    /// Over the header's colors, which reach behind it.
+    private var genreRow: some View {
+        GenreFilterRow(
+            filter: genres, songCount: rows.count, isLoadingRest: isLoadingChosenGenres,
+            unselectedFill: Color(.secondarySystemFill), toggle: toggleGenre,
+            save: supportsEditing ? saveAsPlaylist : nil
+        )
+        .disabled(isEditing || isSaving || isPreparingSort)
+        .revealSlot(0)
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+    }
+
     private var canEditEntries: Bool {
-        supportsEditing && isEditing && sort.isDefault && detail?.canEdit == true && !isSaving && !isRefreshing
+        supportsEditing && isEditing && !genres.isOn && sort.isDefault && detail?.canEdit == true && !isSaving
+            && !isRefreshing
             && !isPreparingSort
     }
 
@@ -625,6 +670,10 @@ private struct PlaylistContent: View {
                 Section {
                     Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
                         .disabled(!canQueue)
+                    if genres.isOn, supportsEditing {
+                        Button("Save as Playlist", systemImage: "text.badge.plus", action: saveAsPlaylist)
+                            .disabled(isLoadingChosenGenres)
+                    }
                     if supportsEditing, detail?.canEdit == true {
                         if !isEditing {
                             PlaylistAddSongsButton(adding: adding)
@@ -686,7 +735,7 @@ private struct PlaylistContent: View {
             Label("Sort", systemImage: "arrow.up.arrow.down")
         }
         // Songs can only be moved in the playlist's own order.
-        .disabled(isEditing || isSaving || (isRefreshing && !isReloadingInPlace))
+        .disabled(isEditing || isSaving || isLoadingChosenGenres || (isRefreshing && !isReloadingInPlace))
         .accessibilityLabel("Sort playlist")
         .accessibilityValue(sort.option.title)
     }

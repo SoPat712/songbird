@@ -132,7 +132,7 @@ private struct PlaylistEndFixture: View {
                             )
                             .listRowSeparator(.hidden)
                     }
-                    PlaylistSuggestionRows(adding: adding, isEditing: false)
+                    PlaylistSuggestionRows(adding: adding, isHidden: false)
                 }
             }
             .listStyle(.plain)
