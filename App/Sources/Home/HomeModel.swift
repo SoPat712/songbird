@@ -600,7 +600,12 @@ final class HomeModel {
                 mixSongs[mix.id] = saved.tracks.map(\.id)
             }
         }
-        let favorites = isForCar ? [] : await favoritesSaved(source: source)
+        let favorites =
+            isForCar
+            ? []
+            : await FavoriteSongs.saved(
+                accountID: source.accountID, libraries: source.musicLibraryIDs, store: savedPages
+            ).map(\.track)
         guard self.source == source, !Task.isCancelled else { return }
         if savedMixSongs != mixSongs { savedMixSongs = mixSongs }
         if savedFavorites != favorites { savedFavorites = favorites }
@@ -610,19 +615,6 @@ final class HomeModel {
         loadingSections = []
         emptySections = source.visibleSections.subtracting(loadedSections)
         firstLoad.finish(accountID: source.accountID, address: source.address)
-    }
-
-    /// The songs of the Favorites page as it was last loaded.
-    private func favoritesSaved(source: HomeSourceID) async -> [PlayableTrack] {
-        let key = SavedPages.key("saved-songs", libraries: source.musicLibraryIDs)
-        var hits = await SavedPages.list(
-            SearchHit.self, accountID: source.accountID, key: key, store: savedPages
-        ).value?.items
-        if hits == nil {
-            hits = await ScreenResponseCache.loadPage(
-                SearchHit.self, accountID: source.accountID, key: "saved-songs")?.items
-        }
-        return (hits ?? []).compactMap { if case .song(let song) = $0 { song.track } else { nil } }
     }
 
     /// Fills the sections the cache had no copy of from the pages saved in Application Support, which iOS doesn't

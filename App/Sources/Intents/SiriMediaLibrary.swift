@@ -786,11 +786,9 @@ final class SiriMediaLibrary {
             guard downloads.accountId == session.accountID else { throw SiriMediaFailure.unavailable }
             var savedIDs = Set(downloads.collections.filter { $0.kind == .savedSongs }.flatMap(\.itemIds))
             await AccountResponseCache.shared.use(session.accounts)
-            if let cached = await ScreenResponseCache.loadPage(
-                SearchHit.self, accountID: session.accountID, key: "saved-songs")
-            {
-                for case .song(let song) in cached.items where song.isFavorite { savedIDs.insert(song.id) }
-            }
+            let saved = await FavoriteSongs.saved(
+                accountID: session.accountID, libraries: session.accounts.currentLibrarySource.musicLibraryIDs)
+            savedIDs.formUnion(saved.filter(\.isFavorite).map(\.id))
             try checkSession(session)
             let facts = SongbirdIntentRuntime.shared.itemFacts
             let tracks = downloads.downloadedItems.map(\.track).filter {
