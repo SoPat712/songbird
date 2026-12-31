@@ -63,8 +63,8 @@ struct DetailHeader<Cover: View, Details: View, Actions: View>: View {
     private var upright: some View {
         VStack(spacing: 0) {
             shaped(cover)
-                .containerRelativeFrame(.horizontal) { width, _ in shape.side(pageWidth: width) }
                 .aspectRatio(1, contentMode: .fit)
+                .containerRelativeFrame(.horizontal) { width, _ in shape.side(pageWidth: width) }
             details
                 .frame(maxWidth: .infinity)
                 .padding(.top, 20)

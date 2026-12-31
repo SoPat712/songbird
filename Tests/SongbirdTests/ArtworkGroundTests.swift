@@ -105,7 +105,9 @@ import Foundation
         #expect(bytes.count == width * height * 4)
         // Premultiplied: no part is stronger than the pixel is opaque.
         #expect(
-            stride(from: 0, to: bytes.count, by: 4).allSatisfy { max(bytes[$0], bytes[$0 + 1], bytes[$0 + 2]) <= bytes[$0 + 3] })
+            stride(from: 0, to: bytes.count, by: 4).allSatisfy {
+                max(bytes[$0], bytes[$0 + 1], bytes[$0 + 2]) <= bytes[$0 + 3]
+            })
     }
 
     /// Between two of a screen's steps the pixels are partly the one and partly the other: no edge where a step begins.
@@ -124,11 +126,12 @@ import Foundation
     }
 
     @Test func fourCoversLieAsOnThePage() throws {
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         func cover(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) throws -> CGImage {
             let context = try #require(
                 CGContext(
                     data: nil, width: 20, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
-                    space: try #require(CGColorSpace(name: CGColorSpace.sRGB)),
+                    space: space,
                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
             context.setFillColor(CGColor(srgbRed: red, green: green, blue: blue, alpha: 1))
             context.fill(CGRect(x: 0, y: 0, width: 20, height: 20))

@@ -42,7 +42,8 @@ struct DetailHeaderTests {
     }
 
     @Test func anAlbumsFactsLeaveOutWhatIsNotKnown() {
-        #expect(AlbumFormatting.facts(genres: ["indie folk"], year: 2026, duration: 2_460) == "Indie Folk · 2026 · 41 min")
+        #expect(
+            AlbumFormatting.facts(genres: ["indie folk"], year: 2026, duration: 2_460) == "Indie Folk · 2026 · 41 min")
         #expect(AlbumFormatting.facts(genres: [], year: 2026, duration: 2_460) == "2026 · 41 min")
         #expect(AlbumFormatting.facts(genres: ["Rock"], year: nil, duration: nil) == "Rock")
         #expect(AlbumFormatting.facts(genres: [], year: 1999, duration: 0) == "1999")

@@ -123,7 +123,8 @@ public final class ArtworkGrounds {
             let places =
                 covers.count == 4
                 ? [
-                    CGRect(x: 0, y: half, width: half, height: half), CGRect(x: half, y: half, width: half, height: half),
+                    CGRect(x: 0, y: half, width: half, height: half),
+                    CGRect(x: half, y: half, width: half, height: half),
                     CGRect(x: 0, y: 0, width: half, height: half), CGRect(x: half, y: 0, width: half, height: half),
                 ] : [CGRect(x: 0, y: 0, width: CGFloat(side), height: CGFloat(side))]
             for (cover, place) in zip(covers, places) {
@@ -279,8 +280,9 @@ private final class ArtworkGroundAnchor: UIView {
     }
 
     private func place() {
-        guard let scroll = sequence(first: superview, next: { $0?.superview }).lazy
-            .compactMap({ $0 as? UIScrollView }).first, bounds.height > 0
+        guard
+            let scroll = sequence(first: superview, next: { $0?.superview }).lazy
+                .compactMap({ $0 as? UIScrollView }).first, bounds.height > 0
         else { return }
         if pictures.superview !== scroll {
             scroll.insertSubview(pictures, at: 0)

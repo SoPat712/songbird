@@ -15,6 +15,7 @@ struct DetailButtons<More: View>: View {
     @Environment(\.widePage) private var widePage
     @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.detailAlignment) private var alignment
     @ScaledMetric(relativeTo: .body) private var textSize = 17
 
     /// Beside a cover Play is no wider than its words need. Stretched over a tablet's page it was most of what one saw.
@@ -76,6 +77,7 @@ struct DetailButtons<More: View>: View {
             }
             .controlSize(.large)
         }
+        .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
     }
 }
 
