@@ -131,6 +131,8 @@ final class PlayingLyrics {
         let downloads = DownloadManager.shared
         let usesCurrentDownloads = downloads.accountId == accounts.currentAccountId
         let isOffline = usesCurrentDownloads && downloads.isOffline
+        let isDownloaded = usesCurrentDownloads && songID.map { downloads.isDownloaded($0) } == true
+        let lrclib = accounts.lrclibSong(for: player.currentTrack)
         return Request(
             songID: songID,
             jellyfin: NowPlayingLyricsRequest(
@@ -142,11 +144,12 @@ final class PlayingLyrics {
                 allstarrRich: accounts.currentCapabilities?.supports(.lyricsRich) == true,
                 selection: songID.flatMap { phoneFacts?.lyricsSources(for: $0)?.chosen },
                 generation: phoneFacts?.generation, isOffline: isOffline,
-                isDownloaded: usesCurrentDownloads && songID.map { downloads.isDownloaded($0) } == true
+                isDownloaded: isDownloaded, lrclib: lrclib
             ),
             subsonic: SubsonicLyricsRequest(
                 itemID: songID, source: accounts.currentLibrarySource, isEnabled: isSubsonic && isSupported,
-                isOffline: isOffline, networkRevision: downloads.networkChanges
+                isOffline: isOffline, networkRevision: downloads.networkChanges, isDownloaded: isDownloaded,
+                lrclib: lrclib
             )
         )
     }

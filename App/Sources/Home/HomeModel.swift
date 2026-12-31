@@ -7,8 +7,10 @@ import SongbirdModels
 struct MusicFeatureVisibility: Equatable {
     let music: MusicServerCapabilities
     let allstarr: AllstarrCapabilities?
+    /// Whether songs get lyrics from LRCLIB, also on a server that has none itself.
+    var usesLrclib = false
 
-    var showsLyrics: Bool { music.lyrics }
+    var showsLyrics: Bool { music.lyrics || usesLrclib }
     var showsLyricSearch: Bool { music.lyrics && allstarr?.supports(.lyricsSearch) == true }
     var showsSimilarAlbums: Bool { music.similarAlbums }
     var showsRadio: Bool { music.similarTracks }
@@ -35,7 +37,8 @@ extension AccountManager {
     var musicFeatures: MusicFeatureVisibility {
         MusicFeatureVisibility(
             music: currentMusicCapabilities ?? MusicServerCapabilities(),
-            allstarr: currentServerKind == .allstarr ? currentCapabilities : nil
+            allstarr: currentServerKind == .allstarr ? currentCapabilities : nil,
+            usesLrclib: LrclibLyrics.shared.isOn && canUseLrclib
         )
     }
 }
