@@ -1,4 +1,6 @@
 import DesignSystem
+import LyricsKit
+import ServerKit
 import SongbirdModels
 import SwiftUI
 
@@ -102,6 +104,23 @@ private enum SongPreviewData {
         startedAt: Date(timeIntervalSince1970: 1_772_928_000)
     )
 }
+
+#if DEBUG
+/// fixture-song-details: a song of a server without allstarr whose lyrics come from LRCLIB; `line` for ones without word
+/// times.
+struct SongDetailsFixtureScreen: View {
+    let isLineTimed: Bool
+
+    var body: some View {
+        SongDetailsContent(
+            song: SongPreviewData.song, detail: SongPreviewData.detail, isLoading: false, hasError: false,
+            showArtist: nil, showAlbum: nil, close: {}, retry: {},
+            lrclibLyrics: Lyrics(timing: isLineTimed ? .line : .word, lines: [], sourceName: Lyrics.lrclibName)
+        )
+        .modifier(SongDetailsTheme(style: .app, artworkURL: nil))
+    }
+}
+#endif
 
 private struct SongDetailsPreview: View {
     var isLoading = false

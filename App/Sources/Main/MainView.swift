@@ -100,6 +100,7 @@ struct MainView: View {
                 usesLiveCapabilities = true
             }
             .modifier(LyricsPrefetchSync(itemFacts: itemFacts, prefetcher: lyricsPrefetcher))
+            .modifier(LrclibPrefetchSync(lyricsPrefetcher: lyricsPrefetcher))
             .modifier(KeptWritesSync(itemFacts: itemFacts))
             // Its own view, so only it reads the added songs' library ids.
             .background {
@@ -952,6 +953,36 @@ private struct LyricsPrefetchSync: ViewModifier {
     }
 }
 
+/// Looks up the next two songs on LRCLIB while it is switched on. The server is asked first: LRCLIB hears only of songs
+/// without timed lyrics there.
+private struct LrclibPrefetchSync: ViewModifier {
+    let lyricsPrefetcher: LyricsPrefetcher
+    @State private var prefetcher = LrclibPrefetcher()
+    @Environment(PlayerController.self) private var player
+    @Environment(AccountManager.self) private var accounts
+
+    func body(content: Content) -> some View {
+        content.onChange(of: songs, initial: true) { _, songs in
+            prefetcher.update(songs: songs) { [accounts, lyricsPrefetcher] itemID in
+                if accounts.currentServerKind == .subsonic {
+                    return try await accounts.currentMusicConnection?.musicLibrary
+                        .lyrics(itemId: itemID, allstarrRich: false)
+                }
+                return try await lyricsPrefetcher.lyrics(itemId: itemID, allstarrRich: false)
+            }
+        }
+    }
+
+    private var songs: [LrclibSong] {
+        let downloads = DownloadManager.shared
+        guard LrclibLyrics.shared.isOn, player.accountId == accounts.currentAccountId, player.isPlaying,
+            player.status == .playing, !(downloads.accountId == accounts.currentAccountId && downloads.isOffline),
+            let target = LyricsPrefetchTarget(queue: player.queue)
+        else { return [] }
+        return [target.track, target.following].compactMap { accounts.lrclibSong(for: $0) }
+    }
+}
+
 /// Tells the facts store which entry is playing. Its own modifier, so queue changes don't redraw the tab view.
 private struct CurrentItemFactsSync: ViewModifier {
     let itemFacts: ItemFactsStore
@@ -1029,18 +1060,22 @@ private struct PlayingLyricsLoading: ViewModifier {
             generation: itemFacts.generation,
             revision: lyricsPrefetcher.revision,
             isOffline: usesCurrentDownloads && downloads.isOffline,
-            isDownloaded: usesCurrentDownloads && player.currentTrack.map { downloads.isDownloaded($0.id) } == true
+            isDownloaded: usesCurrentDownloads && player.currentTrack.map { downloads.isDownloaded($0.id) } == true,
+            lrclib: accounts.lrclibSong(for: player.currentTrack)
         )
     }
 
     private var subsonicLyricsRequest: SubsonicLyricsRequest {
-        SubsonicLyricsRequest(
+        let downloads = DownloadManager.shared
+        let usesCurrentDownloads = downloads.accountId == accounts.currentAccountId
+        return SubsonicLyricsRequest(
             itemID: player.currentTrack?.id,
             source: accounts.currentLibrarySource,
             isEnabled: accounts.currentServerKind == .subsonic && accounts.musicFeatures.showsLyrics,
-            isOffline: DownloadManager.shared.accountId == accounts.currentAccountId
-                && DownloadManager.shared.isOffline,
-            networkRevision: DownloadManager.shared.networkChanges
+            isOffline: usesCurrentDownloads && downloads.isOffline,
+            networkRevision: downloads.networkChanges,
+            isDownloaded: usesCurrentDownloads && player.currentTrack.map { downloads.isDownloaded($0.id) } == true,
+            lrclib: accounts.lrclibSong(for: player.currentTrack)
         )
     }
 

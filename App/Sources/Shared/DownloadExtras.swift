@@ -20,6 +20,10 @@ import SwiftUI
 /// version that has arrived so far, often the file's own line-timed lyrics, while slower sources are still being
 /// asked; the word-timed one is in effect a few seconds later. So a song whose first answer has no word times is
 /// asked once more after that, and a song the server says has new lyrics (`lyrics.updated`) is read again.
+///
+/// Without allstarr, and with LRCLIB switched on, a new download whose server has no timed lyrics gets LRCLIB's. The
+/// downloads from before that are left alone, or switching it on would go through a whole library: those songs look for
+/// theirs when they are played.
 @MainActor
 final class DownloadExtras {
     static let shared = DownloadExtras()
@@ -68,7 +72,8 @@ final class DownloadExtras {
         let rich = accounts.currentCapabilities?.supports(.lyricsRich) == true
         task = Task { [weak self] in
             await self?.run(
-                accountID: accountID, tracks: tracks, connection: connection, rich: rich, downloads: downloads)
+                accountID: accountID, tracks: tracks, connection: connection, rich: rich, downloads: downloads
+            ) { [weak accounts] in accounts?.lrclibSong(for: $0) }
         }
     }
 
@@ -85,6 +90,10 @@ final class DownloadExtras {
         }
     }
 
+    /// New downloads LRCLIB couldn't be asked about, tried again at the next look. Not kept across launches: they look for
+    /// theirs when they are played.
+    private var unanswered: Set<String> = []
+
     /// Songs to read again whose account's list of looked-at songs wasn't loaded yet when the server said so.
     private var forgotten: Set<String> = []
 
@@ -95,7 +104,7 @@ final class DownloadExtras {
 
     private func run(
         accountID: UUID, tracks: [PlayableTrack], connection: MusicAccountConnection?, rich: Bool,
-        downloads: DownloadManager
+        downloads: DownloadManager, lrclibSong: @MainActor (PlayableTrack) -> LrclibSong?
     ) async {
         // Covers: one address per album, and most are on the phone already, where keeping one is a file copy.
         // Offline that copy still happens; a cover that isn't here waits for the server.
@@ -151,6 +160,9 @@ final class DownloadExtras {
             do {
                 let lyrics = try await library.lyrics(itemId: track.id, allstarrRich: rich)
                 if let lyrics { await DownloadedLyrics.keep(lyrics, itemId: track.id, accountId: accountID) }
+                if let song = lrclibSong(track), await !LrclibLyrics.shared.completeDownload(of: song) {
+                    unanswered.insert(track.id)
+                }
                 failures = 0
                 // Only a server that has word-timed versions to give is asked twice.
                 if rich, lyrics?.timing != .word {
@@ -186,6 +198,11 @@ final class DownloadExtras {
             guard await looked(at: track) else { return }
         }
         if sinceSaved > 0 { await saveChecked(accountID) }
+        for track in tracks {
+            guard !Task.isCancelled, unanswered.contains(track.id), let song = lrclibSong(track) else { continue }
+            guard await LrclibLyrics.shared.completeDownload(of: song) else { break }
+            unanswered.remove(track.id)
+        }
     }
 
     /// Keeps the photos of the songs' artists: offline their pages and rows had only the stand-in, unless the photo

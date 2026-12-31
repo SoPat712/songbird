@@ -17,14 +17,18 @@ struct SongWithoutLyrics: Equatable {
     var waitsForSkip = false
     /// Upright, the card fills the room under the cover; beside the cover it left half of it empty.
     var showsFacts = false
+    var offer: LrclibOffer?
 
-    var isEmpty: Bool { next == nil && !showsFacts }
+    var isEmpty: Bool { next == nil && !showsFacts && offer == nil }
+    /// The offer takes the card's place: together they are higher than the room under the cover.
+    var card: QueueEntry? { offer == .switchOn ? nil : next }
 }
 
 struct SongWithoutLyricsView: View {
     let content: SongWithoutLyrics
     let color: Color
     let onSkip: @MainActor () -> Void
+    var onOffer: @MainActor (LrclibOffer, Bool) -> Void = { _, _ in }
     /// The next song's length left, for fixtures without a player.
     var sampleRemaining: TimeInterval?
     @Environment(PlayerController.self) private var player: PlayerController?
@@ -40,13 +44,32 @@ struct SongWithoutLyricsView: View {
     var body: some View {
         let facts = facts
         VStack(alignment: content.showsFacts ? .leading : .center, spacing: 0) {
-            Text("No lyrics for this song")
-                .font(.subheadline)
-                .foregroundStyle(color.dimmed(0.6))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.bottom, content.next == nil ? 12 : 4)
-            if let next = content.next {
+            HStack(spacing: 10) {
+                Text("No lyrics for this song")
+                    .foregroundStyle(color.dimmed(0.6))
+                if content.offer == .bringBack {
+                    Button {
+                        onOffer(.bringBack, true)
+                    } label: {
+                        Text("Use LRCLIB")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(color)
+                            .contentShape(.rect.inset(by: -12))
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                }
+            }
+            .font(.subheadline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.bottom, content.card == nil ? 12 : 4)
+            if content.offer == .switchOn {
+                LrclibOfferView(color: color) { onOffer(.switchOn, $0) }
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity)
+            }
+            if let next = content.card {
                 QueueNextCard(
                     entry: next, following: content.following, color: color, waitsForSkip: content.waitsForSkip,
                     page: .lyrics, onJump: onSkip,
@@ -61,7 +84,7 @@ struct SongWithoutLyricsView: View {
                     ForEach((1...facts.count).reversed(), id: \.self) { table(facts.prefix($0)) }
                     Color.clear.frame(height: 0)
                 }
-                .padding(.top, content.next == nil ? 0 : 6)
+                .padding(.top, content.card != nil ? 6 : content.offer == .switchOn ? 16 : 0)
                 .transition(.opacity)
             }
         }

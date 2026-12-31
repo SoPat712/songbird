@@ -36,6 +36,12 @@ struct MusicFeatureVisibilityTests {
         #expect(!visibility.showsLyricSearch)
     }
 
+    @Test func lrclibBringsLyricsToAServerWithoutAny() {
+        let visibility = MusicFeatureVisibility(music: MusicServerCapabilities(), allstarr: nil, usesLrclib: true)
+        #expect(visibility.showsLyrics)
+        #expect(!visibility.showsLyricSearch)
+    }
+
     @Test func gatewayFlagsCannotEnableUnsupportedNativeFeatures() {
         let gateway = AllstarrCapabilities(
             serverVersion: "1", apiVersion: 1,

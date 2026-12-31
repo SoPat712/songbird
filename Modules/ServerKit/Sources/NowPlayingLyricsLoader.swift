@@ -21,12 +21,14 @@ public struct NowPlayingLyricsRequest: Hashable, Sendable {
     public let isOffline: Bool
     /// Whether cached lyrics accompany a complete local audio file.
     public let isDownloaded: Bool
+    /// The song to look for on LRCLIB if the server has no timed lyrics; nil where LRCLIB isn't used.
+    public let lrclib: LrclibSong?
 
     /// Captures the inputs that can replace or refresh visible lyrics.
     public init(
         itemId: String?, source: ItemFactsConnectionID, allstarrRich: Bool,
         selection: AllstarrLyricsChosen? = nil, generation: UUID? = nil,
-        revision: UUID? = nil, isOffline: Bool = false, isDownloaded: Bool = false
+        revision: UUID? = nil, isOffline: Bool = false, isDownloaded: Bool = false, lrclib: LrclibSong? = nil
     ) {
         self.itemId = itemId
         self.source = source
@@ -36,6 +38,7 @@ public struct NowPlayingLyricsRequest: Hashable, Sendable {
         self.revision = revision
         self.isOffline = isOffline
         self.isDownloaded = isDownloaded
+        self.lrclib = lrclib
     }
 }
 
@@ -77,6 +80,7 @@ public final class NowPlayingLyricsLoader {
     /// Whether the phone has a network, so a server that doesn't answer isn't taken for being offline.
     private let isOnline: @Sendable () -> Bool
     private let store: @MainActor (Lyrics, NowPlayingLyricsRequest) async -> Void
+    private let lrclib: LrclibLyrics
 
     /// The song the current lyrics belong to.
     public var itemId: String? { request?.itemId }
@@ -145,7 +149,8 @@ public final class NowPlayingLyricsLoader {
                 else { return }
                 try? await ResponseCache.shared.save(lyrics, accountID: accountId, key: key)
                 // A downloaded song's lyrics are also kept where iOS doesn't clear them, the newest shown each time.
-                if request.isDownloaded, let itemId = request.itemId {
+                // Where LRCLIB may have better ones, the better of the two are kept once both are known.
+                if request.isDownloaded, let itemId = request.itemId, request.lrclib == nil {
                     await DownloadedLyrics.keep(lyrics, itemId: itemId, accountId: accountId)
                 }
             })
@@ -160,9 +165,11 @@ public final class NowPlayingLyricsLoader {
         stored: (@MainActor (NowPlayingLyricsRequest) async -> Lyrics?)? = nil,
         store: @escaping @MainActor (Lyrics, NowPlayingLyricsRequest) async -> Void = { _, _ in },
         retryDelay: @escaping @Sendable (Int) -> Duration = NowPlayingLyricsLoader.retryDelay,
-        isOnline: @escaping @Sendable () -> Bool = { NetworkMonitor.shared.isConnected }
+        isOnline: @escaping @Sendable () -> Bool = { NetworkMonitor.shared.isConnected },
+        lrclib: LrclibLyrics? = nil
     ) {
         self.isOnline = isOnline
+        self.lrclib = lrclib ?? .shared
         self.cached = cached
         self.loader = loader
         self.stored = stored
@@ -204,30 +211,43 @@ public final class NowPlayingLyricsLoader {
         let changesSong =
             self.request?.itemId != request.itemId
             || self.request?.source.accountId != request.source.accountId
+        // Switched off, or the listener wants the server's for this song.
+        let losesLrclib = self.request?.lrclib != nil && request.lrclib == nil && lyrics?.isFromLrclib == true
         loadTask?.cancel()
         loadTask = nil
         lookup = nil
         let id = UUID()
         loadId = id
         self.request = request
-        if changesSong { state = .idle }
+        if changesSong || losesLrclib { state = .idle }
         guard request.itemId != nil else {
             state = .idle
             return
         }
 
         prefetcher?.use(accountId: request.source.accountId, connection: connection)
-        let entry = cached(request, prefetcher)
+        var entry = cached(request, prefetcher)
+        // A download can have lyrics its server never had: LRCLIB's, from before it was switched off.
+        if entry?.lyrics == nil, request.isDownloaded, !request.allstarrRich, !request.isOffline { entry = nil }
         if let entry {
-            finish(entry.lyrics)
+            if let song = request.lrclib { showAtOnce(entry.lyrics, beside: song) } else { finish(entry.lyrics) }
             // Prefetched lyrics are saved too, so whichever song plays last is there on the next launch.
             if let saved = entry.lyrics, !saved.lines.isEmpty {
                 Task { [store] in await store(saved, request) }
             }
-            guard entry.needsRefresh, !(request.isDownloaded && entry.lyrics != nil) else { return }
+            guard entry.needsRefresh, !(request.isDownloaded && entry.lyrics != nil) else {
+                if request.lrclib != nil {
+                    loadTask = Task { [weak self] in
+                        await self?.finish(entry.lyrics, for: request, id: id)
+                        if let self, self.loadId == id { self.loadTask = nil }
+                    }
+                }
+                return
+            }
         }
         // Without lyrics in memory (as after a relaunch), the copy saved last time shows while the server answers.
-        let stored = entry == nil && lyrics == nil ? self.stored : nil
+        let stored =
+            lyrics == nil && (entry == nil || request.lrclib != nil) ? savedLyrics(for: request) : nil
         guard !request.isOffline, let connection else {
             guard let stored else {
                 if request.isOffline { waitForConnection() } else { fail() }
@@ -235,7 +255,7 @@ public final class NowPlayingLyricsLoader {
             }
             state = .loading
             loadTask = Task { [weak self] in
-                let saved = await stored(request)
+                let saved = await stored()
                 guard let self, self.loadId == id, !Task.isCancelled else { return }
                 self.loadTask = nil
                 if let saved {
@@ -257,7 +277,7 @@ public final class NowPlayingLyricsLoader {
                     self.lookup = nil
                 }
             }
-            if let stored, let saved = await stored(request) {
+            if let stored, let saved = await stored() {
                 guard let self, self.loadId == id, !Task.isCancelled else { return }
                 if self.lyrics == nil { self.state = .showing(saved, refreshing: true) }
             }
@@ -276,7 +296,7 @@ public final class NowPlayingLyricsLoader {
                             loaded, itemId: itemId, allstarrRich: current.allstarrRich, selection: current.selection
                         )
                     }
-                    self.finish(loaded)
+                    await self.finish(loaded, for: current, id: id)
                     if let loaded, !loaded.lines.isEmpty { await store(loaded, current) }
                     return
                 } catch {
@@ -314,6 +334,35 @@ public final class NowPlayingLyricsLoader {
         state = .showing(chosen, refreshing: false)
     }
 
+    /// Reads the copy kept on this device, from the server or from LRCLIB.
+    private func savedLyrics(for request: NowPlayingLyricsRequest) -> (@MainActor () async -> Lyrics?)? {
+        guard let song = request.lrclib else {
+            guard let stored else { return nil }
+            return { await stored(request) }
+        }
+        return { [stored, lrclib] in
+            await lrclib.bestKept(for: song, beside: await stored?(request), isDownloaded: request.isDownloaded)
+        }
+    }
+
+    /// Shows lyrics that were looked up ahead from the first moment. LRCLIB's may still have to be read from the disk;
+    /// the page doesn't say "No lyrics" before that.
+    private func showAtOnce(_ own: Lyrics?, beside song: LrclibSong) {
+        if lrclib.isSettled(song, beside: own) {
+            finish(lrclib.bestRemembered(for: song, beside: own))
+        } else if lyrics == nil {
+            state = .loading
+        }
+    }
+
+    /// Finishes the server's answer, with LRCLIB's lyrics where they are better.
+    private func finish(_ own: Lyrics?, for request: NowPlayingLyricsRequest, id: UUID) async {
+        guard let song = request.lrclib else { return finish(own) }
+        await lrclib.complete(own, for: song, isDownloaded: request.isDownloaded) { best in
+            if loadId == id { finish(best) }
+        }
+    }
+
     private func finish(_ loaded: Lyrics?) {
         let usable = loaded.flatMap { $0.lines.isEmpty ? nil : $0 }
         state = (usable ?? lyrics).map { .showing($0, refreshing: false) } ?? .none
@@ -340,6 +389,7 @@ extension NowPlayingLyricsRequest {
     fileprivate func continues(into next: NowPlayingLyricsRequest) -> Bool {
         itemId == next.itemId && source == next.source && allstarrRich == next.allstarrRich
             && generation == next.generation && isOffline == next.isOffline && isDownloaded == next.isDownloaded
+            && lrclib == next.lrclib
             && (selection == nil || selection == next.selection)
     }
 
