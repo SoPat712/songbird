@@ -53,8 +53,14 @@ struct WideDetailColumns<Side: View, Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.widePage) private var widePage
     @Environment(\.showsSideColumn) private var showsSideColumn
+    /// Turned, the page moves its header from above the songs into the column, or back.
+    @State private var ground = ArtworkGroundSlot()
 
     var body: some View {
+        columns.environment(\.artworkGroundSlot, ground)
+    }
+
+    @ViewBuilder private var columns: some View {
         if let widePage {
             HStack(spacing: 0) {
                 if showsSideColumn {
