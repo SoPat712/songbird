@@ -449,6 +449,7 @@ struct PlaylistContent: View {
     @Environment(\.readingContentWidth) private var readingContentWidth
     @Environment(\.widePage) private var widePage
     @Environment(\.showsSideColumn) private var showsSideColumn
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.pageMargin) private var pageMargin
     @State private var barScroll = DetailBarScroll()
 
@@ -489,21 +490,39 @@ struct PlaylistContent: View {
                 DetailButtons(title: headerTitle, canPlay: canPlay, play: play) {
                     PlaylistDownloadButton(playlist: summary, detail: wholeDetail)
                 }
-                PlaylistActionChips {
-                    if supportsEditing, detail?.canEdit == true {
-                        PlaylistAddSongsButton(adding: adding).disabled(isEditing)
-                        editChip
-                    }
-                    sortMenu
-                } last: {
-                    if supportsEditing, detail?.canEdit == true {
-                        Button("Rename", systemImage: "character.cursor.ibeam", action: rename)
-                            .disabled(isSaving || isRefreshing || isPreparingSort)
-                            .accessibilityLabel("Rename…")
-                    }
-                }
+                actionChips
             }
         }
+    }
+
+    /// Whether it is known which chips there are: with the songs, and Add Songs a moment after them.
+    private var knowsActionChips: Bool {
+        detail.map { !(supportsEditing && $0.canEdit) || adding.isOffered } ?? false
+    }
+
+    /// The row comes in finished. With Sort standing there from the beginning, it slid to its place while the others
+    /// appeared around it.
+    private var actionChips: some View {
+        ZStack {
+            PlaylistActionChips {
+                if supportsEditing, detail?.canEdit == true {
+                    PlaylistAddSongsButton(adding: adding).disabled(isEditing)
+                    editChip
+                }
+                sortMenu
+            } last: {
+                if supportsEditing, detail?.canEdit == true {
+                    Button("Rename", systemImage: "character.cursor.ibeam", action: rename)
+                        .disabled(isSaving || isRefreshing || isPreparingSort)
+                        .accessibilityLabel("Rename…")
+                }
+            }
+            // Until then it only keeps its room.
+            .opacity(knowsActionChips ? 1 : 0)
+            .id(knowsActionChips)
+            .transition(.opacity)
+        }
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: knowsActionChips)
     }
 
     private var editChip: some View {
