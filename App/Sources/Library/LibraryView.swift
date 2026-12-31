@@ -9,7 +9,10 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(PinnedPlaylists.self) private var pins
+    @Environment(BrowseRouter.self) private var router
     @State private var model: LibraryLandingModel
+    @State private var showsNewPlaylist = false
+    @State private var isCreatingPlaylist = false
     @State private var downloads = DownloadManager.shared
     @State private var cachedSongs = CachedSongsIndex.shared
 
@@ -38,6 +41,9 @@ struct LibraryView: View {
             genres: isCurrent ? model.genres : nil,
             downloadedSongs: onDeviceCount(accountID: source.accountID),
             pins: pins.pins,
+            canCreatePlaylist: accounts.musicFeatures.showsPlaylistEditing && connection != nil && !isOffline,
+            isCreatingPlaylist: isCreatingPlaylist,
+            newPlaylist: { showsNewPlaylist = true },
             recentlyAdded: isCurrent ? model.recentlyAdded : [],
             isLoadingCounts: !isCurrent || model.isInitialLoadingCounts,
             isLoadingAlbums: !isCurrent || model.isInitialLoadingAlbums,
@@ -54,6 +60,12 @@ struct LibraryView: View {
             }
         )
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
+        .modifier(
+            NewPlaylistPrompt(isPresented: $showsNewPlaylist, isCreating: $isCreatingPlaylist) { playlist in
+                router.show(playlist)
+                PlaylistListChanges.shared.changed()
+            }
+        )
         .task(id: LibraryLoad(source: source, isOffline: isOffline)) {
             await AccountResponseCache.shared.use(accounts)
             await SavedPages.use(accounts)
@@ -77,6 +89,10 @@ struct LibraryLandingContent: View {
     var genres: Int? = nil
     let downloadedSongs: Int?
     let pins: [PlaylistPin]
+    /// Not where the server has no playlists to make, and not offline: the button goes then.
+    var canCreatePlaylist = false
+    var isCreatingPlaylist = false
+    var newPlaylist: @MainActor () -> Void = {}
     let recentlyAdded: [AlbumSummary]
     let isLoadingCounts: Bool
     let isLoadingAlbums: Bool
@@ -131,6 +147,18 @@ struct LibraryLandingContent: View {
         .navigationTitle("Library")
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
+        .toolbar {
+            if canCreatePlaylist {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: newPlaylist) {
+                        Image(systemName: "plus")
+                            .accessibilityHidden(true)
+                    }
+                    .disabled(isCreatingPlaylist)
+                    .accessibilityLabel("New playlist")
+                }
+            }
+        }
     }
 
     private var categories: some View {

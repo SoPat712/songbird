@@ -27,6 +27,7 @@ struct LibraryFixtureScreen: View {
                             songs: 7_209, albums: 1_111, playlists: 78, artists: 312, savedSongs: 240),
                     genres: isLoading ? nil : 48, downloadedSongs: 56,
                     pins: options.contains("nopins") ? [] : PinnedPlaylists.madeUp,
+                    canCreatePlaylist: !options.contains("offline"),
                     recentlyAdded: isLoading ? [] : Self.albums, isLoadingCounts: isLoading,
                     isLoadingAlbums: isLoading, hasError: options.contains("error"), hasAlbumsError: false, refresh: {}
                 )
