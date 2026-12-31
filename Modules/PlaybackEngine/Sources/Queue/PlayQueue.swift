@@ -172,6 +172,15 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     /// The number of retained earlier songs.
     public var earlierCount: Int { history.count }
 
+    /// How many songs the listener asked for: the album's, playlist's or other list's, and the ones queued by hand since
+    /// it started, played or not. What Autoplay found isn't among them.
+    public var chosenCount: Int {
+        let start = history.lastIndex { $0.id == lastBeforeContext }.map { $0 + 1 } ?? 0
+        let queued = [history[start...], playingNext[...], continuePlaying[...], autoplay[...]].joined()
+            .count { $0.origin == .user }
+        return originalContext.count + queued + (current?.origin == .user ? 1 : 0)
+    }
+
     /// Whether the app should fetch more similar songs for Autoplay.
     public var needsAutoplay: Bool {
         isAutoplayOn && repeatMode == .off && upcomingCount < 3

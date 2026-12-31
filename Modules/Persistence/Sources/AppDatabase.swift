@@ -119,6 +119,18 @@ public final class AppDatabase: Sendable {
                 table.primaryKey(["accountId", "id"])
             }
         }
+        migrator.registerMigration("v8-earlier-queues") { db in
+            try db.create(table: "earlierQueue") { table in
+                table.primaryKey("id", .blob)
+                table.column("accountId", .blob).notNull().indexed()
+                    .references("account", column: "id", onDelete: .cascade)
+                table.column("source", .text)
+                table.column("stoppedAt", .datetime).notNull()
+                table.column("summary", .blob).notNull()
+                // Last, and by far the largest: SQLite reads a row only as far as the columns asked for.
+                table.column("queue", .blob).notNull()
+            }
+        }
         return migrator
     }
 }
