@@ -106,7 +106,6 @@ FIXTURE_ROUTES = (
     "fixture-listening:error",
     "fixture-listening:rows",
     "fixture-made-for-you",
-    "fixture-made-for-you:plain",
     "fixture-library",
     "fixture-library:playing",
     "fixture-library:offline",
