@@ -88,17 +88,15 @@ final class SourcePicker {
 
     /// The service the song is heard from right now; nil for a song that isn't the player's, or while nobody knows.
     func serviceHeard(of itemId: String, in context: Context) -> String? {
-        guard context.player.currentTrack?.id == itemId, let source = source(of: itemId, in: context),
-            source.showsPlaybackSource, !source.isDeliveryUnknown
-        else { return nil }
-        return source.provider?.id
+        guard context.player.currentTrack?.id == itemId else { return nil }
+        return context.factsStore?.providerHeard(of: itemId)?.id
     }
 
     /// What the song's list ticks. A pick that is on its way counts as taken until the player knows how it went.
     func ticked(for itemId: String, in context: Context) -> PlayFromChoice? {
         let isSettled =
             picks.saving != itemId && !context.player.isChangingSource
-            && context.factsStore?.isPlaybackOfCurrentStream(for: itemId) == true
+            && context.factsStore?.isSourceOfCurrentStream(for: itemId) == true
         return offers[itemId]?.choices?.ticked(heardFrom: isSettled ? serviceHeard(of: itemId, in: context) : nil)
     }
 
