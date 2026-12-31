@@ -58,10 +58,14 @@ public struct DimmedColor: ShapeStyle {
 
     public func resolve(in environment: EnvironmentValues) -> Color {
         color.opacity(
-            environment.colorSchemeContrast == .increased ? Self.increased(opacity) : opacity)
+            environment.colorSchemeContrast == .increased
+                ? Self.increased(opacity) : Self.lifted(opacity, by: environment.dimmedColorLift))
     }
 
-    static func increased(_ opacity: Double) -> Double { opacity + (1 - opacity) * 0.6 }
+    static func increased(_ opacity: Double) -> Double { lifted(opacity, by: 0.6) }
+
+    /// `opacity`, brought closer to solid by a share of what is missing.
+    static func lifted(_ opacity: Double, by share: Double) -> Double { opacity + (1 - opacity) * share }
 }
 
 extension Color {
@@ -69,6 +73,8 @@ extension Color {
 }
 
 extension EnvironmentValues {
+    /// How much closer to solid a `DimmedColor` comes on this page: 0 as it is, 1 solid.
+    @Entry public var dimmedColorLift = 0.0
     /// How strong `secondaryText` is on a page in colors of its own; nil leaves it to the system.
     @Entry public var secondaryTextOpacity: Double?
 }

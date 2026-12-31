@@ -306,7 +306,7 @@ private struct NowPlayingPreview: View {
                 }
             )
         }
-        .environment(\.lyricsArtworkPalette, palette)
+        .playerPalette(palette)
         .environment(\.nowPlayingScrubPreview, scrubPreview)
         .foregroundStyle(palette.primaryText)
         .preferredColorScheme(.dark)
@@ -1146,7 +1146,7 @@ private struct DebugStageScreen: View {
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
             .ignoresSafeArea(.container, edges: .bottom)
         }
-        .environment(\.lyricsArtworkPalette, palette)
+        .playerPalette(palette)
         .environment(swipe)
         .foregroundStyle(palette.primaryText)
         .preferredColorScheme(.dark)

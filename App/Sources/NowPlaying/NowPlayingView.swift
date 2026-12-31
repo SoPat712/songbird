@@ -517,7 +517,7 @@ struct NowPlayingView: View {
         .foregroundStyle(foreground)
         .environment(songMenuRouter)
         .environment(songSwipe)
-        .environment(\.lyricsArtworkPalette, palette)
+        .playerPalette(palette)
         .environment(\.lyricsAnnouncementsAreSuppressed, failureAnnouncements.isAnnouncing)
         .environment(\.lyricsViewportSnapshot, lyricsViewport)
         .environment(\.nowPlayingStillness, stillness)
