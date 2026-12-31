@@ -136,6 +136,9 @@ let project = Project(
                     "NSAppTransportSecurity": ["NSAllowsLocalNetworking": true],
                     "ITSAppUsesNonExemptEncryption": false,
                     // Siri's media requests, handled in the app.
+                    // Save Image in the share sheet of a lyrics picture; without it that ends the app.
+                    "NSPhotoLibraryAddUsageDescription":
+                        "Songbird saves the lyrics pictures you make to your photos.",
                     "NSSiriUsageDescription": "Siri can play your music, favorite songs and add them to playlists.",
                     "INIntentsSupported": ["INPlayMediaIntent", "INAddMediaIntent", "INUpdateMediaAffinityIntent"],
                     "INSupportedMediaCategories": ["INMediaCategoryMusic"],

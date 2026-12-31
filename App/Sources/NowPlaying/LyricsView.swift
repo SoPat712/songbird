@@ -324,6 +324,10 @@ struct LyricsView: View {
     var trailingInset: CGFloat = 0
     /// Room above the first line on phones, where the up-next card stands after a switch.
     var topInset: CGFloat = 0
+    /// A line was held, by its place in the lyrics; nil where holding one does nothing.
+    var onHoldLine: (@MainActor (Int) -> Void)?
+    /// The finger on the lyrics stopped them coasting, and rests there to read.
+    @State private var caughtMomentum = false
 
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.lyricsArtworkPalette) private var artworkPalette
@@ -455,7 +459,8 @@ struct LyricsView: View {
                 lyrics: lyrics, position: position, onSeek: onSeek, writtenBy: writtenBy,
                 onBrowsingChange: onBrowsingChange, onScroll: onScroll, onEmptySpaceTap: onEmptySpaceTap,
                 controlsOverlayHeight: controlsOverlayHeight,
-                reveal: reveal, loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset
+                reveal: reveal, loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset,
+                onHoldLine: onHoldLine
             )
         } else {
             currentRenderer
@@ -594,7 +599,8 @@ struct LyricsView: View {
                         .contentShape(.rect)
                         .onTapGesture { onEmptySpaceTap() }
                 }
-                .onScrollPhaseChange { _, phase in
+                .onScrollPhaseChange { old, phase in
+                    if phase == .tracking { caughtMomentum = old == .decelerating }
                     scrollIsIdle = phase == .idle
                     userIsScrolling = phase == .tracking || phase == .interacting
                     switch phase {
@@ -1204,8 +1210,12 @@ struct LyricsView: View {
                 .hoverEffect(.highlight, isEnabled: isTabletLayout)
             } else {
                 content
+                    .gesture(LyricsLineHold(isEnabled: onHoldLine != nil) { hold(row.index) })
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(row.accessibilityLabel(translation: translation))
+                    .accessibilityActions {
+                        if let onHoldLine { Button("Share as a Picture") { onHoldLine(row.index) } }
+                    }
             }
         }
         .modifier(
@@ -1430,6 +1440,12 @@ struct LyricsView: View {
         }
         return contrast.lineOpacity(
             isActive ? (isBackground ? 0.8 : 1) : (isBackground ? 0.3 : LyricsStyle.inactiveOpacity))
+    }
+
+    private func hold(_ line: Int) {
+        guard !caughtMomentum else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        onHoldLine?(line)
     }
 
     private func isSungAlong(_ row: LyricsRow, currentIndex: Int?) -> Bool {

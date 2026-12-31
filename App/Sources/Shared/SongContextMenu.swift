@@ -181,6 +181,8 @@ private struct SongContextMenuModifier: ViewModifier {
                             AllstarrFixSheet(track: currentSong.track, destination: .wrongLyrics)
                         case .report:
                             AllstarrFixSheet(track: currentSong.track, destination: .report)
+                        case .lyricsPicture:
+                            LyricsPictureSheet(song: currentSong)
                         }
                     }
                     .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
@@ -1093,7 +1095,7 @@ private struct SongMenuFactsRequest: Hashable {
 }
 
 enum SongMenuPresentation: String, Identifiable {
-    case playlist, details, playFrom, wrongSong, wrongLyrics, report
+    case playlist, details, playFrom, wrongSong, wrongLyrics, report, lyricsPicture
 
     var id: String { rawValue }
 }

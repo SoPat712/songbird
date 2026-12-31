@@ -1365,6 +1365,7 @@ struct DebugFixtureScreen: View {
             case "fixture-lyrics-layers": DebugLyricsLayerSpike(lyrics: NowPlayingPreviewData.longLyrics)
             case "fixture-beat-colors": AmbientBeatColorsBoard(levels: DebugBeatLevels.shared).ignoresSafeArea()
             case "fixture-lyrics-activity": LyricsActivityFixtureScreen(query: route.query)
+            case "fixture-lyrics-picture": LyricsPictureFixtureScreen(query: route.query)
             default: NowPlayingPreview(mode: .lyrics, position: position)
             }
         }
