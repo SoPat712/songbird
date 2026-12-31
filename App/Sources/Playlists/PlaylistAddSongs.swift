@@ -39,7 +39,8 @@ struct PlaylistWithoutSongs: View {
 /// Rows under a playlist's songs with others that go with them; nothing until some were found.
 struct PlaylistSuggestionRows: View {
     let adding: PlaylistAdding
-    let isEditing: Bool
+    /// While the songs are being moved, or only some of them show.
+    let isHidden: Bool
     // Optional: the fixtures show the rows without a player.
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.pageMargin) private var pageMargin
@@ -47,7 +48,7 @@ struct PlaylistSuggestionRows: View {
 
     var body: some View {
         let songs = adding.suggestions.shown
-        if adding.isOffered, !isEditing, !songs.isEmpty {
+        if adding.isOffered, !isHidden, !songs.isEmpty {
             row { heading }
             // By place, so a song that takes another's fades in where it stood.
             ForEach(Array(songs.enumerated()), id: \.offset) { _, track in

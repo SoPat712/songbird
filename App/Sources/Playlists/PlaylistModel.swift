@@ -7,7 +7,7 @@ import SwiftUI
 
 struct PlaylistDisplayRow: Identifiable, Equatable, Sendable {
     let entry: PlaylistDetail.Entry
-    let index: Int
+    private(set) var index: Int
     let subtitle: String
     let duration: String
     let accessibilityLabel: String
@@ -33,6 +33,13 @@ struct PlaylistDisplayRow: Identifiable, Equatable, Sendable {
             ]
             .compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: ", ")
     }
+
+    /// The same row in another place.
+    func moved(to index: Int) -> PlaylistDisplayRow {
+        var row = self
+        row.index = index
+        return row
+    }
 }
 
 private struct PlaylistScreenSnapshot: Codable, Sendable {
@@ -49,6 +56,12 @@ final class PlaylistModel {
     private(set) var detail: PlaylistDetail?
     private(set) var rows: [PlaylistDisplayRow] = []
     private(set) var displayedTracks: [PlayableTrack] = []
+    /// The genres of the songs, and which of them are chosen.
+    private(set) var genres = GenreFilter()
+    /// The rows and songs of the chosen genres, in the order the playlist is shown in; nil while none is chosen.
+    private var chosen: (rows: [PlaylistDisplayRow], tracks: [PlayableTrack])?
+    /// Reads the rest of a long playlist for the chosen genres.
+    private var genreTask: Task<Void, Never>?
     private(set) var updatedDate: Date?
     private(set) var headerSubtitle: String?
     private(set) var coverURLs: [URL] = []
@@ -67,6 +80,8 @@ final class PlaylistModel {
     var showsSortError = false
     /// The chosen order needed songs that couldn't be loaded, so the list went back to the order it was in.
     var showsSortFailure = false
+    /// The rest of the songs couldn't be loaded for a chosen genre, so the list shows all it has again.
+    var showsGenreFailure = false
 
     /// The order `rows` are in, which `sort` runs ahead of while the songs an order needs are loading.
     @ObservationIgnored private var rowSort = PlaylistSortPreference()
@@ -105,6 +120,16 @@ final class PlaylistModel {
     isolated deinit {
         pageTask?.cancel()
         sortTask?.cancel()
+        genreTask?.cancel()
+    }
+
+    /// What the page shows and plays: all songs, or those of the chosen genres.
+    var shownRows: [PlaylistDisplayRow] { chosen?.rows ?? rows }
+    var shownTracks: [PlayableTrack] { chosen?.tracks ?? displayedTracks }
+
+    /// Songs of the chosen genres may still come. Until then they aren't played or saved as if they were all.
+    var isLoadingChosenGenres: Bool {
+        genres.isOn && (genreTask != nil || (isLoading && nextStartIndex < total))
     }
 
     func clear() {
@@ -115,6 +140,8 @@ final class PlaylistModel {
         detail = nil
         rows = []
         displayedTracks = []
+        genres = GenreFilter()
+        chosen = nil
         entries = PlaylistEntryCollection()
         updatedDate = nil
         headerSubtitle = nil
@@ -129,6 +156,7 @@ final class PlaylistModel {
         showsDeleteError = false
         showsSortError = false
         showsSortFailure = false
+        showsGenreFailure = false
         nextStartIndex = 0
         total = 0
     }
@@ -168,6 +196,8 @@ final class PlaylistModel {
                 isLoading = false
                 isReloadingInPlace = false
                 isPreparingSort = false
+                if hasError, genres.isOn, nextStartIndex < total { giveUpOnGenres() }
+                loadRestForGenres()
             }
         }
         await preferenceTask?.value
@@ -252,7 +282,7 @@ final class PlaylistModel {
             return
         }
         do {
-            let targetCount = sort.isDefault ? max(200, entries.entries.count) : Int.max
+            let targetCount = sort.isDefault && !genres.isOn ? max(200, entries.entries.count) : Int.max
             let first = try await library.playlistPresentation(id: id)
             try Task.checkCancellation()
             guard generation == request else { return }
@@ -340,7 +370,7 @@ final class PlaylistModel {
 
     func loadNextPage() {
         guard !isLoading, !isSaving, !isPreparingSort, sort.isDefault,
-            pageTask == nil, nextStartIndex < total
+            pageTask == nil, genreTask == nil, nextStartIndex < total
         else { return }
         hasError = false
         let request = generation
@@ -355,8 +385,57 @@ final class PlaylistModel {
         }
     }
 
+    /// Shows only the songs of this genre and of the others chosen, or leaves it out again.
+    func toggleGenre(_ id: SongGenre.ID) {
+        guard !isSaving, !isPreparingSort else { return }
+        genres.toggle(id)
+        showChosenGenres()
+        loadRestForGenres()
+    }
+
+    private func showAllGenres() {
+        genres.showAll()
+        showChosenGenres()
+    }
+
+    private func showChosenGenres() {
+        guard genres.isOn else {
+            chosen = nil
+            return
+        }
+        let left = rows.filter { genres.shows($0.entry.song) }.enumerated().map { $0.element.moved(to: $0.offset) }
+        chosen = (left, left.map(\.entry.song.track))
+    }
+
+    /// A long playlist loads as it is scrolled, but a genre's songs are wanted from all of it.
+    private func loadRestForGenres() {
+        guard genres.isOn, nextStartIndex < total, !isLoading, genreTask == nil else { return }
+        cancelPaging()
+        hasError = false
+        let request = generation
+        let pageID = pageRequest
+        genreTask = Task { [weak self] in
+            guard let self else { return }
+            defer { if generation == request, pageRequest == pageID { genreTask = nil } }
+            do {
+                try await fetchRemainingPages(request: request, pageID: pageID)
+                try Task.checkCancellation()
+                await prepareRows(request: request, pageID: pageID)
+            } catch {
+                guard generation == request, pageRequest == pageID, !Task.isCancelled else { return }
+                if genres.isOn { giveUpOnGenres() } else { hasError = true }
+            }
+        }
+    }
+
+    /// Some of a genre's songs are never shown as if they were all of them.
+    private func giveUpOnGenres() {
+        showAllGenres()
+        showsGenreFailure = true
+    }
+
     func changeSort(_ preference: PlaylistSortPreference) {
-        guard sort != preference, !isSaving, !isLoading || isReloadingInPlace else { return }
+        guard sort != preference, !isSaving, !isLoadingChosenGenres, !isLoading || isReloadingInPlace else { return }
         if isLoading {
             // A reload behind the rows gives way to the order just chosen; the page asks again when next shown.
             generation = UUID()
@@ -413,6 +492,9 @@ final class PlaylistModel {
     }
 
     func prepareForEditing() async -> Bool {
+        // Songs are moved among all of them, and rows that come meanwhile would move them too.
+        showAllGenres()
+        if genreTask != nil { cancelPaging() }
         changeSort(PlaylistSortPreference())
         await sortTask?.value
         return sort.isDefault && !isPreparingSort && !isLoading && !isSaving && detail?.canEdit == true
@@ -433,7 +515,7 @@ final class PlaylistModel {
                 ? merged.entries.dropFirst(previous.entries.count).enumerated().map {
                     PlaylistDisplayRow(entry: $0.element, index: start + $0.offset)
                 } : []
-            return (merged, rows, rows.map(\.entry.song.track))
+            return (merged, rows, rows.map(\.entry.song.track), publish ? GenreCounts(merged.entries.map(\.song)) : nil)
         }.value
         try Task.checkCancellation()
         guard generation == request, pageRequest == pageID else { throw CancellationError() }
@@ -444,6 +526,8 @@ final class PlaylistModel {
         if publish {
             rows.append(contentsOf: result.1)
             displayedTracks.append(contentsOf: result.2)
+            // A row of chips that came or went above the songs would move them in the middle of a scroll.
+            if let counts = result.3 { genres.take(counts, keepsRow: true) }
         }
     }
 
@@ -513,12 +597,16 @@ final class PlaylistModel {
                     if covers.count == 4 { break }
                 }
             }
-            return (rows, subtitle, covers, rows.map(\.entry.song.track))
+            return (
+                rows, subtitle, covers, rows.map(\.entry.song.track), GenreCounts(entries.entries.map(\.song))
+            )
         }.value
         guard generation == request, pageRequest == pageID, !Task.isCancelled else { return }
         rows = prepared.0
         rowSort = preference
         displayedTracks = prepared.3
+        genres.take(prepared.4)
+        showChosenGenres()
         if updateHeader {
             headerSubtitle = prepared.1
             coverURLs = prepared.2
@@ -530,11 +618,13 @@ final class PlaylistModel {
         pageTask = nil
         sortTask?.cancel()
         sortTask = nil
+        genreTask?.cancel()
+        genreTask = nil
         pageRequest = UUID()
     }
 
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {
-        guard sort.isDefault, !isPreparingSort, !isLoading, !isSaving,
+        guard sort.isDefault, !genres.isOn, !isPreparingSort, !isLoading, !isSaving,
             let previous = detail, previous.canEdit, let library,
             !source.isEmpty, source.allSatisfy({ previous.entries.indices.contains($0) }),
             let plan = PlaylistReorderPlan(
@@ -629,7 +719,7 @@ final class PlaylistModel {
     }
 
     func delete(_ offsets: IndexSet) {
-        guard sort.isDefault, !isPreparingSort, !isLoading, !isSaving,
+        guard sort.isDefault, !genres.isOn, !isPreparingSort, !isLoading, !isSaving,
             let previous = detail, previous.canEdit, let library,
             !offsets.isEmpty, offsets.allSatisfy({ previous.entries.indices.contains($0) })
         else { return }
