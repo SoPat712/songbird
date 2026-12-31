@@ -89,7 +89,6 @@ struct PlaylistSummaryRow: View {
     let summary: PlaylistSummary
     var subtitle: String? = nil
     var showsChevron = true
-    var isAdded = false
     /// Where the playlist lives, on a page that offers playlists of more than one place.
     var home: AllstarrProvider? = nil
     /// Library lists draw a divider from the name, never under the picture.
@@ -100,15 +99,7 @@ struct PlaylistSummaryRow: View {
             title: summary.name, subtitle: subtitle ?? PlaylistFormatting.metadata(summary), showsDivider: showsDivider,
             picture: { PlaylistMosaic(urls: [summary.artworkURL].compactMap { $0 }) },
             trailing: {
-                if isAdded {
-                    Image(systemName: "checkmark")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(SongbirdColor.accent)
-                        .accessibilityHidden(true)
-                        .transition(.opacity)
-                } else if showsChevron {
-                    RowChevron()
-                }
+                if showsChevron { RowChevron() }
                 if let home {
                     SongProviderIcon(provider: home, size: 26)
                         .accessibilityHidden(true)
@@ -121,6 +112,7 @@ struct PlaylistSummaryRow: View {
 
 struct NewPlaylistRow: View {
     var size: CGFloat = 56
+    var fill = Color(.secondarySystemBackground)
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
 
     var body: some View {
@@ -128,17 +120,15 @@ struct NewPlaylistRow: View {
             Image(systemName: "plus")
                 .font(.system(size: size == 56 ? 24 : 22, weight: .semibold))
                 .frame(width: size, height: size)
-                .background(
-                    Color(.secondarySystemBackground),
-                    in: .rect(cornerRadius: size == 56 ? SongbirdRadius.cover : SongbirdRadius.coverRow)
-                )
+                .background(fill, in: .rect(cornerRadius: size == 56 ? SongbirdRadius.cover : SongbirdRadius.coverRow))
                 .accessibilityHidden(true)
             Text("New Playlist…")
                 .font(.system(size: titleSize, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .foregroundStyle(SongbirdColor.accent)
+        // The accent, or the song's color over the player.
+        .foregroundStyle(.tint)
         .padding(.vertical, size == 56 ? 7 : 8)
         .frame(minHeight: 44)
         .contentShape(.rect)
