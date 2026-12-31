@@ -965,8 +965,9 @@ private struct LrclibPrefetchSync: ViewModifier {
         content.onChange(of: songs, initial: true) { _, songs in
             prefetcher.update(songs: songs) { [accounts, lyricsPrefetcher] itemID in
                 if accounts.currentServerKind == .subsonic {
-                    return try await accounts.currentMusicConnection?.musicLibrary
-                        .lyrics(itemId: itemID, allstarrRich: false)
+                    // No connection yet says nothing about the server's lyrics, and LRCLIB would be asked for no reason.
+                    guard let connection = accounts.currentMusicConnection else { throw CancellationError() }
+                    return try await connection.musicLibrary.lyrics(itemId: itemID, allstarrRich: false)
                 }
                 return try await lyricsPrefetcher.lyrics(itemId: itemID, allstarrRich: false)
             }
