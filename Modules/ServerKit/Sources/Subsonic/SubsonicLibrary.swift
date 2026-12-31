@@ -129,7 +129,8 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
                 bitrate: Self.bitrate(song.bitRate)
             ),
             playCount: song.playCount ?? 0, isFavorite: song.starred != nil,
-            featuring: featuring, isExplicit: explicit, favoritedAt: song.starred, dateAdded: song.created?.known
+            featuring: featuring, genres: Self.genres(song.genres, fallback: song.genre),
+            isExplicit: explicit, favoritedAt: song.starred, dateAdded: song.created?.known
         )
     }
 

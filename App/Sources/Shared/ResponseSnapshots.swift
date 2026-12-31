@@ -297,6 +297,7 @@ struct CachedSong: Codable, Sendable {
     // Missing in copies saved before it was known.
     // swiftlint:disable:next discouraged_optional_boolean
     let hasLyrics: Bool?
+    let genres: [String]?
 
     init(_ value: LibraryTrack) {
         track = value.track
@@ -307,6 +308,7 @@ struct CachedSong: Codable, Sendable {
         favoritedAt = value.favoritedAt
         dateAdded = value.dateAdded
         hasLyrics = value.hasLyrics
+        genres = value.genres.isEmpty ? nil : value.genres
     }
 }
 
@@ -320,6 +322,7 @@ extension LibraryTrack: ResponseCacheable {
             isFavorite: snapshot.isFavorite,
             featuring: snapshot.featuring,
             hasLyrics: snapshot.hasLyrics ?? false,
+            genres: snapshot.genres ?? [],
             isExplicit: snapshot.isExplicit,
             favoritedAt: snapshot.favoritedAt,
             dateAdded: snapshot.dateAdded

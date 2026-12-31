@@ -4,7 +4,7 @@ import SongbirdModels
 
 extension JellyfinLibrary {
     /// Returns one page of the listener's favorite songs, in the order that pages exactly (below). Each song
-    /// carries the file's library date, and the day it was favorited where allstarr says it.
+    /// carries its genres, the file's library date, and the day it was favorited where allstarr says it.
     public func favoriteSongs(startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
         guard startIndex >= 0, limit > 0,
             let start = Int32(exactly: startIndex), let count = Int32(exactly: limit)
@@ -18,7 +18,7 @@ extension JellyfinLibrary {
         query.includeItemTypes = [.audio]
         query.startIndex = start
         query.limit = count
-        query.fields = [.mediaSources, .dateCreated]
+        query.fields = [.mediaSources, .dateCreated, .genres]
         query.enableUserData = true
         query.enableTotalRecordCount = true
         query.enableImageTypes = [.primary]
@@ -39,7 +39,7 @@ extension JellyfinLibrary {
                 track: try playableTrack(from: item),
                 playCount: item.userData?.value1.playCount.map(Int.init) ?? 0,
                 isFavorite: item.userData?.value1.isFavorite ?? false,
-                featuring: featuring, hasLyrics: item.hasLyrics ?? false,
+                featuring: featuring, hasLyrics: item.hasLyrics ?? false, genres: item.genres ?? [],
                 favoritedAt: item.allstarrFavoritedAt, dateAdded: item.dateCreated?.known
             )
         }

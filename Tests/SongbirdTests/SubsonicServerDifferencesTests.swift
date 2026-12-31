@@ -45,6 +45,18 @@ struct SubsonicServerDifferencesTests {
         #expect(album.songCount == 0 && album.created == nil && album.starred == nil)
     }
 
+    /// OpenSubsonic servers list all of a song's genres; older ones name a single one, or none.
+    @Test func aSongsGenresAreReadInEitherForm() async throws {
+        let server = StubSubsonicServer { request in
+            guard request.endpoint == "getPlaylist" else { return nil }
+            return .payload(
+                #""playlist":{"id":"p","name":"P","songCount":3,"duration":0,"entry":[{"id":"1","title":"A","genre":"Folk","genres":[{"name":"Folk"},{"name":"Dream Pop"}]},{"id":"2","title":"B","genre":"Jazz"},{"id":"3","title":"C"}]}"#
+            )
+        }
+        let page = try await server.library().playlistEntryPage(id: "p", startIndex: 0, limit: 200)
+        #expect(page.entries.map(\.song.genres) == [["Folk", "Dream Pop"], ["Jazz"], []])
+    }
+
     /// `most` songs at a time from a server that has `total`, the one at `unreadable` without an id.
     private static func songPage(
         _ request: StubSubsonicRequest, total: Int, most: Int, unreadable: Int? = nil

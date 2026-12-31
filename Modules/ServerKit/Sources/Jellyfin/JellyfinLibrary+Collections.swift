@@ -502,7 +502,7 @@ extension JellyfinLibrary {
             track: try playableTrack(from: item),
             playCount: item.userData?.value1.playCount.map(Int.init) ?? 0,
             isFavorite: item.userData?.value1.isFavorite ?? false,
-            featuring: featuring, hasLyrics: item.hasLyrics ?? false
+            featuring: featuring, hasLyrics: item.hasLyrics ?? false, genres: item.genres ?? []
         )
     }
 

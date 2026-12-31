@@ -9,11 +9,12 @@ import Testing
 struct PlaylistEntryLoadingTests {
     @Test func pageRequestsLibraryDatesAndPreservesRepeatedSongs() async throws {
         let transport = PlaylistPageTransport { _, _ in
-            #"{"Items":[{"Id":"repeat","PlaylistItemId":"first","Name":"Song","DateCreated":"2026-10-01T12:00:00Z"},{"Id":"repeat","PlaylistItemId":"second","Name":"Song","DateCreated":"2026-10-01T12:00:00Z"}],"TotalRecordCount":7}"#
+            #"{"Items":[{"Id":"repeat","PlaylistItemId":"first","Name":"Song","Genres":["Jazz"],"DateCreated":"2026-10-01T12:00:00Z"},{"Id":"repeat","PlaylistItemId":"second","Name":"Song","DateCreated":"2026-10-01T12:00:00Z"}],"TotalRecordCount":7}"#
         }
         let page = try await makeLibrary(transport).playlistEntryPage(id: "playlist", startIndex: 3, limit: 2)
         #expect(page.entries.map(\.id) == ["first", "second"])
         #expect(page.entries.map(\.song.id) == ["repeat", "repeat"])
+        #expect(page.entries.map(\.song.genres) == [["Jazz"], []])
         #expect(page.dateAddedByEntryID.count == 2)
         #expect(page.dateAddedByEntryID["first"] == page.dateAddedByEntryID["second"])
         #expect(page.nextStartIndex == 5)
@@ -26,7 +27,7 @@ struct PlaylistEntryLoadingTests {
         let parameters = try playlistPageQuery(request.request)
         #expect(parameters["startIndex"] == ["3"])
         #expect(parameters["limit"] == ["2"])
-        #expect(parameters["fields"] == ["MediaSources", "DateCreated"])
+        #expect(parameters["fields"] == ["MediaSources", "DateCreated", "Genres"])
         #expect(parameters["enableUserData"] == ["true"])
     }
 

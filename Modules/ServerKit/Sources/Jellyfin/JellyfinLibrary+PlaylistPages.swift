@@ -67,7 +67,7 @@ extension JellyfinLibrary {
         query.userId = connection.userId
         query.startIndex = start
         query.limit = count
-        query.fields = [.mediaSources, .dateCreated]
+        query.fields = [.mediaSources, .dateCreated, .genres]
         query.enableUserData = true
         let response = try await client.getPlaylistItems(.init(path: .init(playlistId: id), query: query))
         let page = try response.ok.body.json
