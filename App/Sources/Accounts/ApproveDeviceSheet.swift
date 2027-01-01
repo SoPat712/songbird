@@ -11,8 +11,8 @@ enum QuickConnectSign {
 /// Signs in another device by the Quick Connect code it shows, opened from the current account's page. It is the other
 /// side of `QuickConnectView`, where Songbird is the one that shows a code.
 ///
-/// A device whose code is approved is in the account, so the page says whose code to enter, and only a tap on Approve
-/// sends it: not the sixth digit, and not a paste.
+/// The code goes out as soon as it is whole, typed or pasted. Approve is there to send the same one again, after the
+/// server couldn't be reached.
 struct ApproveDeviceSheet: View {
     /// The account the other device is signed in to.
     let userName: String
@@ -101,8 +101,12 @@ struct ApproveDeviceSheet: View {
                     if hasButtonOnTop {
                         ToolbarItem(placement: .confirmationAction) {
                             if sentCode == nil {
-                                Button(action: send) { BarButtonLabel("Approve") }
-                                    .disabled(!QuickConnectCode.isComplete(typed))
+                                Button {
+                                    send(typed)
+                                } label: {
+                                    BarButtonLabel("Approve")
+                                }
+                                .disabled(!QuickConnectCode.isComplete(typed))
                             } else {
                                 LoadingDots(size: .small)
                                     .accessibilityLabel("Approving…")
@@ -201,8 +205,8 @@ struct ApproveDeviceSheet: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The system's own button: it reads the clipboard at the tap, without a question. It only fills in the code, and
-    /// makes way once that is whole, for the button that sends it. After a code that failed it is there for another.
+    /// The system's own button: it reads the clipboard at the tap, without a question. It makes way once the code is
+    /// whole. After one that failed it is there for another.
     private var pasteButton: some View {
         PasteButton(payloadType: String.self) { texts in
             Task { @MainActor in paste(texts.first ?? "") }
@@ -228,7 +232,8 @@ struct ApproveDeviceSheet: View {
             return
         }
         failure = nil
-        typed = code
+        // The one that failed, once more: the field doesn't change, so it has to be sent from here.
+        if typed == code { send(code) } else { typed = code }
     }
 
     /// The page's one button: Approve, and Done once that is done.
@@ -242,7 +247,9 @@ struct ApproveDeviceSheet: View {
             }
             .buttonStyle(.songbirdPrimary)
         } else {
-            Button(action: send) {
+            Button {
+                send(typed)
+            } label: {
                 if sentCode == nil {
                     Text("Approve").fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -264,16 +271,17 @@ struct ApproveDeviceSheet: View {
     /// are in the top bar there, and the sign is left out. Without the code there is room for all of it again.
     private var hasButtonOnTop: Bool { isPhoneLandscape && !isApproved }
 
-    /// Leaves only a code's digits in the field, and takes the reason of the last failure away once they change.
+    /// Leaves only a code's digits in the field, takes the reason of the last failure away once they change, and sends
+    /// the code when the last one is in.
     private func tidy(_ before: String) {
         let code = sentCode ?? QuickConnectCode.cleaned(typed)
         if typed != code { typed = code }
         if code != QuickConnectCode.cleaned(before) { failure = nil }
+        if QuickConnectCode.isCompleted(by: code, after: before) { send(code) }
     }
 
-    private func send() {
-        guard sentCode == nil, QuickConnectCode.isComplete(typed) else { return }
-        let code = typed
+    private func send(_ code: String) {
+        guard sentCode == nil, QuickConnectCode.isComplete(code) else { return }
         sentCode = code
         failure = nil
         Task {
