@@ -114,11 +114,19 @@ enum SearchLead: Equatable {
 /// The lyric answer comes a second or more after the names. While it is on its way (`awaitsLyrics`), a search long
 /// enough to be a sentence shows no song from a service at the top, so the top doesn't show one song and then
 /// another; a shorter search shows its top result at once.
+///
+/// It can also come first. While the top result may still be named (`awaitsTop`), a search for a name shows no lyric
+/// match: for a second it stood where the top result goes, and a tap meant for that played another copy of the song.
 func searchLead(
-    query: String, top: SearchHit?, titleIsKnown: Bool = false, lyrics: [LyricSearchHit], awaitsLyrics: Bool
+    query: String, top: SearchHit?, titleIsKnown: Bool = false, lyrics: [LyricSearchHit], awaitsLyrics: Bool,
+    hits: [SearchHit] = [], awaitsTop: Bool = false
 ) -> SearchLead? {
     let line = lyrics.first
-    guard let top else { return line.map { .lyric($0) } }
+    guard let top else {
+        guard let line else { return nil }
+        let waits = awaitsTop && (titleIsKnown || searchReadsAsName(query, line: line, hits: hits))
+        return waits ? nil : .lyric(line)
+    }
     guard !titleIsKnown, LyricSearchLine.readsAsLine(query), case .song(let song) = top, song.id.hasPrefix("ext-")
     else {
         return .result(top)
@@ -126,11 +134,67 @@ func searchLead(
     if let line {
         let isSameSong =
             line.itemId == song.id
-            || LyricSearchLine.songKey(title: searchBaseTitle(line.title), artist: line.artist)
-                == LyricSearchLine.songKey(title: searchBaseTitle(song.track.title), artist: song.track.artist)
+            || (searchWords(searchBaseTitle(line.title)) == searchWords(searchBaseTitle(song.track.title))
+                && searchSharesArtist(line.artist, song.track.artist))
         return isSameSong ? .result(top) : .lyric(line)
     }
     return awaitsLyrics && LyricSearchLine.readsAsSentence(query) ? nil : .result(top)
+}
+
+/// Whether what was typed is a name and not a line out of a song: it names the song the lyric match is, or an artist,
+/// album, playlist or song of the library is called exactly that. A single doesn't count, nor does a service's song:
+/// both are put out under other songs' famous lines.
+private func searchReadsAsName(_ query: String, line: LyricSearchHit, hits: [SearchHit]) -> Bool {
+    let song = PlayableTrack(id: line.itemId, title: line.title, artist: line.artist, album: line.album)
+    if searchIsSureMatch(.song(LibraryTrack(track: song)), for: query) { return true }
+    let typed = searchWords(query)
+    let isSongTitle = hits.contains {
+        if case .song(let song) = $0 { searchWords(song.track.title) == typed } else { false }
+    }
+    return hits.contains { hit in
+        switch hit {
+        case .song(let song): !song.id.hasPrefix("ext-") && searchWords(song.track.title) == typed
+        case .album(let album): !isSongTitle && searchWords(album.title) == typed
+        case .artist(let artist): searchWords(artist.name) == typed
+        case .playlist(let playlist): searchWords(playlist.name) == typed
+        }
+    }
+}
+
+/// The version of a lyric match's song that the search itself found: the top result when it is that song, otherwise the
+/// first of the results that is. Nil when the match is the one to play. A streamed song's lyrics are kept with the copy
+/// that was played, which can be anybody's upload, while the search puts the released version first. The titles have to
+/// say the same, so a live version stays the live version.
+func searchVersion(of line: LyricSearchHit, top: SearchHit?, hits: [SearchHit]) -> LibraryTrack? {
+    guard line.isExternal else { return nil }
+    let title = searchWords(searchUncreditedTitle(line.title))
+    for case .song(let song) in [top].compactMap({ $0 }) + hits
+    where searchWords(searchUncreditedTitle(song.track.title)) == title
+        && searchSharesArtist(line.artist, song.track.artist)
+    {
+        return song.id == line.itemId ? nil : song
+    }
+    return nil
+}
+
+/// Whether two credits start with the same artist. One copy of a song names its guests beside the artist ("Singer,
+/// Guest") and another has them in its title.
+private func searchSharesArtist(_ first: String, _ second: String) -> Bool {
+    let first = searchWords(first)
+    let second = searchWords(second)
+    guard !first.isEmpty, !second.isEmpty else { return first == second }
+    return first.starts(with: second) || second.starts(with: first)
+}
+
+/// A title without the guests some services write into it: "Song (feat. Guest) [Live]" gives "Song [Live]".
+private func searchUncreditedTitle(_ title: String) -> String {
+    title
+        .replacingOccurrences(
+            of: #"\s*[(\[](feat|ft|featuring)\b[^)\]]*[)\]]"#, with: "",
+            options: [.regularExpression, .caseInsensitive]
+        )
+        .replacingOccurrences(
+            of: #"\s(feat\.|ft\.|featuring\s)[^(\[]*"#, with: " ", options: [.regularExpression, .caseInsensitive])
 }
 
 private func searchPreferredResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> SearchHit? {
