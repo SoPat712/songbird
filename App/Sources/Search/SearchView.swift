@@ -108,7 +108,7 @@ private struct SearchAccountView: View {
                 library: capabilities?.library?.provider))
     }
     /// The last suggestions found for what is being typed. A keystroke with none keeps the row as it was, so the
-    /// results under it don't jump up and down while typing; the row goes when the field is cleared.
+    /// results under it don't jump up and down while typing. The row goes when the field is cleared or nothing was found.
     @State private var shownCompletions: [String] = []
     private var completions: [String] {
         SearchCompletions.completions(
@@ -116,6 +116,10 @@ private struct SearchAccountView: View {
             recents: recent.filter { $0.kind == .query }.map(\.title),
             names: SearchCompletions.names(in: results?.merged ?? [])
         )
+    }
+    private var foundNothing: Bool {
+        model.source == source && model.query == term && !model.isLoading && !model.isSearchingServices
+            && !model.hasError && results?.merged.isEmpty != false && completions.isEmpty
     }
     /// The start page's picks from the library, once they are this account's.
     private var startShelves: SearchStartShelves? { shelves.scopeKey == source ? shelves : nil }
@@ -230,7 +234,7 @@ private struct SearchAccountView: View {
         .onChange(of: completions) { _, completions in
             if !completions.isEmpty { shownCompletions = completions }
         }
-        .onChange(of: term.isEmpty) { _, isEmpty in
+        .onChange(of: term.isEmpty || foundNothing) { _, isEmpty in
             if isEmpty { shownCompletions = [] }
         }
         // The filter is about the results it was typed for: another search empties it, and without a search there is
