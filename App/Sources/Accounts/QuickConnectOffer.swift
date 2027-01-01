@@ -81,6 +81,8 @@ private struct DeviceApproval: ViewModifier {
         content.sheet(isPresented: $isPresented) {
             if let account = accounts.currentAccount {
                 ApproveDeviceSheet(userName: account.userName) { try await approve($0, for: account.id) }
+                    // A plain button that opens it would take the glass off the page's own.
+                    .buttonStyle(.automatic)
             }
         }
     }
