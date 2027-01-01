@@ -127,6 +127,16 @@ struct QuickConnectApprovalTests {
         #expect(QuickConnectCode.isComplete("000000"))
     }
 
+    @Test(arguments: [
+        ("12345", "123456", true), ("", "123456", true), ("123455", "123456", true), ("1234", "12345", false),
+        ("123456", "12345", false),
+        // A digit too many, and the spaces of a pasted code: the field is only tidied.
+        ("1234567", "123456", false), ("123 456", "123456", false),
+    ])
+    func onlyTheLastDigitOfANewCodeCompletesIt(before: String, code: String, completes: Bool) {
+        #expect(QuickConnectCode.isCompleted(by: code, after: before) == completes)
+    }
+
     private func approval(on server: ServerTestSession, watch: SignInWatch? = nil) -> QuickConnectApproval {
         QuickConnectApproval(
             connection: JellyfinConnection(

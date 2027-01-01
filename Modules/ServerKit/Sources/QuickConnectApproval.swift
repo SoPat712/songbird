@@ -20,6 +20,11 @@ public enum QuickConnectCode {
 
     /// Whether a cleaned code has all its digits.
     public static func isComplete(_ code: String) -> Bool { code.count == length }
+
+    /// Whether the change from what was in the field to this cleaned code put its last digit in.
+    public static func isCompleted(by code: String, after before: String) -> Bool {
+        isComplete(code) && code != cleaned(before)
+    }
 }
 
 /// Signs in another device by the Quick Connect code it shows, as the listener of a signed-in account. Jellyfin and
