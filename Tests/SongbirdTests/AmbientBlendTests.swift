@@ -272,15 +272,39 @@ struct AmbientBlendTests {
         #expect(blend.song == second)
     }
 
-    @Test func goingBackTwiceReturnsBothFields() throws {
+    /// Only the field that was there goes back into the card; the song passed over just colors what it uncovers.
+    @Test func goingBackTwiceIsOneMovement() throws {
         var blend = AmbientBlend(scene: later, song: third)
         blend.rewind(to: incoming, of: second, from: third, at: 100, into: card)
         blend.rewind(to: outgoing, of: first, from: second, at: 100.3, into: card)
+        #expect(blend.song == first)
+
+        // Nothing jumps at the second press.
+        let turned = try #require(blend.layers(at: 100.3))
+        #expect(turned.base.map(\.scene) == [incoming, outgoing])
+        #expect(turned.base.map(\.weight) == [1, 0])
         let layers = try #require(blend.layers(at: 100.6))
-        #expect(layers.base.map(\.scene) == [outgoing])
-        #expect(layers.ovals.map(\.scene) == [incoming, later])
-        #expect(abs(layers.ovals[0].grown - 0.75) < 1e-9)
-        #expect(abs(layers.ovals[1].grown - 0.5) < 1e-9)
+        #expect(layers.ovals.map(\.scene) == [later])
+        #expect(abs(layers.ovals[0].grown - 0.5) < 1e-9)
+        #expect(layers.base.map(\.scene) == [incoming, outgoing])
+        // The color is there before the field is back in its card.
+        #expect(blend.layers(at: 100.91)?.base.last?.weight == 1)
+        #expect(blend.layers(at: 100.91)?.ovals.count == 1)
+    }
+
+    @Test func goingBackManySongsDrawsFewFields() throws {
+        let scenes = (0..<9).map { Palette(red: Double($0) / 9, green: 0, blue: 0) }
+        var blend = AmbientBlend(scene: scenes[0], song: third)
+        var time = 100.0
+        for scene in scenes.dropFirst() {
+            blend.rewind(to: scene, of: UUID(), from: third, at: time, into: card)
+            time += 0.12
+            let layers = blend.layers(at: time)
+            #expect((layers?.ovals.count ?? 0) <= 1)
+            #expect((layers?.base ?? blend.contributions(at: time)).count <= 5)
+            #expect(abs((layers?.base.reduce(0) { $0 + $1.weight } ?? 1) - 1) < 1e-9)
+        }
+        #expect(blend.layers(at: 200)?.base.filter { $0.weight > 0 }.map(\.scene) == [scenes[8]])
     }
 
     @Test func aFadeBegunThisInstantCanBeToldToSpread() throws {

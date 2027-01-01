@@ -7,6 +7,8 @@ import Foundation
 ///
 /// A song whose card was in front doesn't fade in: its field grows out of the card as an oval, and goes back into it
 /// when the listener goes back a song. Ovals lie over one another, so skips that follow quickly each have their own.
+/// Going back quickly has one: the field that was there goes into the card, and the ones in between only color what it
+/// uncovers on the way.
 struct AmbientBlend<Scene: Sendable & Equatable>: Sendable {
     struct Contribution: Sendable {
         let scene: Scene
@@ -33,6 +35,10 @@ struct AmbientBlend<Scene: Sendable & Equatable>: Sendable {
     }
 
     static var duration: TimeInterval { 1.2 }
+    /// How long the field under a returning oval takes to follow the listener further back.
+    private static var turnUnderOval: TimeInterval { 0.6 }
+    /// Each contribution is one more whole field in every picture.
+    private static var mostFaded: Int { 4 }
     /// Each oval is one more whole field in every picture.
     static var mostOvals: Int { 3 }
 
@@ -64,6 +70,7 @@ struct AmbientBlend<Scene: Sendable & Equatable>: Sendable {
     /// The song `target` belongs to.
     private var targetSong: UUID?
     private var startedAt: TimeInterval = 0
+    private var fadeLasts = duration
     private var spreads: [Spread] = []
 
     init(scene: Scene, song: UUID? = nil) {
@@ -91,7 +98,7 @@ struct AmbientBlend<Scene: Sendable & Equatable>: Sendable {
     /// The fade alone, which lies under any ovals.
     private func fade(at time: TimeInterval, progress: Double? = nil) -> [Contribution] {
         guard !outgoing.isEmpty else { return [Contribution(scene: target, weight: 1)] }
-        return Self.mix(outgoing, with: target, fraction: progress ?? (time - startedAt) / Self.duration)
+        return Self.mix(outgoing, with: target, fraction: progress ?? (time - startedAt) / fadeLasts)
     }
 
     private static func mix(_ below: [Contribution], with scene: Scene, fraction: Double) -> [Contribution] {
@@ -156,14 +163,27 @@ struct AmbientBlend<Scene: Sendable & Equatable>: Sendable {
             }
             return
         }
-        // Preserve interrupted fades; discard only contributions too faint to affect a pixel.
-        let visible = contributions(at: time).filter { $0.weight > 0.0001 }
+        beginFade(from: contributions(at: time), to: scene, of: song, at: time)
+        spreads = []
+    }
+
+    /// Preserves interrupted fades; discards contributions too faint to affect a pixel, and the faintest of many.
+    private mutating func beginFade(
+        from shown: [Contribution], to scene: Scene, of song: UUID?, at time: TimeInterval,
+        lasting: TimeInterval = duration
+    ) {
+        var visible = shown.filter { $0.weight > 0.0001 }
+        while visible.count > Self.mostFaded,
+            let faintest = visible.indices.min(by: { visible[$0].weight < visible[$1].weight })
+        {
+            visible.remove(at: faintest)
+        }
         let total = visible.reduce(0) { $0 + $1.weight }
         outgoing = visible.map { Contribution(scene: $0.scene, weight: $0.weight / total) }
-        spreads = []
         target = scene
         targetSong = song
         startedAt = time
+        fadeLasts = lasting
     }
 
     /// A fade begun this instant turned out to be for a song whose card was in front: it grows out of `origin` instead.
@@ -194,11 +214,12 @@ struct AmbientBlend<Scene: Sendable & Equatable>: Sendable {
                 outgoing = []
             }
             update(to: scene, of: song)
+        } else if !spreads.isEmpty {
+            // Further back while a field is still on its way into its card. Each had an oval of its own once, and the
+            // songs passed over were put away one after another.
+            beginFade(from: fade(at: time), to: scene, of: song, at: time, lasting: Self.turnUnderOval)
         } else if let whole = fade(at: time).first(where: { $0.scene == target }), whole.weight > 0.9 {
-            spreads.insert(
-                Spread(song: left, scene: target, origin: origin, startedFrom: 1, startedAt: time, grows: false),
-                at: 0)
-            if spreads.count > Self.mostOvals { spreads.removeLast() }
+            spreads = [Spread(song: left, scene: target, origin: origin, startedFrom: 1, startedAt: time, grows: false)]
             outgoing = []
             target = scene
             targetSong = song
@@ -234,7 +255,7 @@ struct AmbientBlend<Scene: Sendable & Equatable>: Sendable {
     }
 
     func remaining(at time: TimeInterval) -> TimeInterval {
-        let fade = outgoing.isEmpty ? 0 : max(0, Self.duration - (time - startedAt))
+        let fade = outgoing.isEmpty ? 0 : max(0, fadeLasts - (time - startedAt))
         return spreads.reduce(fade) { longest, spread in
             let fraction = spread.fraction(at: time)
             return max(longest, Self.duration * (spread.grows ? 1 - fraction : Self.grown(fraction)))
