@@ -16,6 +16,7 @@ struct JumpBackInView: View {
     @State private var hasError = false
     @State private var loadID = UUID()
     @State private var downloads = DownloadManager.shared
+    @State private var clock = HomeClock()
 
     init(destination: JumpBackInDestination) {
         self.destination = destination
@@ -24,16 +25,16 @@ struct JumpBackInView: View {
 
     var body: some View {
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            JumpBackInContent(items: items, now: context.date, hasError: hasError, retry: { await load() })
-                .environment(
-                    \.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: accounts.currentAccountId) : nil)
-        }
-        .task(id: JumpBackInLoad(source: currentSource, isOffline: isOffline)) { await load() }
-        .refreshesItself {
-            if isOffline { await OfflinePages.lookForServer(accounts: accounts, downloads: downloads) }
-            await load()
-        }
+        JumpBackInContent(items: items, clock: clock, hasError: hasError, retry: { await load() })
+            .environment(
+                \.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: accounts.currentAccountId) : nil
+            )
+            .keepsTime(clock)
+            .task(id: JumpBackInLoad(source: currentSource, isOffline: isOffline)) { await load() }
+            .refreshesItself {
+                if isOffline { await OfflinePages.lookForServer(accounts: accounts, downloads: downloads) }
+                await load()
+            }
     }
 
     private var currentSource: HomeSourceID {
@@ -97,7 +98,7 @@ private struct JumpBackInLoad: Hashable {
 
 private struct JumpBackInContent: View {
     let items: [JumpBackInItem]?
-    let now: Date
+    let clock: HomeClock
     var hasError = false
     var retry: @MainActor () async -> Void = {}
     @AppStorage(CoverLayout.jumpBackInKey) private var chosenLayout = CoverLayout.medium
@@ -198,7 +199,7 @@ private struct JumpBackInContent: View {
             alignment: .leading, spacing: layout.rowSpacing
         ) {
             ForEach(items) { item in
-                HomeJumpBackInTile(item: item, now: now, layout: layout)
+                HomeJumpBackInTile(item: item, clock: clock, layout: layout)
                     .offlineDimmed(onPhone.map { !$0.holds(item) } ?? false, opening: item.page)
                     .revealSlot(slots[item.id])
             }
@@ -278,7 +279,7 @@ private enum JumpBackInPreviewData {
 struct DebugJumpBackInScreen: View {
     var body: some View {
         NavigationStack {
-            JumpBackInContent(items: JumpBackInPreviewData.items, now: JumpBackInPreviewData.now)
+            JumpBackInContent(items: JumpBackInPreviewData.items, clock: HomeClock(JumpBackInPreviewData.now))
         }
         .environment(\.locale, Locale(identifier: "en_US"))
     }
@@ -287,26 +288,26 @@ struct DebugJumpBackInScreen: View {
 
 #Preview("Jump back in") {
     NavigationStack {
-        JumpBackInContent(items: JumpBackInPreviewData.items, now: JumpBackInPreviewData.now)
+        JumpBackInContent(items: JumpBackInPreviewData.items, clock: HomeClock(JumpBackInPreviewData.now))
     }
 }
 
 #Preview("Jump back in · Loading") {
     NavigationStack {
-        JumpBackInContent(items: nil, now: JumpBackInPreviewData.now)
+        JumpBackInContent(items: nil, clock: HomeClock(JumpBackInPreviewData.now))
     }
 }
 
 #Preview("Jump back in · Accessibility") {
     NavigationStack {
-        JumpBackInContent(items: JumpBackInPreviewData.items, now: JumpBackInPreviewData.now)
+        JumpBackInContent(items: JumpBackInPreviewData.items, clock: HomeClock(JumpBackInPreviewData.now))
     }
     .dynamicTypeSize(.accessibility5)
 }
 
 #Preview("Jump back in · iPad") {
     NavigationStack {
-        JumpBackInContent(items: JumpBackInPreviewData.items, now: JumpBackInPreviewData.now)
+        JumpBackInContent(items: JumpBackInPreviewData.items, clock: HomeClock(JumpBackInPreviewData.now))
     }
     .measuresWidePage()
     .environment(\.usesTabletLayout, true)
