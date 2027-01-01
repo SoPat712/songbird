@@ -5,6 +5,7 @@ import SwiftUI
 /// The shared route, support and You sheet actions on the main tabs.
 struct MainTabActions: View {
     let showYou: @MainActor () -> Void
+    let approveDevice: @MainActor () -> Void
     @Environment(AccountManager.self) private var accounts
     @State private var showsSupport = false
 
@@ -23,7 +24,7 @@ struct MainTabActions: View {
             }
             .accessibilityLabel("Support Songbird")
 
-            Button(action: showYou) {
+            AccountButton(action: showYou, approve: approveDevice) {
                 InitialAvatar(
                     name: accounts.currentAccount?.userName ?? "?",
                     imageURL: accounts.currentAccountId.flatMap { accounts.userImageURL(for: $0) },
@@ -32,15 +33,11 @@ struct MainTabActions: View {
                 .frame(width: 44, height: 44)
                 .contentShape(.circle)
             }
-            .accessibilityLabel("Account, \(accounts.currentAccount?.userName ?? String(localized: "Accounts"))")
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .padding(3)
         .glassEffect(.regular, in: .capsule)
-        .task(id: accounts.currentAccountId) {
-            if let id = accounts.currentAccountId { await accounts.loadUserImage(for: id) }
-        }
         .sheet(isPresented: $showsSupport) {
             SupportSongbirdSheet()
                 #if DEBUG

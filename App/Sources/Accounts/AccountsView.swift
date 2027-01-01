@@ -12,20 +12,11 @@ struct AccountsView: View {
     let close: @MainActor () -> Void
     @Environment(AccountManager.self) private var accounts
     @Environment(SignOutPresentation.self) private var signOut
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let downloads = DownloadManager.shared
     @State private var addingAccount = false
     /// The account whose server no longer takes its sign-in, while it signs in again.
     @State private var signingIn: Account?
-    /// The account whose server said that Quick Connect is on, so it can approve the code of another device.
-    @State private var quickConnectAccount: UUID?
     @State private var approvingDevice = false
-
-    /// When the server is asked about Quick Connect again.
-    private struct QuickConnectCheck: Equatable {
-        let source: LibrarySourceID
-        let isOffline: Bool
-    }
 
     var body: some View {
         ScrollView {
@@ -53,8 +44,8 @@ struct AccountsView: View {
                 ForEach(accounts.accounts.filter(needsSignIn)) { signInAgain($0) }
                 if let current = signedInAccount {
                     SettingsCard {
-                        // Never a Subsonic account: its server has no Quick Connect to ask about.
-                        if quickConnectAccount == current.id, !OfflinePages.isOffline(accounts: accounts) {
+                        if QuickConnectOffer.shared.isMade(to: current.id), !OfflinePages.isOffline(accounts: accounts)
+                        {
                             approveDeviceRow
                             SettingsDivider()
                         }
@@ -72,17 +63,8 @@ struct AccountsView: View {
         .navigationTitle("Accounts")
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
-        .sheet(isPresented: $approvingDevice) {
-            if let account = accounts.currentAccount {
-                ApproveDeviceSheet(userName: account.userName) { try await approveDevice($0, for: account.id) }
-            }
-        }
-        .task(
-            id: QuickConnectCheck(
-                source: accounts.currentLibrarySource, isOffline: OfflinePages.isOffline(accounts: accounts))
-        ) {
-            await checkQuickConnect()
-        }
+        .approvesDevices(isPresented: $approvingDevice)
+        .asksAboutQuickConnect(again: true)
         // One address and one name don't need an iPad's whole screen, so there it is a sheet like the others.
         .fullScreenCover(isPresented: ThisDevice.isPad ? .constant(false) : $addingAccount) { addAccount }
         .sheet(isPresented: ThisDevice.isPad ? $addingAccount : .constant(false)) {
@@ -245,36 +227,6 @@ struct AccountsView: View {
                     }
                 }
             }
-        }
-    }
-
-    /// Asks the current account's server whether Quick Connect is on. A server that has it off, or that can't be
-    /// asked, leaves the page without the row.
-    private func checkQuickConnect() async {
-        #if DEBUG
-        // Shows the row for the demo library, whose server has no Quick Connect.
-        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugQuickConnect") {
-            quickConnectAccount = accounts.currentAccountId
-            return
-        }
-        #endif
-        guard !OfflinePages.isOffline(accounts: accounts), let accountId = accounts.currentAccountId,
-            let connection = accounts.currentConnection
-        else { return }
-        let isOn = (try? await QuickConnectApproval(connection: connection).isEnabled()) == true
-        guard !Task.isCancelled, accounts.currentAccountId == accountId else { return }
-        // The row may join the card now, so it eases in rather than popping.
-        withAnimation(reduceMotion ? nil : .smooth) { quickConnectAccount = isOn ? accountId : nil }
-    }
-
-    private func approveDevice(_ code: String, for accountId: UUID) async throws {
-        // Taken at the tap: the server may answer at another of its addresses than when the sheet opened.
-        guard let connection = accounts.connection(for: accountId) else { throw QuickConnectApprovalError.unreachable }
-        do {
-            try await QuickConnectApproval(connection: connection).approve(code)
-        } catch QuickConnectApprovalError.turnedOff {
-            quickConnectAccount = nil
-            throw QuickConnectApprovalError.turnedOff
         }
     }
 
