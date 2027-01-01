@@ -5,6 +5,7 @@ import SwiftUI
 
 private enum HomePreviewData {
     static let now = Date(timeIntervalSince1970: 1_793_635_200)
+    @MainActor static let clock = HomeClock(now)
     static let tracks = [
         PlayableTrack(
             id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes", duration: 252,
@@ -215,7 +216,7 @@ private struct HomePreview: View {
                 feed: feed,
                 isLoading: isLoading,
                 hasError: hasError,
-                now: HomePreviewData.now,
+                clock: HomePreviewData.clock,
                 refresh: {},
                 playSong: { _ in },
                 showsSongContextMenus: false,
