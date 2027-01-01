@@ -5,7 +5,7 @@ import SwiftUI
 
 struct HomeSections: View {
     let feed: HomeFeed
-    let now: Date
+    let clock: HomeClock
     /// The sections Home shows, from the top.
     var order = HomeLoadingSection.allCases
     let playSong: @MainActor (LibraryTrack) -> Void
@@ -37,9 +37,6 @@ struct HomeSections: View {
     @Environment(\.widePage) private var widePage
     @Environment(\.widePageWidth) private var widePageWidth
     @Environment(\.pageMargin) private var pageMargin
-    @Environment(\.locale) private var locale
-    @Environment(\.calendar) private var calendar
-    @Environment(\.timeZone) private var timeZone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var measuredWidth: CGFloat?
     /// The height of a song's row where Jump back in stands beside Recently played.
@@ -212,7 +209,7 @@ struct HomeSections: View {
 
     private func skeleton(_ section: HomeLoadingSection, isStill: Bool = false) -> HomeSkeleton {
         HomeSkeleton(
-            now: now, section: section, isStill: isStill, rowsOfPair: pairedRows, firstSlot: firstSlot(section),
+            clock: clock, section: section, isStill: isStill, rowsOfPair: pairedRows, firstSlot: firstSlot(section),
             room: sharedRoom)
     }
 
@@ -383,25 +380,13 @@ struct HomeSections: View {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 title
                 Spacer(minLength: 12)
-                if let updatedAt { refreshed(updatedAt).lineLimit(1) }
+                if let updatedAt { HomeRefreshed(date: updatedAt, clock: clock).lineLimit(1) }
             }
             VStack(alignment: .leading, spacing: 4) {
                 title
-                if let updatedAt { refreshed(updatedAt) }
+                if let updatedAt { HomeRefreshed(date: updatedAt, clock: clock) }
             }
         }
-    }
-
-    private func refreshed(_ date: Date) -> some View {
-        let time = HomeFormatting.relativeTime(
-            date, now: now, locale: locale, calendar: calendar, timeZone: timeZone)
-        return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Image(systemName: "arrow.clockwise").font(.caption2)
-            Text(time).font(.footnote)
-        }
-        .foregroundStyle(.secondary)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Refreshed \(HomeFormatting.spokenTime(date, now: now, locale: locale))")
     }
 
     private func openMadeForYou() {
@@ -439,7 +424,7 @@ struct HomeSections: View {
             .revealSlot(firstSlot(.jumpBackIn))
             let items = feed.jumpBackIn.prefix(pairedRows.map { $0 * 2 } ?? 6)
             let tiles = ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                HomeJumpBackInTile(item: item, now: now, height: pairedRows == nil ? nil : pairedRowHeight - gap)
+                HomeJumpBackInTile(item: item, clock: clock, height: pairedRows == nil ? nil : pairedRowHeight - gap)
                     .offlineDimmed(onPhone.map { !$0.holds(item) } ?? false, opening: item.page)
                     .revealSlot(firstSlot(.jumpBackIn) + 1 + index)
             }
@@ -523,11 +508,32 @@ struct HomeSections: View {
 
     private func recentRow(_ recent: RecentPlay) -> some View {
         HomeRecentSongRow(
-            recent: recent, now: now, play: { playSong(recent.song) },
+            recent: recent, time: .since(clock), play: { playSong(recent.song) },
             showsSongContextMenus: showsSongContextMenus,
             // Beside other rows, all of them stand on the same lines.
             keepsToOneLine: widePage != nil
         )
+    }
+}
+
+/// How long ago the mixes were made.
+private struct HomeRefreshed: View {
+    let date: Date
+    let clock: HomeClock
+    @Environment(\.locale) private var locale
+    @Environment(\.calendar) private var calendar
+    @Environment(\.timeZone) private var timeZone
+
+    var body: some View {
+        let time = HomeFormatting.relativeTime(
+            date, now: clock.now, locale: locale, calendar: calendar, timeZone: timeZone)
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "arrow.clockwise").font(.caption2)
+            Text(time).font(.footnote)
+        }
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Refreshed \(HomeFormatting.spokenTime(date, now: clock.now, locale: locale))")
     }
 }
 

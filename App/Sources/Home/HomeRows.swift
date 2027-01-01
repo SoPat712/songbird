@@ -28,7 +28,7 @@ struct HomeAlbumTile: View {
 
 struct HomeJumpBackInTile: View {
     let item: JumpBackInItem
-    let now: Date
+    let clock: HomeClock
     /// How Jump back in's own page is laid out; nil is Home's small rows.
     var layout: CoverLayout?
     /// The height of Home's small row where it stands beside a song's; nil is its own.
@@ -121,7 +121,7 @@ struct HomeJumpBackInTile: View {
         switch item {
         case .album:
             HomeFormatting.relativeTime(
-                item.playedAt, now: now, compact: true, locale: locale, calendar: calendar, timeZone: timeZone)
+                item.playedAt, now: clock.now, compact: true, locale: locale, calendar: calendar, timeZone: timeZone)
         case .playlist(let playlist, _):
             HomeFormatting.songCount(playlist.songCount, locale: locale)
         case .artist:
@@ -134,7 +134,7 @@ struct HomeJumpBackInTile: View {
         case .album:
             String(
                 localized:
-                    "Album · \(HomeFormatting.relativeTime(item.playedAt, now: now, compact: true, locale: locale, calendar: calendar, timeZone: timeZone))"
+                    "Album · \(HomeFormatting.relativeTime(item.playedAt, now: clock.now, compact: true, locale: locale, calendar: calendar, timeZone: timeZone))"
             )
         case .playlist(let playlist, _):
             String(localized: "Playlist · \(HomeFormatting.songCount(playlist.songCount, locale: locale))")
@@ -198,13 +198,19 @@ private struct HomePlayingMark: View {
     }
 }
 
+/// What a played song says behind its artist.
+enum HomePlayTime {
+    /// The time of day, under a heading that says the day.
+    case ofDay(String)
+    /// How long ago it was.
+    case since(HomeClock)
+}
+
 struct HomeRecentSongRow: View {
     let recent: RecentPlay
-    let now: Date
+    let time: HomePlayTime
     let play: @MainActor () -> Void
     var showsSongContextMenus = true
-    /// The time of day, under a heading that says the day; nil says how long ago it was.
-    var timeOfDay: String?
     var keepsToOneLine = false
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.pageMargin) private var pageMargin
@@ -240,7 +246,7 @@ struct HomeRecentSongRow: View {
 
     private var playButton: some View {
         let subtitle =
-            "\(MediaTitleFormatting.artist(recent.song.track.artist)) · \(timeOfDay ?? relativeTime(compact: true))"
+            "\(MediaTitleFormatting.artist(recent.song.track.artist)) · \(playedAt(compact: true))"
         return Button(action: play) {
             SongRowLabel(
                 song: recent.song, subtitle: subtitle, showsLength: false, keepsToOneLine: keepsToOneLine,
@@ -252,14 +258,19 @@ struct HomeRecentSongRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(
-            "\(MediaTitleFormatting.song(recent.song.track.title)), \(recent.song.isExplicit == true ? String(localized: "Explicit, ", comment: "Explicit-content prefix before the artist in an accessibility description.") : "")\(SongRowFormatting.subtitle(MediaTitleFormatting.artist(recent.song.track.artist), duration: recent.song.track.duration)), \(timeOfDay ?? relativeTime(compact: false))"
+            "\(MediaTitleFormatting.song(recent.song.track.title)), \(recent.song.isExplicit == true ? String(localized: "Explicit, ", comment: "Explicit-content prefix before the artist in an accessibility description.") : "")\(SongRowFormatting.subtitle(MediaTitleFormatting.artist(recent.song.track.artist), duration: recent.song.track.duration)), \(playedAt(compact: false))"
         )
         .saysWhilePlaying(recent.song.track)
         .accessibilityHint("Play song. Touch and hold for song actions.")
     }
 
-    private func relativeTime(compact: Bool) -> String {
-        HomeFormatting.relativeTime(
-            recent.playedAt, now: now, compact: compact, locale: locale, calendar: calendar, timeZone: timeZone)
+    private func playedAt(compact: Bool) -> String {
+        switch time {
+        case .ofDay(let time): time
+        case .since(let clock):
+            HomeFormatting.relativeTime(
+                recent.playedAt, now: clock.now, compact: compact, locale: locale, calendar: calendar,
+                timeZone: timeZone)
+        }
     }
 }

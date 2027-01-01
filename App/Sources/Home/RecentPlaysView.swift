@@ -150,9 +150,9 @@ private struct RecentPlaysContent: View {
                 Section {
                     ForEach(day.plays) { entry in
                         HomeRecentSongRow(
-                            recent: entry.play, now: now, play: { play(entry.play.song) },
-                            showsSongContextMenus: showsSongContextMenus,
-                            timeOfDay: RecentPlaysFormatting.time(entry, locale: locale, calendar: calendar)
+                            recent: entry.play,
+                            time: .ofDay(RecentPlaysFormatting.time(entry, locale: locale, calendar: calendar)),
+                            play: { play(entry.play.song) }, showsSongContextMenus: showsSongContextMenus
                         )
                         .revealSlot(slots[entry.id] ?? slots.count)
                     }

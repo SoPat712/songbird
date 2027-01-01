@@ -18,6 +18,7 @@ struct HomeView: View {
     @State private var arrangements = HomeArrangements.shared
     @State private var starter = HomePlayNowStarter()
     @State private var isEditing = false
+    @State private var clock = HomeClock()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(model: HomeModel = HomeModel()) {
@@ -36,94 +37,93 @@ struct HomeView: View {
         let available = source.visibleSections
         let order = arrangements.arrangement(for: source.accountID).shown(of: available)
 
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            HomeContent(
-                feed: isCurrentSource ? model.feed : nil,
-                isLoading: !isCurrentSource || model.isLoading,
-                hasError: isCurrentSource && model.hasError,
-                now: context.date,
-                refresh: {
-                    guard source == currentSource, model.source == source else { return }
-                    // Offline, a pull looks for the server again; Home loads by itself once it answers.
-                    if isOffline {
-                        await OfflinePages.lookForServer(accounts: accounts, downloads: downloads)
-                    } else {
-                        await model.refresh()
-                    }
-                },
-                playSong: { song in
-                    guard source == currentSource, model.source == source else {
-                        actionError = .song(song.track.title)
-                        return
-                    }
-                    player.play([song.track])
-                },
-                storedMixes: isCurrentSource ? model.storedMixes : nil,
-                releases: isCurrentSource ? model.releases : [],
-                followedArtistCount: isCurrentSource ? model.followedArtistCount : 0,
-                loadingMixID: isCurrentSource ? model.loadingMixID : nil,
-                openStoredMix: { mix in
-                    guard source == currentSource, model.source == source else { return }
-                    Task {
-                        do {
-                            if let result = try await model.openMix(mix), source == currentSource {
-                                router.show(result)
-                            }
-                        } catch {
-                            guard source == currentSource, !(error is CancellationError) else { return }
-                            actionError = .mix
+        HomeContent(
+            feed: isCurrentSource ? model.feed : nil,
+            isLoading: !isCurrentSource || model.isLoading,
+            hasError: isCurrentSource && model.hasError,
+            clock: clock,
+            refresh: {
+                guard source == currentSource, model.source == source else { return }
+                // Offline, a pull looks for the server again; Home loads by itself once it answers.
+                if isOffline {
+                    await OfflinePages.lookForServer(accounts: accounts, downloads: downloads)
+                } else {
+                    await model.refresh()
+                }
+            },
+            playSong: { song in
+                guard source == currentSource, model.source == source else {
+                    actionError = .song(song.track.title)
+                    return
+                }
+                player.play([song.track])
+            },
+            storedMixes: isCurrentSource ? model.storedMixes : nil,
+            releases: isCurrentSource ? model.releases : [],
+            followedArtistCount: isCurrentSource ? model.followedArtistCount : 0,
+            loadingMixID: isCurrentSource ? model.loadingMixID : nil,
+            openStoredMix: { mix in
+                guard source == currentSource, model.source == source else { return }
+                Task {
+                    do {
+                        if let result = try await model.openMix(mix), source == currentSource {
+                            router.show(result)
                         }
+                    } catch {
+                        guard source == currentSource, !(error is CancellationError) else { return }
+                        actionError = .mix
                     }
-                },
-                playStoredMix: { mix in
-                    guard source == currentSource, model.source == source else { return }
-                    // Taken before the mix loads, so something else started meanwhile stays.
-                    let requestToken = player.beginPlaybackRequest()
-                    Task {
-                        do {
-                            if let result = try await model.openMix(mix, forPlaying: true), source == currentSource,
-                                player.playbackRequestToken == requestToken
-                            {
-                                let tracks = onPhone?.playable(result.tracks) ?? result.tracks
-                                guard !tracks.isEmpty else {
-                                    // A play button that did nothing read as a missed tap.
-                                    actionError = .nothingToPlay(isOffline: onPhone != nil)
-                                    return
-                                }
-                                player.play(
-                                    tracks, context: QueueContext(kind: .mix, id: result.id, title: result.title),
-                                    requestToken: requestToken)
+                }
+            },
+            playStoredMix: { mix in
+                guard source == currentSource, model.source == source else { return }
+                // Taken before the mix loads, so something else started meanwhile stays.
+                let requestToken = player.beginPlaybackRequest()
+                Task {
+                    do {
+                        if let result = try await model.openMix(mix, forPlaying: true), source == currentSource,
+                            player.playbackRequestToken == requestToken
+                        {
+                            let tracks = onPhone?.playable(result.tracks) ?? result.tracks
+                            guard !tracks.isEmpty else {
+                                // A play button that did nothing read as a missed tap.
+                                actionError = .nothingToPlay(isOffline: onPhone != nil)
+                                return
                             }
-                        } catch {
-                            guard source == currentSource, player.playbackRequestToken == requestToken,
-                                !(error is CancellationError)
-                            else { return }
-                            actionError = .mix
+                            player.play(
+                                tracks, context: QueueContext(kind: .mix, id: result.id, title: result.title),
+                                requestToken: requestToken)
                         }
+                    } catch {
+                        guard source == currentSource, player.playbackRequestToken == requestToken,
+                            !(error is CancellationError)
+                        else { return }
+                        actionError = .mix
                     }
-                },
-                openReleases: {
-                    guard source == currentSource, model.source == source else { return }
-                    router.show(AllstarrReleasesDestination(source: source, releases: model.releases))
-                },
-                playNow: isCurrentSource ? playNowCards(source: source, onPhone: onPhone, now: context.date) : [],
-                startCard: { card in
-                    guard source == currentSource, model.source == source else { return }
-                    starter.play(card, accounts: accounts, player: player, coordinator: playbackCoordinator) {
-                        actionError = .songs(card.context.title)
-                    }
-                },
-                failedSections: model.source == source ? model.failedSections : [],
-                loadingSections: isCurrentSource ? model.loadingSections : available,
-                order: order,
-                hidesSections: order.count < available.count,
-                emptySections: isCurrentSource && isOffline ? model.emptySections : [],
-                savedMixSongs: isCurrentSource && isOffline ? model.savedMixSongs : [:],
-                edit: { isEditing = true }
-            )
-            .environment(\.onPhoneIndex, onPhone)
-            .environment(starter)
-        }
+                }
+            },
+            openReleases: {
+                guard source == currentSource, model.source == source else { return }
+                router.show(AllstarrReleasesDestination(source: source, releases: model.releases))
+            },
+            playNow: isCurrentSource ? playNowCards(source: source, onPhone: onPhone, now: clock.day) : [],
+            startCard: { card in
+                guard source == currentSource, model.source == source else { return }
+                starter.play(card, accounts: accounts, player: player, coordinator: playbackCoordinator) {
+                    actionError = .songs(card.context.title)
+                }
+            },
+            failedSections: model.source == source ? model.failedSections : [],
+            loadingSections: isCurrentSource ? model.loadingSections : available,
+            order: order,
+            hidesSections: order.count < available.count,
+            emptySections: isCurrentSource && isOffline ? model.emptySections : [],
+            savedMixSongs: isCurrentSource && isOffline ? model.savedMixSongs : [:],
+            edit: { isEditing = true }
+        )
+        .environment(\.onPhoneIndex, onPhone)
+        .environment(starter)
+        .keepsTime(clock)
         .task(id: HomeLoad(source: source, isOffline: isOffline, sections: Set(order))) {
             await AccountResponseCache.shared.use(accounts)
             await SavedPages.use(accounts)
@@ -260,7 +260,7 @@ struct HomeContent: View {
     let feed: HomeFeed?
     let isLoading: Bool
     let hasError: Bool
-    let now: Date
+    let clock: HomeClock
     let refresh: @MainActor @Sendable () async -> Void
     let playSong: @MainActor (LibraryTrack) -> Void
     var showsSongContextMenus = true
@@ -315,7 +315,7 @@ struct HomeContent: View {
                 if hasSections {
                     HomeSections(
                         feed: shownFeed,
-                        now: now,
+                        clock: clock,
                         order: order,
                         playSong: playSong,
                         showsSongContextMenus: showsSongContextMenus,

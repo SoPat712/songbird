@@ -4,7 +4,7 @@ import SongbirdModels
 import SwiftUI
 
 struct HomeSkeleton: View {
-    let now: Date
+    let clock: HomeClock
     let section: HomeLoadingSection
     /// Offline with nothing saved for the section, the same shapes stand still: nothing is on its way.
     var isStill = false
@@ -55,8 +55,8 @@ struct HomeSkeleton: View {
             let standIns = widePage == nil ? Self.phone : Self.wide
             AnyView(
                 HomeSections(
-                    feed: standIns, now: now, order: [section], playSong: { _ in }, showsSongContextMenus: false,
-                    rowsOfPair: rowsOfPair, storedMixes: Self.mixes(at: now), slotOffset: firstSlot
+                    feed: standIns, clock: clock, order: [section], playSong: { _ in }, showsSongContextMenus: false,
+                    rowsOfPair: rowsOfPair, storedMixes: Self.mixes(at: clock.now), slotOffset: firstSlot
                 )
                 .redacted(reason: .placeholder))
         }
