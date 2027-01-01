@@ -1,4 +1,5 @@
 import DesignSystem
+import LyricsKit
 import Observation
 import PlaybackEngine
 import Player
@@ -329,8 +330,8 @@ private struct SearchAccountView: View {
             Button("Try Again") {
                 if let failedLyricAction {
                     lyricAction = LyricPlaybackAction(
-                        hit: failedLyricAction.hit, query: failedLyricAction.query,
-                        fromLine: failedLyricAction.fromLine
+                        hit: failedLyricAction.hit, version: failedLyricAction.version,
+                        query: failedLyricAction.query, fromLine: failedLyricAction.fromLine
                     )
                 } else {
                     pendingAction = failedAction
@@ -465,7 +466,7 @@ private struct SearchAccountView: View {
         actionRetryID += 1
     }
 
-    private func beginLyricPlayback(_ hit: LyricSearchHit, fromLine: Bool) {
+    private func beginLyricPlayback(_ hit: LyricSearchHit, version: LibraryTrack?, fromLine: Bool) {
         // From the Lyrics tab's own matches, or from the All tab's Lyrics section.
         let isListed =
             model.isLyrics
@@ -478,7 +479,7 @@ private struct SearchAccountView: View {
         failedAction = nil
         failedLyricAction = nil
         remember(.init(query: term))
-        lyricAction = LyricPlaybackAction(hit: hit, query: term, fromLine: fromLine)
+        lyricAction = LyricPlaybackAction(hit: hit, version: version, query: term, fromLine: fromLine)
     }
 
     /// Plays a song a lyrics service found like any streamed search result, from its matched line when the line was
@@ -529,12 +530,20 @@ private struct SearchAccountView: View {
         let requestToken = player.beginPlaybackRequest()
         do {
             guard let connection else { throw URLError(.notConnectedToInternet) }
-            let song = try await connection.musicLibrary.songDetail(id: action.hit.itemId).song
+            let song: LibraryTrack
+            var startMs = action.fromLine ? action.hit.startMs : nil
+            if let version = action.version {
+                song = version
+                // Another version can have the line somewhere else.
+                if startMs != nil { startMs = await lineStart(of: action.hit, in: version, connection) ?? startMs }
+            } else {
+                song = try await connection.musicLibrary.songDetail(id: action.hit.itemId).song
+            }
             try Task.checkCancellation()
             guard source == currentSource, lyricAction?.id == action.id, player.playbackRequestToken == requestToken
             else { return }
             player.playNow(song.track, context: QueueContext(kind: .search, title: action.query))
-            if action.fromLine, let startMs = action.hit.startMs, let entryID = player.queue.current?.id {
+            if let startMs, let entryID = player.queue.current?.id {
                 lyricSeek.start(
                     player: player, accounts: accounts, source: source,
                     entryID: entryID, seconds: max(0, Double(startMs) / 1_000)
@@ -547,6 +556,29 @@ private struct SearchAccountView: View {
             failedLyricAction = action
             showsActionError = true
         }
+    }
+
+    /// Where a lyric match's line is sung in another version of its song, by that version's own lyrics. Nil when they
+    /// don't have it, or aren't there within two seconds.
+    private func lineStart(
+        of hit: LyricSearchHit, in version: LibraryTrack, _ connection: MusicAccountConnection
+    ) async -> Int64? {
+        var unplaced = hit
+        unplaced.startMs = nil
+        unplaced.synced = nil
+        let library = connection.musicLibrary
+        let rich = accounts.currentCapabilities?.supports(.lyricsRich) == true
+        let lyrics = await withTaskGroup(of: Lyrics?.self) { group in
+            group.addTask { try? await library.lyrics(itemId: version.id, allstarrRich: rich) }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(2))
+                return nil
+            }
+            let first = await group.next()
+            group.cancelAll()
+            return first ?? nil
+        }
+        return LyricSearchLine.startMs(for: unplaced, in: lyrics)
     }
 
     private func perform(_ action: SearchRecent, requestID: Int) async {
@@ -672,6 +704,8 @@ private struct SearchPlaceRequest: Hashable {
 private struct LyricPlaybackAction: Hashable {
     let id = UUID()
     let hit: LyricSearchHit
+    /// What plays in place of the match's own song (`searchVersion`).
+    let version: LibraryTrack?
     let query: String
     let fromLine: Bool
 }

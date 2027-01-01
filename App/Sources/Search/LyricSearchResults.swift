@@ -551,12 +551,15 @@ struct LyricSearchRow: View {
     let hasResolvedLine: Bool
     /// Where the song plays from, before the artist, as a service's match has it: the rows share one list.
     var mark: AllstarrProvider? = nil
+    /// The version of the song that the row plays, where the search found a better one than the match itself.
+    var version: LibraryTrack? = nil
     let play: @MainActor (Bool) -> Void
     @Environment(\.pageMargin) private var pageMargin
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
 
     /// A tap plays from the matched line when the server says where it is sung, and from the start when it doesn't.
     private var playsFromLine: Bool { hit.startMs != nil }
+    private var song: LibraryTrack { version ?? hit.libraryTrack(artworkURL: artworkURL) }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -595,9 +598,9 @@ struct LyricSearchRow: View {
             }
             Button("From the Start") { play(false) }
         }
-        .modifier(LovedSongMark(song: hit.libraryTrack(artworkURL: artworkURL), gutterWidth: pageMargin))
+        .modifier(LovedSongMark(song: song, gutterWidth: pageMargin))
         // A song found by its lyrics swipes like every song row: Add to Queue and the rest.
-        .songSwipes(hit.libraryTrack(artworkURL: artworkURL), gutter: pageMargin)
+        .songSwipes(song, gutter: pageMargin)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))

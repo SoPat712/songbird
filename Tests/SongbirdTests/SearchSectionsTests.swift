@@ -210,6 +210,72 @@ struct SearchSectionsTests {
         )
     }
 
+    private func match(
+        _ title: String, by artist: String, id: String = "ext-upload-song-1", isExternal: Bool = true
+    ) -> LyricSearchHit {
+        LyricSearchHit(
+            itemId: id, title: title, artist: artist, album: nil, albumId: nil, isExternal: isExternal,
+            text: "And then we take the long way home", startMs: 67_000, endMs: nil, before: nil, after: nil,
+            highlights: [], score: 1, source: .init(id: "lrclib", name: "LRCLIB"))
+    }
+
+    private func streamed(_ title: String, by artist: String, id: String) -> SearchHit {
+        .song(LibraryTrack(track: PlayableTrack(id: id, title: title, artist: artist)))
+    }
+
+    /// The lyric answer can come before the server names its top result, and its card stood in that place for a
+    /// second: a tap meant for the song searched for played another upload of it.
+    @Test func aNameSearchKeepsItsTopFreeUntilTheServerNamesIt() {
+        let query = "take the long way"
+        let titled = match("Take the Long Way (feat. Guest)", by: "Singer")
+        let released = streamed("Take the Long Way", by: "Singer, Guest", id: "ext-deezer-song-1")
+        func lead(
+            _ line: LyricSearchHit, top: SearchHit? = nil, known: Bool = false, hits: [SearchHit] = [],
+            awaitsTop: Bool = true
+        ) -> SearchLead? {
+            searchLead(
+                query: query, top: top, titleIsKnown: known, lyrics: [line], awaitsLyrics: false, hits: hits,
+                awaitsTop: awaitsTop)
+        }
+        #expect(lead(titled, hits: [released]) == nil)
+        // Named: the same song, whether its guest stands in the title or beside the artist.
+        #expect(lead(titled, top: released, awaitsTop: false) == .result(released))
+        // The search ended without a top result: the match is the answer.
+        #expect(lead(titled, hits: [released], awaitsTop: false) == .lyric(titled))
+
+        // A line out of a song called something else shows at once, as nothing will take its place. A single named
+        // after the line changes nothing.
+        let other = match("Home", by: "Singer")
+        let single = SearchHit.album(AlbumSummary(id: "ext-deezer-album-1", title: "Take The Long Way", artist: "X"))
+        #expect(lead(other) == .lyric(other))
+        #expect(lead(other, hits: [streamed("Take the Long Way", by: "X", id: "ext-1"), single]) == .lyric(other))
+        // An album, an artist or a song of the library called that, or a title many sing, may still come up.
+        #expect(lead(other, hits: [single]) == nil)
+        #expect(lead(other, hits: [.artist(ArtistSummary(id: "artist", name: "Take the Long Way"))]) == nil)
+        #expect(lead(other, hits: [streamed("Take the Long Way", by: "X", id: "library")]) == nil)
+        #expect(lead(other, known: true) == nil)
+    }
+
+    /// A streamed song's lyrics are kept with the copy that was played, which can be anybody's upload.
+    @Test func aLyricMatchPlaysTheVersionTheSearchFound() {
+        let line = match("Take the Long Way (feat. Guest)", by: "Singer")
+        let released = streamed("Take the Long Way", by: "Singer, Guest", id: "ext-deezer-song-1")
+        let live = streamed("Take the Long Way (Live)", by: "Singer", id: "ext-deezer-song-2")
+        let cover = streamed("Take the Long Way", by: "Somebody Else", id: "ext-deezer-song-3")
+        #expect(searchVersion(of: line, top: released, hits: [cover])?.id == "ext-deezer-song-1")
+        #expect(searchVersion(of: line, top: nil, hits: [cover, live, released])?.id == "ext-deezer-song-1")
+        // Another artist's song or a live version isn't this one.
+        #expect(searchVersion(of: line, top: cover, hits: [live]) == nil)
+        #expect(
+            searchVersion(of: match("Take the Long Way feat. Guest (Live)", by: "Singer"), top: released, hits: [live])?
+                .id == "ext-deezer-song-2")
+        // The match is what the search puts first, or the listener's own file: it plays itself.
+        let first = streamed("Take the Long Way", by: "Singer", id: line.itemId)
+        #expect(searchVersion(of: line, top: nil, hits: [first, released]) == nil)
+        let own = match("Take the Long Way", by: "Singer", id: "library", isExternal: false)
+        #expect(searchVersion(of: own, top: released, hits: []) == nil)
+    }
+
     @Test func aTitleManyArtistsSingIsKnown() {
         func songs(_ count: Int, by artist: (Int) -> String) -> [SearchHit] {
             (0..<count).map { index in

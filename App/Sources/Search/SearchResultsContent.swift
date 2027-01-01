@@ -51,7 +51,8 @@ struct SearchResultsContent: View {
     /// The All tab's lyric answer is still on its way.
     var awaitsAllLyrics = false
     var lyricPlayingID: String?
-    var playLyric: @MainActor (LyricSearchHit, Bool) -> Void = { _, _ in }
+    /// Plays a lyric match, or the version of its song that the search found, from the line or from the start.
+    var playLyric: @MainActor (LyricSearchHit, LibraryTrack?, Bool) -> Void = { _, _, _ in }
     /// The Lyrics tab's second group: songs found by lyrics services.
     var serviceLyrics = ServiceLyricGroup()
     var isSearchingServices = false
@@ -112,11 +113,16 @@ struct SearchResultsContent: View {
         return searchLead(
             query: query, top: top, titleIsKnown: titleIsKnown,
             lyrics: supportsLyricsSearch ? allLyrics : [],
-            awaitsLyrics: supportsLyricsSearch && awaitsAllLyrics
+            awaitsLyrics: supportsLyricsSearch && awaitsAllLyrics, hits: displayHits, awaitsTop: awaitsTop
         )
     }
+    /// A top result may still be named: a server that ranks its own says nothing until enough services have answered.
+    private var awaitsTop: Bool { top == nil && (isLoading || !rankingIsOver) }
+    private var rankingIsOver: Bool { rankedSnapshot?.done == true || !isSearchingServices }
+    /// A lyric match that has to wait for the top result isn't on screen either.
+    private var waitsForTop: Bool { filter == .all && lead == nil && awaitsTop && !allLyrics.isEmpty }
     /// A top result that waits for the lyric answer isn't on screen yet, so it doesn't count.
-    private var hasResults: Bool { !hits.isEmpty || lead != nil || !allLyrics.isEmpty }
+    private var hasResults: Bool { !hits.isEmpty || lead != nil || (!allLyrics.isEmpty && !waitsForTop) }
     /// Nothing to show yet and something still being asked: the placeholder stands for all of it. It used to go
     /// when the library answered with nothing, and "Searching your services…" then stood alone at the top until
     /// the services' results pushed it to the bottom.
@@ -174,7 +180,7 @@ struct SearchResultsContent: View {
                         LyricSearchResults(
                             query: query, hits: lyricHits, artworkURLs: lyricArtworkURLs,
                             isLoading: isLoading, hasError: hasError, playingID: lyricPlayingID,
-                            play: playLyric, retry: retry, services: serviceLyrics,
+                            play: { playLyric($0, nil, $1) }, retry: retry, services: serviceLyrics,
                             libraryProvider: libraryProvider
                         )
                     } else {
@@ -288,12 +294,12 @@ struct SearchResultsContent: View {
             query: query, hits: hits, top: top, titleIsKnown: titleIsKnown, filter: filter,
             playingID: playingID,
             isInteracting: isTouchingResults || isScrollingResults, isAtTop: resultsAreAtTop,
-            isFinished: rankedSnapshot?.done == true || !isSearchingServices,
+            isFinished: rankingIsOver,
             showsEmpty: isOver && !hasError,
             provider: { provider(for: $0) }, open: open, openTop: openTop ?? open, play: play,
             seeAll: { filter = $0 },
             lyrics: filter == .all && supportsLyricsSearch ? allLyrics : [], lyricArtworkURLs: allLyricArtworkURLs,
-            awaitsLyrics: filter == .all && supportsLyricsSearch && awaitsAllLyrics,
+            awaitsLyrics: filter == .all && supportsLyricsSearch && awaitsAllLyrics, awaitsTop: awaitsTop,
             lyricPlayingID: lyricPlayingID, playLyric: playLyric,
             narrowing: narrowing, sources: shownResults?.sources ?? [:], names: names, isOver: isOver,
             listsWholePlace: placeAnswer != nil,
@@ -367,8 +373,10 @@ private struct RankedSearchRows: View {
     let lyricArtworkURLs: [String: URL]
     /// The lyric answer hasn't come yet; the top of the tab may wait for it (`searchLead`).
     let awaitsLyrics: Bool
+    /// A top result may still be named; a lyric match may wait for it.
+    let awaitsTop: Bool
     let lyricPlayingID: String?
-    let playLyric: @MainActor (LyricSearchHit, Bool) -> Void
+    let playLyric: @MainActor (LyricSearchHit, LibraryTrack?, Bool) -> Void
     let narrowing: SearchNarrowing
     let sources: [String: SearchResultSource]
     let names: SearchNameIndex
@@ -387,6 +395,7 @@ private struct RankedSearchRows: View {
     /// The Lyrics section as it stands; like the top result it changes only while the list rests at the top.
     @State private var shownLyrics: [LyricSearchHit]
     @State private var shownAwaitsLyrics: Bool
+    @State private var shownAwaitsTop: Bool
     /// Whether the Lyrics section stands below the songs, which it changes only then as well.
     @State private var shownTitleIsKnown: Bool
     @State private var freezesOrder = false
@@ -401,8 +410,8 @@ private struct RankedSearchRows: View {
         play: @escaping @MainActor (SearchHit) -> Void,
         seeAll: @escaping @MainActor (SearchFilter) -> Void,
         lyrics: [LyricSearchHit] = [], lyricArtworkURLs: [String: URL] = [:], awaitsLyrics: Bool = false,
-        lyricPlayingID: String? = nil,
-        playLyric: @escaping @MainActor (LyricSearchHit, Bool) -> Void = { _, _ in },
+        awaitsTop: Bool, lyricPlayingID: String? = nil,
+        playLyric: @escaping @MainActor (LyricSearchHit, LibraryTrack?, Bool) -> Void = { _, _, _ in },
         narrowing: SearchNarrowing, sources: [String: SearchResultSource], names: SearchNameIndex, isOver: Bool,
         listsWholePlace: Bool,
         searchEverywhere: @escaping @MainActor (String) -> Void
@@ -425,6 +434,7 @@ private struct RankedSearchRows: View {
         self.lyrics = lyrics
         self.lyricArtworkURLs = lyricArtworkURLs
         self.awaitsLyrics = awaitsLyrics
+        self.awaitsTop = awaitsTop
         self.lyricPlayingID = lyricPlayingID
         self.playLyric = playLyric
         self.narrowing = narrowing
@@ -437,6 +447,7 @@ private struct RankedSearchRows: View {
         _shownTop = State(initialValue: top)
         _shownLyrics = State(initialValue: lyrics)
         _shownAwaitsLyrics = State(initialValue: awaitsLyrics)
+        _shownAwaitsTop = State(initialValue: awaitsTop)
         _shownTitleIsKnown = State(initialValue: titleIsKnown)
         _freezesOrder = State(initialValue: isInteracting || !isAtTop)
     }
@@ -476,7 +487,7 @@ private struct RankedSearchRows: View {
                     listing == nil
                     ? searchLead(
                         query: query, top: shownTop, titleIsKnown: shownTitleIsKnown, lyrics: shownLyrics,
-                        awaitsLyrics: shownAwaitsLyrics)
+                        awaitsLyrics: shownAwaitsLyrics, hits: shown, awaitsTop: shownAwaitsTop)
                     : nil
                 if let top = lead?.result {
                     SearchTopResult(
@@ -490,12 +501,13 @@ private struct RankedSearchRows: View {
                     .transition(.opacity)
                 } else if let line = lead?.lyric {
                     // The song whose lyrics hold the typed line leads, as it does on the Lyrics tab.
+                    let version = searchVersion(of: line, top: shownTop, hits: shown)
                     LyricSearchBestMatch(
                         hit: line, artworkURL: lyricArtworkURLs[line.id],
                         isPreparingPlayback: lyricPlayingID == line.id,
-                        play: { playLyric(line, $0) }
+                        play: { playLyric(line, version, $0) }
                     )
-                    .songSwipes(line.libraryTrack(artworkURL: lyricArtworkURLs[line.id]))
+                    .songSwipes(version ?? line.libraryTrack(artworkURL: lyricArtworkURLs[line.id]))
                     .padding(.horizontal, pageMargin)
                     .padding(.top, 6)
                     .padding(.bottom, 4)
@@ -504,7 +516,10 @@ private struct RankedSearchRows: View {
                 }
                 // A typed line's song, with the line: the answer when the words aren't in any name.
                 // See all opens the Lyrics tab, which also asks the lyrics services.
-                let listedLyrics = (listing?.lyrics ?? shownLyrics).filter { $0.id != lead?.lyric?.id }
+                // While a lyric match waits for the top result there is no section either: it would stand in its place.
+                let waitsForTop = listing == nil && lead == nil && shownAwaitsTop
+                let listedLyrics =
+                    waitsForTop ? [] : (listing?.lyrics ?? shownLyrics).filter { $0.id != lead?.lyric?.id }
                 if !shownTitleIsKnown { lyricsSection(listedLyrics) }
                 // Each section takes the placeholder's place a moment after the one above it.
                 let songColumns = widePage?.searchSongColumns(at: dynamicTypeSize) ?? 1
@@ -602,6 +617,7 @@ private struct RankedSearchRows: View {
         .onChange(of: top) { applyOrder() }
         .onChange(of: lyrics) { applyOrder() }
         .onChange(of: awaitsLyrics) { applyOrder() }
+        .onChange(of: awaitsTop) { applyOrder() }
         .onChange(of: titleIsKnown) { applyOrder() }
         .onChange(of: isInteracting, initial: true) { _, interacting in
             if interacting { freezesOrder = true }
@@ -630,9 +646,10 @@ private struct RankedSearchRows: View {
                 .revealSlot(1)
                 .transition(.opacity)
             ForEach(hits) { hit in
+                let version = searchVersion(of: hit, top: shownTop, hits: shown)
                 LyricSearchRow(
-                    hit: hit, artworkURL: lyricArtworkURLs[hit.id], hasResolvedLine: true,
-                    play: { playLyric(hit, $0) }
+                    hit: hit, artworkURL: lyricArtworkURLs[hit.id], hasResolvedLine: true, version: version,
+                    play: { playLyric(hit, version, $0) }
                 )
                 .disabled(lyricPlayingID == hit.id)
                 .padding(.horizontal, pageMargin)
@@ -682,6 +699,7 @@ private struct RankedSearchRows: View {
         if !freezesOrder && !isInteracting && isAtTop {
             shownTop = top
             shownTitleIsKnown = titleIsKnown
+            shownAwaitsTop = awaitsTop
             // The lyric answer comes a moment after the first results; its section, or its song at the top, eases in.
             if shownLyrics != lyrics || shownAwaitsLyrics != awaitsLyrics {
                 withAnimation(reduceMotion ? nil : SongbirdMotion.small) {
