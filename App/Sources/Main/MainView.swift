@@ -1198,7 +1198,7 @@ private struct SidebarProfileRow: View {
 
     var body: some View {
         let name = accounts.currentAccount?.userName
-        Button(action: action) {
+        AccountButton(action: action) {
             HStack(spacing: SidebarEdge.iconSpacing) {
                 InitialAvatar(
                     name: name ?? "?",
@@ -1216,10 +1216,6 @@ private struct SidebarProfileRow: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, edge.leading - SidebarEdge.capsule)
-        .accessibilityLabel("Account, \(name ?? String(localized: "Accounts"))")
-        .task(id: accounts.currentAccountId) {
-            if let id = accounts.currentAccountId { await accounts.loadUserImage(for: id) }
-        }
     }
 }
 
