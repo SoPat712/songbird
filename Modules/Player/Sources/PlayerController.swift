@@ -945,6 +945,44 @@ public final class PlayerController {
         scheduleQueueSave()
     }
 
+    /// Names all of a song's artists wherever the player shows it, once the song's own answer named more than the list
+    /// it was played from.
+    public func credit(_ artists: [TrackArtist], to songID: String) {
+        guard artists.count > 1 else { return }
+        if let track = currentTrack, track.id == songID {
+            let credited = track.crediting(artists)
+            if credited != track {
+                currentTrack = credited
+                updateSystemControls()
+            }
+        }
+        guard queueRestoreId == nil else { return }
+        let before = queue
+        queue.credit(artists, to: songID)
+        for index in contextTracks.indices where contextTracks[index].id == songID {
+            contextTracks[index] = contextTracks[index].crediting(artists)
+        }
+        if let next = preloadedNext, next.id == songID {
+            // The prepared audio is still the same recording; it stays the next song's.
+            preloadedNext = next.crediting(artists)
+        }
+        guard queue != before else { return }
+        queueStructureDirty = true
+        scheduleQueueSave()
+    }
+
+    /// The song as the engine holds it, with the artists the queue knows by now: the engine keeps the song as it was
+    /// loaded.
+    private func withQueuedArtists(_ track: PlayableTrack) -> PlayableTrack {
+        guard let queued = queue.current?.track, queued.id == track.id || queued.id == replacedTrackIDs[track.id],
+            queued.artist != track.artist || queued.artists != track.artists
+        else { return track }
+        var track = track
+        track.artist = queued.artist
+        track.artists = queued.artists
+        return track
+    }
+
     /// The cover the song's own newest answer named comes first, then the newest version of the one it holds: Tick
     /// Tock, by then a library song, played with the picture address it had as a streamed one while its album and
     /// Song details showed the album's.
@@ -2032,7 +2070,7 @@ public final class PlayerController {
 
     private func mirror(status: PlaybackStatus, track: PlayableTrack?, position: TimeInterval, duration: TimeInterval?)
     {
-        let track = track.map(withNewestCover)
+        let track = track.map(withNewestCover).map(withQueuedArtists)
         let onDevice = engineLoaded && remoteTarget == nil
         let crossfade = onDevice ? audio.crossfade : nil
         if self.crossfade != crossfade { self.crossfade = crossfade }

@@ -540,11 +540,22 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     /// Gives every occurrence, the playing one and those played included, the cover address `newest` returns for
     /// its song, after a cover changed on the server (`CoverVersions`).
     public mutating func replaceArtwork(_ newest: (PlayableTrack) -> URL?) {
+        replaceEverywhere { track in
+            var track = track
+            track.artworkURL = newest(track)
+            return track
+        }
+    }
+
+    /// Gives every occurrence of a song, the playing one and those played included, all of its artists.
+    public mutating func credit(_ artists: [TrackArtist], to songID: String) {
+        replaceEverywhere { $0.id == songID ? $0.crediting(artists) : $0 }
+    }
+
+    private mutating func replaceEverywhere(_ change: (PlayableTrack) -> PlayableTrack) {
         func replaced(_ entry: QueueEntry) -> QueueEntry {
-            let url = newest(entry.track)
-            guard url != entry.track.artworkURL else { return entry }
-            var track = entry.track
-            track.artworkURL = url
+            let track = change(entry.track)
+            guard track != entry.track else { return entry }
             return QueueEntry(id: entry.id, track: track, origin: entry.origin)
         }
         func replace(in entries: inout [QueueEntry]) {

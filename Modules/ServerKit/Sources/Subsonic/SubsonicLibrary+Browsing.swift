@@ -168,7 +168,8 @@ extension SubsonicLibrary {
             duration: mapped.track.duration, bitrate: mapped.track.bitrate,
             fileSize: song.size.flatMap { Int64(exactly: $0) },
             channels: song.channelCount, loudness: mapped.track.trackGain.map(SongDetail.Loudness.gain),
-            dateAdded: song.created?.known, isrc: song.isrc?.first
+            dateAdded: song.created?.known, isrc: song.isrc?.first,
+            artists: (mapped.track.artists ?? []).map { ArtistSummary(id: $0.id, name: $0.name) }
         )
     }
 
