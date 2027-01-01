@@ -56,10 +56,11 @@ struct PlaylistSongAddsTests {
 
     @Test func takenBackWhileItIsBeingAddedItGoesOutAfterwards() async {
         let adds = adds()
-        server.delays = ["a": 30]
+        server.held = ["a"]
         adds.tap(song("a"))
-        try? await Task.sleep(for: .milliseconds(10))
+        await server.receives("add a")
         adds.tap(song("a"))
+        server.held = []
         await adds.settle()
         #expect(server.log == ["add a", "remove a"])
         #expect(server.songs.isEmpty && adds.mark(for: "a") == .canAdd)
@@ -85,12 +86,13 @@ struct PlaylistSongAddsTests {
     /// Taken back and wanted again while the first try was failing: the second one counts.
     @Test func tappedAgainDuringAFailureItIsSentAgain() async {
         let adds = adds()
-        server.delays = ["a": 30]
+        server.held = ["a"]
         server.refusals = ["a": 1]
         adds.tap(song("a"))
-        try? await Task.sleep(for: .milliseconds(10))
+        await server.receives("add a")
         adds.tap(song("a"))
         adds.tap(song("a"))
+        server.held = []
         await adds.settle()
         #expect(server.songs == ["a"] && adds.mark(for: "a") == .added)
     }
@@ -188,6 +190,8 @@ private final class ListServer {
     var log: [String] = []
     /// Milliseconds.
     var delays: [String: Int] = [:]
+    /// Songs that get no answer yet.
+    var held: Set<String> = []
     var refused: Set<String> = []
     /// How many times a song is refused before it is taken.
     var refusals: [String: Int] = [:]
@@ -203,12 +207,17 @@ private final class ListServer {
         try await answer("remove \(id)", id: id) { songs.removeAll { $0 == id } }
     }
 
+    func receives(_ request: String) async {
+        while !log.contains(request) { await Task.yield() }
+    }
+
     private func answer(_ request: String, id: String, change: () -> Void) async throws {
         running += 1
         defer { running -= 1 }
         mostAtOnce = max(mostAtOnce, running)
         log.append(request)
         if let delay = delays[id] { try await Task.sleep(for: .milliseconds(delay)) }
+        while held.contains(id) { try await Task.sleep(for: .milliseconds(1)) }
         if let left = refusals[id], left > 0 {
             refusals[id] = left - 1
             throw URLError(.badServerResponse)
