@@ -174,8 +174,12 @@ struct ListeningRecapContent: View {
         }
     }
 
-    /// A card says a few short things: on a wide page two stand beside each other.
-    private var usesColumns: Bool { widePage != nil && !dynamicTypeSize.isAccessibilitySize }
+    /// A card says a few short things: on a wide page two stand beside each other. In a small window or beside an open
+    /// sidebar a song's name got so little of its card that it broke after every other letter.
+    private var usesColumns: Bool {
+        guard let widePage, !dynamicTypeSize.isAccessibilitySize else { return false }
+        return widePage.contentWidth >= 720
+    }
 
     @ViewBuilder
     private func cards(_ stats: ListeningStats) -> some View {
