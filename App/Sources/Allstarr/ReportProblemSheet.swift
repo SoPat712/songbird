@@ -153,8 +153,10 @@ private struct ReportProblemContent: View {
                                 .accessibilityLabel(AllstarrPresentation.reportKindTitle(option))
                                 .accessibilityAddTraits(kind == option ? .isSelected : [])
                                 if option != .other {
-                                    Divider()
-                                        .overlay(palette.primaryText.opacity(0.15))
+                                    // A `Divider` draws a color of its own under any overlay, here almost white.
+                                    Rectangle()
+                                        .fill(palette.primaryText.opacity(0.15))
+                                        .frame(height: 1)
                                         .padding(.leading, 16)
                                         .accessibilityHidden(true)
                                 }
