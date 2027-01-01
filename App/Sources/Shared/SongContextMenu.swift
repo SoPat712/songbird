@@ -172,7 +172,7 @@ private struct SongContextMenuModifier: ViewModifier {
                         case .playlist:
                             AddToPlaylistSheet(songs: [currentSong])
                         case .details:
-                            SongDetailsSheet(song: currentSong)
+                            SongDetailsSheet(song: currentSong, style: heldMenusAreDark ? .nowPlaying : .app)
                         case .playFrom:
                             AllstarrFixSheet(track: currentSong.track, destination: .playFrom)
                         case .wrongSong:
