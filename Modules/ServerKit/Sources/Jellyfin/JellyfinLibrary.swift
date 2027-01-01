@@ -163,7 +163,7 @@ public struct JellyfinLibrary: Sendable {
             id: id,
             title: item.name ?? "",
             // The song's own artists, so compilation tracks don't all read "Various Artists".
-            artist: Self.artistLine(item.artists ?? []) ?? item.albumArtist ?? "",
+            artist: TrackArtist.line(item.artists ?? []) ?? item.albumArtist ?? "",
             artistId: item.artistItems?.first?.id ?? item.albumArtists?.first?.id,
             artists: TrackArtist.several((item.artistItems ?? []).map { ($0.id, $0.name) }),
             album: item.album,
@@ -176,7 +176,7 @@ public struct JellyfinLibrary: Sendable {
             albumGain: albumGain,
             container: Self.container(source?.container) ?? Self.container(item.container),
             bitrate: source?.bitrate.map(Int.init)
-        )
+        ).crediting((item.artistItems ?? []).map { TrackArtist(id: $0.id ?? "", name: $0.name ?? "") })
     }
 
     /// Resolves missing album loudness metadata, sharing requests and cached results per connection.
@@ -354,14 +354,6 @@ public struct JellyfinLibrary: Sendable {
                 + [item.albumArtist, item.artists?.first].compactMap { $0 }
             return names.contains { $0.caseInsensitiveCompare(artistName) == .orderedSame }
         }.prefix(10).map { try albumSummary(from: $0) }
-    }
-
-    /// "Juno Reyes & Ada Mirren", "A, B & C", as the queue and Now Playing designs show.
-    static func artistLine(_ names: [String]) -> String? {
-        let names = names.filter { !$0.isEmpty }
-        guard let last = names.last else { return nil }
-        guard names.count > 1 else { return last }
-        return names.dropLast().joined(separator: ", ") + " & " + last
     }
 
     private enum LibraryError: Error {

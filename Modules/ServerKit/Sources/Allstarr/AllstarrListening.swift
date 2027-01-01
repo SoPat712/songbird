@@ -111,10 +111,11 @@ struct ListeningItemAnswer: Decodable, Sendable {
             artist = nested.text("name")
             artistId = artistId ?? Self.openableID(in: nested) ?? Self.unlessServerID(nested.text("id", "artistId"))
         }
-        // The song rows credit every artist beside the one string the row is worded with (`artist`, the artist the
-        // plays were counted under); the first credit is the one its page opens.
+        // `artist` is who the plays were counted under, often only the first of several. The song rows credit every
+        // artist beside it; the first credit is the one its page opens.
         if let credited = fields.list(Reference.self, "artists"), !credited.isEmpty {
-            artist = artist ?? credited.map(\.name).joined(separator: ", ")
+            let names = credited.map(\.name)
+            artist = artist.map { TrackArtist.line($0, naming: names) } ?? TrackArtist.line(names)
             artistId = artistId ?? credited.first?.id
         }
         album = fields.text("album", "albumTitle")

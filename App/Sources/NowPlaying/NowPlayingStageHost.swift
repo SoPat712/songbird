@@ -281,6 +281,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private var hiddenPaneTask: Task<Void, Never>?
     /// The lyrics or Up next are fading out to be laid out for the page's other side.
     private var paneTurnID: UUID?
+    private var paneTradeID: UUID?
 
     /// Everything below, moved as one while the listener arranges it.
     private let page = NowPlayingStageRootView()
@@ -292,6 +293,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private let buttonsSurface = UIView()
     private let paneWindow = NowPlayingPassthroughView()
     private let paneMask = NowPlayingPaneMask()
+    // The panes' own places are their surfaces'; what carries those only moves while the two trade places.
+    private let lyricsDepth = NowPlayingPassthroughView()
+    private let queueSlide = NowPlayingPassthroughView()
     private let lyricsSurface = UIView()
     private let queueSurface = UIView()
     private let followSurface = NowPlayingPassthroughView()
@@ -306,6 +310,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private static let spring: TimeInterval = 0.5
     /// For the pieces that go first when the cover and the lyrics trade places.
     private static let leadingSpring: TimeInterval = 0.36
+    private static let paneSpring: TimeInterval = 0.42
     private static let buttonsSize = CGSize(width: NowPlayingStageGeometry.actionsWidth, height: 44)
 
     fileprivate static func host() -> UIHostingController<AnyView> {
@@ -337,8 +342,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         ] {
             page.addSubview(surface)
         }
-        paneWindow.addSubview(lyricsSurface)
-        paneWindow.addSubview(queueSurface)
+        for (carrier, surface) in [(lyricsDepth, lyricsSurface), (queueSlide, queueSurface)] {
+            paneWindow.addSubview(carrier)
+            carrier.addSubview(surface)
+        }
         for (host, surface) in [
             (lyrics, lyricsSurface), (queue, queueSurface), (nameBelow, nameBelowSurface),
             (nameBeside, nameBesideSurface), (buttons, buttonsSurface), (cover, coverSurface),
@@ -631,6 +638,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         if movesBar || old.isTurned != new.isTurned || (old.showsQueue && !new.showsQueue) { handAll() }
         if moves { setMoving(true) }
         if rotates, !new.reduceMotion { turnPane() }
+        let paneBefore = placement?.pane
         // The pane that comes into sight is there at its right size before it does.
         if old.showsQueue != new.showsQueue { layOutPane(new, isQueue: new.showsQueue, keepsHeight: false) }
         layOut(new, growingOnly: moves && !rotates, isMoving: moves, nameWaits: moves && !rotates)
@@ -645,11 +653,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         } else if old.isTurned != new.isTurned {
             settle(controls, to: rest(new).controls)
         }
-        if old.showsQueue != new.showsQueue {
-            UIView.animate(withDuration: 0.22, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
-                self.applyPane(new)
-            }
-        }
+        if old.showsQueue != new.showsQueue { tradePanes(new, from: paneBefore) }
         refreshInteraction()
     }
 
@@ -660,6 +664,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         page.bounds = CGRect(origin: .zero, size: view.bounds.size)
         pageFrame.frame = page.bounds.insetBy(dx: -12, dy: 0)
         paneWindow.frame = page.bounds
+        for carrier in [lyricsDepth, queueSlide] {
+            carrier.bounds = page.bounds
+            carrier.center = CGPoint(x: page.bounds.midX, y: page.bounds.midY)
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -1058,6 +1066,49 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         lyricsSurface.alpha = state.showsQueue ? 0 : 1
         queueSurface.alpha = state.showsQueue ? 1 : 0
         followSurface.alpha = state.showsQueue ? 0 : 1
+    }
+
+    /// Up next slides up from under the pane and back down there, whatever it takes the place of, and the lyrics sink
+    /// back behind it. Out of sight both lie in place again: the next song's card takes its part of the colors behind
+    /// it from where it was laid out.
+    private func tradePanes(_ state: NowPlayingStageState, from paneBefore: CGRect?) {
+        guard paneTurnID == nil else { return }
+        let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
+        guard !state.reduceMotion else {
+            UIView.animate(withDuration: 0.22, delay: 0, options: options) { self.applyPane(state) }
+            return
+        }
+        let id = UUID()
+        paneTradeID = id
+        let pane = rest(state).pane
+        let under = CATransform3DMakeTranslation(0, (state.showsQueue ? paneBefore ?? pane : pane).height, 0)
+        let sunk = sunkLyrics(in: pane)
+        func isOutOfSight(_ surface: UIView) -> Bool { (surface.layer.presentation() ?? surface.layer).opacity < 0.01 }
+        UIView.performWithoutAnimation {
+            if state.showsQueue, isOutOfSight(queueSurface) { queueSlide.layer.transform = under }
+            if !state.showsQueue, isOutOfSight(lyricsSurface) { lyricsDepth.layer.transform = sunk }
+        }
+        UIView.animate(
+            springDuration: Self.paneSpring, bounce: 0, initialSpringVelocity: 0, delay: 0, options: options
+        ) {
+            self.applyPane(state)
+            self.queueSlide.layer.transform = state.showsQueue ? CATransform3DIdentity : under
+            self.lyricsDepth.layer.transform = state.showsQueue ? sunk : CATransform3DIdentity
+        } completion: { [weak self] _ in
+            guard let self, paneTradeID == id else { return }
+            UIView.performWithoutAnimation {
+                self.queueSlide.layer.transform = CATransform3DIdentity
+                self.lyricsDepth.layer.transform = CATransform3DIdentity
+            }
+        }
+    }
+
+    /// A little smaller, around a point in the lyrics' upper part, where the line being sung is.
+    private func sunkLyrics(in pane: CGRect) -> CATransform3D {
+        let point = CGPoint(
+            x: pane.midX - page.bounds.midX, y: pane.minY + pane.height * 0.3 - page.bounds.midY)
+        let away = CATransform3DMakeTranslation(point.x, point.y, 0)
+        return CATransform3DTranslate(CATransform3DScale(away, 0.93, 0.93, 1), -point.x, -point.y, 0)
     }
 
     private func fadeNames(_ placement: NowPlayingStagePlacement) {
@@ -1580,8 +1631,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         // The spring's own end has nothing left to do: letting go starts another.
         motionID = UUID()
         for surface in [
-            coverSurface, nameBelowSurface, nameBesideSurface, buttonsSurface, paneWindow, lyricsSurface, queueSurface,
-            followSurface, controls.surface, smallButtons.surface, divider, bar,
+            coverSurface, nameBelowSurface, nameBesideSurface, buttonsSurface, paneWindow, lyricsDepth, queueSlide,
+            lyricsSurface, queueSurface, followSurface, controls.surface, smallButtons.surface, divider, bar,
         ] { surface.layer.removeAllAnimations() }
         paneMask.stop()
         return caught
