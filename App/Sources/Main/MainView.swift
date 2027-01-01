@@ -1253,10 +1253,13 @@ private struct CoverRefresh: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var askedAt: ContinuousClock.Instant?
 
-    /// The playing song's id when its cover should be asked for: it has none, or the address it holds names an item
-    /// that is neither the song nor its album, which is what a song that became a library copy keeps from before.
+    /// The playing song's id when its own answer may know more than the list it came from. It has no cover, or the
+    /// address it holds names an item that is neither the song nor its album, which is what a song that became a
+    /// library copy keeps from before. Or it is a streamed song by one artist: some services name a song's guests only
+    /// when they are asked for that song.
     private var songToAskFor: String? {
         guard let track = player.currentTrack else { return nil }
+        if track.id.hasPrefix("ext-"), track.artists == nil { return track.id }
         guard let url = track.artworkURL else { return track.id }
         guard let item = CoverVersions.item(in: url) else { return nil }
         return item == track.id || item == track.albumId ? nil : track.id
@@ -1272,11 +1275,13 @@ private struct CoverRefresh: View {
                 player.refreshArtwork()
             }
             // A song that plays without a cover, or with one that is neither its own nor its album's, is asked for
-            // by its id: the answer names the cover the song has now, and the player takes it (`CoverVersions`).
+            // by its id: the answer names the cover the song has now, and the player takes it (`CoverVersions`). The
+            // answer's artists go into the line of the small player, the Lock Screen and the car.
             .task(id: songToAskFor) {
                 guard let id = songToAskFor, let library = accounts.currentMusicConnection?.musicLibrary else { return }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                _ = try? await library.songDetail(id: id)
+                guard let detail = try? await library.songDetail(id: id), !Task.isCancelled else { return }
+                player.credit(detail.trackArtists, to: id)
             }
             // Back in the app, the playing song is asked for again, at most once a minute: its answer names
             // its cover's newest version, which the player and every page then show.

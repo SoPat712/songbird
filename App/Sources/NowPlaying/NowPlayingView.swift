@@ -2120,6 +2120,7 @@ struct NowPlayingView: View {
         guard !Task.isCancelled, activeRequest == request else { return }
         if let loaded {
             loadedDetail = NowPlayingSongDetail(trackID: trackID, source: request.source, detail: loaded)
+            player.credit(loaded.trackArtists, to: trackID)
         }
         detailIsLoading = false
     }
@@ -2139,6 +2140,7 @@ struct NowPlayingView: View {
             let loaded = try? await library.songDetail(id: trackID), !Task.isCancelled
         {
             upcomingDetail = NowPlayingSongDetail(trackID: trackID, source: upcoming.source, detail: loaded)
+            player.credit(loaded.trackArtists, to: trackID)
         }
         guard let albumID = upcoming.albumID, albumCountsSource == upcoming.source, albumCounts[albumID] == nil,
             let count = (try? await library.album(id: albumID))?.songCount, count > 0, !Task.isCancelled

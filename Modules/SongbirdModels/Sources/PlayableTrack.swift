@@ -81,6 +81,19 @@ public struct PlayableTrack: Identifiable, Hashable, Sendable, Codable {
         return isCredited(other.mainArtist) || other.isCredited(mainArtist)
     }
 
+    /// The song with every one of `credits` in its artist line. A list's answer can name fewer artists than the song's
+    /// own does.
+    public func crediting(_ credits: [TrackArtist]) -> PlayableTrack {
+        let credits = credits.filter { !$0.name.isEmpty }
+        guard credits.count > 1 else { return self }
+        var song = self
+        song.artist = TrackArtist.line(artist, naming: credits.map(\.name))
+        if let several = TrackArtist.several(credits.map { ($0.id, $0.name) }), several.count > artists?.count ?? 0 {
+            song.artists = several
+        }
+        return song
+    }
+
     private var mainArtist: String { artists?.first?.name ?? artist }
 
     private func isCredited(_ name: String) -> Bool {
@@ -104,6 +117,33 @@ public struct TrackArtist: Hashable, Sendable, Codable {
     public init(id: String, name: String) {
         self.id = id
         self.name = name
+    }
+
+    /// "Juno Reyes & Ada Mirren", "A, B & C".
+    public static func line(_ names: [String]) -> String? {
+        let names = names.filter { !$0.isEmpty }
+        guard names.count > 1, let last = names.last else { return names.first }
+        return names.dropLast().joined(separator: ", ") + " & " + last
+    }
+
+    /// `line` as it is when it already names all of several artists, else one that does.
+    public static func line(_ line: String, naming names: [String]) -> String {
+        guard names.count > 1, !names.allSatisfy({ isNamed($0, in: line) }) else { return line }
+        var seen: Set<String> = []
+        return Self.line(names.filter { seen.insert(spaced($0)).inserted }) ?? line
+    }
+
+    /// Whole words only: Ye isn't named by "Kanye West".
+    private static func isNamed(_ name: String, in line: String) -> Bool {
+        let words = spaced(name)
+        guard words.contains(where: { $0 != " " }) else { return line.contains(name) }
+        return spaced(line).contains(words)
+    }
+
+    /// " jay z kanye west " for "JAY-Z & Kanye West".
+    private static func spaced(_ text: String) -> String {
+        let plain = text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        return " " + plain.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ") + " "
     }
 
     /// The artists a song's menu offers one by one; nil when there are fewer than two whose page can be opened.

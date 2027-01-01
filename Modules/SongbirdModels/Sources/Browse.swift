@@ -394,6 +394,9 @@ public struct SongDetail: Hashable, Sendable {
     /// Every artist the song is credited to, in the server's order; empty when the server doesn't list them.
     public var artists: [ArtistSummary]
 
+    /// The same artists as a song in the player carries them.
+    public var trackArtists: [TrackArtist] { artists.map { TrackArtist(id: $0.id, name: $0.name) } }
+
     /// Creates song metadata, leaving unavailable detail fields empty.
     public init(
         song: LibraryTrack, albumTitle: String?, year: Int?, quality: AudioQuality, lastPlayed: Date?,
