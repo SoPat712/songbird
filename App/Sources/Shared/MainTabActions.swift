@@ -5,6 +5,7 @@ import SwiftUI
 /// The shared route, support and You sheet actions on the main tabs.
 struct MainTabActions: View {
     let showYou: @MainActor () -> Void
+    let approveDevice: @MainActor () -> Void
     @Environment(AccountManager.self) private var accounts
     @State private var showsSupport = false
 
@@ -23,7 +24,7 @@ struct MainTabActions: View {
             }
             .accessibilityLabel("Support Songbird")
 
-            AccountButton(action: showYou) {
+            AccountButton(action: showYou, approve: approveDevice) {
                 InitialAvatar(
                     name: accounts.currentAccount?.userName ?? "?",
                     imageURL: accounts.currentAccountId.flatMap { accounts.userImageURL(for: $0) },

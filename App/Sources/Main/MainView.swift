@@ -23,6 +23,7 @@ struct MainView: View {
     /// The page the player opens on when a button asked for one.
     @State private var nowPlayingMode: NowPlayingMode?
     @State private var showsYou = false
+    @State private var approvesDevice = false
     @State private var homeRouter = BrowseRouter()
     @State private var libraryRouter = BrowseRouter()
     @State private var searchRouter = BrowseRouter()
@@ -639,6 +640,7 @@ struct MainView: View {
                     HomeView(model: home)
                         .offlineContent(.home)
                         .toolbar { mainTabActions }
+                        .approvesDevices(isPresented: $approvesDevice)
                         .browseDestinations()
                 }
                 .environment(homeRouter)
@@ -885,7 +887,7 @@ struct MainView: View {
     @ToolbarContentBuilder
     private var mainTabActions: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            MainTabActions { showsYou = true }
+            MainTabActions(showYou: { showsYou = true }, approveDevice: { approvesDevice = true })
         }
         .sharedBackgroundVisibility(.hidden)
     }
@@ -1194,11 +1196,12 @@ private struct SidebarProfileRow: View {
     let accounts: AccountManager
     let edge: SidebarEdge
     let action: @MainActor () -> Void
+    @State private var approvesDevice = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let name = accounts.currentAccount?.userName
-        AccountButton(action: action) {
+        AccountButton(action: action, approve: { approvesDevice = true }) {
             HStack(spacing: SidebarEdge.iconSpacing) {
                 InitialAvatar(
                     name: name ?? "?",
@@ -1214,8 +1217,8 @@ private struct SidebarProfileRow: View {
             .contentShape(.capsule)
             .hoverEffect(.highlight)
         }
-        .buttonStyle(.plain)
         .padding(.horizontal, edge.leading - SidebarEdge.capsule)
+        .approvesDevices(isPresented: $approvesDevice)
     }
 }
 
