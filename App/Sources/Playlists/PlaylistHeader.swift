@@ -91,6 +91,8 @@ struct PlaylistActionChips<Chips: View, Last: View>: View {
     @ViewBuilder let last: Last
     @Environment(\.detailAlignment) private var alignment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var fit = PlaylistChipFit.whole
 
     var body: some View {
         // Less than the gaps between them: closer pieces of glass run into each other.
@@ -102,28 +104,46 @@ struct PlaylistActionChips<Chips: View, Last: View>: View {
                 }
                 .labelStyle(PlaylistChipLabelStyle(size: 14))
             } else {
-                ViewThatFits(in: .horizontal) {
-                    line(size: 14, spacing: 6, showsLast: true)
-                    line(size: 13, spacing: 5, showsLast: true)
-                    line(size: 14, spacing: 6, showsLast: false)
-                    line(size: 13, spacing: 5, showsLast: false)
-                }
+                line(fit).fixedSize()
             }
         }
+        // As wide as the page lets it be, whatever is in it: that is the room `fitting` goes by.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: alignment.frameAlignment)
+        .background { if !dynamicTypeSize.isAccessibilitySize { fitting } }
         .menuStyle(.button)
         .buttonStyle(.glass)
         .buttonBorderShape(.capsule)
         .tint(nil)
-        .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: fit)
+        .geometryGroup()
     }
 
-    private func line(size: CGFloat, spacing: CGFloat, showsLast: Bool) -> some View {
-        HStack(spacing: spacing) {
-            chips
-            if showsLast { last }
+    /// Finds the line that fits, and shows nothing. Shown itself, it built every chip anew when the sidebar made room for
+    /// one more: they were gone for a moment, and Sort sometimes stayed dimmed.
+    private var fitting: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(PlaylistChipFit.allCases, id: \.self) { fit in
+                line(fit).onAppear { self.fit = fit }
+            }
         }
-        .labelStyle(PlaylistChipLabelStyle(size: size))
+        .hidden()
     }
+
+    private func line(_ fit: PlaylistChipFit) -> some View {
+        HStack(spacing: fit.isSmall ? 5 : 6) {
+            chips
+            if fit.showsLast { last }
+        }
+        .labelStyle(PlaylistChipLabelStyle(size: fit.isSmall ? 13 : 14))
+    }
+}
+
+/// How much of the chips' line there is room for, in the order they are tried.
+private enum PlaylistChipFit: CaseIterable {
+    case whole, wholeSmall, withoutLast, withoutLastSmall
+
+    var isSmall: Bool { self == .wholeSmall || self == .withoutLastSmall }
+    var showsLast: Bool { self == .whole || self == .wholeSmall }
 }
 
 private struct PlaylistChipLabelStyle: LabelStyle {

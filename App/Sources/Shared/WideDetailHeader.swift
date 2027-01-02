@@ -85,6 +85,7 @@ struct WideDetailColumns<Side: View, Content: View>: View {
 /// under it stay in view.
 struct WideDetailTitle: View {
     let title: String
+    @Environment(\.widePage) private var widePage
     @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -98,6 +99,9 @@ struct WideDetailTitle: View {
         Text(title)
             .font(font.weight(.heavy))
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 4)
+            // While the sidebar moves, the title breaks into its new lines at once. They slid over each other on the way.
+            .transaction(value: widePage?.contentWidth) { $0.animation = nil }
+            .geometryGroup()
     }
 }
 
