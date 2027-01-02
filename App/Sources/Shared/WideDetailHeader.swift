@@ -65,7 +65,7 @@ struct WideDetailColumns<Side: View, Content: View>: View {
             HStack(spacing: 0) {
                 if showsSideColumn {
                     // It scrolls only where a low window can't hold it all.
-                    ScrollView { side }
+                    ScrollView { side.keepsWidePage(widePage) }
                         .scrollBounceBehavior(.basedOnSize)
                         .scrollIndicators(.hidden)
                         // The colors behind it end softly beside it, under the songs, and not at its edge.
@@ -75,6 +75,7 @@ struct WideDetailColumns<Side: View, Content: View>: View {
                 content
                     .songRowWidth(showsSideColumn ? widePage.sideListWidth : nil)
             }
+            .dissolves(between: showsSideColumn)
         } else {
             content
         }
