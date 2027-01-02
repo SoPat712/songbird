@@ -3409,6 +3409,7 @@ struct LyricsPresentation {
         var groups: [LyricsGroup] = []
         var groupIDs: [Int: Int] = [:]
         var sides = LyricsVoiceSides()
+        let hasSeveralSingers = LyricsVoiceSides.areSeveral(in: lyrics)
         var previousSinger: String?
 
         for (index, line) in lyrics.lines.enumerated() {
@@ -3424,10 +3425,11 @@ struct LyricsPresentation {
                 groupIDs[index] = groups[lastIndex].id
             } else {
                 let isTrailing = sides.isTrailing(for: line.singer)
-                let showsSinger = line.singer != nil && line.singer != previousSinger
+                let singer = LyricsVoiceSides.voice(line.singer)
+                let showsSinger = hasSeveralSingers && singer != nil && singer != previousSinger
                 groups.append(LyricsGroup(lead: row, isTrailing: isTrailing, showsSinger: showsSinger))
                 groupIDs[index] = index
-                previousSinger = line.singer
+                previousSinger = singer ?? previousSinger
             }
         }
         self.groups = groups
