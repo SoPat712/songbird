@@ -26,12 +26,12 @@ extension EnvironmentValues {
     /// the list's `editMode`: that is a binding, new with every update of the page, and each would redraw every row.
     @Entry var songListIsEdited = false
 
-    /// A list with the A–Z letters at its side. On a phone their touch area lies right beside the rows, so the rows' own
-    /// buttons stay out of it (`reachesIntoMargin`).
+    /// A list with the A–Z letters at its side. Their touch area begins right beside the rows, so the rows' own buttons
+    /// stay out of it (`reachesIntoMargin`).
     @Entry var songRowsAreBesideLetters = false
 
     /// What a row takes back of the space beside the symbol of its last button.
-    fileprivate var songRowOverhang: CGFloat { songRowsAreBesideLetters && widePage == nil ? 0 : 13 }
+    fileprivate var songRowOverhang: CGFloat { songRowsAreBesideLetters ? 0 : 13 }
 }
 
 private struct ReachesIntoMargin: ViewModifier {
