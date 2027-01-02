@@ -240,14 +240,16 @@ struct QueueButtons: View {
     /// A button with its symbol and its longest word at three quarters of their size.
     @ScaledMetric(relativeTo: .footnote) private var wordedWidth: CGFloat = 80
 
-    private var isStacked: Bool { dynamicTypeSize.isAccessibilitySize && !compact }
+    /// At accessibility sizes three words don't fit beside each other, and one above another they left no room for a
+    /// single song below. There the symbols say it alone.
+    private var showsWords: Bool { !dynamicTypeSize.isAccessibilitySize }
     private var showsAutoplay: Bool { accounts?.musicFeatures.showsRadio != false }
 
     /// What the row needs for the clock to fit in beside symbols and words. On the narrowest phones, and with the text
     /// one or two sizes up, the words stay and the symbols go. The width doesn't depend on which word Repeat shows, or
     /// the symbols would come and go with each tap on it.
     private var widthWithSymbols: CGFloat {
-        guard !earlierQueues.isEmpty, !hugsWords, !isStacked, !compact else { return 0 }
+        guard !earlierQueues.isEmpty, !hugsWords, showsWords, !compact else { return 0 }
         return (showsAutoplay ? 3 : 2) * (wordedWidth + 8) + 44
     }
 
@@ -256,37 +258,30 @@ struct QueueButtons: View {
             ViewThatFits(in: .horizontal) {
                 buttons(showsSymbols: true)
                     .frame(idealWidth: widthWithSymbols, maxWidth: .infinity, alignment: .leading)
-                buttons(showsSymbols: false)
+                if showsWords { buttons(showsSymbols: false) }
             }
         }
         .animation(reduceMotion ? SongbirdMotion.quickOut : SongbirdMotion.list, value: earlierQueues.isEmpty)
     }
 
     private func buttons(showsSymbols: Bool) -> some View {
-        let layout =
-            isStacked
-            ? AnyLayout(VStackLayout(spacing: 8))
-            : AnyLayout(HStackLayout(spacing: compact ? 0 : 8))
-        return layout {
-            // Stacked, the clock shares Shuffle's line: a line of its own would take one more from the songs.
-            HStack(spacing: 8) {
-                QueueControlButton(
-                    title: String(localized: "Shuffle"), symbol: "shuffle", selected: queue.isShuffled, color: color,
-                    compact: compact, hugsWords: hugsWords, showsSymbol: showsSymbols
-                ) {
-                    onShuffle(!queue.isShuffled)
-                }
-                if isStacked { earlierQueuesButton }
+        HStack(spacing: compact ? 0 : 8) {
+            QueueControlButton(
+                title: String(localized: "Shuffle"), symbol: "shuffle", selected: queue.isShuffled, color: color,
+                compact: compact, hugsWords: hugsWords, showsSymbol: showsSymbols, showsWord: showsWords
+            ) {
+                onShuffle(!queue.isShuffled)
             }
             QueueControlButton(
                 title: repeatTitle, symbol: queue.repeatMode == .one ? "repeat.1" : "repeat",
                 selected: queue.repeatMode != .off, color: color, value: repeatValue, compact: compact,
-                hugsWords: hugsWords, showsSymbol: showsSymbols
+                hugsWords: hugsWords, showsSymbol: showsSymbols, showsWord: showsWords
             ) { onRepeat(nextRepeatMode) }
             if showsAutoplay {
                 QueueControlButton(
                     title: String(localized: "Autoplay"), symbol: "infinity", selected: queue.isAutoplayOn,
                     color: color, compact: compact, hugsWords: hugsWords, showsSymbol: showsSymbols,
+                    showsWord: showsWords,
                     holdAction: onRenewAutoplay,
                     holdName: String(
                         localized: "New Autoplay Songs",
@@ -296,7 +291,7 @@ struct QueueButtons: View {
                     onAutoplay(!queue.isAutoplayOn)
                 }
             }
-            if !isStacked { earlierQueuesButton }
+            earlierQueuesButton
         }
     }
 
@@ -342,6 +337,7 @@ private struct QueueControlButton: View {
     var compact = false
     var hugsWords = false
     var showsSymbol = true
+    var showsWord = true
     /// Touch and hold: a second action (Autoplay's new list). The tap that ends the hold does nothing more.
     var holdAction: (@MainActor () -> Void)? = nil
     var holdName: String? = nil
@@ -422,13 +418,17 @@ private struct QueueControlButton: View {
                         .symbolEffectsRemoved(reduceMotion)
                         .accessibilityHidden(true)
                 }
-                // Side by side, three to a row, the word shrinks a little rather than break ("Auto-play" at the
-                // largest standard size); stacked at accessibility sizes, it has the row's width.
-                Text(title)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                // Three to a row, the word shrinks a little rather than break ("Auto-play" at the largest standard
+                // size).
+                if showsWord {
+                    Text(title)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
             }
             .font(.footnote.weight(selected ? .bold : .semibold))
+            // Larger, Shuffle's symbol made its button higher than the others.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .padding(.horizontal, hugsWords ? 16 : 4)
             .frame(maxWidth: hugsWords ? nil : .infinity, minHeight: hugsWords ? 36 : 44)
             .background(selected ? SongbirdColor.accent : .clear, in: .capsule)
