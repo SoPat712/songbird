@@ -6,6 +6,8 @@ struct HomeEditor: View {
     /// The sections the account's server can fill.
     let available: Set<HomeLoadingSection>
     let accountID: UUID?
+    /// What the rows stand on, for a page with a background of its own.
+    var rowFill: Color?
     @State private var arrangements = HomeArrangements.shared
 
     var body: some View {
@@ -20,11 +22,14 @@ struct HomeEditor: View {
                     change { $0.move(of: available, from: offsets, to: destination) }
                 }
             }
+            .listRowBackground(rowFill)
             Section {
                 Button("Reset") { arrangements.save(.normal, for: accountID) }
                     .disabled(arrangement == .normal)
             }
+            .listRowBackground(rowFill)
         }
+        .scrollContentBackground(rowFill == nil ? .automatic : .hidden)
         .animation(.default, value: arrangement)
         .environment(\.editMode, .constant(.active))
         .reportsSheetHeight()

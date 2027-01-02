@@ -43,7 +43,8 @@ struct LyricsPictureLine: Identifiable, Equatable, Sendable {
             }
             lines.append(
                 LyricsPictureLine(
-                    lead: part, voice: line.singer, isTrailing: sides.isTrailing(for: line.singer),
+                    lead: part, voice: LyricsVoiceSides.voice(line.singer),
+                    isTrailing: sides.isTrailing(for: line.singer),
                     startsStanza: !lines.isEmpty && (startsStanza || gaps.contains(index)),
                     readsRightToLeft: line.readsRightToLeft))
             startsStanza = false

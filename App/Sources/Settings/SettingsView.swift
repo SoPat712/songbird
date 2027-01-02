@@ -459,7 +459,11 @@ private struct SettingsContent: View {
             if let homeSource {
                 SettingsDivider()
                 NavigationLink {
-                    HomeEditor(available: homeSource.visibleSections, accountID: homeSource.accountID)
+                    HomeEditor(
+                        available: homeSource.visibleSections, accountID: homeSource.accountID,
+                        rowFill: .white.opacity(0.07)
+                    )
+                    .settingsTheme()
                 } label: {
                     SettingsValueRow(
                         title: String(localized: "Edit Home"), value: "", showsDisclosure: true, symbol: "house")
