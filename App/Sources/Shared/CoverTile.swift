@@ -16,6 +16,7 @@ struct CoverTile<Picture: View>: View {
     @ViewBuilder let picture: (CGFloat) -> Picture
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.widePage) private var widePage
     @ScaledMetric(relativeTo: .body) private var rowTitleSize: CGFloat = 16
     @ScaledMetric(relativeTo: .subheadline) private var largeTitleSize: CGFloat = 15
 
@@ -42,6 +43,10 @@ struct CoverTile<Picture: View>: View {
                     .foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
+            // While the sidebar moves, the words break into their new lines at once and go with the cover. Each line went
+            // its own way to its new place.
+            .transaction(value: widePage?.contentWidth) { $0.animation = nil }
+            .geometryGroup()
             .frame(maxWidth: .infinity, alignment: .leading)
             if isRow { RowChevron() }
         }

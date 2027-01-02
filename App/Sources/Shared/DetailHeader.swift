@@ -172,6 +172,7 @@ struct DetailFacts: View {
             .multilineTextAlignment(alignment.textAlignment)
             .frame(minHeight: badgeHeight)
             .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
+            .geometryGroup()
         }
     }
 
