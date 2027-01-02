@@ -20,13 +20,12 @@ struct GenresView: View {
     /// Two columns on a phone, four on its side; on a tablet four as in Search, and five where the page is wider still. At
     /// the largest text sizes half as many.
     private var columns: [GridItem] {
-        let smallest: CGFloat = widePage == nil ? 138 : 170
-        return [
-            GridItem(
-                .adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? smallest * 2 : smallest), spacing: 12,
-                alignment: .top)
-        ]
+        [GridItem(.adaptive(minimum: narrowest), spacing: Self.spacing, alignment: .top)]
     }
+    private var narrowest: CGFloat {
+        (widePage == nil ? 138 : 170) * (dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+    }
+    private static let spacing: CGFloat = 12
 
     var body: some View {
         let source = accounts.currentLibrarySource
@@ -39,7 +38,7 @@ struct GenresView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 header
-                LazyVGrid(columns: columns, spacing: 12) {
+                LazyVGrid(columns: columns, spacing: Self.spacing) {
                     ForEach(shown, id: \.name) { tile in
                         let genre = MusicGenre(name: tile.name)
                         NavigationLink(value: AnyHashable(genre)) {
@@ -62,6 +61,11 @@ struct GenresView: View {
             .padding(.bottom, 20)
             .pageReadingWidth()
         }
+        .dissolves(
+            between: widePage.map {
+                WidePage.cardCount(in: $0.contentWidth, narrowest: narrowest, spacing: Self.spacing)
+            }
+        )
         .libraryTitleInBar(header)
         .overlay {
             if shown.isEmpty {
