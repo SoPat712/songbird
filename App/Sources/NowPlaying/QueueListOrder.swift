@@ -275,7 +275,6 @@ struct QueueListOrder {
 
 struct QueueListHeights: Equatable, Sendable {
     private let contextHeader: Double
-    private let stackedButton: Double?
 
     let song: Double
     let header: Double
@@ -284,17 +283,11 @@ struct QueueListHeights: Equatable, Sendable {
         // At accessibility sizes a song's name takes two lines, as few names fit into one there.
         song = max(54, ceil(subheadline * (isAccessibilitySize ? 2 : 1) + footnote) + 12)
         header = max(44, ceil(headline) + 16)
-        contextHeader = max(44, ceil(headline + subheadline * (isAccessibilitySize ? 2 : 1)) + 14)
-        stackedButton = isAccessibilitySize ? max(44, ceil(footnote) + 8) : nil
+        contextHeader = max(44, ceil(headline + subheadline) + 14)
     }
 
-    /// The row of Shuffle, Repeat and Autoplay. At accessibility sizes the buttons stand one above another, so
-    /// the row grows with how many there are; sized for one line, they ran up over the song above and down over
-    /// Playing Next.
-    func buttons(count: Int) -> Double {
-        guard let stackedButton else { return header + 10 }
-        return stackedButton * Double(count) + 8 * Double(max(0, count - 1)) + 18
-    }
+    /// The row of Shuffle, Repeat and Autoplay.
+    var buttons: Double { header + 10 }
 
     func continuePlaying(hasContext: Bool) -> Double {
         hasContext ? contextHeader : header

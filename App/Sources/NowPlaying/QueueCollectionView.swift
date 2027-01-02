@@ -101,12 +101,10 @@ struct QueueCollectionView: UIViewRepresentable {
 
             var isEditable: Bool { entry != nil && section != nil && isEnabled }
 
-            func height(
-                _ heights: QueueListHeights, cardHeight: CGFloat, showsNextCard: Bool, buttonCount: Int
-            ) -> CGFloat {
+            func height(_ heights: QueueListHeights, cardHeight: CGFloat, showsNextCard: Bool) -> CGFloat {
                 if id == .nextCard { return cardHeight }
                 // The worded buttons with a little air around them.
-                if id == .afterThat { return CGFloat(heights.buttons(count: buttonCount)) }
+                if id == .afterThat { return CGFloat(heights.buttons) }
                 if id == .autoplayLoading { return CGFloat(heights.song) * 3 }
                 if entry != nil { return CGFloat(heights.song) }
                 if id == .header(.continuePlaying), !showsNextCard {
@@ -529,9 +527,7 @@ struct QueueCollectionView: UIViewRepresentable {
         }
 
         private func height(of row: Row) -> CGFloat {
-            row.height(
-                heights, cardHeight: cardHeight, showsNextCard: parent.showsNextCard,
-                buttonCount: parent.accounts?.musicFeatures.showsRadio != false ? 3 : 2)
+            row.height(heights, cardHeight: cardHeight, showsNextCard: parent.showsNextCard)
         }
 
         private func upcomingAnchor(in rows: [Row]) -> ID {
@@ -1495,7 +1491,8 @@ private struct QueueCollectionHeader: View {
                     Text("from \(contextTitle)")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(color.dimmed(0.6))
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        .lineLimit(1)
+                        .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.6 : 1)
                 }
             }
         }

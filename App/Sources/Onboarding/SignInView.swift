@@ -42,8 +42,10 @@ struct SignInView: View {
     var body: some View {
         ScrollViewReader { page in
             content
-                // The keyboard would lie over the button that comes after the password.
-                .onScrollGeometryChange(for: CGFloat.self, of: \.contentInsets.bottom) { before, now in
+                // The keyboard would lie over the button that comes after the password, and so would it once a message
+                // pushes the button down.
+                .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentInsets.bottom + $0.contentSize.height }) {
+                    before, now in
                     // On its side the phone has room for little more than the line that is typed in.
                     guard now > before, focusedField != nil, verticalSizeClass != .compact else { return }
                     withAnimation(SongbirdMotion.list) { page.scrollTo(Self.signInButton, anchor: .bottom) }
