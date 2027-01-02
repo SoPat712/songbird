@@ -38,9 +38,11 @@ struct CoverTile<Picture: View>: View {
                     .font(titleFont)
                     .foregroundStyle(.primary)
                     .lineLimit(wraps ? nil : 1)
-                secondLine
-                    .font(isRow || layout == .large ? .footnote : layout == .medium ? .caption : .caption2)
-                    .foregroundStyle(.secondary)
+                if !subtitle.isEmpty {
+                    secondLine
+                        .font(isRow || layout == .large ? .footnote : layout == .medium ? .caption : .caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             // While the sidebar moves, the words break into their new lines at once and go with the cover. Each line went
