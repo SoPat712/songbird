@@ -45,6 +45,12 @@ extension View {
         environment(\.measuredWidePage, nil).environment(\.measuredPageWidth, nil)
     }
 
+    /// Holds a part of the page to this layout. One that the page's next layout doesn't have hears of that layout before
+    /// it is taken away, and was built anew for it.
+    func keepsWidePage(_ page: WidePage) -> some View {
+        environment(\.measuredWidePage, page)
+    }
+
     /// The width of the song rows inside, for a list that doesn't have the whole page.
     func songRowWidth(_ width: CGFloat?) -> some View {
         environment(\.narrowedSongRow, width)
@@ -159,7 +165,9 @@ private struct WidePageMeasuring: ViewModifier {
             isFadedOut = true
             return
         }
-        withAnimation(SongbirdMotion.sidebar) {
+        var transaction = Transaction(animation: SongbirdMotion.sidebar)
+        transaction.movesSidebar = true
+        withTransaction(transaction) {
             place = new
             tell(new)
         }

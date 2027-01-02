@@ -285,6 +285,7 @@ struct HomeContent: View {
     var savedMixSongs: [String: [String]] = [:]
     var edit: @MainActor () -> Void = {}
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
@@ -358,6 +359,8 @@ struct HomeContent: View {
             .padding(.bottom, 24)
             .phoneLandscapeReadingWidth()
         }
+        // Jump back in and Recently played stand beside each other or under each other.
+        .dissolves(between: widePage?.pairsSections == true)
         .modifier(RootTabTitle(title: "Home"))
         #if DEBUG
         .modifier(DebugHomeScrolled(isLoading: isLoading))
