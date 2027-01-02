@@ -31,6 +31,7 @@ struct DetailHeader<Cover: View, Details: View, Actions: View>: View {
     @Environment(\.widePage) private var widePage
     @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(PageRoom.self) private var room: PageRoom?
 
     var body: some View {
         Group {
@@ -56,7 +57,9 @@ struct DetailHeader<Cover: View, Details: View, Actions: View>: View {
             }
         }
         .background {
-            ArtworkGround(covers: covers, item: item, openedFrom: openedFrom, shape: ground, tail: tail)
+            ArtworkGround(
+                covers: covers, item: item, openedFrom: openedFrom, shape: ground, tail: tail,
+                reachesEdge: widePage != nil && room?.sidebarWidth == 0)
         }
     }
 
