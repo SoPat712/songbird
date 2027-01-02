@@ -13,6 +13,8 @@ struct ArtworkGroundImages: Sendable {
     let ground: CGImage
     /// Its first row, to go on above it where a page is pulled down.
     let top: CGImage
+    /// Its first column, to go on beside it while a tablet's page is still moving to the edge of the window.
+    let leading: CGImage
 
     init?(cover: [ArtworkColorMath.RGB], side: Int, shape: ArtworkGroundShape, isDark: Bool) {
         let (width, height) = shape.pixels
@@ -23,10 +25,12 @@ struct ArtworkGroundImages: Sendable {
                 width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                 space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                 provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent),
-            let top = ground.cropping(to: CGRect(x: 0, y: 0, width: width, height: 1))
+            let top = ground.cropping(to: CGRect(x: 0, y: 0, width: width, height: 1)),
+            let leading = ground.cropping(to: CGRect(x: 0, y: 0, width: 1, height: height))
         else { return nil }
         self.ground = ground
         self.top = top
+        self.leading = leading
     }
 }
 
@@ -166,25 +170,32 @@ public struct ArtworkGround: View {
     let openedFrom: URL?
     let shape: ArtworkGroundShape
     let tail: CGFloat
+    let reachesEdge: Bool
 
     /// - Parameters:
     ///   - covers: The page's cover, or its four; empty for a page without one, nil while that isn't known.
     ///   - item: The server's item the single cover belongs to, for the newest version of it.
     ///   - openedFrom: The cover as the tile had it that opened the page.
     ///   - tail: How far the ground goes on under what follows the header; infinite to the foot of the page.
+    ///   - reachesEdge: Nothing stands between the page and the window's leading edge. A sidebar that leaves is gone
+    ///     before the page has taken its place, and there was nothing behind it.
     public init(
-        covers: [URL]?, item: String? = nil, openedFrom: URL? = nil, shape: ArtworkGroundShape, tail: CGFloat
+        covers: [URL]?, item: String? = nil, openedFrom: URL? = nil, shape: ArtworkGroundShape, tail: CGFloat,
+        reachesEdge: Bool = false
     ) {
         self.covers = covers
         self.item = item
         self.openedFrom = openedFrom
         self.shape = shape
         self.tail = tail
+        self.reachesEdge = reachesEdge
     }
 
     public var body: some View {
         ArtworkGroundLoading(covers: covers, item: item, openedFrom: openedFrom, shape: shape) { picture in
-            ArtworkGroundPlace(picture: picture, tail: tail, past: shape == .column ? ArtworkGroundShape.pastColumn : 0)
+            ArtworkGroundPlace(
+                picture: picture, tail: tail, past: shape == .column ? ArtworkGroundShape.pastColumn : 0,
+                reachesEdge: reachesEdge)
         }
     }
 }
@@ -267,6 +278,7 @@ private struct ArtworkGroundPlace: UIViewRepresentable {
     let picture: ArtworkGroundPicture?
     let tail: CGFloat
     let past: CGFloat
+    let reachesEdge: Bool
 
     func makeUIView(context: Context) -> ArtworkGroundAnchor {
         ArtworkGroundAnchor(pictures: context.environment.artworkGroundSlot?.pictures ?? ArtworkGroundPictures())
@@ -275,6 +287,7 @@ private struct ArtworkGroundPlace: UIViewRepresentable {
     func updateUIView(_ anchor: ArtworkGroundAnchor, context: Context) {
         anchor.tail = tail
         anchor.past = past
+        anchor.reachesEdge = reachesEdge
         anchor.picture = picture
     }
 
@@ -295,6 +308,10 @@ private final class ArtworkGroundAnchor: UIView {
     /// How far the colors reach over the header's right edge.
     var past: CGFloat = 0 {
         didSet { if past != oldValue { setNeedsLayout() } }
+    }
+
+    var reachesEdge = false {
+        didSet { if holdsPictures { pictures.reachesEdge = reachesEdge } }
     }
 
     private var holdsPictures: Bool { pictures.anchor === self }
@@ -334,6 +351,7 @@ private final class ArtworkGroundAnchor: UIView {
         else { return }
         if !holdsPictures {
             pictures.anchor = self
+            pictures.reachesEdge = reachesEdge
             pictures.show(picture)
         }
         if pictures.superview !== scroll {
@@ -360,23 +378,39 @@ private final class ArtworkGroundAnchor: UIView {
     }
 }
 
-/// The ground and, above it, its first row drawn on for as far as a page can be pulled down.
+/// The ground and, above it, its first row drawn on for as far as a page can be pulled down. Beside it its first column
+/// goes on in the same way where the page reaches the window's edge.
 private final class ArtworkGroundPictures: UIView {
     private let ground = UIImageView()
     private let above = UIImageView()
+    private let beside = UIImageView()
     private var picture: ArtworkGroundPicture?
     /// The header they stand behind.
     weak var anchor: ArtworkGroundAnchor?
+    var reachesEdge = false {
+        didSet {
+            guard reachesEdge != oldValue else { return }
+            if !reachesEdge, window != nil {
+                // Behind a sidebar that opens it goes gently: the sidebar's glass takes on its color.
+                UIView.animate(withDuration: 0.3) { self.beside.alpha = 0 }
+            } else {
+                // There at once: this is set while the system animates the sidebar, and came in with it.
+                beside.layer.removeAnimation(forKey: "opacity")
+                UIView.performWithoutAnimation { beside.alpha = reachesEdge ? 1 : 0 }
+            }
+        }
+    }
     private static let reach: CGFloat = 1_200
 
     init() {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
-        for view in [ground, above] {
+        for view in [ground, above, beside] {
             view.contentMode = .scaleToFill
             addSubview(view)
         }
+        beside.alpha = 0
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.draw() }
     }
 
@@ -393,7 +427,7 @@ private final class ArtworkGroundPictures: UIView {
         let fade = CATransition()
         fade.type = .fade
         fade.duration = isFirst ? 0.25 : 0.35
-        for view in [ground, above] { view.layer.add(fade, forKey: "ground") }
+        for view in [ground, above, beside] { view.layer.add(fade, forKey: "ground") }
     }
 
     private func draw() {
@@ -401,6 +435,7 @@ private final class ArtworkGroundPictures: UIView {
         let images = traitCollection.userInterfaceStyle == .dark ? picture.dark : picture.light
         ground.image = UIImage(cgImage: images.ground)
         above.image = UIImage(cgImage: images.top)
+        beside.image = UIImage(cgImage: images.leading)
     }
 
     override func layoutSubviews() {
@@ -408,6 +443,8 @@ private final class ArtworkGroundPictures: UIView {
         ground.frame = bounds
         // A point of overlap: no seam where the two meet between pixels.
         above.frame = CGRect(x: 0, y: -Self.reach, width: bounds.width, height: Self.reach + 1)
+        // No overlap here: where the ground is half clear, it would show as a line.
+        beside.frame = CGRect(x: -Self.reach, y: 0, width: Self.reach, height: bounds.height)
     }
 
     override func didMoveToWindow() {
